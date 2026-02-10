@@ -1,8 +1,9 @@
 import { streamText, type UIMessage } from "ai";
 import { createClient } from "@/lib/supabase/server";
-import { chatModel } from "@/lib/ai/models";
+import { chatModel, imageModel } from "@/lib/ai/models";
 import { hybridSearch } from "@/lib/rag/search";
 import { assembleContext, type Message } from "@/lib/rag/context";
+import { IMAGE_ANALYSIS_SYSTEM_PROMPT } from "@/lib/ai/image-analysis";
 
 function extractTextFromUIMessage(msg: UIMessage): string {
   if (!msg.parts) return "";
@@ -24,14 +25,17 @@ export async function POST(request: Request) {
   }
 
   const body = await request.json();
-  const { conversationId } = body as { conversationId?: string };
+  const { conversationId, imageUrl } = body as {
+    conversationId?: string;
+    imageUrl?: string;
+  };
   const clientMessages = body.messages as UIMessage[];
 
   if (!conversationId) {
     return new Response("Missing conversationId", { status: 400 });
   }
 
-  // Extract latest user message
+  // Extract latest user message text
   const lastUserMessage = [...clientMessages]
     .reverse()
     .find((m) => m.role === "user");
@@ -53,14 +57,28 @@ export async function POST(request: Request) {
     return new Response("Conversation not found", { status: 404 });
   }
 
-  // Save user message to DB
+  // Save user message to DB (with optional image URL)
   await supabase.from("messages").insert({
     conversation_id: conversationId,
     role: "user",
     content: userText,
+    image_url: imageUrl ?? null,
   });
 
-  // Get conversation history from DB (authoritative source)
+  // Route based on whether an image is present
+  if (imageUrl) {
+    return handleImageChat(supabase, conversationId, userText, imageUrl);
+  }
+
+  return handleTextChat(supabase, conversationId, userText);
+}
+
+async function handleTextChat(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  conversationId: string,
+  userText: string
+) {
+  // Get conversation history from DB
   const { data: historyRows } = await supabase
     .from("messages")
     .select("role, content")
@@ -73,13 +91,10 @@ export async function POST(request: Request) {
     content: m.content,
   }));
 
-  // RAG: hybrid search on user query
+  // RAG: hybrid search
   const chunks = await hybridSearch(userText, 5);
-
-  // Assemble context with system prompt + retrieved chunks
   const { system, messages } = assembleContext(chunks, history);
 
-  // Build source references for storage
   const sources = chunks.map((c) => ({
     id: c.id,
     chapter: c.chapter,
@@ -87,21 +102,57 @@ export async function POST(request: Request) {
     content_type: c.content_type,
   }));
 
-  // Stream response from LLM
   const result = streamText({
     model: chatModel,
     system,
     messages: messages.map((m) => ({ role: m.role, content: m.content })),
     async onFinish({ text }) {
-      // Save assistant message with sources
       await supabase.from("messages").insert({
         conversation_id: conversationId,
         role: "assistant",
         content: text,
         sources,
       });
+      await supabase
+        .from("conversations")
+        .update({ updated_at: new Date().toISOString() })
+        .eq("id", conversationId);
+    },
+  });
 
-      // Update conversation timestamp
+  return result.toUIMessageStreamResponse();
+}
+
+async function handleImageChat(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  conversationId: string,
+  userText: string,
+  imageUrl: string
+) {
+  const result = streamText({
+    model: imageModel,
+    system: IMAGE_ANALYSIS_SYSTEM_PROMPT,
+    messages: [
+      {
+        role: "user",
+        content: [
+          {
+            type: "image",
+            image: new URL(imageUrl),
+          },
+          {
+            type: "text",
+            text: userText || "Analyser dette matematiske arbeidet.",
+          },
+        ],
+      },
+    ],
+    async onFinish({ text }) {
+      await supabase.from("messages").insert({
+        conversation_id: conversationId,
+        role: "assistant",
+        content: text,
+      });
       await supabase
         .from("conversations")
         .update({ updated_at: new Date().toISOString() })

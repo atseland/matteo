@@ -15,6 +15,7 @@ type Message = {
   role: "user" | "assistant";
   content: string;
   sources?: Source[];
+  imageUrl?: string;
 };
 
 type Props = {
@@ -41,6 +42,7 @@ export function MessageList({ messages }: Props) {
           role={msg.role}
           content={msg.content}
           sources={msg.sources}
+          imageUrl={msg.imageUrl}
         />
       ))}
       <div ref={bottomRef} />

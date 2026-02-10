@@ -3,14 +3,16 @@
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import { useParams } from "next/navigation";
-import { useEffect, useState, useMemo, useRef } from "react";
+import { useEffect, useState, useMemo, useRef, useCallback } from "react";
 import { MessageList } from "@/components/chat/MessageList";
 import { ChatInput } from "@/components/chat/ChatInput";
+import { uploadImage } from "@/lib/storage/upload";
 
 type DbMessage = {
   id: string;
   role: "user" | "assistant";
   content: string;
+  image_url?: string;
   sources?: {
     id: string;
     chapter: string;
@@ -25,11 +27,19 @@ export default function ChatConversationPage() {
   const [loaded, setLoaded] = useState(false);
   const initializedRef = useRef(false);
 
+  // Image upload state
+  const [pendingImageUrl, setPendingImageUrl] = useState<string | null>(null);
+  const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+
+  // Use a ref for the transport body so we can include imageUrl dynamically
+  const transportBodyRef = useRef<Record<string, unknown>>({ conversationId });
+
   const transport = useMemo(
     () =>
       new DefaultChatTransport({
         api: "/api/chat",
-        body: { conversationId },
+        body: transportBodyRef.current,
       }),
     [conversationId]
   );
@@ -78,10 +88,80 @@ export default function ChatConversationPage() {
       role: m.role as "user" | "assistant",
       content: text,
       sources: dbMsg?.sources,
+      imageUrl: dbMsg?.image_url,
     };
   });
 
   const isStreaming = status === "streaming" || status === "submitted";
+
+  const handleImageSelect = useCallback(
+    async (file: File) => {
+      // Show local preview immediately
+      const localUrl = URL.createObjectURL(file);
+      setImagePreviewUrl(localUrl);
+      setUploading(true);
+
+      // Get user ID for the upload path
+      const { createClient } = await import("@/lib/supabase/client");
+      const supabase = createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      if (!user) {
+        setUploading(false);
+        setImagePreviewUrl(null);
+        URL.revokeObjectURL(localUrl);
+        return;
+      }
+
+      const result = await uploadImage(file, user.id);
+      setUploading(false);
+
+      if (result.ok) {
+        setPendingImageUrl(result.url);
+      } else {
+        setImagePreviewUrl(null);
+        URL.revokeObjectURL(localUrl);
+      }
+    },
+    [conversationId]
+  );
+
+  const handleImageClear = useCallback(() => {
+    if (imagePreviewUrl) {
+      URL.revokeObjectURL(imagePreviewUrl);
+    }
+    setImagePreviewUrl(null);
+    setPendingImageUrl(null);
+  }, [imagePreviewUrl]);
+
+  const handleSend = useCallback(
+    (text: string) => {
+      // Set imageUrl in transport body before sending
+      if (pendingImageUrl) {
+        transportBodyRef.current.imageUrl = pendingImageUrl;
+      } else {
+        delete transportBodyRef.current.imageUrl;
+      }
+
+      sendMessage({ text: text || "Analyser dette matematiske arbeidet." });
+
+      // Clear image state after initiating the request
+      if (pendingImageUrl) {
+        setPendingImageUrl(null);
+        if (imagePreviewUrl) {
+          URL.revokeObjectURL(imagePreviewUrl);
+        }
+        setImagePreviewUrl(null);
+        // Clean up transport body after a tick (request already initiated)
+        requestAnimationFrame(() => {
+          delete transportBodyRef.current.imageUrl;
+        });
+      }
+    },
+    [pendingImageUrl, imagePreviewUrl, sendMessage]
+  );
 
   if (!loaded) {
     return (
@@ -95,7 +175,11 @@ export default function ChatConversationPage() {
     <div className="flex h-screen flex-col">
       <MessageList messages={displayMessages} />
       <ChatInput
-        onSend={(text) => sendMessage({ text })}
+        onSend={handleSend}
+        onImageSelect={handleImageSelect}
+        onImageClear={handleImageClear}
+        imagePreviewUrl={imagePreviewUrl}
+        uploading={uploading}
         disabled={isStreaming}
       />
     </div>

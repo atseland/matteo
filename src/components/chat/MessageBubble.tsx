@@ -14,9 +14,10 @@ type Props = {
   role: "user" | "assistant";
   content: string;
   sources?: Source[];
+  imageUrl?: string;
 };
 
-export function MessageBubble({ role, content, sources }: Props) {
+export function MessageBubble({ role, content, sources, imageUrl }: Props) {
   const isUser = role === "user";
 
   return (
@@ -27,7 +28,16 @@ export function MessageBubble({ role, content, sources }: Props) {
         }`}
       >
         {isUser ? (
-          <p className="whitespace-pre-wrap">{content}</p>
+          <>
+            {imageUrl && (
+              <img
+                src={imageUrl}
+                alt="Opplastet bilde"
+                className="mb-2 max-h-48 rounded"
+              />
+            )}
+            <p className="whitespace-pre-wrap">{content}</p>
+          </>
         ) : (
           <>
             <MarkdownRenderer content={content} />
