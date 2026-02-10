@@ -48,7 +48,7 @@ export async function POST(request: Request) {
   // Verify conversation belongs to user
   const { data: conversation } = await supabase
     .from("conversations")
-    .select("id")
+    .select("id, title")
     .eq("id", conversationId)
     .eq("user_id", user.id)
     .single();
@@ -64,6 +64,15 @@ export async function POST(request: Request) {
     content: userText,
     image_url: imageUrl ?? null,
   });
+
+  // Auto-generate title from first user message
+  if (conversation.title === "Ny samtale" && userText) {
+    const title = userText.slice(0, 50) + (userText.length > 50 ? "..." : "");
+    await supabase
+      .from("conversations")
+      .update({ title })
+      .eq("id", conversationId);
+  }
 
   // Route based on whether an image is present
   if (imageUrl) {

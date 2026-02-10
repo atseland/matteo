@@ -165,14 +165,14 @@ export default function ChatConversationPage() {
 
   if (!loaded) {
     return (
-      <div className="flex h-screen items-center justify-center">
+      <div className="flex flex-1 items-center justify-center">
         <p className="text-gray-400">Laster samtale...</p>
       </div>
     );
   }
 
   return (
-    <div className="flex h-screen flex-col">
+    <div className="flex flex-1 flex-col overflow-hidden">
       <MessageList messages={displayMessages} />
       <ChatInput
         onSend={handleSend}
