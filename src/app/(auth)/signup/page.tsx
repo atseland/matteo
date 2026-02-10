@@ -7,6 +7,7 @@ import { signup } from "../actions";
 export default function SignupPage() {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [emailSent, setEmailSent] = useState(false);
 
   async function handleSubmit(formData: FormData) {
     setPending(true);
@@ -15,7 +16,30 @@ export default function SignupPage() {
     if (result?.error) {
       setError(result.error);
       setPending(false);
+    } else if (result?.success) {
+      setEmailSent(true);
+      setPending(false);
     }
+  }
+
+  if (emailSent) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="w-full max-w-sm space-y-4 px-4 py-8 sm:p-8 text-center">
+          <h1 className="text-2xl font-bold">Sjekk e-posten din</h1>
+          <p className="text-gray-600">
+            Vi har sendt deg en bekreftelseslenke. Klikk på lenken i e-posten
+            for å aktivere kontoen din.
+          </p>
+          <p className="text-sm text-gray-500">
+            Sjekk søppelpost-mappen hvis du ikke finner e-posten.
+          </p>
+          <Link href="/login" className="inline-block text-blue-600 hover:underline text-sm">
+            Tilbake til innlogging
+          </Link>
+        </div>
+      </div>
+    );
   }
 
   return (
