@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useState, useMemo, useRef, useCallback } from "react";
 import { MessageList } from "@/components/chat/MessageList";
 import { ChatInput } from "@/components/chat/ChatInput";
+import { EmptyState } from "@/components/chat/EmptyState";
 import { uploadImage } from "@/lib/storage/upload";
 
 type DbMessage = {
@@ -173,7 +174,11 @@ export default function ChatConversationPage() {
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
-      <MessageList messages={displayMessages} />
+      {displayMessages.length === 0 ? (
+        <EmptyState onPromptClick={(text) => handleSend(text)} />
+      ) : (
+        <MessageList messages={displayMessages} />
+      )}
       <ChatInput
         onSend={handleSend}
         onImageSelect={handleImageSelect}
