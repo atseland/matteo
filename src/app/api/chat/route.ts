@@ -5,6 +5,7 @@ import { hybridSearch } from "@/lib/rag/search";
 import { assembleContext, type Message } from "@/lib/rag/context";
 import { IMAGE_ANALYSIS_SYSTEM_PROMPT } from "@/lib/ai/image-analysis";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { sanitizeText, validateMessageLength } from "@/lib/validation";
 
 const CHAT_RATE_LIMIT = Number(process.env.CHAT_RATE_LIMIT ?? "30");
 const IMAGE_RATE_LIMIT = Number(process.env.IMAGE_RATE_LIMIT ?? "10");
@@ -57,7 +58,13 @@ export async function POST(request: Request) {
     return new Response("No user message found", { status: 400 });
   }
 
-  const userText = extractTextFromUIMessage(lastUserMessage);
+  const rawText = extractTextFromUIMessage(lastUserMessage);
+  const userText = sanitizeText(rawText);
+
+  const lengthError = validateMessageLength(userText);
+  if (lengthError) {
+    return new Response(lengthError, { status: 400 });
+  }
 
   // Verify conversation belongs to user
   const { data: conversation } = await supabase

@@ -12,7 +12,7 @@ export type UploadResult =
   | { ok: true; path: string; url: string }
   | { ok: false; error: UploadError };
 
-/** Validate file client-side before upload. */
+/** Validate file client-side before upload (type + size). */
 export function validateImageFile(file: File): UploadError | null {
   if (!ALLOWED_TYPES.includes(file.type)) {
     return {
@@ -29,6 +29,27 @@ export function validateImageFile(file: File): UploadError | null {
   return null;
 }
 
+/** Verify file content by reading magic bytes (not just extension). */
+async function verifyMagicBytes(file: File): Promise<boolean> {
+  const buffer = await file.slice(0, 8).arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+
+  // JPEG: FF D8 FF
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return true;
+  }
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47
+  ) {
+    return true;
+  }
+  return false;
+}
+
 /**
  * Upload an image to Supabase Storage under the user's folder.
  * Returns the storage path and a signed URL.
@@ -40,6 +61,18 @@ export async function uploadImage(
   const validationError = validateImageFile(file);
   if (validationError) {
     return { ok: false, error: validationError };
+  }
+
+  // Verify actual file content matches claimed type
+  const validContent = await verifyMagicBytes(file);
+  if (!validContent) {
+    return {
+      ok: false,
+      error: {
+        type: "invalid_type",
+        message: "Filinnholdet samsvarer ikke med filtypen.",
+      },
+    };
   }
 
   const supabase = createClient();
