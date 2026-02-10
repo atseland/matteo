@@ -62,12 +62,22 @@ export default function LoginPage() {
           </button>
         </form>
 
-        <p className="text-center text-sm text-gray-600">
-          Har du ikke konto?{" "}
-          <Link href="/signup" className="text-blue-600 hover:underline">
-            Registrer deg
-          </Link>
-        </p>
+        <div className="space-y-2 text-center text-sm text-gray-600">
+          <p>
+            Har du ikke konto?{" "}
+            <Link href="/signup" className="text-blue-600 hover:underline">
+              Registrer deg
+            </Link>
+          </p>
+          <p>
+            <Link
+              href="/reset-password"
+              className="text-blue-600 hover:underline"
+            >
+              Glemt passord?
+            </Link>
+          </p>
+        </div>
       </div>
     </div>
   );
