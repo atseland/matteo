@@ -27,7 +27,7 @@ export default function UpdatePasswordPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center">
-      <div className="w-full max-w-sm space-y-6 p-8">
+      <div className="w-full max-w-sm space-y-6 px-4 py-8 sm:p-8">
         <h1 className="text-2xl font-bold">Nytt passord</h1>
         <p className="text-sm text-gray-600">
           Velg et nytt passord for kontoen din.

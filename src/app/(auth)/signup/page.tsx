@@ -20,7 +20,7 @@ export default function SignupPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center">
-      <div className="w-full max-w-sm space-y-6 p-8">
+      <div className="w-full max-w-sm space-y-6 px-4 py-8 sm:p-8">
         <h1 className="text-2xl font-bold">Registrer deg</h1>
 
         <form action={handleSubmit} className="space-y-4">

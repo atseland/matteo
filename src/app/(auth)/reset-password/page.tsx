@@ -24,7 +24,7 @@ export default function ResetPasswordPage() {
   if (sent) {
     return (
       <div className="flex min-h-screen items-center justify-center">
-        <div className="w-full max-w-sm space-y-4 p-8 text-center">
+        <div className="w-full max-w-sm space-y-4 px-4 py-8 text-center sm:p-8">
           <h1 className="text-2xl font-bold">Sjekk e-posten din</h1>
           <p className="text-gray-600">
             Vi har sendt deg en lenke for å tilbakestille passordet ditt.
@@ -39,7 +39,7 @@ export default function ResetPasswordPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center">
-      <div className="w-full max-w-sm space-y-6 p-8">
+      <div className="w-full max-w-sm space-y-6 px-4 py-8 sm:p-8">
         <h1 className="text-2xl font-bold">Tilbakestill passord</h1>
         <p className="text-sm text-gray-600">
           Skriv inn e-postadressen din, så sender vi deg en lenke for å

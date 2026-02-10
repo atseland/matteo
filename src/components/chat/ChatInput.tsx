@@ -56,7 +56,7 @@ export function ChatInput({
   }
 
   return (
-    <div className="border-t bg-white p-4">
+    <div className="border-t bg-white p-2 sm:p-4">
       {imagePreviewUrl && (
         <div className="mb-2 flex items-start gap-2">
           <img
@@ -110,7 +110,7 @@ export function ChatInput({
         <button
           onClick={handleSubmit}
           disabled={disabled || uploading || (!input.trim() && !imagePreviewUrl)}
-          className="rounded bg-blue-600 px-4 py-2 text-white hover:bg-blue-700 disabled:opacity-50"
+          className="min-h-[44px] min-w-[44px] rounded bg-blue-600 px-3 py-2 text-white hover:bg-blue-700 disabled:opacity-50 sm:px-4"
         >
           Send
         </button>

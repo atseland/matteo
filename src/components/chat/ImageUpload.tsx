@@ -34,7 +34,7 @@ export function ImageUpload({ onFileSelect, onError, disabled }: Props) {
       <input
         ref={inputRef}
         type="file"
-        accept="image/jpeg,image/png"
+        accept="image/jpeg,image/png,image/*"
         onChange={handleChange}
         className="hidden"
       />
@@ -42,7 +42,7 @@ export function ImageUpload({ onFileSelect, onError, disabled }: Props) {
         type="button"
         onClick={() => inputRef.current?.click()}
         disabled={disabled}
-        className="rounded p-2 text-gray-500 hover:bg-gray-100 hover:text-gray-700 disabled:opacity-50"
+        className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded text-gray-500 hover:bg-gray-100 hover:text-gray-700 disabled:opacity-50"
         title="Last opp bilde"
       >
         <svg
