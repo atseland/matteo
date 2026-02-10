@@ -36,6 +36,7 @@ export default function ChatConversationPage() {
 
   // Use a ref for the transport body so we can include imageUrl dynamically
   const transportBodyRef = useRef<Record<string, unknown>>({ conversationId });
+  transportBodyRef.current.conversationId = conversationId;
 
   const transport = useMemo(
     () =>
@@ -43,6 +44,7 @@ export default function ChatConversationPage() {
         api: "/api/chat",
         body: transportBodyRef.current,
       }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- body is a mutable ref, recreate on conversationId change
     [conversationId]
   );
 
@@ -109,39 +111,36 @@ export default function ChatConversationPage() {
 
   const isStreaming = status === "streaming" || status === "submitted";
 
-  const handleImageSelect = useCallback(
-    async (file: File) => {
-      // Show local preview immediately
-      const localUrl = URL.createObjectURL(file);
-      setImagePreviewUrl(localUrl);
-      setUploading(true);
+  const handleImageSelect = useCallback(async (file: File) => {
+    // Show local preview immediately
+    const localUrl = URL.createObjectURL(file);
+    setImagePreviewUrl(localUrl);
+    setUploading(true);
 
-      // Get user ID for the upload path
-      const { createClient } = await import("@/lib/supabase/client");
-      const supabase = createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
+    // Get user ID for the upload path
+    const { createClient } = await import("@/lib/supabase/client");
+    const supabase = createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
 
-      if (!user) {
-        setUploading(false);
-        setImagePreviewUrl(null);
-        URL.revokeObjectURL(localUrl);
-        return;
-      }
-
-      const result = await uploadImage(file, user.id);
+    if (!user) {
       setUploading(false);
+      setImagePreviewUrl(null);
+      URL.revokeObjectURL(localUrl);
+      return;
+    }
 
-      if (result.ok) {
-        setPendingImageUrl(result.url);
-      } else {
-        setImagePreviewUrl(null);
-        URL.revokeObjectURL(localUrl);
-      }
-    },
-    [conversationId]
-  );
+    const result = await uploadImage(file, user.id);
+    setUploading(false);
+
+    if (result.ok) {
+      setPendingImageUrl(result.url);
+    } else {
+      setImagePreviewUrl(null);
+      URL.revokeObjectURL(localUrl);
+    }
+  }, []);
 
   const handleImageClear = useCallback(() => {
     if (imagePreviewUrl) {
