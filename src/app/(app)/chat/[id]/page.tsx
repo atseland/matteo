@@ -7,6 +7,7 @@ import { useEffect, useState, useMemo, useRef, useCallback } from "react";
 import { MessageList } from "@/components/chat/MessageList";
 import { ChatInput } from "@/components/chat/ChatInput";
 import { EmptyState } from "@/components/chat/EmptyState";
+import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { uploadImage } from "@/lib/storage/upload";
 
 type DbMessage = {
@@ -45,9 +46,22 @@ export default function ChatConversationPage() {
     [conversationId]
   );
 
-  const { messages, sendMessage, setMessages, status } = useChat({
+  const { messages, sendMessage, setMessages, status, error } = useChat({
     transport,
   });
+
+  const [chatError, setChatError] = useState<string | null>(null);
+
+  // Surface useChat errors as user-friendly messages
+  useEffect(() => {
+    if (error) {
+      if (error.message.includes("429")) {
+        setChatError("Du sender for mange meldinger. Vent litt og prøv igjen.");
+      } else {
+        setChatError("Noe gikk galt. Prøv igjen.");
+      }
+    }
+  }, [error]);
 
   // Load existing messages from DB
   useEffect(() => {
@@ -177,7 +191,15 @@ export default function ChatConversationPage() {
       {displayMessages.length === 0 ? (
         <EmptyState onPromptClick={(text) => handleSend(text)} />
       ) : (
-        <MessageList messages={displayMessages} />
+        <MessageList messages={displayMessages} isStreaming={isStreaming} />
+      )}
+      {chatError && (
+        <div className="px-4 pb-2">
+          <ErrorMessage
+            message={chatError}
+            onRetry={() => setChatError(null)}
+          />
+        </div>
       )}
       <ChatInput
         onSend={handleSend}

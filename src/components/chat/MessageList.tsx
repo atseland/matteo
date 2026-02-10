@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { MessageBubble } from "./MessageBubble";
+import { LoadingDots } from "@/components/ui/LoadingDots";
 
 type Source = {
   id: string;
@@ -20,9 +21,10 @@ type Message = {
 
 type Props = {
   messages: Message[];
+  isStreaming?: boolean;
 };
 
-export function MessageList({ messages }: Props) {
+export function MessageList({ messages, isStreaming }: Props) {
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -45,6 +47,13 @@ export function MessageList({ messages }: Props) {
           imageUrl={msg.imageUrl}
         />
       ))}
+      {isStreaming && messages.at(-1)?.role === "user" && (
+        <div className="flex justify-start">
+          <div className="rounded-lg bg-gray-100">
+            <LoadingDots />
+          </div>
+        </div>
+      )}
       <div ref={bottomRef} />
     </div>
   );
