@@ -4,6 +4,10 @@ import { chatModel, imageModel } from "@/lib/ai/models";
 import { hybridSearch } from "@/lib/rag/search";
 import { assembleContext, type Message } from "@/lib/rag/context";
 import { IMAGE_ANALYSIS_SYSTEM_PROMPT } from "@/lib/ai/image-analysis";
+import { checkRateLimit } from "@/lib/rate-limit";
+
+const CHAT_RATE_LIMIT = Number(process.env.CHAT_RATE_LIMIT ?? "30");
+const IMAGE_RATE_LIMIT = Number(process.env.IMAGE_RATE_LIMIT ?? "10");
 
 function extractTextFromUIMessage(msg: UIMessage): string {
   if (!msg.parts) return "";
@@ -22,6 +26,16 @@ export async function POST(request: Request) {
 
   if (!user) {
     return new Response("Unauthorized", { status: 401 });
+  }
+
+  // Rate limit check
+  const rateLimitKey = `chat:${user.id}`;
+  const rateResult = checkRateLimit(rateLimitKey, CHAT_RATE_LIMIT);
+  if (!rateResult.allowed) {
+    return Response.json(
+      { error: `For mange meldinger. Prøv igjen om ${rateResult.retryAfterSeconds} sekunder.` },
+      { status: 429, headers: { "Retry-After": String(rateResult.retryAfterSeconds) } }
+    );
   }
 
   const body = await request.json();
@@ -76,6 +90,13 @@ export async function POST(request: Request) {
 
   // Route based on whether an image is present
   if (imageUrl) {
+    const imageRateResult = checkRateLimit(`image:${user.id}`, IMAGE_RATE_LIMIT);
+    if (!imageRateResult.allowed) {
+      return Response.json(
+        { error: `For mange bildeopplastinger. Prøv igjen om ${imageRateResult.retryAfterSeconds} sekunder.` },
+        { status: 429, headers: { "Retry-After": String(imageRateResult.retryAfterSeconds) } }
+      );
+    }
     return handleImageChat(supabase, conversationId, userText, imageUrl);
   }
 
