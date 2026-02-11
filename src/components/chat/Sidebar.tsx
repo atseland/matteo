@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { logout } from "@/app/(auth)/actions";
 
@@ -22,6 +22,7 @@ export function Sidebar({ onClose }: Props) {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [loading, setLoading] = useState(true);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const titlePollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const loadConversations = useCallback(async () => {
     const res = await fetch("/api/conversations");
@@ -36,34 +37,58 @@ export function Sidebar({ onClose }: Props) {
     loadConversations();
   }, [loadConversations]);
 
+  // Poll for title updates when any conversation is still "Ny samtale"
   useEffect(() => {
-    if (activeId) {
-      loadConversations();
+    const hasUntitled = conversations.some((c) => c.title === "Ny samtale");
+    if (hasUntitled && !titlePollRef.current) {
+      titlePollRef.current = setInterval(loadConversations, 3000);
+    } else if (!hasUntitled && titlePollRef.current) {
+      clearInterval(titlePollRef.current);
+      titlePollRef.current = null;
     }
-  }, [activeId, loadConversations]);
+    return () => {
+      if (titlePollRef.current) {
+        clearInterval(titlePollRef.current);
+        titlePollRef.current = null;
+      }
+    };
+  }, [conversations, loadConversations]);
 
   async function handleNewConversation() {
     const res = await fetch("/api/conversations", { method: "POST" });
     if (res.ok) {
-      const data = await res.json();
+      const data: Conversation = await res.json();
+      // Add to local state directly — no redundant loadConversations()
+      setConversations((prev) => [data, ...prev]);
       router.push(`/chat/${data.id}`);
       onClose?.();
-      loadConversations();
     }
   }
 
-  async function handleDelete(id: string) {
+  function handleDelete(id: string) {
     setDeletingId(id);
   }
 
-  async function confirmDelete(id: string) {
-    await fetch(`/api/conversations/${id}`, { method: "DELETE" });
+  function confirmDelete(id: string) {
+    // Optimistic: remove from UI immediately
+    const removed = conversations.find((c) => c.id === id);
+    setConversations((prev) => prev.filter((c) => c.id !== id));
     setDeletingId(null);
 
     if (id === activeId) {
       router.push("/chat");
     }
-    loadConversations();
+
+    // Fire-and-forget — revert on error
+    fetch(`/api/conversations/${id}`, { method: "DELETE" }).then((res) => {
+      if (!res.ok && removed) {
+        setConversations((prev) =>
+          [...prev, removed].sort(
+            (a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime()
+          )
+        );
+      }
+    });
   }
 
   return (
