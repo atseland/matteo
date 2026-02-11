@@ -1,2 +1,196 @@
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
+
+/* ── Design Tokens ─────────────────────────────────────── */
+:root {
+  --sidebar-bg: #171717;
+  --sidebar-hover: #212121;
+  --sidebar-active: #2a2a2a;
+  --sidebar-text: #ececec;
+  --sidebar-text-muted: #8e8e8e;
+  --sidebar-border: #2e2e2e;
+
+  --surface: #ffffff;
+  --surface-secondary: #f4f4f4;
+  --surface-tertiary: #ececec;
+
+  --text-primary: #0d0d0d;
+  --text-secondary: #6b6b6b;
+  --text-tertiary: #8e8ea0;
+  --text-on-dark: #ececec;
+
+  --accent: #2d6a4f;
+  --accent-light: #d8f3dc;
+  --accent-hover: #1b4332;
+
+  --border: #e5e5e5;
+  --border-hover: #c8c8c8;
+
+  --error: #ef4444;
+  --error-bg: #fef2f2;
+
+  --radius-sm: 8px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --radius-full: 9999px;
+
+  --shadow-input: 0 0 0 1px rgba(0,0,0,0.05), 0 2px 8px rgba(0,0,0,0.05);
+  --shadow-input-focus: 0 0 0 1px rgba(45,106,79,0.3), 0 2px 12px rgba(0,0,0,0.08);
+}
+
+/* ── Base ───────────────────────────────────────────────── */
+body {
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  color: var(--text-primary);
+  background: var(--surface);
+}
+
+/* ── Scrollbar (Webkit) ─────────────────────────────────── */
+::-webkit-scrollbar {
+  width: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(0,0,0,0.15);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(0,0,0,0.25);
+}
+
+/* Dark sidebar scrollbar */
+.sidebar-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255,255,255,0.1);
+}
+
+.sidebar-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(255,255,255,0.2);
+}
+
+/* ── KaTeX Overrides ────────────────────────────────────── */
+.katex-display {
+  margin: 1em 0 !important;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.25em 0;
+}
+
+.katex {
+  font-size: 1.05em !important;
+}
+
+/* ── Prose Refinements ──────────────────────────────────── */
+.prose-chat {
+  --tw-prose-body: var(--text-primary);
+  --tw-prose-headings: var(--text-primary);
+  --tw-prose-bold: var(--text-primary);
+  --tw-prose-links: var(--accent);
+  --tw-prose-code: var(--text-primary);
+  --tw-prose-pre-bg: var(--surface-secondary);
+  --tw-prose-pre-code: var(--text-primary);
+  line-height: 1.7;
+}
+
+.prose-chat p {
+  margin-top: 0.75em;
+  margin-bottom: 0.75em;
+}
+
+.prose-chat p:first-child {
+  margin-top: 0;
+}
+
+.prose-chat p:last-child {
+  margin-bottom: 0;
+}
+
+.prose-chat ol,
+.prose-chat ul {
+  margin-top: 0.5em;
+  margin-bottom: 0.5em;
+}
+
+.prose-chat li {
+  margin-top: 0.25em;
+  margin-bottom: 0.25em;
+}
+
+.prose-chat code:not(pre code) {
+  background: var(--surface-secondary);
+  padding: 0.15em 0.4em;
+  border-radius: 4px;
+  font-size: 0.9em;
+  font-weight: 500;
+}
+
+.prose-chat pre {
+  background: var(--surface-secondary) !important;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+}
+
+.prose-chat table {
+  font-size: 0.875em;
+}
+
+.prose-chat h1, .prose-chat h2, .prose-chat h3, .prose-chat h4 {
+  font-weight: 600;
+  margin-top: 1.25em;
+  margin-bottom: 0.5em;
+}
+
+.prose-chat h1:first-child,
+.prose-chat h2:first-child,
+.prose-chat h3:first-child,
+.prose-chat h4:first-child {
+  margin-top: 0;
+}
+
+.prose-chat blockquote {
+  border-left-color: var(--accent);
+  color: var(--text-secondary);
+}
+
+.prose-chat hr {
+  border-color: var(--border);
+  margin: 1.5em 0;
+}
+
+/* ── Animations ─────────────────────────────────────────── */
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes pulse-dot {
+  0%, 80%, 100% { opacity: 0.3; transform: scale(0.8); }
+  40% { opacity: 1; transform: scale(1); }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.25s ease-out;
+}
+
+.animate-pulse-dot {
+  animation: pulse-dot 1.4s ease-in-out infinite;
+}
+
+/* ── Textarea Reset ─────────────────────────────────────── */
+.textarea-clean {
+  border: none;
+  outline: none;
+  resize: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+.textarea-clean:focus {
+  border: none;
+  outline: none;
+  box-shadow: none;
+}

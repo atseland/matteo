@@ -11,11 +11,15 @@ export function SourceReferences({ sources }: { sources: Source[] }) {
   if (!sources || sources.length === 0) return null;
 
   return (
-    <div className="mt-2 flex flex-wrap gap-1">
+    <div className="mt-3 flex flex-wrap gap-1.5">
       {sources.map((source) => (
         <span
           key={source.id}
-          className="inline-flex items-center rounded-full bg-blue-50 px-2 py-0.5 text-xs text-blue-700"
+          className="inline-flex items-center rounded-lg px-2.5 py-1 text-xs font-medium"
+          style={{
+            background: "var(--surface-secondary)",
+            color: "var(--text-secondary)",
+          }}
         >
           {source.chapter}: {source.topic}
         </span>

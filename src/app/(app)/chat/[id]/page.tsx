@@ -180,7 +180,7 @@ export default function ChatConversationPage() {
   if (!loaded) {
     return (
       <div className="flex flex-1 items-center justify-center">
-        <p className="text-gray-400">Laster samtale...</p>
+        <p style={{ color: "var(--text-tertiary)" }}>Laster samtale...</p>
       </div>
     );
   }
@@ -193,7 +193,7 @@ export default function ChatConversationPage() {
         <MessageList messages={displayMessages} isStreaming={isStreaming} />
       )}
       {chatError && (
-        <div className="px-4 pb-2">
+        <div className="mx-auto w-full max-w-3xl px-4 pb-2 sm:px-6">
           <ErrorMessage
             message={chatError}
             onRetry={() => setChatError(null)}

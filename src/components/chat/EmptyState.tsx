@@ -1,10 +1,46 @@
 "use client";
 
 const EXAMPLE_PROMPTS = [
-  "Forklar den deriverte til en funksjon",
-  "Hva er kjerneregelen, og hvordan bruker jeg den?",
-  "Hvordan løser jeg integralet $\\int x^2 \\, dx$?",
-  "Forklar forskjellen mellom bestemt og ubestemt integral",
+  {
+    text: "Forklar den deriverte til en funksjon",
+    icon: (
+      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+        <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+      </svg>
+    ),
+  },
+  {
+    text: "Hva er kjerneregelen, og hvordan bruker jeg den?",
+    icon: (
+      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="12" cy="12" r="10" />
+        <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+        <line x1="12" y1="17" x2="12.01" y2="17" />
+      </svg>
+    ),
+  },
+  {
+    text: "Hvordan løser jeg integralet $\\int x^2 \\, dx$?",
+    icon: (
+      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+      </svg>
+    ),
+  },
+  {
+    text: "Forklar forskjellen mellom bestemt og ubestemt integral",
+    icon: (
+      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <line x1="8" y1="6" x2="21" y2="6" />
+        <line x1="8" y1="12" x2="21" y2="12" />
+        <line x1="8" y1="18" x2="21" y2="18" />
+        <line x1="3" y1="6" x2="3.01" y2="6" />
+        <line x1="3" y1="12" x2="3.01" y2="12" />
+        <line x1="3" y1="18" x2="3.01" y2="18" />
+      </svg>
+    ),
+  },
 ];
 
 type Props = {
@@ -13,25 +49,42 @@ type Props = {
 
 export function EmptyState({ onPromptClick }: Props) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-6 px-4">
+    <div className="flex flex-1 flex-col items-center justify-center gap-8 px-4">
       <div className="text-center">
-        <h2 className="text-2xl font-semibold text-gray-800">
-          Velkommen til Mattelæreren
+        <h2
+          className="text-2xl font-semibold tracking-tight sm:text-3xl"
+          style={{ color: "var(--text-primary)" }}
+        >
+          Hva kan jeg hjelpe deg med?
         </h2>
-        <p className="mt-2 max-w-md text-gray-500">
-          Jeg er din AI-tutor for R1-matte. Still meg et spørsmål om derivasjon,
-          integrasjon, vektorer, eller last opp et bilde av arbeidet ditt.
-        </p>
       </div>
 
-      <div className="grid w-full max-w-lg gap-2">
+      <div className="grid w-full max-w-2xl grid-cols-1 gap-2 sm:grid-cols-2">
         {EXAMPLE_PROMPTS.map((prompt) => (
           <button
-            key={prompt}
-            onClick={() => onPromptClick(prompt)}
-            className="rounded-lg border bg-white px-4 py-3 text-left text-sm text-gray-700 transition-colors hover:border-blue-300 hover:bg-blue-50"
+            key={prompt.text}
+            onClick={() => onPromptClick(prompt.text)}
+            className="group flex items-start gap-3 rounded-2xl border px-4 py-3.5 text-left text-sm transition-all"
+            style={{
+              borderColor: "var(--border)",
+              color: "var(--text-secondary)",
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.borderColor = "var(--border-hover)";
+              e.currentTarget.style.background = "var(--surface-secondary)";
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.borderColor = "var(--border)";
+              e.currentTarget.style.background = "transparent";
+            }}
           >
-            {prompt}
+            <span
+              className="mt-0.5 shrink-0"
+              style={{ color: "var(--text-tertiary)" }}
+            >
+              {prompt.icon}
+            </span>
+            <span className="leading-relaxed">{prompt.text}</span>
           </button>
         ))}
       </div>

@@ -7,12 +7,23 @@ type Props = {
 
 export function ErrorMessage({ message, onRetry }: Props) {
   return (
-    <div className="flex items-center gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3">
-      <p className="flex-1 text-sm text-red-700">{message}</p>
+    <div
+      className="flex items-center gap-3 rounded-2xl border px-4 py-3"
+      style={{
+        borderColor: "#fecaca",
+        background: "var(--error-bg)",
+      }}
+    >
+      <p className="flex-1 text-sm" style={{ color: "#b91c1c" }}>
+        {message}
+      </p>
       {onRetry && (
         <button
           onClick={onRetry}
-          className="shrink-0 rounded bg-red-600 px-3 py-1 text-sm text-white hover:bg-red-700"
+          className="shrink-0 rounded-lg px-3 py-1.5 text-sm font-medium text-white transition-colors"
+          style={{ background: "var(--error)" }}
+          onMouseEnter={(e) => (e.currentTarget.style.background = "#dc2626")}
+          onMouseLeave={(e) => (e.currentTarget.style.background = "var(--error)")}
         >
           Prøv igjen
         </button>

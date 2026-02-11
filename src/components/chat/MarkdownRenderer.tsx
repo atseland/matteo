@@ -45,7 +45,7 @@ export function MarkdownRenderer({ content }: { content: string }) {
   return (
     <div
       ref={containerRef}
-      className="prose prose-sm max-w-none overflow-x-auto dark:prose-invert"
+      className="prose prose-sm prose-chat max-w-none overflow-x-auto"
     >
       <ReactMarkdown remarkPlugins={[remarkGfm]}>
         {normalized}
