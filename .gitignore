@@ -40,3 +40,6 @@ next-env.d.ts
 
 # Supabase
 .supabase/
+
+# Pipeline processed output (generated artifacts)
+data/processed/
