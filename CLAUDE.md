@@ -2,76 +2,54 @@
 
 ## Stack
 
-- **Framework:** Next.js 15 (App Router, React Server Components by default)
-- **Database:** Supabase (PostgreSQL + pgvector + Auth + Storage) — EU Frankfurt
-- **AI SDK:** Vercel AI SDK (`ai`, `@ai-sdk/openai`, `@ai-sdk/google`)
-- **Models:** GPT-OSS-120B (text chat, reasoning effort: medium), Gemini 3 Flash (image analysis)
-- **Math rendering:** KaTeX via `react-markdown` + `remark-math` + `rehype-katex`
-- **Hosting:** Vercel
+- **Framework:** Next.js 16 (App Router, React 19, Server Components by default)
+- **Database:** Postgres 18 + pgvector, plain SQL via `pg` (local: `docker compose up -d`, works with OrbStack)
+- **Auth:** Better Auth (email/password, sessions in Postgres)
+- **LLM:** pi (`@earendil-works/pi-ai`). Users connect their own provider: Sign in with ChatGPT (OAuth), or an API key for Gemini, Anthropic or OpenRouter.
+- **Embeddings:** local, transformers.js with `Xenova/multilingual-e5-small` (384 dims)
+- **Streaming to the UI:** Vercel AI SDK UI message stream (`createUIMessageStream` + `useChat`). Only the UI layer, not for model calls.
+- **Math rendering:** KaTeX via `react-markdown` + `katex/contrib/auto-render`
 
 ## Verification Commands
 
 ```bash
-npm run typecheck     # TypeScript type checking
-npm run lint          # ESLint
-npm run test          # Vitest unit tests
-npm run build         # Production build (catches SSR issues)
+npm run typecheck     # next typegen + tsc
+npm run lint          # ESLint (flat config)
+npm run test          # Vitest; DB tests need Postgres running and DATABASE_URL
+npm run build         # Production build
 ```
 
 ## File Structure
 
 ```
-Math-RAG/
-├── CLAUDE.md                  # This file
-├── PROSJEKTBESKRIVELSE.md     # Original project description (Norwegian)
-├── docs/
-│   ├── PRD.md                 # Product Requirements Document
-│   └── TASKS.md               # Implementation task breakdown
-├── data/
-│   └── raw/R1/               # Source files (NOT part of the app)
-│       ├── curriculum/        # 8 HTML chapter files
-│       └── exams/             # 8 PDF exam files
-├── supabase/
-│   ├── migrations/            # SQL migrations (version-controlled)
-│   └── seed.sql               # Seed data for development
-└── src/                       # Application source (Next.js)
-    ├── app/
-    │   ├── (auth)/            # Login, signup, password reset
-    │   ├── (app)/             # Protected app routes (chat)
-    │   └── api/               # API routes (chat, conversations)
-    ├── components/
-    │   ├── chat/              # Chat UI components
-    │   └── ui/                # Shared UI components
-    ├── lib/
-    │   ├── ai/                # Model config, image analysis
-    │   ├── rag/               # Embedding, search, rerank, context
-    │   ├── supabase/          # Client/server Supabase utilities
-    │   └── storage/           # Image upload utilities
-    └── test/                  # Test setup and mocks
+db/migrations/          SQL migrations, applied by scripts/db/migrate.ts
+scripts/db/             migrate, seed-demo, shared chunk loader
+scripts/pipeline/       content pipeline (data/raw → chunks → embeddings → Postgres)
+src/app/(auth)/         login, signup, password reset
+src/app/(app)/          chat and settings pages
+src/app/api/            chat, conversations, images, ai (connections/login), auth
+src/components/         chat, settings, auth, ui
+src/lib/ai/             pi: provider registry, Postgres CredentialStore, OAuth bridge, crypto
+src/lib/rag/            embedding, hybrid search, prompt assembly
+src/lib/repo/           data access, always scoped by user id
+src/test/               test setup and DB helpers
 ```
 
 ## Key Rules
 
-- **Server Components by default** — only use `'use client'` when needed (interactivity, hooks, browser APIs)
-- **No secrets in client code** — all API keys via environment variables, LLM calls via API routes only
-- **LaTeX discipline** — LLM produces standard LaTeX only (`$...$`, `$$...$$`). KaTeX renders. No custom math rendering.
-- **RLS everywhere** — all user-data tables must have Row Level Security policies
-- **Norwegian UI** — user-facing text in Norwegian, code/docs/comments in English
-- **Content pipeline is separate** — `data/raw/` is for local transcription work, not part of the deployed app. Do NOT read large HTML/PDF files from this directory during normal development.
-- **Dual-model routing** — text queries go to GPT-OSS-120B, image queries go to Gemini 3 Flash. Routing is based on presence of `imageUrl` in the chat request.
+- **Server Components by default.** Only use `'use client'` when needed (interactivity, hooks, browser APIs).
+- **No secrets in client code.** LLM calls go through API routes only.
+- **Never use ambient credentials for users.** `createUserModels()` disables pi's environment lookup; a request must only use the user's stored credential.
+- **Authorization in code.** There is no RLS. Every query on user data filters on the session user id (see `src/lib/repo/`). Add a DB test when adding a new user-data query.
+- **LaTeX discipline.** The LLM produces standard LaTeX only (`$...$`, `$$...$$`). KaTeX renders. No custom math rendering.
+- **Norwegian UI.** User-facing text in Norwegian; code, docs and comments in English.
+- **Content pipeline is separate.** `data/raw/` holds copyrighted source files for local processing and is git-ignored. Do NOT read large HTML/PDF files from it during normal development.
+- **Schema changes** go in a new numbered file in `db/migrations/`. Never edit an applied migration.
 
 ## Environment Variables
 
-```
-NEXT_PUBLIC_SUPABASE_URL=
-NEXT_PUBLIC_SUPABASE_ANON_KEY=
-SUPABASE_SERVICE_ROLE_KEY=
-AI_GATEWAY_API_KEY=
-```
+See `.env.example`: `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `CREDENTIALS_ENCRYPTION_KEY`, `SMTP_URL`, `MAIL_FROM`.
 
-## Task Workflow
+## Commits
 
-- Tasks are defined in `docs/TASKS.md` (TASK-001 through TASK-020)
-- Work on one task at a time, in dependency order
-- Commit format: `feat(TASK-XXX): short description`
-- Run all verification commands before marking a task complete
+Format: `type(scope): short description` (e.g. `feat(chat): ...`, `fix(auth): ...`).
