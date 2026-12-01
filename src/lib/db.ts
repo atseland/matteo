@@ -12,6 +12,8 @@ export function getPool(): Pool {
     globalForDb.pgPool = new Pool({
       connectionString: process.env.DATABASE_URL,
       max: Number(process.env.DATABASE_POOL_MAX ?? 10),
+      // Fail instead of waiting forever when the pool is exhausted.
+      connectionTimeoutMillis: 10_000,
     });
   }
   return globalForDb.pgPool;

@@ -15,10 +15,18 @@ import { createUserModels, getInstallationId, type ProviderId } from "./provider
  * completes the login by itself. When it runs on a server, the redirect fails
  * in the user's browser, and they paste the URL from the address bar instead.
  *
- * Sessions live in process memory, which suits a single server instance.
+ * pi's callback server binds the fixed port 1455, so only one OAuth login can
+ * be pending per server process; a second one is refused up front instead of
+ * failing on the port. Sessions live in process memory, which suits a single
+ * server instance.
  */
 
-const SESSION_TTL_MS = 10 * 60 * 1000;
+const SESSION_TTL_MS = 3 * 60 * 1000;
+
+/** Thrown when another user's login currently holds the callback port. */
+export class LoginBusyError extends Error {}
+
+const isPending = (s: LoginSession) => !["success", "error", "cancelled"].includes(s.status);
 
 export type LoginStatus = "starting" | "waiting" | "completing" | "success" | "error" | "cancelled";
 
@@ -130,11 +138,11 @@ function createInteraction(session: LoginSession): AuthInteraction {
 }
 
 export async function startOAuthLogin(userId: string, providerId: ProviderId): Promise<LoginView> {
-  // One login at a time per user.
   for (const existing of sessions.values()) {
-    if (existing.userId === userId && !["success", "error", "cancelled"].includes(existing.status)) {
-      cancelOAuthLogin(userId, existing.id);
-    }
+    if (!isPending(existing)) continue;
+    // A user's new attempt replaces their own pending one.
+    if (existing.userId === userId) cancelOAuthLogin(userId, existing.id);
+    else throw new LoginBusyError();
   }
 
   const session: LoginSession = {

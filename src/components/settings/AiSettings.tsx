@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { AiSettingsResponse } from "@/app/api/ai/route";
 import type { LoginView } from "@/lib/ai/oauth-login";
 
@@ -17,6 +17,11 @@ export function AiSettings({ welcome }: { welcome: boolean }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [keyFormFor, setKeyFormFor] = useState<string | null>(null);
   const [login, setLogin] = useState<LoginView | null>(null);
+  // The id of the login being shown, so late poll responses for a cancelled one are ignored.
+  const activeLoginId = useRef<string | null>(null);
+  useEffect(() => {
+    activeLoginId.current = login?.id ?? null;
+  }, [login]);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/ai");
@@ -33,7 +38,9 @@ export function AiSettings({ welcome }: { welcome: boolean }) {
   useEffect(() => {
     if (!login || ["success", "error", "cancelled"].includes(login.status)) return;
     const timer = setInterval(async () => {
-      const res = await fetch(`/api/ai/login/${login.id}`);
+      const res = await fetch(`/api/ai/login/${login.id}`).catch(() => null);
+      if (activeLoginId.current !== login.id) return;
+      if (!res) return; // transient network error; try again on the next tick
       if (!res.ok) {
         setLogin(null);
         setError(await readError(res));
@@ -58,8 +65,10 @@ export function AiSettings({ welcome }: { welcome: boolean }) {
   }
 
   async function cancelLogin() {
-    if (login) await fetch(`/api/ai/login/${login.id}`, { method: "DELETE" });
+    const id = login?.id;
+    activeLoginId.current = null;
     setLogin(null);
+    if (id) await fetch(`/api/ai/login/${id}`, { method: "DELETE" });
   }
 
   async function submitCode(code: string) {

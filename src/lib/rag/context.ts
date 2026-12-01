@@ -64,5 +64,9 @@ export function assembleContext(
 FAGSTOFF (kontekst):
 ${formatContext(chunks) || "Ingen relevant kontekst funnet."}`;
 
-  return { system, messages: conversationHistory.slice(-maxHistoryMessages) };
+  // Providers expect the conversation to open with a user turn.
+  const messages = conversationHistory.slice(-maxHistoryMessages);
+  while (messages[0]?.role === "assistant") messages.shift();
+
+  return { system, messages };
 }

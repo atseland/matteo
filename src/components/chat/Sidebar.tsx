@@ -49,20 +49,23 @@ export function Sidebar({ onClose }: Props) {
     }
   }
 
-  function confirmDelete(id: string) {
+  async function confirmDelete(id: string) {
     // Optimistic: remove from the list at once, restore if the request fails.
     const removed = conversations.find((c) => c.id === id);
     setConversations((prev) => prev.filter((c) => c.id !== id));
     setDeletingId(null);
-    if (id === activeId) router.push("/chat");
 
-    fetch(`/api/conversations/${id}`, { method: "DELETE" }).then((res) => {
-      if (!res.ok && removed) {
+    const res = await fetch(`/api/conversations/${id}`, { method: "DELETE" }).catch(() => null);
+    if (!res?.ok) {
+      if (removed) {
         setConversations((prev) =>
           [...prev, removed].sort((a, b) => b.updated_at.localeCompare(a.updated_at))
         );
       }
-    });
+      return;
+    }
+    // Navigate only after the delete, or /chat could redirect back to this conversation.
+    if (id === activeId) router.push("/chat");
   }
 
   async function handleLogout() {

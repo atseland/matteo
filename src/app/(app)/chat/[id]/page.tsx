@@ -24,12 +24,14 @@ export default function ChatConversationPage() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`/api/conversations/${id}/messages`).then(async (res) => {
-      if (cancelled) return;
-      if (!res.ok) return setNotFound(true);
-      const rows: StoredMessage[] = await res.json();
-      setInitial({ id, messages: rows.map(toUIMessage) });
-    });
+    fetch(`/api/conversations/${id}/messages`)
+      .then(async (res) => {
+        if (cancelled) return;
+        if (!res.ok) return setNotFound(true);
+        const rows: StoredMessage[] = await res.json();
+        setInitial({ id, messages: rows.map(toUIMessage) });
+      })
+      .catch(() => !cancelled && setNotFound(true));
     return () => {
       cancelled = true;
     };
@@ -90,9 +92,11 @@ function Conversation({
   const [aiConnected, setAiConnected] = useState<boolean | null>(null);
 
   useEffect(() => {
+    // Only a successful answer can say "not connected"; on errors, let the chat request decide.
     fetch("/api/ai")
       .then((res) => (res.ok ? res.json() : null))
-      .then((data) => setAiConnected(Boolean(data?.selected)));
+      .then((data) => data && setAiConnected(Boolean(data.selected)))
+      .catch(() => {});
   }, []);
 
   const chatError = error ? parseChatError(error) : null;
@@ -113,12 +117,13 @@ function Conversation({
 
     const form = new FormData();
     form.append("file", file);
-    const res = await fetch("/api/images", { method: "POST", body: form });
-    if (!res.ok) {
-      const body = await res.json().catch(() => null);
+    const res = await fetch("/api/images", { method: "POST", body: form }).catch(() => null);
+    if (!res?.ok) {
+      const body = await res?.json().catch(() => null);
       setUploadError(body?.error ?? "Opplastingen feilet.");
       URL.revokeObjectURL(previewUrl);
-      setImage(null);
+      // Only clear the preview if the user hasn't picked another image meanwhile.
+      setImage((current) => (current?.previewUrl === previewUrl ? null : current));
       return;
     }
     const { id } = await res.json();

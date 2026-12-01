@@ -1,4 +1,4 @@
-import { queryOne } from "@/lib/db";
+import { query, queryOne } from "@/lib/db";
 
 export type StoredImage = {
   id: string;
@@ -17,6 +17,17 @@ export async function insertImage(
     [userId, mimeType, data.byteLength, data]
   );
   return row!.id;
+}
+
+/** Remove the user's uploads older than a day that no message refers to. */
+export async function deleteUnusedImages(userId: string) {
+  await query(
+    `DELETE FROM images i
+     WHERE i.user_id = $1
+       AND i.created_at < now() - interval '1 day'
+       AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.image_id = i.id)`,
+    [userId]
+  );
 }
 
 /** Load an image only if it belongs to the user. */

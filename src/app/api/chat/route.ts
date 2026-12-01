@@ -4,7 +4,7 @@ import { z } from "zod";
 import { friendlyModelError, toPiMessages } from "@/lib/ai/messages";
 import { createUserModels, getProviderOption, resolveChatModel } from "@/lib/ai/providers";
 import { AI_NOT_CONNECTED, type ChatUIMessage } from "@/lib/chat-types";
-import { getUser, jsonError, rateLimited } from "@/lib/http";
+import { getUser, jsonError, rateLimited, readJsonWithLimit } from "@/lib/http";
 import { assembleContext } from "@/lib/rag/context";
 import { hybridSearch } from "@/lib/rag/search";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -20,6 +20,7 @@ import { sanitizeText, validateMessageLength } from "@/lib/validation";
 
 const CHAT_RATE_LIMIT = Number(process.env.CHAT_RATE_LIMIT ?? "60");
 const IMAGE_ONLY_PROMPT = "Analyser dette matematiske arbeidet.";
+const MAX_BODY_BYTES = 64 * 1024;
 
 const partSchema = z.looseObject({
   type: z.string(),
@@ -43,7 +44,9 @@ export async function POST(request: Request) {
   const user = await getUser(request.headers);
   if (!user) return jsonError(401, "Unauthorized");
 
-  const parsed = requestSchema.safeParse(await request.json().catch(() => null));
+  const body = await readJsonWithLimit(request, MAX_BODY_BYTES);
+  if (body === "too_large") return jsonError(413, "Meldingen er for stor.");
+  const parsed = requestSchema.safeParse(body);
   if (!parsed.success) return jsonError(400, "Ugyldig forespørsel.");
   const { conversationId, message } = parsed.data;
 
@@ -124,7 +127,19 @@ export async function POST(request: Request) {
 
       const textId = randomUUID();
       let answer = "";
+      let started = false;
+      let lastContentIndex: number | undefined;
       let failure: string | undefined;
+
+      const emit = (delta: string) => {
+        if (!delta) return;
+        if (!started) {
+          writer.write({ type: "text-start", id: textId });
+          started = true;
+        }
+        answer += delta;
+        writer.write({ type: "text-delta", id: textId, delta });
+      };
 
       try {
         const events = models.streamSimple(
@@ -138,9 +153,12 @@ export async function POST(request: Request) {
 
         for await (const event of events) {
           if (event.type === "text_delta") {
-            if (!answer) writer.write({ type: "text-start", id: textId });
-            answer += event.delta;
-            writer.write({ type: "text-delta", id: textId, delta: event.delta });
+            // Separate text from different content blocks.
+            if (lastContentIndex !== undefined && event.contentIndex !== lastContentIndex) {
+              emit("\n\n");
+            }
+            lastContentIndex = event.contentIndex;
+            emit(event.delta);
           } else if (event.type === "error" && event.reason !== "aborted") {
             failure = event.error.errorMessage;
           }
@@ -148,7 +166,9 @@ export async function POST(request: Request) {
       } catch (error) {
         failure = error instanceof Error ? error.message : String(error);
       } finally {
-        if (answer) {
+        // Keep a partial answer, but mark it so it isn't mistaken for a complete one.
+        if (failure && answer) emit("\n\n*[Svaret ble avbrutt.]*");
+        if (started) {
           writer.write({ type: "text-end", id: textId });
           await insertMessage({
             conversationId,
@@ -161,7 +181,7 @@ export async function POST(request: Request) {
         await touchConversation(conversationId);
       }
 
-      if (failure && !answer) {
+      if (failure) {
         console.error(`[chat] ${model.provider}/${model.id} failed:`, failure);
         throw new UserFacingError(friendlyModelError(failure, providerName));
       }

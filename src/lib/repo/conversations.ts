@@ -1,4 +1,4 @@
-import { query, queryOne } from "@/lib/db";
+import { query, queryOne, withTransaction } from "@/lib/db";
 
 /**
  * Data access for conversations and messages. Every function takes the
@@ -57,13 +57,31 @@ export async function createConversation(userId: string) {
   return row!;
 }
 
-/** Returns true when a conversation was deleted. Messages cascade. */
+/**
+ * Delete a conversation and the images attached to its messages (students'
+ * photos shouldn't outlive the conversation). Messages cascade.
+ * Returns true when a conversation was deleted.
+ */
 export async function deleteConversation(userId: string, conversationId: string) {
-  const rows = await query(
-    "DELETE FROM conversations WHERE id = $1 AND user_id = $2 RETURNING id",
-    [conversationId, userId]
-  );
-  return rows.length > 0;
+  return withTransaction(async (client) => {
+    const { rows } = await client.query<{ image_id: string }>(
+      `SELECT m.image_id FROM messages m
+       JOIN conversations c ON c.id = m.conversation_id
+       WHERE c.id = $1 AND c.user_id = $2 AND m.image_id IS NOT NULL`,
+      [conversationId, userId]
+    );
+    const deleted = await client.query(
+      "DELETE FROM conversations WHERE id = $1 AND user_id = $2",
+      [conversationId, userId]
+    );
+    if (rows.length > 0) {
+      await client.query("DELETE FROM images WHERE user_id = $1 AND id = ANY($2::uuid[])", [
+        userId,
+        rows.map((r) => r.image_id),
+      ]);
+    }
+    return (deleted.rowCount ?? 0) > 0;
+  });
 }
 
 /** Set the title from the first user message, if it still has the default. */

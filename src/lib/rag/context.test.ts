@@ -53,6 +53,16 @@ describe("assembleContext", () => {
     expect(messages[0].content).toBe("Message 10");
   });
 
+  it("never starts the history with an assistant message", () => {
+    const history: Message[] = Array.from({ length: 11 }, (_, i) => ({
+      role: i % 2 === 0 ? "user" : "assistant",
+      content: `Message ${i}`,
+    }));
+    // The last 10 would start with "Message 1" (assistant).
+    const { messages } = assembleContext([], history, { maxHistoryMessages: 10 });
+    expect(messages[0]).toEqual({ role: "user", content: "Message 2" });
+  });
+
   it("uses the image prompt in image mode", () => {
     const { system } = assembleContext([mockChunk], [], { mode: "image" });
     expect(system).toContain("lastet opp et bilde");
