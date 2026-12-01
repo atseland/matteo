@@ -1,26 +1,12 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { MessageBubble } from "./MessageBubble";
 import { LoadingDots } from "@/components/ui/LoadingDots";
-
-type Source = {
-  id: string;
-  chapter: string;
-  topic: string;
-  content_type: string;
-};
-
-type Message = {
-  id: string;
-  role: "user" | "assistant";
-  content: string;
-  sources?: Source[];
-  imageUrl?: string;
-};
+import type { ChatUIMessage } from "@/lib/chat-types";
+import { MessageBubble } from "./MessageBubble";
 
 type Props = {
-  messages: Message[];
+  messages: ChatUIMessage[];
   isStreaming?: boolean;
 };
 
@@ -31,26 +17,17 @@ export function MessageList({ messages, isStreaming }: Props) {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
+  const last = messages.at(-1);
+  const waitingForAnswer =
+    isStreaming && (last?.role === "user" || !last?.parts.some((p) => p.type === "text"));
+
   return (
     <div className="flex-1 overflow-y-auto">
       <div className="mx-auto max-w-3xl space-y-6 px-4 py-6 sm:px-6">
-        {messages.length === 0 && (
-          <div className="flex h-full items-center justify-center py-20">
-            <p style={{ color: "var(--text-tertiary)" }}>
-              Still et mattespørsmål for å starte
-            </p>
-          </div>
-        )}
-        {messages.map((msg) => (
-          <MessageBubble
-            key={msg.id}
-            role={msg.role}
-            content={msg.content}
-            sources={msg.sources}
-            imageUrl={msg.imageUrl}
-          />
+        {messages.map((message) => (
+          <MessageBubble key={message.id} message={message} />
         ))}
-        {isStreaming && messages.at(-1)?.role === "user" && (
+        {waitingForAnswer && (
           <div className="flex justify-start">
             <LoadingDots />
           </div>

@@ -1,15 +1,17 @@
 "use client";
 
-import { useState, useRef, type KeyboardEvent } from "react";
+import Image from "next/image";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { ImageUpload } from "./ImageUpload";
-import type { UploadError } from "@/lib/storage/upload";
 
 type Props = {
   onSend: (message: string) => void;
   onImageSelect: (file: File) => void;
   onImageClear: () => void;
+  onImageError: (message: string) => void;
   imagePreviewUrl: string | null;
   uploading?: boolean;
+  uploadError?: string | null;
   disabled?: boolean;
 };
 
@@ -17,12 +19,13 @@ export function ChatInput({
   onSend,
   onImageSelect,
   onImageClear,
+  onImageError,
   imagePreviewUrl,
   uploading,
+  uploadError,
   disabled,
 }: Props) {
   const [input, setInput] = useState("");
-  const [uploadError, setUploadError] = useState<string | null>(null);
   const [focused, setFocused] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -51,11 +54,6 @@ export function ChatInput({
     }
   }
 
-  function handleImageError(error: UploadError) {
-    setUploadError(error.message);
-    setTimeout(() => setUploadError(null), 4000);
-  }
-
   const canSend = (input.trim() || imagePreviewUrl) && !disabled && !uploading;
 
   return (
@@ -64,15 +62,18 @@ export function ChatInput({
       {imagePreviewUrl && (
         <div className="mb-3 inline-flex items-start gap-2">
           <div className="relative">
-            <img
+            <Image
               src={imagePreviewUrl}
-              alt="Opplastet bilde"
-              className="h-16 w-16 rounded-xl border object-cover"
-              style={{ borderColor: "var(--border)" }}
+              alt="Valgt bilde"
+              width={64}
+              height={64}
+              unoptimized
+              className="h-16 w-16 rounded-xl border border-[var(--border)] object-cover"
             />
             <button
               type="button"
               onClick={onImageClear}
+              aria-label="Fjern bilde"
               className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--text-secondary)] text-white transition-colors hover:bg-[var(--text-primary)]"
             >
               <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
@@ -107,11 +108,8 @@ export function ChatInput({
       >
         {/* Attach image button */}
         <ImageUpload
-          onFileSelect={(file) => {
-            setUploadError(null);
-            onImageSelect(file);
-          }}
-          onError={handleImageError}
+          onFileSelect={onImageSelect}
+          onError={(error) => onImageError(error.message)}
           disabled={disabled || uploading}
         />
 
@@ -130,6 +128,7 @@ export function ChatInput({
               : "Skriv et mattespørsmål..."
           }
           disabled={disabled}
+          aria-label="Melding"
           rows={1}
           className="textarea-clean min-h-[24px] flex-1 py-1.5 text-[15px] leading-relaxed"
           style={{ color: "var(--text-primary)" }}
@@ -139,6 +138,7 @@ export function ChatInput({
         <button
           onClick={handleSubmit}
           disabled={!canSend}
+          aria-label="Send"
           className="mb-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-all"
           style={{
             background: canSend ? "var(--text-primary)" : "var(--surface-tertiary)",

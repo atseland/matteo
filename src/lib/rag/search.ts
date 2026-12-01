@@ -1,5 +1,5 @@
-import { createClient } from "@/lib/supabase/server";
-import { generateEmbedding } from "./embedding";
+import { query } from "@/lib/db";
+import { embedQuery, toPgVector } from "./embedding";
 
 export type SearchResult = {
   id: string;
@@ -15,25 +15,17 @@ export type SearchResult = {
 };
 
 /**
- * Run hybrid search (vector + FTS with RRF re-ranking) against content_chunks.
- * Uses the `match_content_chunks` database function.
+ * Hybrid search (vector + Norwegian full-text, merged with RRF) against
+ * content_chunks. The ranking itself lives in the match_content_chunks SQL
+ * function (db/migrations/002_app.sql).
  */
 export async function hybridSearch(
-  query: string,
-  matchCount: number = 5
+  text: string,
+  matchCount = 5
 ): Promise<SearchResult[]> {
-  const supabase = await createClient();
-  const queryEmbedding = await generateEmbedding(query);
-
-  const { data, error } = await supabase.rpc("match_content_chunks", {
-    query_embedding: queryEmbedding,
-    query_text: query,
-    match_count: matchCount,
-  });
-
-  if (error) {
-    throw new Error(`Hybrid search failed: ${error.message}`);
-  }
-
-  return (data ?? []) as SearchResult[];
+  const embedding = await embedQuery(text);
+  return query<SearchResult>(
+    "SELECT * FROM match_content_chunks($1::vector, $2, $3)",
+    [toPgVector(embedding), text, matchCount]
+  );
 }

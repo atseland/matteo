@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 const EXAMPLE_PROMPTS = [
   {
     text: "Forklar den deriverte til en funksjon",
@@ -21,7 +23,7 @@ const EXAMPLE_PROMPTS = [
     ),
   },
   {
-    text: "Hvordan løser jeg integralet $\\int x^2 \\, dx$?",
+    text: "Hvordan løser jeg likningen e²ˣ = 5?",
     icon: (
       <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
         <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
@@ -29,7 +31,7 @@ const EXAMPLE_PROMPTS = [
     ),
   },
   {
-    text: "Forklar forskjellen mellom bestemt og ubestemt integral",
+    text: "Hvordan finner jeg grenseverdien når x går mot 2 i (x² − 4)/(x − 2)?",
     icon: (
       <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
         <line x1="8" y1="6" x2="21" y2="6" />
@@ -45,9 +47,28 @@ const EXAMPLE_PROMPTS = [
 
 type Props = {
   onPromptClick: (text: string) => void;
+  needsConnection?: boolean;
 };
 
-export function EmptyState({ onPromptClick }: Props) {
+export function EmptyState({ onPromptClick, needsConnection }: Props) {
+  if (needsConnection) {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-4 px-4 text-center">
+        <h2 className="text-2xl font-semibold tracking-tight">Koble til AI-kontoen din</h2>
+        <p className="max-w-md text-sm leading-relaxed text-[var(--text-secondary)]">
+          Mattelæreren bruker din egen AI-konto. Logg inn med ChatGPT, eller bruk en API-nøkkel
+          fra Gemini (gratis nivå), Anthropic eller OpenRouter.
+        </p>
+        <Link
+          href="/settings"
+          className="rounded-xl bg-[var(--text-primary)] px-4 py-2.5 text-sm font-medium text-[var(--surface)] hover:opacity-90"
+        >
+          Koble til
+        </Link>
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-8 px-4">
       <div className="text-center">

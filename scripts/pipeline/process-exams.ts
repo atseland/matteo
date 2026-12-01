@@ -1,36 +1,24 @@
 /**
- * RAG-005: Process exam PDFs into structured chunks using Claude Sonnet 4.5.
+ * Process exam PDFs into structured chunks with an LLM (via pi).
+ *
+ * pi sends text and images, so each PDF page is rendered to PNG first and the
+ * model reads the pages visually (which also captures figures and graphs).
  */
-import fs from "fs";
-import path from "path";
-import { generateObject } from "ai";
-import { gateway } from "ai";
+import fs from "node:fs";
+import path from "node:path";
+import type { ImageContent } from "@earendil-works/pi-ai";
+import { pdf } from "pdf-to-img";
 import {
-  EXAMS_RAW_DIR,
   EXAMS_PROCESSED_DIR,
-  CHUNKING_MODEL,
+  EXAMS_RAW_DIR,
+  PDF_RENDER_SCALE,
   RATE_LIMIT_DELAY_MS,
-} from "./config.js";
-import { examChunksSchema, type ExamChunk } from "./schemas.js";
+} from "./config";
+import { KOMPETANSEMAL } from "./competency-goals";
+import { generateStructured } from "./llm";
+import { examChunksSchema, type ExamChunk } from "./schemas";
 
-const KOMPETANSEMAL = `
-| Kode  | Kompetansemål |
-|-------|---------------|
-| R1-01 | planlegge og gjennomføre et selvstendig arbeid med reelle datasett knyttet til naturvitenskapelige temaer og forhold, og analysere og presentere funn |
-| R1-02 | forstå begrepene vekstfart, grenseverdi, derivasjon og kontinuitet, og bruke disse for å løse praktiske problemer |
-| R1-03 | bruke ulike strategier for å utforske og bestemme grenseverdier til funksjoner, og utforske og argumentere for anvendelser av grenseverdier |
-| R1-04 | bestemme den deriverte i et punkt geometrisk, algebraisk og ved numeriske metoder, og gi eksempler på funksjoner som ikke er deriverbare i gitte punkter |
-| R1-05 | analysere og tolke ulike funksjoner ved å bruke derivasjon |
-| R1-06 | anvende derivasjon til å analysere og tolke egne matematiske modeller av reelle datasett |
-| R1-07 | utforske og forstå regneregler for potenser og logaritmer, og bruke ulike strategier for å løse eksponentialligninger og logaritmeligninger |
-| R1-08 | modellere og analysere eksponentiell og logistisk vekst i reelle datasett |
-| R1-09 | gjøre rede for og argumentere for om en funksjon er kontinuerlig eller diskontinuerlig i et punkt i et definisjonsområde, og gi eksempler på anvendelser av diskontinuerlige funksjoner |
-| R1-10 | utforske, analysere og derivere ulike funksjoner og deres omvendte funksjoner, og gjøre rede for egenskaper til og sammenhenger mellom slike funksjoner |
-| R1-11 | anvende parameterframstillinger til linjer og bruke parameterframstillinger til å løse naturvitenskapelige problemer |
-| R1-12 | forstå begrepet vektor og regneregler for vektorer i planet, og bruke vektorer til å beregne ulike størrelser i planet |
-`.trim();
-
-const SYSTEM_PROMPT = `Du er en ekspert på norsk R1-matematikk. Analyser denne eksamens-PDF-en og konverter
+const SYSTEM_PROMPT = `Du er en ekspert på norsk R1-matematikk. Analyser denne eksamenen (sidene er vedlagt som bilder) og konverter
 den til strukturerte chunks.
 
 For hver oppgave, lag to chunks:
@@ -65,49 +53,32 @@ function parseExamFilename(filename: string): { year: number; semester: "V" | "H
   };
 }
 
+async function renderPages(filePath: string): Promise<ImageContent[]> {
+  const pages: ImageContent[] = [];
+  const document = await pdf(filePath, { scale: PDF_RENDER_SCALE });
+  for await (const page of document) {
+    pages.push({ type: "image", data: page.toString("base64"), mimeType: "image/png" });
+  }
+  return pages;
+}
+
 async function processExam(
   filePath: string,
-  metadata: { year: number; semester: "V" | "H" },
-  retries = 3
+  metadata: { year: number; semester: "V" | "H" }
 ): Promise<ExamChunk[]> {
-  const pdfBuffer = fs.readFileSync(filePath);
-
-  for (let attempt = 1; attempt <= retries; attempt++) {
-    try {
-      const { object } = await generateObject({
-        model: gateway(CHUNKING_MODEL),
-        schema: examChunksSchema,
-        system: SYSTEM_PROMPT,
-        messages: [
-          {
-            role: "user",
-            content: [
-              {
-                type: "text",
-                text: `Dette er R1-eksamen fra ${metadata.semester === "V" ? "vår" : "høst"} ${metadata.year}. Analyser PDF-en og produser strukturerte chunks.`,
-              },
-              {
-                type: "file",
-                mediaType: "application/pdf",
-                data: pdfBuffer,
-              },
-            ],
-          },
-        ],
-      });
-      return object.chunks;
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (attempt < retries && (msg.includes("429") || msg.includes("rate"))) {
-        const delay = RATE_LIMIT_DELAY_MS * Math.pow(2, attempt - 1);
-        console.warn(`    Rate limited, retrying in ${delay}ms...`);
-        await sleep(delay);
-        continue;
-      }
-      throw err;
-    }
-  }
-  throw new Error("Unreachable");
+  const pages = await renderPages(filePath);
+  const { chunks } = await generateStructured({
+    schema: examChunksSchema,
+    system: SYSTEM_PROMPT,
+    content: [
+      {
+        type: "text",
+        text: `Dette er R1-eksamen fra ${metadata.semester === "V" ? "vår" : "høst"} ${metadata.year} (${pages.length} sider, vedlagt som bilder). Analyser sidene og produser strukturerte chunks.`,
+      },
+      ...pages,
+    ],
+  });
+  return chunks;
 }
 
 export async function processExams(): Promise<void> {

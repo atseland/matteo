@@ -1,0 +1,88 @@
+import { z } from "zod";
+import {
+  createUserModels,
+  getProviderOption,
+  listConnectedProviders,
+  listSelectableModels,
+  PROVIDERS,
+  resolveChatModel,
+  setModelPreference,
+} from "@/lib/ai/providers";
+import { getUser, jsonError } from "@/lib/http";
+
+export type AiSettingsResponse = {
+  providers: {
+    id: string;
+    name: string;
+    description: string;
+    oauthLabel?: string;
+    apiKeyUrl: string;
+    apiKeyPlaceholder: string;
+    connection: "api_key" | "oauth" | null;
+    models: { id: string; name: string; vision: boolean }[];
+  }[];
+  selected: { providerId: string; modelId: string; name: string } | null;
+};
+
+/** Providers, connection status, selectable models and the active model. */
+export async function GET(request: Request) {
+  const user = await getUser(request.headers);
+  if (!user) return jsonError(401, "Unauthorized");
+
+  const models = createUserModels(user.id);
+  const connected = await listConnectedProviders(user.id);
+
+  const providers = await Promise.all(
+    PROVIDERS.map(async (provider) => {
+      const connection = connected.find((c) => c.providerId === provider.id)?.type ?? null;
+      const available = connection ? await listSelectableModels(models, provider) : [];
+      return {
+        id: provider.id,
+        name: provider.name,
+        description: provider.description,
+        oauthLabel: provider.oauthLabel,
+        apiKeyUrl: provider.apiKeyUrl,
+        apiKeyPlaceholder: provider.apiKeyPlaceholder,
+        connection,
+        models: available.map((m) => ({
+          id: m.id,
+          name: m.name,
+          vision: m.input.includes("image"),
+        })),
+      };
+    })
+  );
+
+  const active = await resolveChatModel(user.id, models);
+  const body: AiSettingsResponse = {
+    providers,
+    selected: active
+      ? { providerId: active.provider, modelId: active.id, name: active.name }
+      : null,
+  };
+  return Response.json(body);
+}
+
+const preferenceSchema = z.object({ providerId: z.string(), modelId: z.string() });
+
+/** Choose the model used for chat. */
+export async function PUT(request: Request) {
+  const user = await getUser(request.headers);
+  if (!user) return jsonError(401, "Unauthorized");
+
+  const parsed = preferenceSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return jsonError(400, "Ugyldig forespørsel.");
+  const { providerId, modelId } = parsed.data;
+
+  const provider = getProviderOption(providerId);
+  if (!provider) return jsonError(400, "Ukjent leverandør.");
+
+  const models = createUserModels(user.id);
+  const selectable = await listSelectableModels(models, provider);
+  if (!selectable.some((m) => m.id === modelId)) {
+    return jsonError(400, "Modellen er ikke tilgjengelig for kontoen din.");
+  }
+
+  await setModelPreference(user.id, { providerId, modelId });
+  return Response.json({ ok: true });
+}

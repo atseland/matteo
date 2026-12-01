@@ -1,201 +1,177 @@
-import { streamText, type UIMessage } from "ai";
-import { createClient } from "@/lib/supabase/server";
-import { chatModel, imageModel } from "@/lib/ai/models";
+import { randomUUID } from "node:crypto";
+import { createUIMessageStream, createUIMessageStreamResponse } from "ai";
+import { z } from "zod";
+import { friendlyModelError, toPiMessages } from "@/lib/ai/messages";
+import { createUserModels, getProviderOption, resolveChatModel } from "@/lib/ai/providers";
+import { AI_NOT_CONNECTED, type ChatUIMessage } from "@/lib/chat-types";
+import { getUser, jsonError, rateLimited } from "@/lib/http";
+import { assembleContext } from "@/lib/rag/context";
 import { hybridSearch } from "@/lib/rag/search";
-import { assembleContext, type Message } from "@/lib/rag/context";
-import { IMAGE_ANALYSIS_SYSTEM_PROMPT } from "@/lib/ai/image-analysis";
 import { checkRateLimit } from "@/lib/rate-limit";
+import {
+  getConversation,
+  insertMessage,
+  recentMessages,
+  setTitleIfDefault,
+  touchConversation,
+} from "@/lib/repo/conversations";
+import { getImage } from "@/lib/repo/images";
 import { sanitizeText, validateMessageLength } from "@/lib/validation";
 
-const CHAT_RATE_LIMIT = Number(process.env.CHAT_RATE_LIMIT ?? "30");
-const IMAGE_RATE_LIMIT = Number(process.env.IMAGE_RATE_LIMIT ?? "10");
+const CHAT_RATE_LIMIT = Number(process.env.CHAT_RATE_LIMIT ?? "60");
+const IMAGE_ONLY_PROMPT = "Analyser dette matematiske arbeidet.";
 
-function extractTextFromUIMessage(msg: UIMessage): string {
-  if (!msg.parts) return "";
-  return msg.parts
-    .filter((p) => p.type === "text")
-    .map((p) => p.text)
-    .join("");
-}
+const partSchema = z.looseObject({
+  type: z.string(),
+  text: z.string().optional(),
+  data: z.unknown().optional(),
+});
+
+/** The client sends only the newest message; history is read from the database. */
+const requestSchema = z.object({
+  conversationId: z.uuid(),
+  message: z.object({
+    role: z.literal("user"),
+    parts: z.array(partSchema).max(20),
+  }),
+});
+
+/** Error whose message is safe to show the student. */
+class UserFacingError extends Error {}
 
 export async function POST(request: Request) {
-  const supabase = await createClient();
+  const user = await getUser(request.headers);
+  if (!user) return jsonError(401, "Unauthorized");
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const parsed = requestSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return jsonError(400, "Ugyldig forespørsel.");
+  const { conversationId, message } = parsed.data;
 
-  if (!user) {
-    return new Response("Unauthorized", { status: 401 });
-  }
-
-  // Rate limit check
-  const rateLimitKey = `chat:${user.id}`;
-  const rateResult = checkRateLimit(rateLimitKey, CHAT_RATE_LIMIT);
-  if (!rateResult.allowed) {
-    return Response.json(
-      { error: `For mange meldinger. Prøv igjen om ${rateResult.retryAfterSeconds} sekunder.` },
-      { status: 429, headers: { "Retry-After": String(rateResult.retryAfterSeconds) } }
+  const limit = await checkRateLimit(`chat:${user.id}`, CHAT_RATE_LIMIT);
+  if (!limit.allowed) {
+    return rateLimited(
+      limit.retryAfterSeconds,
+      `Du har sendt mange meldinger. Prøv igjen om ${Math.ceil(limit.retryAfterSeconds / 60)} min.`
     );
   }
 
-  const body = await request.json();
-  const { conversationId, imageUrl } = body as {
-    conversationId?: string;
-    imageUrl?: string;
-  };
-  const clientMessages = body.messages as UIMessage[];
+  const conversation = await getConversation(user.id, conversationId);
+  if (!conversation) return jsonError(404, "Fant ikke samtalen.");
 
-  if (!conversationId) {
-    return new Response("Missing conversationId", { status: 400 });
-  }
-
-  // Extract latest user message text
-  const lastUserMessage = [...clientMessages]
-    .reverse()
-    .find((m) => m.role === "user");
-  if (!lastUserMessage) {
-    return new Response("No user message found", { status: 400 });
-  }
-
-  const rawText = extractTextFromUIMessage(lastUserMessage);
-  const userText = sanitizeText(rawText);
+  const rawText = message.parts
+    .filter((p) => p.type === "text")
+    .map((p) => p.text ?? "")
+    .join("");
+  const imagePart = message.parts.find((p) => p.type === "data-image");
+  const imageId = imagePart ? z.uuid().safeParse(imagePart.data).data : undefined;
+  if (imagePart && !imageId) return jsonError(400, "Ugyldig bilde.");
+  const userText = sanitizeText(rawText).trim();
 
   const lengthError = validateMessageLength(userText);
-  if (lengthError) {
-    return new Response(lengthError, { status: 400 });
+  if (lengthError) return jsonError(400, lengthError);
+
+  // Images are referenced by id and must belong to the user; the server loads the bytes.
+  const image = imageId ? await getImage(user.id, imageId) : null;
+  if (imageId && !image) return jsonError(404, "Fant ikke bildet.");
+  if (!userText && !image) return jsonError(400, "Meldingen er tom.");
+
+  const models = createUserModels(user.id);
+  const model = await resolveChatModel(user.id, models);
+  if (!model) {
+    return jsonError(
+      409,
+      "Koble til en AI-leverandør under Innstillinger før du starter.",
+      { code: AI_NOT_CONNECTED }
+    );
+  }
+  if (image && !model.input.includes("image")) {
+    return jsonError(
+      400,
+      `${model.name} kan ikke lese bilder. Velg en annen modell under Innstillinger.`
+    );
   }
 
-  // Verify conversation belongs to user
-  const { data: conversation } = await supabase
-    .from("conversations")
-    .select("id, title")
-    .eq("id", conversationId)
-    .eq("user_id", user.id)
-    .single();
-
-  if (!conversation) {
-    return new Response("Conversation not found", { status: 404 });
-  }
-
-  // Save user message to DB (with optional image URL)
-  await supabase.from("messages").insert({
-    conversation_id: conversationId,
+  const promptText = userText || IMAGE_ONLY_PROMPT;
+  await insertMessage({
+    conversationId,
     role: "user",
-    content: userText,
-    image_url: imageUrl ?? null,
+    content: promptText,
+    imageId: image?.id ?? null,
   });
+  await setTitleIfDefault(conversationId, userText || "Bildeanalyse");
 
-  // Auto-generate title from first user message
-  if (conversation.title === "Ny samtale" && userText) {
-    const title = userText.slice(0, 50) + (userText.length > 50 ? "..." : "");
-    await supabase
-      .from("conversations")
-      .update({ title })
-      .eq("id", conversationId);
-  }
-
-  // Route based on whether an image is present
-  if (imageUrl) {
-    const imageRateResult = checkRateLimit(`image:${user.id}`, IMAGE_RATE_LIMIT);
-    if (!imageRateResult.allowed) {
-      return Response.json(
-        { error: `For mange bildeopplastinger. Prøv igjen om ${imageRateResult.retryAfterSeconds} sekunder.` },
-        { status: 429, headers: { "Retry-After": String(imageRateResult.retryAfterSeconds) } }
-      );
-    }
-    return handleImageChat(supabase, conversationId, userText, imageUrl);
-  }
-
-  return handleTextChat(supabase, conversationId, userText);
-}
-
-async function handleTextChat(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  conversationId: string,
-  userText: string
-) {
-  // Get conversation history from DB
-  const { data: historyRows } = await supabase
-    .from("messages")
-    .select("role, content")
-    .eq("conversation_id", conversationId)
-    .order("created_at", { ascending: true })
-    .limit(20);
-
-  const history: Message[] = (historyRows ?? []).map((m) => ({
-    role: m.role as "user" | "assistant",
+  const history = (await recentMessages(conversationId, 10)).map((m) => ({
+    role: m.role,
     content: m.content,
   }));
-
-  // RAG: hybrid search
-  const chunks = await hybridSearch(userText, 5);
-  const { system, messages } = assembleContext(chunks, history);
-
+  const chunks = userText ? await hybridSearch(userText, 5) : [];
+  const { system, messages } = assembleContext(chunks, history, {
+    mode: image ? "image" : "text",
+  });
   const sources = chunks.map((c) => ({
     id: c.id,
     chapter: c.chapter,
     topic: c.topic,
     content_type: c.content_type,
   }));
+  const providerName = getProviderOption(model.provider)?.name ?? model.provider;
+  const modelLabel = `${model.provider}/${model.id}`;
 
-  const result = streamText({
-    model: chatModel,
-    system,
-    messages: messages.map((m) => ({ role: m.role, content: m.content })),
-    async onFinish({ text }) {
-      await supabase.from("messages").insert({
-        conversation_id: conversationId,
-        role: "assistant",
-        content: text,
-        sources,
-      });
-      await supabase
-        .from("conversations")
-        .update({ updated_at: new Date().toISOString() })
-        .eq("id", conversationId);
+  const stream = createUIMessageStream<ChatUIMessage>({
+    async execute({ writer }) {
+      writer.write({ type: "data-model", data: modelLabel });
+      if (sources.length > 0) writer.write({ type: "data-sources", data: sources });
+
+      const textId = randomUUID();
+      let answer = "";
+      let failure: string | undefined;
+
+      try {
+        const events = models.streamSimple(
+          model,
+          {
+            systemPrompt: system,
+            messages: toPiMessages(messages, model, image ? { data: image.data, mimeType: image.mime_type } : undefined),
+          },
+          { reasoning: model.reasoning ? "medium" : undefined, signal: request.signal }
+        );
+
+        for await (const event of events) {
+          if (event.type === "text_delta") {
+            if (!answer) writer.write({ type: "text-start", id: textId });
+            answer += event.delta;
+            writer.write({ type: "text-delta", id: textId, delta: event.delta });
+          } else if (event.type === "error" && event.reason !== "aborted") {
+            failure = event.error.errorMessage;
+          }
+        }
+      } catch (error) {
+        failure = error instanceof Error ? error.message : String(error);
+      } finally {
+        if (answer) {
+          writer.write({ type: "text-end", id: textId });
+          await insertMessage({
+            conversationId,
+            role: "assistant",
+            content: answer,
+            sources,
+            model: modelLabel,
+          });
+        }
+        await touchConversation(conversationId);
+      }
+
+      if (failure && !answer) {
+        console.error(`[chat] ${model.provider}/${model.id} failed:`, failure);
+        throw new UserFacingError(friendlyModelError(failure, providerName));
+      }
+    },
+    onError(error) {
+      return error instanceof UserFacingError
+        ? error.message
+        : "Noe gikk galt. Prøv igjen.";
     },
   });
 
-  return result.toUIMessageStreamResponse();
-}
-
-async function handleImageChat(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  conversationId: string,
-  userText: string,
-  imageUrl: string
-) {
-  const result = streamText({
-    model: imageModel,
-    system: IMAGE_ANALYSIS_SYSTEM_PROMPT,
-    messages: [
-      {
-        role: "user",
-        content: [
-          {
-            type: "image",
-            image: new URL(imageUrl),
-          },
-          {
-            type: "text",
-            text: userText || "Analyser dette matematiske arbeidet.",
-          },
-        ],
-      },
-    ],
-    async onFinish({ text }) {
-      await supabase.from("messages").insert({
-        conversation_id: conversationId,
-        role: "assistant",
-        content: text,
-      });
-      await supabase
-        .from("conversations")
-        .update({ updated_at: new Date().toISOString() })
-        .eq("id", conversationId);
-    },
-  });
-
-  return result.toUIMessageStreamResponse();
+  return createUIMessageStreamResponse({ stream });
 }

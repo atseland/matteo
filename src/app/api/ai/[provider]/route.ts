@@ -1,0 +1,36 @@
+import { z } from "zod";
+import { PgCredentialStore } from "@/lib/ai/credential-store";
+import { getProviderOption } from "@/lib/ai/providers";
+import { getUser, jsonError } from "@/lib/http";
+
+const apiKeySchema = z.object({ apiKey: z.string().trim().min(10).max(500) });
+
+/** Save an API key for a provider (replaces any existing credential). */
+export async function PUT(request: Request, ctx: RouteContext<"/api/ai/[provider]">) {
+  const user = await getUser(request.headers);
+  if (!user) return jsonError(401, "Unauthorized");
+
+  const { provider: providerId } = await ctx.params;
+  if (!getProviderOption(providerId)) return jsonError(404, "Ukjent leverandør.");
+
+  const parsed = apiKeySchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return jsonError(400, "API-nøkkelen ser ikke gyldig ut.");
+
+  await new PgCredentialStore(user.id).modify(providerId, async () => ({
+    type: "api_key",
+    key: parsed.data.apiKey,
+  }));
+  return Response.json({ ok: true });
+}
+
+/** Disconnect a provider: deletes the stored key or OAuth tokens. */
+export async function DELETE(request: Request, ctx: RouteContext<"/api/ai/[provider]">) {
+  const user = await getUser(request.headers);
+  if (!user) return jsonError(401, "Unauthorized");
+
+  const { provider: providerId } = await ctx.params;
+  if (!getProviderOption(providerId)) return jsonError(404, "Ukjent leverandør.");
+
+  await new PgCredentialStore(user.id).delete(providerId);
+  return Response.json({ ok: true });
+}

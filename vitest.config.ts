@@ -1,17 +1,20 @@
-import { defineConfig } from "vitest/config";
+import path from "node:path";
 import react from "@vitejs/plugin-react";
-import path from "path";
+import { loadEnv } from "vite";
+import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   plugins: [react()],
   test: {
-    environment: "jsdom",
+    environment: "node",
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
+    // Loads .env / .env.local, so database tests find DATABASE_URL.
+    env: loadEnv("test", process.cwd(), ""),
   },
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./src"),
+      "@": path.resolve(import.meta.dirname, "./src"),
     },
   },
 });

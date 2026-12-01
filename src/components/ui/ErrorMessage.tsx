@@ -1,33 +1,32 @@
-"use client";
+import Link from "next/link";
+
+type Action = { label: string; href: string } | { label: string; onClick: () => void };
 
 type Props = {
   message: string;
-  onRetry?: () => void;
+  action?: Action;
 };
 
-export function ErrorMessage({ message, onRetry }: Props) {
+export function ErrorMessage({ message, action }: Props) {
+  const actionClass =
+    "shrink-0 rounded-lg bg-[var(--error)] px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-red-600";
+
   return (
     <div
-      className="flex items-center gap-3 rounded-2xl border px-4 py-3"
-      style={{
-        borderColor: "#fecaca",
-        background: "var(--error-bg)",
-      }}
+      role="alert"
+      className="flex items-center gap-3 rounded-2xl border border-red-200 bg-[var(--error-bg)] px-4 py-3"
     >
-      <p className="flex-1 text-sm" style={{ color: "#b91c1c" }}>
-        {message}
-      </p>
-      {onRetry && (
-        <button
-          onClick={onRetry}
-          className="shrink-0 rounded-lg px-3 py-1.5 text-sm font-medium text-white transition-colors"
-          style={{ background: "var(--error)" }}
-          onMouseEnter={(e) => (e.currentTarget.style.background = "#dc2626")}
-          onMouseLeave={(e) => (e.currentTarget.style.background = "var(--error)")}
-        >
-          Prøv igjen
-        </button>
-      )}
+      <p className="flex-1 text-sm text-red-700">{message}</p>
+      {action &&
+        ("href" in action ? (
+          <Link href={action.href} className={actionClass}>
+            {action.label}
+          </Link>
+        ) : (
+          <button type="button" onClick={action.onClick} className={actionClass}>
+            {action.label}
+          </button>
+        ))}
     </div>
   );
 }

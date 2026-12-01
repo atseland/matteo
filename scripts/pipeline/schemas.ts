@@ -1,5 +1,5 @@
 /**
- * Zod schemas for structured LLM output — used with generateObject.
+ * Zod schemas for structured LLM output (validated after the model call).
  */
 import { z } from "zod";
 

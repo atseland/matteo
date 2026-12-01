@@ -1,45 +1,13 @@
-import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { getUser, isUuid, jsonError } from "@/lib/http";
+import { getConversation, listMessages } from "@/lib/repo/conversations";
 
-export async function GET(
-  _request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  const { id } = await params;
-  const supabase = await createClient();
+export async function GET(request: Request, ctx: RouteContext<"/api/conversations/[id]/messages">) {
+  const user = await getUser(request.headers);
+  if (!user) return jsonError(401, "Unauthorized");
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { id } = await ctx.params;
+  if (!isUuid(id) || !(await getConversation(user.id, id))) {
+    return jsonError(404, "Conversation not found");
   }
-
-  // Verify conversation belongs to user
-  const { data: conversation } = await supabase
-    .from("conversations")
-    .select("id")
-    .eq("id", id)
-    .eq("user_id", user.id)
-    .single();
-
-  if (!conversation) {
-    return NextResponse.json(
-      { error: "Conversation not found" },
-      { status: 404 }
-    );
-  }
-
-  const { data, error } = await supabase
-    .from("messages")
-    .select("*")
-    .eq("conversation_id", id)
-    .order("created_at", { ascending: true });
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-
-  return NextResponse.json(data);
+  return Response.json(await listMessages(user.id, id));
 }

@@ -1,16 +1,17 @@
 /**
- * RAG-007: Orchestrate the full content pipeline.
+ * Orchestrate the full content pipeline.
  *
  * Steps:
  *   1. Strip HTML (clean base64 from curriculum chapters)
  *   2. Process curriculum (HTML → structured chunks via LLM)
  *   3. Process exams (PDF → structured chunks via LLM)
- *   4. Embed and load (generate embeddings + insert into Supabase)
+ *   4. Embed and load (local embeddings + insert into Postgres)
  */
-import { stripHtml } from "./strip-html.js";
-import { processCurriculum } from "./process-curriculum.js";
-import { processExams } from "./process-exams.js";
-import { embedAndLoad } from "./embed-and-load.js";
+import "../env";
+import { embedAndLoad } from "./embed-and-load";
+import { processCurriculum } from "./process-curriculum";
+import { processExams } from "./process-exams";
+import { stripHtml } from "./strip-html";
 
 async function main() {
   console.log("=== Math-RAG Content Pipeline ===");

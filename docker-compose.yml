@@ -1,0 +1,31 @@
+# Local development services. Runs fine on OrbStack or Docker Desktop.
+#   docker compose up -d
+services:
+  db:
+    image: pgvector/pgvector:pg18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: mattelaereren
+      POSTGRES_PASSWORD: mattelaereren
+      POSTGRES_DB: mattelaereren
+    ports:
+      - "5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mattelaereren -d mattelaereren"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Catches outgoing e-mail (password reset) in development.
+  # Web UI: http://localhost:8025
+  mail:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+volumes:
+  db-data:

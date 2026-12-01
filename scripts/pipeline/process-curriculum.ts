@@ -1,33 +1,12 @@
 /**
- * RAG-004: Process cleaned HTML chapters into structured chunks using Claude Sonnet 4.5.
+ * Process cleaned HTML chapters into structured chunks with an LLM (via pi).
  */
-import fs from "fs";
-import path from "path";
-import { generateObject } from "ai";
-import { gateway } from "ai";
-import {
-  CURRICULUM_PROCESSED_DIR,
-  CHUNKING_MODEL,
-  RATE_LIMIT_DELAY_MS,
-} from "./config.js";
-import { chapterChunksSchema, type CurriculumChunk } from "./schemas.js";
-
-const KOMPETANSEMAL = `
-| Kode  | Kompetansemål |
-|-------|---------------|
-| R1-01 | planlegge og gjennomføre et selvstendig arbeid med reelle datasett knyttet til naturvitenskapelige temaer og forhold, og analysere og presentere funn |
-| R1-02 | forstå begrepene vekstfart, grenseverdi, derivasjon og kontinuitet, og bruke disse for å løse praktiske problemer |
-| R1-03 | bruke ulike strategier for å utforske og bestemme grenseverdier til funksjoner, og utforske og argumentere for anvendelser av grenseverdier |
-| R1-04 | bestemme den deriverte i et punkt geometrisk, algebraisk og ved numeriske metoder, og gi eksempler på funksjoner som ikke er deriverbare i gitte punkter |
-| R1-05 | analysere og tolke ulike funksjoner ved å bruke derivasjon |
-| R1-06 | anvende derivasjon til å analysere og tolke egne matematiske modeller av reelle datasett |
-| R1-07 | utforske og forstå regneregler for potenser og logaritmer, og bruke ulike strategier for å løse eksponentialligninger og logaritmeligninger |
-| R1-08 | modellere og analysere eksponentiell og logistisk vekst i reelle datasett |
-| R1-09 | gjøre rede for og argumentere for om en funksjon er kontinuerlig eller diskontinuerlig i et punkt i et definisjonsområde, og gi eksempler på anvendelser av diskontinuerlige funksjoner |
-| R1-10 | utforske, analysere og derivere ulike funksjoner og deres omvendte funksjoner, og gjøre rede for egenskaper til og sammenhenger mellom slike funksjoner |
-| R1-11 | anvende parameterframstillinger til linjer og bruke parameterframstillinger til å løse naturvitenskapelige problemer |
-| R1-12 | forstå begrepet vektor og regneregler for vektorer i planet, og bruke vektorer til å beregne ulike størrelser i planet |
-`.trim();
+import fs from "node:fs";
+import path from "node:path";
+import { CURRICULUM_PROCESSED_DIR, RATE_LIMIT_DELAY_MS } from "./config";
+import { KOMPETANSEMAL } from "./competency-goals";
+import { generateStructured } from "./llm";
+import { chapterChunksSchema, type CurriculumChunk } from "./schemas";
 
 const SYSTEM_PROMPT = `Du er en ekspert på norsk R1-matematikk. Analyser dette HTML-kapitlet fra en R1-lærebok
 og del innholdet opp i semantiske chunks.
@@ -52,33 +31,14 @@ VIKTIG:
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function processChapter(
-  filePath: string,
-  retries = 3
-): Promise<CurriculumChunk[]> {
+async function processChapter(filePath: string): Promise<CurriculumChunk[]> {
   const html = fs.readFileSync(filePath, "utf-8");
-
-  for (let attempt = 1; attempt <= retries; attempt++) {
-    try {
-      const { object } = await generateObject({
-        model: gateway(CHUNKING_MODEL),
-        schema: chapterChunksSchema,
-        system: SYSTEM_PROMPT,
-        prompt: html,
-      });
-      return object.chunks;
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (attempt < retries && (msg.includes("429") || msg.includes("rate"))) {
-        const delay = RATE_LIMIT_DELAY_MS * Math.pow(2, attempt - 1);
-        console.warn(`    Rate limited, retrying in ${delay}ms...`);
-        await sleep(delay);
-        continue;
-      }
-      throw err;
-    }
-  }
-  throw new Error("Unreachable");
+  const { chunks } = await generateStructured({
+    schema: chapterChunksSchema,
+    system: SYSTEM_PROMPT,
+    content: [{ type: "text", text: html }],
+  });
+  return chunks;
 }
 
 export async function processCurriculum(): Promise<void> {

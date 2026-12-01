@@ -1,14 +1,22 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Sidebar } from "@/components/chat/Sidebar";
+import { createConversation } from "@/lib/client/conversations";
 
 export default function ChatLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  async function handleNewConversation() {
+    const conversation = await createConversation();
+    if (conversation) router.push(`/chat/${conversation.id}`);
+  }
 
   return (
     <div className="flex h-screen overflow-hidden">
@@ -36,6 +44,7 @@ export default function ChatLayout({
         <div className="flex items-center gap-3 px-3 py-2.5 md:hidden">
           <button
             onClick={() => setSidebarOpen(true)}
+            aria-label="Åpne meny"
             className="flex h-10 w-10 items-center justify-center rounded-lg text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-secondary)]"
           >
             <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -45,12 +54,9 @@ export default function ChatLayout({
           </button>
           <h1 className="text-sm font-medium text-[var(--text-primary)]">Mattelæreren</h1>
 
-          {/* New chat on mobile */}
           <button
-            onClick={() => {
-              // Navigate to create new chat
-              window.location.href = "/chat";
-            }}
+            onClick={handleNewConversation}
+            aria-label="Ny samtale"
             className="ml-auto flex h-10 w-10 items-center justify-center rounded-lg text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-secondary)]"
           >
             <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">

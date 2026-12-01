@@ -1,11 +1,11 @@
 "use client";
 
 import { useRef } from "react";
-import { validateImageFile, type UploadError } from "@/lib/storage/upload";
+import { validateImageFile, type ImageValidationError } from "@/lib/images";
 
 type Props = {
   onFileSelect: (file: File) => void;
-  onError: (error: UploadError) => void;
+  onError: (error: ImageValidationError) => void;
   disabled?: boolean;
 };
 
@@ -34,7 +34,7 @@ export function ImageUpload({ onFileSelect, onError, disabled }: Props) {
       <input
         ref={inputRef}
         type="file"
-        accept="image/jpeg,image/png,image/*"
+        accept="image/jpeg,image/png,image/webp"
         onChange={handleChange}
         className="hidden"
       />
@@ -55,6 +55,7 @@ export function ImageUpload({ onFileSelect, onError, disabled }: Props) {
           e.currentTarget.style.color = "var(--text-tertiary)";
         }}
         title="Last opp bilde"
+        aria-label="Last opp bilde"
       >
         <svg
           xmlns="http://www.w3.org/2000/svg"

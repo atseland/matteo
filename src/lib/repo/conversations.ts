@@ -1,0 +1,127 @@
+import { query, queryOne } from "@/lib/db";
+
+/**
+ * Data access for conversations and messages. Every function takes the
+ * authenticated user's id and filters on it, which is how access control is
+ * enforced now that there is no Supabase RLS.
+ */
+
+export type Conversation = {
+  id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type MessageSource = {
+  id: string;
+  chapter: string;
+  topic: string;
+  content_type: string;
+};
+
+export type StoredMessage = {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  sources: MessageSource[];
+  image_id: string | null;
+  model: string | null;
+  created_at: string;
+};
+
+export const DEFAULT_TITLE = "Ny samtale";
+
+export function listConversations(userId: string) {
+  return query<Conversation>(
+    `SELECT id, title, created_at, updated_at FROM conversations
+     WHERE user_id = $1 ORDER BY updated_at DESC`,
+    [userId]
+  );
+}
+
+export function getConversation(userId: string, conversationId: string) {
+  return queryOne<Conversation>(
+    `SELECT id, title, created_at, updated_at FROM conversations
+     WHERE id = $1 AND user_id = $2`,
+    [conversationId, userId]
+  );
+}
+
+export async function createConversation(userId: string) {
+  const row = await queryOne<Conversation>(
+    `INSERT INTO conversations (user_id) VALUES ($1)
+     RETURNING id, title, created_at, updated_at`,
+    [userId]
+  );
+  return row!;
+}
+
+/** Returns true when a conversation was deleted. Messages cascade. */
+export async function deleteConversation(userId: string, conversationId: string) {
+  const rows = await query(
+    "DELETE FROM conversations WHERE id = $1 AND user_id = $2 RETURNING id",
+    [conversationId, userId]
+  );
+  return rows.length > 0;
+}
+
+/** Set the title from the first user message, if it still has the default. */
+export async function setTitleIfDefault(conversationId: string, text: string) {
+  const title = text.length > 50 ? `${text.slice(0, 50)}...` : text;
+  await query(
+    "UPDATE conversations SET title = $2 WHERE id = $1 AND title = $3",
+    [conversationId, title, DEFAULT_TITLE]
+  );
+}
+
+export async function touchConversation(conversationId: string) {
+  await query("UPDATE conversations SET updated_at = now() WHERE id = $1", [
+    conversationId,
+  ]);
+}
+
+/** Messages for a conversation the user owns, oldest first. */
+export function listMessages(userId: string, conversationId: string) {
+  return query<StoredMessage>(
+    `SELECT m.id, m.role, m.content, m.sources, m.image_id, m.model, m.created_at
+     FROM messages m
+     JOIN conversations c ON c.id = m.conversation_id
+     WHERE m.conversation_id = $1 AND c.user_id = $2
+     ORDER BY m.created_at ASC`,
+    [conversationId, userId]
+  );
+}
+
+/** The most recent `limit` messages, returned oldest first. */
+export async function recentMessages(conversationId: string, limit: number) {
+  const rows = await query<StoredMessage>(
+    `SELECT id, role, content, sources, image_id, model, created_at FROM messages
+     WHERE conversation_id = $1 ORDER BY created_at DESC LIMIT $2`,
+    [conversationId, limit]
+  );
+  return rows.reverse();
+}
+
+export async function insertMessage(message: {
+  conversationId: string;
+  role: "user" | "assistant";
+  content: string;
+  sources?: MessageSource[];
+  imageId?: string | null;
+  model?: string | null;
+}) {
+  const row = await queryOne<{ id: string }>(
+    `INSERT INTO messages (conversation_id, role, content, sources, image_id, model)
+     VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+    [
+      message.conversationId,
+      message.role,
+      message.content,
+      JSON.stringify(message.sources ?? []),
+      message.imageId ?? null,
+      message.model ?? null,
+    ]
+  );
+  return row!.id;
+}

@@ -2,10 +2,10 @@
  * RAG-003: Strip base64 images, CSS, scripts from HTML chapter files.
  * Outputs clean HTML to data/processed/R1/curriculum/.
  */
-import fs from "fs";
-import path from "path";
+import fs from "node:fs";
+import path from "node:path";
 import * as cheerio from "cheerio";
-import { CURRICULUM_RAW_DIR, CURRICULUM_PROCESSED_DIR } from "./config.js";
+import { CURRICULUM_RAW_DIR, CURRICULUM_PROCESSED_DIR } from "./config";
 
 function stripBase64FromHtml(html: string): string {
   const $ = cheerio.load(html);

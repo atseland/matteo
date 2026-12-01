@@ -1,98 +1,57 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
-import Link from "next/link";
-import { signup } from "../actions";
+import { AuthCard, Field, FormError, SubmitButton, TextLink } from "@/components/auth/AuthCard";
+import { authClient, authErrorMessage } from "@/lib/auth-client";
 
 export default function SignupPage() {
+  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const [emailSent, setEmailSent] = useState(false);
 
   async function handleSubmit(formData: FormData) {
     setPending(true);
     setError(null);
-    const result = await signup(formData);
-    if (result?.error) {
-      setError(result.error);
+    const email = String(formData.get("email"));
+    const { error } = await authClient.signUp.email({
+      email,
+      password: String(formData.get("password")),
+      name: email.split("@")[0],
+    });
+    if (error) {
+      setError(authErrorMessage(error));
       setPending(false);
-    } else if (result?.success) {
-      setEmailSent(true);
-      setPending(false);
+      return;
     }
-  }
-
-  if (emailSent) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <div className="w-full max-w-sm space-y-4 px-4 py-8 sm:p-8 text-center">
-          <h1 className="text-2xl font-bold">Sjekk e-posten din</h1>
-          <p className="text-gray-600">
-            Vi har sendt deg en bekreftelseslenke. Klikk på lenken i e-posten
-            for å aktivere kontoen din.
-          </p>
-          <p className="text-sm text-gray-500">
-            Sjekk søppelpost-mappen hvis du ikke finner e-posten.
-          </p>
-          <Link href="/login" className="inline-block text-blue-600 hover:underline text-sm">
-            Tilbake til innlogging
-          </Link>
-        </div>
-      </div>
-    );
+    // New users connect an AI provider before their first chat.
+    router.replace("/settings?welcome=1");
+    router.refresh();
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center">
-      <div className="w-full max-w-sm space-y-6 px-4 py-8 sm:p-8">
-        <h1 className="text-2xl font-bold">Registrer deg</h1>
-
-        <form action={handleSubmit} className="space-y-4">
-          <div>
-            <label htmlFor="email" className="block text-sm font-medium">
-              E-post
-            </label>
-            <input
-              id="email"
-              name="email"
-              type="email"
-              required
-              className="mt-1 w-full rounded border px-3 py-2"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="password" className="block text-sm font-medium">
-              Passord
-            </label>
-            <input
-              id="password"
-              name="password"
-              type="password"
-              required
-              minLength={6}
-              className="mt-1 w-full rounded border px-3 py-2"
-            />
-          </div>
-
-          {error && <p className="text-sm text-red-600">{error}</p>}
-
-          <button
-            type="submit"
-            disabled={pending}
-            className="w-full rounded bg-blue-600 py-2 text-white hover:bg-blue-700 disabled:opacity-50"
-          >
-            {pending ? "Registrerer..." : "Registrer deg"}
-          </button>
-        </form>
-
-        <p className="text-center text-sm text-gray-600">
-          Har du allerede konto?{" "}
-          <Link href="/login" className="text-blue-600 hover:underline">
-            Logg inn
-          </Link>
+    <AuthCard
+      title="Registrer deg"
+      subtitle="Mattelæreren bruker din egen AI-konto (ChatGPT, Gemini m.fl.). Du kobler den til etter at du har registrert deg."
+      footer={
+        <p>
+          Har du allerede konto? <TextLink href="/login">Logg inn</TextLink>
         </p>
-      </div>
-    </div>
+      }
+    >
+      <form action={handleSubmit} className="space-y-4">
+        <Field label="E-post" name="email" type="email" autoComplete="email" required />
+        <Field
+          label="Passord"
+          name="password"
+          type="password"
+          autoComplete="new-password"
+          minLength={8}
+          required
+        />
+        <FormError message={error} />
+        <SubmitButton pending={pending}>{pending ? "Registrerer..." : "Registrer deg"}</SubmitButton>
+      </form>
+    </AuthCard>
   );
 }

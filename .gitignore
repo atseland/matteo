@@ -47,4 +47,9 @@ data/processed/
 
 # Copyrighted source content and data generated from it
 data/raw/
-supabase/seed.sql
+
+# Local model cache (embeddings)
+.cache/
+
+# pi credentials created by `npm run pipeline:login`
+auth.json

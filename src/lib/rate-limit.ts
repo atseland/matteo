@@ -1,61 +1,57 @@
-/** Simple in-memory sliding window rate limiter. */
+import { queryOne } from "@/lib/db";
 
-type WindowEntry = {
-  timestamps: number[];
-};
-
-const store = new Map<string, WindowEntry>();
-
-// Clean up old entries periodically (every 5 minutes)
-if (typeof setInterval !== "undefined") {
-  setInterval(() => {
-    const now = Date.now();
-    for (const [key, entry] of store) {
-      entry.timestamps = entry.timestamps.filter(
-        (t) => now - t < 3600_000
-      );
-      if (entry.timestamps.length === 0) {
-        store.delete(key);
-      }
-    }
-  }, 300_000);
-}
-
-type RateLimitResult =
+export type RateLimitResult =
   | { allowed: true }
   | { allowed: false; retryAfterSeconds: number };
 
+/** Start of the fixed window that `now` falls into. */
+export function windowStart(now: number, windowMs: number): number {
+  return Math.floor(now / windowMs) * windowMs;
+}
+
+/** Seconds until the window that started at `start` ends (at least 1). */
+export function secondsUntilReset(
+  now: number,
+  start: number,
+  windowMs: number
+): number {
+  return Math.max(1, Math.ceil((start + windowMs - now) / 1000));
+}
+
 /**
- * Check if a request is within the rate limit.
- * @param key - Unique identifier (e.g., `chat:${userId}`)
+ * Fixed-window rate limiter backed by Postgres, so the limit holds across
+ * server instances and restarts. One atomic upsert per check.
+ *
+ * @param key - Unique identifier, e.g. `chat:${userId}`
  * @param limit - Max requests per window
  * @param windowMs - Window size in milliseconds (default 1 hour)
  */
-export function checkRateLimit(
+export async function checkRateLimit(
   key: string,
   limit: number,
-  windowMs = 3600_000
-): RateLimitResult {
+  windowMs = 3_600_000
+): Promise<RateLimitResult> {
   const now = Date.now();
-  let entry = store.get(key);
+  const start = windowStart(now, windowMs);
 
-  if (!entry) {
-    entry = { timestamps: [] };
-    store.set(key, entry);
+  const row = await queryOne<{ count: number }>(
+    `INSERT INTO rate_limits (key, window_start, count)
+     VALUES ($1, to_timestamp($2 / 1000.0), 1)
+     ON CONFLICT (key, window_start)
+     DO UPDATE SET count = rate_limits.count + 1
+     RETURNING count`,
+    [key, start]
+  );
+
+  // Opportunistic cleanup of old windows (cheap with the primary key index).
+  if (Math.random() < 0.01) {
+    void queryOne(
+      "DELETE FROM rate_limits WHERE window_start < now() - interval '1 day'"
+    ).catch(() => {});
   }
 
-  // Remove timestamps outside the window
-  entry.timestamps = entry.timestamps.filter((t) => now - t < windowMs);
-
-  if (entry.timestamps.length >= limit) {
-    const oldestInWindow = entry.timestamps[0];
-    const retryAfterMs = oldestInWindow + windowMs - now;
-    return {
-      allowed: false,
-      retryAfterSeconds: Math.ceil(retryAfterMs / 1000),
-    };
+  if (row && row.count > limit) {
+    return { allowed: false, retryAfterSeconds: secondsUntilReset(now, start, windowMs) };
   }
-
-  entry.timestamps.push(now);
   return { allowed: true };
 }

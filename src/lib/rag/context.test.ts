@@ -48,9 +48,15 @@ describe("assembleContext", () => {
       content: `Message ${i}`,
     }));
 
-    const { messages } = assembleContext([], history, 10);
+    const { messages } = assembleContext([], history, { maxHistoryMessages: 10 });
     expect(messages.length).toBe(10);
     expect(messages[0].content).toBe("Message 10");
+  });
+
+  it("uses the image prompt in image mode", () => {
+    const { system } = assembleContext([mockChunk], [], { mode: "image" });
+    expect(system).toContain("lastet opp et bilde");
+    expect(system).toContain("Kjerneregelen");
   });
 
   it("handles empty chunks gracefully", () => {

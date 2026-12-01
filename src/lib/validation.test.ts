@@ -2,34 +2,29 @@ import { describe, it, expect } from "vitest";
 import { sanitizeText, validateMessageLength } from "./validation";
 
 describe("sanitizeText", () => {
-  it("strips HTML tags", () => {
-    expect(sanitizeText("hello <script>alert('xss')</script> world")).toBe(
-      "hello alert('xss') world"
-    );
+  it("keeps inequalities intact", () => {
+    expect(sanitizeText("Løs x < 3 og y > 2")).toBe("Løs x < 3 og y > 2");
+    expect(sanitizeText("a<b>c")).toBe("a<b>c");
   });
 
-  it("strips nested HTML tags", () => {
-    expect(sanitizeText("<div><b>bold</b></div>")).toBe("bold");
+  it("keeps text that looks like HTML (rendered as plain text later)", () => {
+    expect(sanitizeText("<b>fet</b>")).toBe("<b>fet</b>");
   });
 
   it("preserves LaTeX notation", () => {
     expect(sanitizeText("$x^2 + y^2 = r^2$")).toBe("$x^2 + y^2 = r^2$");
   });
 
-  it("preserves Norwegian characters", () => {
-    expect(sanitizeText("Hva er den deriverte av æøå?")).toBe(
-      "Hva er den deriverte av æøå?"
-    );
+  it("preserves Norwegian characters, newlines and tabs", () => {
+    expect(sanitizeText("Hva er æøå?\n\tSvar")).toBe("Hva er æøå?\n\tSvar");
+  });
+
+  it("removes control characters", () => {
+    expect(sanitizeText("a\u0000b\u0007c\u007F")).toBe("abc");
   });
 
   it("returns empty string for empty input", () => {
     expect(sanitizeText("")).toBe("");
-  });
-
-  it("preserves math angle brackets in context", () => {
-    // This is a known trade-off: < and > in math like "x < 5" are fine
-    // since they aren't part of an HTML tag pattern
-    expect(sanitizeText("Løs x < 5")).toBe("Løs x < 5");
   });
 });
 

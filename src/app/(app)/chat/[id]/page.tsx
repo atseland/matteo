@@ -2,211 +2,174 @@
 
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
+import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useState, useMemo, useRef, useCallback } from "react";
-import { MessageList } from "@/components/chat/MessageList";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ChatInput } from "@/components/chat/ChatInput";
 import { EmptyState } from "@/components/chat/EmptyState";
+import { MessageList } from "@/components/chat/MessageList";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
-import { uploadImage } from "@/lib/storage/upload";
-
-type DbMessage = {
-  id: string;
-  role: "user" | "assistant";
-  content: string;
-  image_url?: string;
-  sources?: {
-    id: string;
-    chapter: string;
-    topic: string;
-    content_type: string;
-  }[];
-};
+import { AI_NOT_CONNECTED, type ChatUIMessage } from "@/lib/chat-types";
+import {
+  notifyConversationsChanged,
+  parseChatError,
+  toUIMessage,
+} from "@/lib/client/conversations";
+import type { StoredMessage } from "@/lib/repo/conversations";
 
 export default function ChatConversationPage() {
-  const { id: conversationId } = useParams<{ id: string }>();
-  const [dbMessages, setDbMessages] = useState<DbMessage[]>([]);
-  const [loaded, setLoaded] = useState(false);
-  const initializedRef = useRef(false);
+  const { id } = useParams<{ id: string }>();
+  const [initial, setInitial] = useState<{ id: string; messages: ChatUIMessage[] } | null>(null);
+  const [notFound, setNotFound] = useState(false);
 
-  // Image upload state
-  const [pendingImageUrl, setPendingImageUrl] = useState<string | null>(null);
-  const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
-  const [uploading, setUploading] = useState(false);
-
-  // Use a ref for the transport body so we can include imageUrl dynamically
-  const transportBodyRef = useRef<Record<string, unknown>>({ conversationId });
-  transportBodyRef.current.conversationId = conversationId;
-
-  const transport = useMemo(
-    () =>
-      new DefaultChatTransport({
-        api: "/api/chat",
-        body: transportBodyRef.current,
-      }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- body is a mutable ref, recreate on conversationId change
-    [conversationId]
-  );
-
-  const { messages, sendMessage, setMessages, status, error } = useChat({
-    transport,
-  });
-
-  const [chatError, setChatError] = useState<string | null>(null);
-
-  // Surface useChat errors as user-friendly messages
   useEffect(() => {
-    if (error) {
-      if (error.message.includes("429")) {
-        setChatError("Du sender for mange meldinger. Vent litt og prøv igjen.");
-      } else {
-        setChatError("Noe gikk galt. Prøv igjen.");
-      }
-    }
-  }, [error]);
-
-  // Load existing messages from DB
-  useEffect(() => {
-    async function load() {
-      const res = await fetch(`/api/conversations/${conversationId}/messages`);
-      if (res.ok) {
-        const data: DbMessage[] = await res.json();
-        setDbMessages(data);
-      }
-      setLoaded(true);
-    }
-    load();
-  }, [conversationId]);
-
-  // Set initial messages once loaded
-  useEffect(() => {
-    if (loaded && !initializedRef.current && dbMessages.length > 0) {
-      initializedRef.current = true;
-      setMessages(
-        dbMessages.map((m) => ({
-          id: m.id,
-          role: m.role as "user" | "assistant",
-          parts: [{ type: "text" as const, text: m.content }],
-        }))
-      );
-    }
-  }, [loaded, dbMessages, setMessages]);
-
-  // Map UIMessages to display format
-  const displayMessages = messages.map((m) => {
-    const dbMsg = dbMessages.find((dm) => dm.id === m.id);
-    const text = m.parts
-      .filter((p) => p.type === "text")
-      .map((p) => p.text)
-      .join("");
-
-    return {
-      id: m.id,
-      role: m.role as "user" | "assistant",
-      content: text,
-      sources: dbMsg?.sources,
-      imageUrl: dbMsg?.image_url,
+    let cancelled = false;
+    fetch(`/api/conversations/${id}/messages`).then(async (res) => {
+      if (cancelled) return;
+      if (!res.ok) return setNotFound(true);
+      const rows: StoredMessage[] = await res.json();
+      setInitial({ id, messages: rows.map(toUIMessage) });
+    });
+    return () => {
+      cancelled = true;
     };
-  });
+  }, [id]);
 
-  const isStreaming = status === "streaming" || status === "submitted";
-
-  const handleImageSelect = useCallback(async (file: File) => {
-    // Show local preview immediately
-    const localUrl = URL.createObjectURL(file);
-    setImagePreviewUrl(localUrl);
-    setUploading(true);
-
-    // Get user ID for the upload path
-    const { createClient } = await import("@/lib/supabase/client");
-    const supabase = createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) {
-      setUploading(false);
-      setImagePreviewUrl(null);
-      URL.revokeObjectURL(localUrl);
-      return;
-    }
-
-    const result = await uploadImage(file, user.id);
-    setUploading(false);
-
-    if (result.ok) {
-      setPendingImageUrl(result.url);
-    } else {
-      setImagePreviewUrl(null);
-      URL.revokeObjectURL(localUrl);
-    }
-  }, []);
-
-  const handleImageClear = useCallback(() => {
-    if (imagePreviewUrl) {
-      URL.revokeObjectURL(imagePreviewUrl);
-    }
-    setImagePreviewUrl(null);
-    setPendingImageUrl(null);
-  }, [imagePreviewUrl]);
-
-  const handleSend = useCallback(
-    (text: string) => {
-      // Set imageUrl in transport body before sending
-      if (pendingImageUrl) {
-        transportBodyRef.current.imageUrl = pendingImageUrl;
-      } else {
-        delete transportBodyRef.current.imageUrl;
-      }
-
-      sendMessage({ text: text || "Analyser dette matematiske arbeidet." });
-
-      // Clear image state after initiating the request
-      if (pendingImageUrl) {
-        setPendingImageUrl(null);
-        if (imagePreviewUrl) {
-          URL.revokeObjectURL(imagePreviewUrl);
-        }
-        setImagePreviewUrl(null);
-        // Clean up transport body after a tick (request already initiated)
-        requestAnimationFrame(() => {
-          delete transportBodyRef.current.imageUrl;
-        });
-      }
-    },
-    [pendingImageUrl, imagePreviewUrl, sendMessage]
-  );
-
-  if (!loaded) {
+  if (notFound) {
     return (
-      <div className="flex flex-1 items-center justify-center">
-        <p style={{ color: "var(--text-tertiary)" }}>Laster samtale...</p>
+      <div className="flex flex-1 flex-col items-center justify-center gap-3">
+        <p className="text-[var(--text-secondary)]">Fant ikke samtalen.</p>
+        <Link href="/chat" className="text-sm text-[var(--accent)] hover:underline">
+          Gå til samtalene dine
+        </Link>
       </div>
     );
   }
 
+  if (!initial || initial.id !== id) {
+    return (
+      <div className="flex flex-1 items-center justify-center">
+        <p className="text-[var(--text-tertiary)]">Laster samtale...</p>
+      </div>
+    );
+  }
+
+  return <Conversation key={id} conversationId={id} initialMessages={initial.messages} />;
+}
+
+type PendingImage = { previewUrl: string; imageId: string | null; uploading: boolean };
+
+function Conversation({
+  conversationId,
+  initialMessages,
+}: {
+  conversationId: string;
+  initialMessages: ChatUIMessage[];
+}) {
+  const transport = useMemo(
+    () =>
+      new DefaultChatTransport<ChatUIMessage>({
+        api: "/api/chat",
+        // History lives in the database, so only the newest message is sent.
+        prepareSendMessagesRequest: ({ messages }) => ({
+          body: { conversationId, message: messages.at(-1) },
+        }),
+      }),
+    [conversationId]
+  );
+
+  const { messages, sendMessage, status, error, clearError } = useChat<ChatUIMessage>({
+    id: conversationId,
+    messages: initialMessages,
+    transport,
+    onFinish: () => notifyConversationsChanged(),
+  });
+
+  const [image, setImage] = useState<PendingImage | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [aiConnected, setAiConnected] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    fetch("/api/ai")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => setAiConnected(Boolean(data?.selected)));
+  }, []);
+
+  const chatError = error ? parseChatError(error) : null;
+  const needsConnection = aiConnected === false || chatError?.code === AI_NOT_CONNECTED;
+  const isBusy = status === "streaming" || status === "submitted";
+
+  const clearImage = useCallback(() => {
+    setImage((current) => {
+      if (current) URL.revokeObjectURL(current.previewUrl);
+      return null;
+    });
+  }, []);
+
+  const handleImageSelect = useCallback(async (file: File) => {
+    setUploadError(null);
+    const previewUrl = URL.createObjectURL(file);
+    setImage({ previewUrl, imageId: null, uploading: true });
+
+    const form = new FormData();
+    form.append("file", file);
+    const res = await fetch("/api/images", { method: "POST", body: form });
+    if (!res.ok) {
+      const body = await res.json().catch(() => null);
+      setUploadError(body?.error ?? "Opplastingen feilet.");
+      URL.revokeObjectURL(previewUrl);
+      setImage(null);
+      return;
+    }
+    const { id } = await res.json();
+    setImage((current) =>
+      current?.previewUrl === previewUrl ? { ...current, imageId: id, uploading: false } : current
+    );
+  }, []);
+
+  const handleSend = useCallback(
+    (text: string) => {
+      clearError();
+      const parts: ChatUIMessage["parts"] = [];
+      if (image?.imageId) parts.push({ type: "data-image", data: image.imageId });
+      parts.push({ type: "text", text });
+      void sendMessage({ parts });
+      if (messages.length === 0) notifyConversationsChanged();
+      clearImage();
+    },
+    [image, messages.length, sendMessage, clearError, clearImage]
+  );
+
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
-      {displayMessages.length === 0 ? (
-        <EmptyState onPromptClick={(text) => handleSend(text)} />
+      {messages.length === 0 ? (
+        <EmptyState onPromptClick={handleSend} needsConnection={needsConnection} />
       ) : (
-        <MessageList messages={displayMessages} isStreaming={isStreaming} />
+        <MessageList messages={messages} isStreaming={isBusy} />
       )}
+
       {chatError && (
         <div className="mx-auto w-full max-w-3xl px-4 pb-2 sm:px-6">
           <ErrorMessage
-            message={chatError}
-            onRetry={() => setChatError(null)}
+            message={chatError.message}
+            action={
+              chatError.code === AI_NOT_CONNECTED
+                ? { label: "Koble til", href: "/settings" }
+                : { label: "Lukk", onClick: clearError }
+            }
           />
         </div>
       )}
+
       <ChatInput
         onSend={handleSend}
         onImageSelect={handleImageSelect}
-        onImageClear={handleImageClear}
-        imagePreviewUrl={imagePreviewUrl}
-        uploading={uploading}
-        disabled={isStreaming}
+        onImageClear={clearImage}
+        onImageError={setUploadError}
+        imagePreviewUrl={image?.previewUrl ?? null}
+        uploading={image?.uploading ?? false}
+        uploadError={uploadError}
+        disabled={isBusy || needsConnection}
       />
     </div>
   );
