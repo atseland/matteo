@@ -44,3 +44,7 @@ next-env.d.ts
 
 # Pipeline processed output (generated artifacts)
 data/processed/
+
+# Copyrighted source content and data generated from it
+data/raw/
+supabase/seed.sql

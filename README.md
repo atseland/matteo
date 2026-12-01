@@ -16,7 +16,7 @@ Students chat with an AI that retrieves relevant textbook content and exam quest
 ## Features
 
 - Chat interface with streaming responses
-- RAG-grounded answers from 390 content chunks (8 textbook chapters + 8 exams)
+- RAG-grounded answers. Tested with 390 content chunks from 8 textbook chapters and 8 exams, which are not included (see Content)
 - Hybrid search (semantic + keyword) for accurate retrieval
 - Image upload for handwritten math analysis
 - LaTeX rendering with KaTeX
@@ -34,7 +34,7 @@ Students chat with an AI that retrieves relevant textbook content and exam quest
 ### Setup
 
 ```bash
-git clone https://github.com/lektorseland/Math-RAG.git
+git clone https://github.com/atseland/Math-RAG.git
 cd Math-RAG
 npm install
 ```
@@ -58,11 +58,12 @@ supabase/migrations/002_storage_bucket.sql
 Seed the database:
 
 ```bash
-# Option A: Run the content pipeline (requires AI Gateway credits)
+# Option A: Run the content pipeline on your own files (requires AI Gateway credits)
 npm run pipeline
 
-# Option B: Load pre-generated seed data
-# Run supabase/seed.sql in Supabase SQL Editor
+# Option B: Generate demo seed data (8 sample chunks, requires AI Gateway key for embeddings)
+npx tsx scripts/generate-seed-embeddings.ts > supabase/seed.sql
+# Then run supabase/seed.sql in Supabase SQL Editor
 ```
 
 Start the dev server:
@@ -70,6 +71,10 @@ Start the dev server:
 ```bash
 npm run dev
 ```
+
+## Content
+
+The textbook chapters and exam sets used during development are not in this repository, because they are copyrighted. The pipeline expects curriculum chapters as HTML in `data/raw/R1/curriculum/R1_Kap*.html` and exams as PDF in `data/raw/R1/exams/`. Both folders are ignored by git.
 
 ## Content Pipeline
 
