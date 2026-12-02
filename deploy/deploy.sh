@@ -7,7 +7,7 @@ cd "$(dirname "$0")"
 [ -f .env ] || { echo "deploy/.env is missing; see deploy/README.md" >&2; exit 1; }
 git -C .. pull --ff-only
 docker compose build app
-docker compose up -d db
+docker compose up -d --wait db
 docker compose run --rm --no-deps app npm run -s db:migrate
 docker compose up -d app caddy
 docker image prune -f >/dev/null
