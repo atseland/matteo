@@ -1,0 +1,24 @@
+id: fullstendig-kvadrat
+tittel: "Fullstendige kvadraters metode"
+undertittel: "Løs $x^2+6x+5=0$"
+kurs: 1T
+familie: A
+malgruppe: "VG1, 1T"
+laeringsmal: "Eleven ser hvorfor vi legger til $\\left(\\frac{b}{2}\\right)^2$, og kan løse en andregradslikning ved å fullføre kvadratet."
+maks_varighet_s: 120
+beats:
+  - id: likning
+    skjerm: "Likningen x² + 6x + 5 = 0 skrives til høyre."
+    tekst: "Vi skal løse likningen $x^2+6x+5=0$."
+  - id: areal
+    skjerm: "Til venstre: kvadrat x·x og rektangel 6·x, som deles i to rektangler 3·x og legges langs to sider."
+    tekst: "Tenk på $x^2+6x$ som areal: et kvadrat og et rektangel. Vi deler rektangelet i to like deler."
+  - id: hjorne
+    skjerm: "Hjørnet 3·3 mangler. Det fylles i FOCUS-farge. Algebraen legger til og trekker fra 9."
+    tekst: "Det mangler et hjørne på $3\\cdot 3=9$. Vi legger til 9 og trekker fra 9, så verdien ikke endres."
+  - id: kvadrat
+    skjerm: "Uttrykket skrives som (x+3)² − 4 = 0 og løses: x + 3 = ±2."
+    tekst: "Nå er de tre første leddene et fullstendig kvadrat: $(x+3)^2$."
+  - id: svar
+    skjerm: "Svarene x = −1 og x = −5 i ramme."
+    tekst: "Likningen har løsningene $x=-1$ og $x=-5$."

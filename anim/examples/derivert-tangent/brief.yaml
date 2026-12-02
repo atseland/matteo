@@ -1,0 +1,24 @@
+id: derivert-tangent
+tittel: "Den deriverte som grenseverdi"
+undertittel: "Fra sekant til tangent"
+kurs: R1
+familie: B
+malgruppe: "VG2, R1"
+laeringsmal: "Eleven ser at stigningstallet til sekanten nærmer seg stigningstallet til tangenten når Δx går mot 0, og kan regne ut f'(a) med definisjonen."
+maks_varighet_s: 120
+beats:
+  - id: oppgave
+    skjerm: "Grafen til f(x) = x² − 4x + 5 tegnes. Punktet A = (3, 2) markeres."
+    tekst: "Vi skal finne stigningstallet til grafen i punktet $A=(3,2)$."
+  - id: sekant
+    skjerm: "Punkt B litt til høyre for A, sekant gjennom A og B, Δx og Δy som stiplede linjer, live stigningstall."
+    tekst: "Linja gjennom $A$ og et punkt $B$ på grafen kalles en sekant. Stigningstallet er $\\frac{\\Delta y}{\\Delta x}$."
+  - id: regning
+    skjerm: "f(3+Δx) regnes ut steg for steg, deretter differansekvotienten."
+    tekst: "Vi regner ut $f(3+\\Delta x)$ og stigningstallet til sekanten."
+  - id: grense
+    skjerm: "Δx krymper mot 0, B glir inn mot A og sekanten blir tangenten. Grenseverdien vises i ramme."
+    tekst: "Når $\\Delta x$ går mot 0, blir sekanten til tangenten. Stigningstallet går mot 2."
+  - id: tangent
+    skjerm: "Likningen for tangenten finnes: y = 2x + b gjennom (3, 2) gir b = −4."
+    tekst: "Tangenten har stigningstall 2 og går gjennom $A$. Da er $y=2x-4$."
