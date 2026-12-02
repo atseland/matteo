@@ -6,9 +6,9 @@ import { getGiac, giacPath } from "@/lib/cas/giac";
 import { query } from "@/lib/db";
 import { hasDatabase } from "@/test/db";
 import type { Figure, Highlight, Video } from "@/lib/ui-types";
-import { buildFigure, parseValue, segments, viewRange } from "./graph";
+import { branchPoints, buildFigure, parseValue, segments, viewRange } from "./graph";
 import { runTutorTurn } from "../tutor-turn";
-import { runTutorTool, TUTOR_TOOLS, type TurnContext } from "./index";
+import { readArguments, runTutorTool, TUTOR_TOOLS, type TurnContext } from "./index";
 
 const call = (name: string, args: ToolCall["arguments"]): ToolCall => ({ type: "toolCall", id: `c-${name}`, name, arguments: args });
 const text = (r: Awaited<ReturnType<typeof runTutorTool>>) => r.content.map((c) => (c.type === "text" ? c.text : "")).join("");
@@ -41,6 +41,20 @@ describe("graph values", () => {
     const ys = [-0.33, -0.5, -10, 10, 1, 0.5];
     expect(segments(xs, ys, [-12, 12]).map((s) => s.length)).toEqual([3, 3]);
     expect(segments([0, 1, 2, 3], [1, null, 2, 3], [-5, 5])).toEqual([[[2, 2], [3, 3]]]);
+  });
+
+  it("breaks a piecewise function where it changes branch, leaving out the sample at the boundary", () => {
+    expect(branchPoints("piecewise(x<1, x+1, x==1, 5, x-1)")).toEqual([1, 1]);
+    expect(branchPoints("x^2-1")).toEqual([]);
+    const xs = [0, 0.5, 1, 1.5, 2];
+    expect(segments(xs, [1, 1.5, 5, 0.5, 1], [-5, 5], [1])).toEqual([[[0, 1], [0.5, 1.5]], [[1.5, 0.5], [2, 1]]]);
+  });
+
+  it("reads lists and numbers a model sent as JSON text", () => {
+    const schema = TUTOR_TOOLS.find((t) => t.name === "vis_graf")!.parameters;
+    const args = readArguments({ funksjoner: '[{"uttrykk":"x^2"}]', x_min: "-2", x_max: 3, tittel: "12" }, schema);
+    expect(args).toEqual({ funksjoner: [{ uttrykk: "x^2" }], x_min: -2, x_max: 3, tittel: "12" });
+    expect(readArguments({ x_min: "mange" }, schema)).toEqual({ x_min: "mange" });
   });
 
   it("picks a view from the middle of the values, so one huge value doesn't flatten the curve", () => {
@@ -107,6 +121,12 @@ describe.skipIf(!existsSync(giacPath()))("buildFigure (real Giac)", () => {
     });
     if (typeof figure === "string") throw new Error(figure);
     expect(figure.points).toEqual([{ label: "hull", x: 2, y: 4, open: true }]);
+  });
+
+  it("draws a piecewise function as separate pieces", async () => {
+    const figure = await buildFigure("g1", { functions: [{ expression: "piecewise(x<1, x+1, x-1)" }], x: [-2, 4] });
+    if (typeof figure === "string") throw new Error(figure);
+    expect(figure.curves[0].segments).toHaveLength(2);
   });
 
   it("tells the model when an expression can't be drawn or a point isn't defined", async () => {

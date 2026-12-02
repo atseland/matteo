@@ -8,8 +8,17 @@ import type { Figure } from "@/lib/ui-types";
 const SAMPLES = 240;
 const TIMEOUT_MS = 6_000;
 
-/** An expression in x: Giac syntax, no assignments or statements, short. */
-export const EXPRESSION = /^[0-9a-zA-Z+\-*/^().,_ ]{1,200}$/;
+/** An expression in x: Giac syntax, no assignments or statements, short. Comparisons are for piecewise functions. */
+export const EXPRESSION = /^[0-9a-zA-Z+\-*/^().,_ <>=]{1,200}$/;
+
+/**
+ * Where a piecewise function (Giac's piecewise or when) changes branch: the numbers its conditions compare x with,
+ * e.g. 1 in piecewise(x<1, x+1, x-1). The curve is broken there, so a jump isn't drawn as a vertical line.
+ */
+export function branchPoints(expression: string): number[] {
+  if (!/\b(piecewise|when|ifte)\(/.test(expression)) return [];
+  return [...expression.matchAll(/\bx\s*(?:<=|>=|==|<|>)\s*(-?\d+(?:\.\d+)?)/g)].map((m) => Number(m[1]));
+}
 
 /** Parse one value of a Giac list: a real number, or null (undef, infinity, complex). */
 export function parseValue(token: string): number | null {
@@ -54,8 +63,12 @@ export function viewRange(values: number[], extra: number[]): [number, number] {
 
 const round = (v: number) => Number(v.toPrecision(4));
 
-/** Split sampled values into drawable segments: break at gaps, outside the view, and at jumps across the view. */
-export function segments(xs: number[], ys: (number | null)[], [lo, hi]: [number, number]): [number, number][][] {
+/**
+ * Split sampled values into drawable segments: break at gaps, outside the view, at jumps across the view, and where a
+ * piecewise function changes branch (`breaks`; a sample exactly there is left out, since the value at the boundary is
+ * the model's to mark as a point).
+ */
+export function segments(xs: number[], ys: (number | null)[], [lo, hi]: [number, number], breaks: number[] = []): [number, number][][] {
   const out: [number, number][][] = [];
   let current: [number, number][] = [];
   const span = hi - lo;
@@ -65,8 +78,11 @@ export function segments(xs: number[], ys: (number | null)[], [lo, hi]: [number,
     const prev = i > 0 ? ys[i - 1] : null;
     // Neighbouring samples on opposite sides with most of the view between them: a vertical asymptote, not a steep curve.
     const jump = y !== null && prev !== null && Math.abs(y - prev) > span * 0.8 && Math.sign(y) !== Math.sign(prev);
-    const inView = y !== null && y >= lo - margin && y <= hi + margin;
-    if (!inView || jump) {
+    const tolerance = ((xs.at(-1) ?? 0) - xs[0]) * 1e-9;
+    const atBreak = breaks.some((b) => Math.abs(xs[i] - b) <= tolerance);
+    const crossed = i > 0 && breaks.some((b) => xs[i - 1] < b - tolerance && xs[i] > b + tolerance);
+    const inView = y !== null && !atBreak && y >= lo - margin && y <= hi + margin;
+    if (!inView || jump || crossed) {
       if (current.length > 1) out.push(current);
       current = [];
       if (!inView) continue;
@@ -128,7 +144,7 @@ export async function buildFigure(id: string, req: GraphRequest): Promise<Figure
     ...(req.title ? { title: req.title } : {}),
     x: [from, to],
     y,
-    curves: req.functions.map((f, i) => ({ label: labels[i], expression: f.expression, segments: segments(xs, sampled[i], y) })),
+    curves: req.functions.map((f, i) => ({ label: labels[i], expression: f.expression, segments: segments(xs, sampled[i], y, branchPoints(f.expression)) })),
     points,
     lines: (req.lines ?? []).map((l) => ({ label: l.label ?? "", axis: l.axis, value: l.value })),
   };

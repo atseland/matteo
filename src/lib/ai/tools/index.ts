@@ -57,6 +57,30 @@ const num = (args: Args, key: string): number => {
   return v;
 };
 
+type Schema = { type?: string; properties?: Record<string, Schema>; items?: Schema };
+
+/**
+ * The arguments as the schema types them. Some models (Claude Opus among them) now and then send a list, an object or a
+ * number as JSON text, e.g. "x_min": "-2"; read those rather than fail the call. Nested values are read the same way.
+ */
+export function readArguments(value: Args, schema: object): Args {
+  const read = (v: unknown, s: Schema | undefined): unknown => {
+    if (!s) return v;
+    if (typeof v === "string" && s.type && s.type !== "string") {
+      try {
+        v = JSON.parse(v);
+      } catch {
+        return v;
+      }
+    }
+    if (s.type === "array" && Array.isArray(v)) return v.map((item) => read(item, s.items));
+    if (s.type === "object" && v && typeof v === "object" && !Array.isArray(v))
+      return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, read(x, s.properties?.[k])]));
+    return v;
+  };
+  return read(value, schema as Schema) as Args;
+}
+
 const ROLE_FILTER: Record<string, string[]> = { oppgave: ["exercise"], eksamen: ["exam"], begge: ["exercise", "exam"] };
 
 /** A concept by id or by what a student or textbook calls it, typo-tolerant. */
@@ -235,7 +259,11 @@ const TOOLS: { tool: Tool; run: Run }[] = [
             items: {
               type: "object",
               properties: {
-                uttrykk: { type: "string", description: "Giac expression in x, e.g. x^3-3*x or ln(x)/x. Write * explicitly." },
+                uttrykk: {
+                  type: "string",
+                  description:
+                    "Giac expression in x, e.g. x^3-3*x or ln(x)/x. Write * explicitly. Piecewise: piecewise(x<1, x+1, x-1); the curve breaks where the branch changes, so mark f(a) with a point.",
+                },
                 navn: { type: "string", description: "Short name shown on the curve, e.g. f or f'." },
               },
               required: ["uttrykk"],
@@ -401,7 +429,7 @@ export async function runTutorTool(call: ToolCall, ctx: TurnContext, casCallsSoF
   if (call.argumentsError || typeof call.arguments !== "object" || call.arguments === null)
     return reply("The arguments must be a JSON object matching the tool's parameters.", true);
   try {
-    return reply(await tool.run(call.arguments as Args, ctx), false);
+    return reply(await tool.run(readArguments(call.arguments as Args, tool.tool.parameters), ctx), false);
   } catch (error) {
     if (error instanceof ToolError) return reply(error.message, true);
     console.error(`[tool ${call.name}]`, error);
