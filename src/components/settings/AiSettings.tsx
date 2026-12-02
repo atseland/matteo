@@ -211,12 +211,14 @@ export function AiSettings({ welcome, loginResult }: { welcome: boolean; loginRe
                     {provider.oauthLabel}
                   </Button>
                 )}
-                <Button
-                  onClick={() => setKeyFormFor(keyFormFor === provider.id ? null : provider.id)}
-                  primary={!provider.oauthLabel && !provider.connection}
-                >
-                  {provider.connection === "api_key" ? "Bytt API-nøkkel" : "Bruk API-nøkkel"}
-                </Button>
+                {!provider.devOnly && (
+                  <Button
+                    onClick={() => setKeyFormFor(keyFormFor === provider.id ? null : provider.id)}
+                    primary={!provider.oauthLabel && !provider.connection}
+                  >
+                    {provider.connection === "api_key" ? "Bytt API-nøkkel" : "Bruk API-nøkkel"}
+                  </Button>
+                )}
                 {provider.connection && (
                   <Button onClick={() => void disconnect(provider)}>Koble fra</Button>
                 )}

@@ -9,6 +9,7 @@ import {
 import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
 import { googleProvider } from "@earendil-works/pi-ai/providers/google";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
+import { openaiCodexProvider } from "@earendil-works/pi-ai/providers/openai-codex";
 import { openrouterProvider } from "@earendil-works/pi-ai/providers/openrouter";
 import { query, queryOne } from "@/lib/db";
 import { PgCredentialStore } from "./credential-store";
@@ -18,7 +19,7 @@ import { PgCredentialStore } from "./credential-store";
  * app owner never pays for model usage. "Sign in with ChatGPT" uses OpenAI's
  * official OAuth flow for agents; the others take an API key.
  */
-export type ProviderId = "openai" | "google" | "anthropic" | "openrouter";
+export type ProviderId = "openai" | "google" | "anthropic" | "openrouter" | "openai-codex";
 
 export type ProviderOption = {
   id: ProviderId;
@@ -35,9 +36,11 @@ export type ProviderOption = {
   apiKeyPlaceholder: string;
   /** Model ids tried in order when the user hasn't picked one. */
   preferredModels: string[];
+  /** Local testing only: connected by a script, never by the student, and absent in production. */
+  devOnly?: boolean;
 };
 
-export const PROVIDERS: readonly ProviderOption[] = [
+const STUDENT_PROVIDERS: readonly ProviderOption[] = [
   {
     id: "openai",
     name: "ChatGPT / OpenAI",
@@ -82,6 +85,27 @@ export const PROVIDERS: readonly ProviderOption[] = [
   },
 ];
 
+/**
+ * Local testing goes through the developer's own ChatGPT login from the Codex CLI on this machine, by the owner's
+ * rule. Its token works only with pi's openai-codex provider (chatgpt.com), not with the app's openai provider, so
+ * that provider exists in development when DEV_CODEX_LOGIN=1. `npm run dev:codex -- <email>` connects a test user.
+ */
+export function devCodexEnabled(): boolean {
+  return process.env.NODE_ENV !== "production" && process.env.DEV_CODEX_LOGIN === "1";
+}
+
+const DEV_CODEX: ProviderOption = {
+  id: "openai-codex",
+  name: "ChatGPT via Codex (lokal test)",
+  description: "Utviklerens Codex-innlogging på denne maskinen. Finnes bare under utvikling.",
+  apiKeyUrl: "",
+  apiKeyPlaceholder: "",
+  preferredModels: ["gpt-6.1-terra", "gpt-6.2-sol"],
+  devOnly: true,
+};
+
+export const PROVIDERS: readonly ProviderOption[] = devCodexEnabled() ? [...STUDENT_PROVIDERS, DEV_CODEX] : STUDENT_PROVIDERS;
+
 export function getProviderOption(id: string): ProviderOption | undefined {
   return PROVIDERS.find((p) => p.id === id);
 }
@@ -107,6 +131,7 @@ export function createUserModels(userId: string): Models {
   models.setProvider(googleProvider());
   models.setProvider(anthropicProvider());
   models.setProvider(openrouterProvider());
+  if (devCodexEnabled()) models.setProvider(openaiCodexProvider());
   return models;
 }
 

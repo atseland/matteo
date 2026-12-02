@@ -11,7 +11,8 @@ export async function PUT(request: Request, ctx: RouteContext<"/api/ai/[provider
   if (!user) return jsonError(401, "Unauthorized");
 
   const { provider: providerId } = await ctx.params;
-  if (!getProviderOption(providerId)) return jsonError(404, "Ukjent leverandør.");
+  const option = getProviderOption(providerId);
+  if (!option || option.devOnly) return jsonError(404, "Ukjent leverandør.");
 
   const parsed = apiKeySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return jsonError(400, "API-nøkkelen ser ikke gyldig ut.");
