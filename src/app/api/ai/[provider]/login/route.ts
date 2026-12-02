@@ -1,9 +1,12 @@
-import { LoginBusyError, startOAuthLogin } from "@/lib/ai/oauth-login";
+import { startChatGPTLogin } from "@/lib/ai/chatgpt-login";
 import { getProviderOption } from "@/lib/ai/providers";
 import { getUser, jsonError, rateLimited } from "@/lib/http";
 import { checkRateLimit } from "@/lib/rate-limit";
 
-/** Start an OAuth sign-in (e.g. "Sign in with ChatGPT"). Poll /api/ai/login/[id] for progress. */
+/**
+ * Start "Sign in with ChatGPT". Returns the authorization URL and a login id;
+ * the user finishes by posting the redirect URL to /api/ai/login/[id].
+ */
 export async function POST(request: Request, ctx: RouteContext<"/api/ai/[provider]/login">) {
   const user = await getUser(request.headers);
   if (!user) return jsonError(401, "Unauthorized");
@@ -17,12 +20,5 @@ export async function POST(request: Request, ctx: RouteContext<"/api/ai/[provide
     return rateLimited(limit.retryAfterSeconds, "For mange innloggingsforsøk. Prøv igjen senere.");
   }
 
-  try {
-    return Response.json(await startOAuthLogin(user.id, provider.id));
-  } catch (error) {
-    if (error instanceof LoginBusyError) {
-      return jsonError(409, "Noen andre logger inn akkurat nå. Prøv igjen om et par minutter.");
-    }
-    throw error;
-  }
+  return Response.json(await startChatGPTLogin(user.id));
 }

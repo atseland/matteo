@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { AiSettingsResponse } from "@/app/api/ai/route";
-import type { LoginView } from "@/lib/ai/oauth-login";
+import type { StartedLogin } from "@/lib/ai/chatgpt-login";
 
 type Provider = AiSettingsResponse["providers"][number];
+type PendingLogin = StartedLogin & { providerId: string };
 
 async function readError(res: Response): Promise<string> {
   const body = await res.json().catch(() => null);
@@ -16,12 +17,7 @@ export function AiSettings({ welcome }: { welcome: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [keyFormFor, setKeyFormFor] = useState<string | null>(null);
-  const [login, setLogin] = useState<LoginView | null>(null);
-  // The id of the login being shown, so late poll responses for a cancelled one are ignored.
-  const activeLoginId = useRef<string | null>(null);
-  useEffect(() => {
-    activeLoginId.current = login?.id ?? null;
-  }, [login]);
+  const [login, setLogin] = useState<PendingLogin | null>(null);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/ai");
@@ -34,52 +30,38 @@ export function AiSettings({ welcome }: { welcome: boolean }) {
     void load();
   }, [load]);
 
-  // Poll an OAuth login in progress until it settles.
-  useEffect(() => {
-    if (!login || ["success", "error", "cancelled"].includes(login.status)) return;
-    const timer = setInterval(async () => {
-      const res = await fetch(`/api/ai/login/${login.id}`).catch(() => null);
-      if (activeLoginId.current !== login.id) return;
-      if (!res) return; // transient network error; try again on the next tick
-      if (!res.ok) {
-        setLogin(null);
-        setError(await readError(res));
-        return;
-      }
-      const next: LoginView = await res.json();
-      setLogin(next);
-      if (next.status === "success") {
-        setNotice("Tilkoblet! Du kan begynne å chatte.");
-        void load();
-      }
-    }, 1500);
-    return () => clearInterval(timer);
-  }, [login, load]);
-
   async function startLogin(provider: Provider) {
     setError(null);
     setNotice(null);
     const res = await fetch(`/api/ai/${provider.id}/login`, { method: "POST" });
     if (!res.ok) return setError(await readError(res));
-    setLogin(await res.json());
+    setLogin({ ...(await res.json()), providerId: provider.id });
   }
 
   async function cancelLogin() {
     const id = login?.id;
-    activeLoginId.current = null;
     setLogin(null);
-    if (id) await fetch(`/api/ai/login/${id}`, { method: "DELETE" });
+    if (id) await fetch(`/api/ai/login/${id}`, { method: "DELETE" }).catch(() => null);
   }
 
-  async function submitCode(code: string) {
-    if (!login) return;
+  /** Returns an error message for the panel, or null when the login completed. */
+  async function submitCode(code: string): Promise<string | null> {
+    if (!login) return null;
     const res = await fetch(`/api/ai/login/${login.id}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ code }),
-    });
-    if (!res.ok) return setError(await readError(res));
-    setLogin(await res.json());
+    }).catch(() => null);
+    if (!res) return "Fikk ikke kontakt med serveren. Prøv igjen.";
+    if (res.status === 400) return readError(res); // bad paste: let the user try again
+    setLogin(null);
+    if (!res.ok) {
+      setError(await readError(res));
+      return null;
+    }
+    setNotice("Tilkoblet! Du kan begynne å chatte.");
+    await load();
+    return null;
   }
 
   async function saveApiKey(provider: Provider, apiKey: string) {
@@ -214,7 +196,7 @@ export function AiSettings({ welcome }: { welcome: boolean }) {
               )}
 
               {login && login.providerId === provider.id && (
-                <LoginPanel login={login} onSubmitCode={submitCode} onCancel={cancelLogin} />
+                <LoginPanel key={login.id} login={login} onSubmitCode={submitCode} onCancel={cancelLogin} />
               )}
             </li>
           ))}
@@ -317,78 +299,61 @@ function LoginPanel({
   onSubmitCode,
   onCancel,
 }: {
-  login: LoginView;
-  onSubmitCode: (code: string) => Promise<void>;
+  login: PendingLogin;
+  onSubmitCode: (code: string) => Promise<string | null>;
   onCancel: () => Promise<void>;
 }) {
   const [code, setCode] = useState("");
-
-  if (login.status === "success") {
-    return <p className="mt-4 text-sm text-[var(--accent)]">Innlogging fullført.</p>;
-  }
-  if (login.status === "error") {
-    return <p className="mt-4 text-sm text-[var(--error)]">{login.error}</p>;
-  }
-  if (login.status === "cancelled") return null;
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   return (
     <div className="mt-4 space-y-3 rounded-xl bg-[var(--surface-secondary)] p-4 text-sm leading-relaxed">
-      {login.status === "completing" ? (
-        <p>Fullfører innloggingen...</p>
-      ) : login.authUrl ? (
-        <>
-          <p>
-            <strong>1.</strong>{" "}
-            <a
-              href={login.authUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="font-medium text-[var(--accent)] underline"
-            >
-              Åpne innloggingssiden
-            </a>{" "}
-            og logg inn.
-          </p>
-          <p>
-            <strong>2.</strong> Kjører du Mattelæreren på din egen maskin, fullføres tilkoblingen av
-            seg selv. Ellers havner du på en side som ikke laster (adressen starter med{" "}
-            <code className="text-xs">http://127.0.0.1:1455</code>). Kopier hele adressen fra
-            adressefeltet og lim den inn her:
-          </p>
-          {login.needsCode && (
-            <form
-              className="flex gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void onSubmitCode(code);
-              }}
-            >
-              <input
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                placeholder={login.codePlaceholder ?? "http://127.0.0.1:1455/auth/callback?..."}
-                className="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 font-mono text-xs"
-              />
-              <button
-                type="submit"
-                disabled={!code.trim()}
-                className="rounded-xl bg-[var(--text-primary)] px-3 py-2 text-sm font-medium text-[var(--surface)] disabled:opacity-50"
-              >
-                Fullfør
-              </button>
-            </form>
-          )}
-        </>
-      ) : login.deviceCode ? (
-        <p>
-          Gå til{" "}
-          <a href={login.deviceCode.verificationUri} target="_blank" rel="noreferrer" className="underline">
-            {login.deviceCode.verificationUri}
-          </a>{" "}
-          og skriv inn koden <strong className="font-mono">{login.deviceCode.userCode}</strong>.
+      <p>
+        <strong>1.</strong>{" "}
+        <a
+          href={login.authUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="font-medium text-[var(--accent)] underline"
+        >
+          Åpne innloggingssiden
+        </a>{" "}
+        og logg inn med ChatGPT-kontoen din.
+      </p>
+      <p>
+        <strong>2.</strong> Etterpå havner du på en side som ikke laster (adressen starter med{" "}
+        <code className="text-xs">http://127.0.0.1:1455</code>). Det er meningen. Kopier hele
+        adressen fra adressefeltet og lim den inn her:
+      </p>
+      <form
+        className="flex gap-2"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setPending(true);
+          setError(await onSubmitCode(code));
+          setPending(false);
+        }}
+      >
+        <input
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+          aria-label="Adressen fra adressefeltet"
+          placeholder="http://127.0.0.1:1455/auth/callback?..."
+          className="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 font-mono text-xs"
+        />
+        <button
+          type="submit"
+          disabled={pending || !code.trim()}
+          className="rounded-xl bg-[var(--text-primary)] px-3 py-2 text-sm font-medium text-[var(--surface)] disabled:opacity-50"
+        >
+          {pending ? "Kobler til..." : "Fullfør"}
+        </button>
+      </form>
+      {error && (
+        <p role="alert" className="text-[var(--error)]">
+          {error}
         </p>
-      ) : (
-        <p>Starter innlogging...</p>
       )}
       <button type="button" onClick={() => void onCancel()} className="text-xs text-[var(--text-secondary)] underline">
         Avbryt
