@@ -12,6 +12,10 @@
  * Claude Code's own prompt, tools, settings, memory and MCP servers are all switched off: the model gets the tutor's
  * system prompt and the tutor's tools, nothing else. The SDK takes only user messages as input, so earlier turns of a
  * conversation are given as text in the first message.
+ *
+ * This is the developer's personal local setup, not a supported way to run the app: it reuses a subscription login
+ * outside the app it was issued to. Check the provider's terms before doing the same; a deployed app uses each
+ * student's own sign-in or key (src/lib/ai/providers.ts) or the demo tutor (src/lib/ai/demo.ts).
  */
 import { createSdkMcpServer, query, tool, type Query, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import {

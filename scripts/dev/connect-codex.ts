@@ -7,6 +7,10 @@
  * Only the access token is stored, with no refresh token: OpenAI rotates refresh tokens on use, so letting the app
  * refresh with Codex's would log Codex out. The token lasts about a week; run `codex` once to renew it, then this
  * again. The token is never printed.
+ *
+ * This is the developer's personal local setup, not a supported way to run the app: it reuses a subscription login
+ * outside the app it was issued to. Check the provider's terms before doing the same; a deployed app uses each
+ * student's own sign-in or key (src/lib/ai/providers.ts) or the demo tutor (src/lib/ai/demo.ts).
  */
 import "../env";
 import { readFile } from "node:fs/promises";
