@@ -326,7 +326,10 @@ const TOOLS: { tool: Tool; run: Run }[] = [
       parameters: {
         type: "object",
         properties: {
-          formel: { type: "string", description: "LaTeX of a display formula ($$…$$) that is in the conversation." },
+          formel: {
+            type: "string",
+            description: "LaTeX of a display formula ($$…$$) already in the conversation. Math in the student's plain text can't be pointed at; write it as a display formula first.",
+          },
           figur: { type: "string", description: "Id of a graph, e.g. g1." },
           punkt: { type: "string", description: "Name of a marked point on that graph." },
         },
@@ -336,8 +339,13 @@ const TOOLS: { tool: Tool; run: Run }[] = [
     async run(args, ctx) {
       if (typeof args.formel === "string" && args.formel.trim()) {
         const latex = args.formel.trim().replace(/^\$+|\$+$/g, "");
-        if (!formulaKey(ctx.conversationText()).includes(formulaKey(latex)))
-          throw new ToolError("Fant ikke den formelen i samtalen. Skriv LaTeX-en nøyaktig slik den står, eller skriv formelen først.");
+        // Only display formulas ($$…$$) are elements on the page that can light up; inline math and the student's
+        // plain text are not.
+        const displayed = [...ctx.conversationText().matchAll(/\$\$([\s\S]+?)\$\$/g)].map((m) => formulaKey(m[1]));
+        if (!displayed.some((d) => d.includes(formulaKey(latex))))
+          throw new ToolError(
+            "Den formelen står ikke som egen formel ($$…$$) i samtalen, så den kan ikke lyse opp. Skriv den som en egen formel først, og pek så på den."
+          );
         ctx.highlight({ target: "formula", latex });
         return "Formelen lyser opp for eleven.";
       }

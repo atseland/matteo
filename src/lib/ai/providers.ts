@@ -40,7 +40,9 @@ export const PROVIDERS: readonly ProviderOption[] = [
     oauthLabel: "Logg inn med ChatGPT",
     apiKeyUrl: "https://platform.openai.com/api-keys",
     apiKeyPlaceholder: "sk-...",
-    preferredModels: ["chat-latest", "gpt-5.5", "gpt-5.4-mini", "gpt-5-mini"],
+    // Chosen with the tutor eval (evals/tutor-r1.results.md): gpt-6.1-terra at medium effort tutored as well as the
+    // larger models, within the noise, for half the price of gpt-6.2-sol.
+    preferredModels: ["gpt-6.1-terra", "gpt-6.2-sol", "chat-latest", "gpt-5.5", "gpt-5.4-mini", "gpt-5-mini"],
   },
   {
     id: "google",

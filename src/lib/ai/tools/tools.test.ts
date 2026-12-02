@@ -125,6 +125,9 @@ describe("page actions", () => {
     expect(highlights).toEqual([{ target: "formula", latex: "f'(x)=2(4x-1)\\cdot 4" }]);
     const missing = await runTutorTool(call("pek", { formel: "g'(x) = 3" }), ctx, 0);
     expect(missing.isError).toBe(true);
+    // Math in plain text (the student's message) isn't an element that can light up.
+    const inText = context({ conversationText: () => "jeg fikk f'(x) = 2(4x-1), er det riktig?" }).ctx;
+    expect((await runTutorTool(call("pek", { formel: "f'(x) = 2(4x-1)" }), inText, 0)).isError).toBe(true);
   });
 
   it("points at a graph's marked point, and refuses a point that isn't there", async () => {
