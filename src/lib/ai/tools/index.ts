@@ -27,6 +27,8 @@ export type TurnContext = {
   subject: string;
   /** Text of the conversation so far, the answer being written included; `pek` may only point at what is there. */
   conversationText: () => string;
+  /** The answer being written, so far: text and markers for what the tools placed. */
+  answerText: () => string;
   /** Figures already in the conversation, by id. */
   figures: Map<string, Figure>;
   /** Videos the tutor may show: those retrieval found for this question, and those its tools find. */
@@ -39,6 +41,21 @@ export type TurnContext = {
 };
 
 const MAX_FIGURES = 4;
+
+/** Whether the model has written anything to the student in this answer, apart from what the tools placed. */
+const written = (ctx: TurnContext) => ctx.answerText().replace(/\[\[[^\]]*\]\]/g, "").trim().length >= 80;
+
+/**
+ * Said in a video's or graph's result when the model shows it before it has written a word to the student. Opus 5.5
+ * sometimes wrote its explanation in its thinking, showed a video and closed with one sentence, as if the student had
+ * read it (tutor eval, t17). A rule in the prompt didn't stop it; this note made it write the explanation in 3 of 5
+ * such answers. Refusing the video until there was text did no better, and made it tell the student the video failed.
+ */
+function nothingWritten(ctx: TurnContext): string {
+  return !written(ctx)
+    ? " Du har ikke skrevet noe til eleven i dette svaret ennå, og det du tenker, ser ikke eleven. Skriv forklaringen nå; dette kommer i tillegg til den."
+    : "";
+}
 
 type Args = Record<string, unknown>;
 type Run = (args: Args, ctx: TurnContext) => Promise<string>;
@@ -343,7 +360,7 @@ const TOOLS: { tool: Tool; run: Run }[] = [
       ctx.drawn++;
       ctx.place(figure);
       const points = figure.points.map((p) => `${p.label} (${p.x}, ${p.y})`).join(", ");
-      return `Grafen ${id} vises nå for eleven (x fra ${figure.x[0]} til ${figure.x[1]}, y fra ${figure.y[0]} til ${figure.y[1]})${points ? `, med punktene ${points}` : ""}. Den står allerede i svaret ditt der du kalte verktøyet, så ikke skriv noen markør, lenke eller plassholder for den. Skriv videre om den; du kan peke på den med pek.`;
+      return `Grafen ${id} vises nå for eleven (x fra ${figure.x[0]} til ${figure.x[1]}, y fra ${figure.y[0]} til ${figure.y[1]})${points ? `, med punktene ${points}` : ""}. Den står allerede i svaret ditt der du kalte verktøyet, så ikke skriv noen markør, lenke eller plassholder for den. Skriv videre om den; du kan peke på den med pek.${nothingWritten(ctx)}`;
     },
   },
   {
@@ -404,7 +421,7 @@ const TOOLS: { tool: Tool; run: Run }[] = [
       const video = ctx.videos.get(url);
       if (!video) throw new ToolError("Den videoen står ikke på listen over videoer du kan vise.");
       ctx.place({ kind: "video", id: `v${[...ctx.videos.keys()].indexOf(url) + 1}`, title: video.title, url, page: video.page });
-      return `Videoen «${video.title}» står nå i svaret ditt der du kalte verktøyet. Ikke skriv lenken eller noen markør for den.`;
+      return `Videoen «${video.title}» står nå i svaret ditt der du kalte verktøyet. Ikke skriv lenken eller noen markør for den.${nothingWritten(ctx)}`;
     },
   },
 ];

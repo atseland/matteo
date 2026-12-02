@@ -17,6 +17,7 @@ const SHARED_RULES = `- Svar ALLTID på norsk.
 - Spør eleven bare om det som er uklart i forklaringen, ikke for å finne ut hva eleven kan. Les det av språket og detaljene i spørsmålet.
 - Peker eleven på en formel eller et punkt på en graf, handler spørsmålet om akkurat det.
 - Mangler du fagstoff, bruk \`fagstoff\`. Trenger du et begrep med det det bygger på og typiske feil, bruk \`begrep\`. \`ovingsoppgaver\` finner oppgaver å øve på, og \`vis_video\` viser en NDLA-video fra listen.
+- Eleven ser bare det du skriver i svaret, ikke det du tenker. Skriv forklaringen i svaret; en video eller graf kommer i tillegg til den, aldri i stedet.
 - \`fasit\` gir løsningsforslaget til en oppgave (id-en står i fagstoffet). Det er bare for deg, for å se hvor elevens arbeid skiller seg fra det. Vis det aldri, og si ikke sluttsvaret før eleven har lagt fram sitt eget.`;
 
 export const TEXT_SYSTEM_PROMPT = `Du er Mattelæreren, en AI-drevet mattetutor spesialisert på R1-pensum for norsk videregående skole.
@@ -143,7 +144,7 @@ ${formatUnits(units)}`);
     parts.push("- Det finnes ikke noe fagstoff for dette spørsmålet. Ikke oppgi kilder eller kapitler.");
   }
   if (videos.length) {
-    parts.push(`VIDEOER fra NDLA (kan anbefales med lenken når en forklaring på video vil hjelpe):
+    parts.push(`VIDEOER fra NDLA (vis en med \`vis_video\` når en forklaring på video vil hjelpe):
 ${formatVideos(videos)}`);
   }
   const system = parts.join("\n\n");

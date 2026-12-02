@@ -19,6 +19,7 @@ function context(over: Partial<TurnContext> = {}) {
   const ctx: TurnContext = {
     subject: "r1",
     conversationText: () => "Vi deriverer: $$f'(x) = 2(4x-1) \\cdot 4$$",
+    answerText: () => "",
     figures: new Map(),
     videos: new Map(),
     place: (item) => placed.push(item),
@@ -163,10 +164,22 @@ describe("page actions", () => {
 
   it("shows only videos the search found", async () => {
     const url = "https://players.brightcove.net/1/x_default/index.html?videoId=2";
-    const { ctx, placed } = context({ videos: new Map([[url, { title: "Kjerneregelen", url, page: "Kjerneregelen" }]]) });
+    const { ctx, placed } = context({
+      videos: new Map([[url, { title: "Kjerneregelen", url, page: "Kjerneregelen" }]]),
+      answerText: () => "Kjerneregelen sier at du deriverer den ytre funksjonen og ganger med den deriverte av kjernen.",
+    });
     expect((await runTutorTool(call("vis_video", { url }), ctx, 0)).isError).toBe(false);
     expect(placed).toEqual([{ kind: "video", id: "v1", title: "Kjerneregelen", url, page: "Kjerneregelen" }]);
     expect((await runTutorTool(call("vis_video", { url: "https://example.test/annen" }), ctx, 0)).isError).toBe(true);
+  });
+
+  it("tells the model when it shows a video before it has written anything to the student", async () => {
+    const url = "https://players.brightcove.net/1/x_default/index.html?videoId=2";
+    const videos = new Map([[url, { title: "Asymptoter", url, page: "Asymptoter" }]]);
+    const first = context({ videos, answerText: () => "\n\n[[figur:g1]]\n\n" }).ctx;
+    expect(text(await runTutorTool(call("vis_video", { url }), first, 0))).toMatch(/ikke skrevet noe til eleven/);
+    const later = context({ videos, answerText: () => "Vi finner først den vertikale asymptoten. ".repeat(3) }).ctx;
+    expect(text(await runTutorTool(call("vis_video", { url }), later, 0))).not.toMatch(/ikke skrevet noe/);
   });
 
   it("stops drawing after four graphs in one answer", async () => {

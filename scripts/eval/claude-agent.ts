@@ -120,7 +120,7 @@ class Session {
         strictMcpConfig: true,
         persistSession: false,
         includePartialMessages: true,
-        thinking: { type: "adaptive" },
+        thinking: { type: "adaptive", ...(process.env.CLAUDE_AGENT_DEBUG ? { display: "summarized" as const } : {}) },
         ...(effort ? { effort } : {}),
         cwd: mkdtempSync(path.join(os.tmpdir(), "claude-agent-")),
         env: cleanEnv(),
@@ -194,6 +194,10 @@ class Session {
     }
     if (m.type === "assistant" && m.error && this.out) return this.fail(`Claude: ${m.error}`);
     if (m.type === "result" && m.subtype !== "success" && this.out) return this.fail(`Claude: ${m.subtype}`);
+    if (process.env.CLAUDE_AGENT_DEBUG && m.type === "stream_event" && /block_start|message_delta/.test(m.event.type))
+      console.error(`[claude-agent] ${m.event.type} ${JSON.stringify("content_block" in m.event ? m.event.content_block.type : "delta" in m.event ? m.event.delta : "")}`);
+    if (process.env.CLAUDE_AGENT_DEBUG && m.type === "assistant")
+      for (const c of m.message.content) console.error(`[claude-agent] ${c.type}: ${JSON.stringify(c.type === "thinking" ? c.thinking : c.type === "text" ? c.text : c.type === "tool_use" ? c.name : "").slice(0, 900)}`);
     if (m.type !== "stream_event" || m.parent_tool_use_id || !this.out) return;
     const out = this.out;
     const msg = this.message;

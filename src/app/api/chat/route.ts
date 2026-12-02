@@ -182,6 +182,7 @@ export async function POST(request: Request) {
       const turn: TurnContext = {
         subject: "r1",
         conversationText: () => [...history.map((m) => m.content), answer].join("\n"),
+        answerText: () => answer,
         figures,
         videos: new Map(retrieved.videos.map((v) => [v.url, v])),
         drawn: 0,
