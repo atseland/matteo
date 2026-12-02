@@ -1,55 +1,27 @@
-# Mattelæreren — Project CLAUDE.md
+# Mattelæreren
 
-## Stack
+## Målet for prosjektet
 
-- **Framework:** Next.js 16 (App Router, React 19, Server Components by default)
-- **Database:** Postgres 18 + pgvector, plain SQL via `pg` (local: `docker compose up -d`, works with OrbStack)
-- **Auth:** Better Auth (email/password, sessions in Postgres)
-- **LLM:** pi (`@earendil-works/pi-ai`). Users connect their own provider: Sign in with ChatGPT (OAuth), or an API key for Gemini, Anthropic or OpenRouter.
-- **Embeddings:** local, transformers.js with `Xenova/multilingual-e5-small` (384 dims)
-- **Streaming to the UI:** Vercel AI SDK UI message stream (`createUIMessageStream` + `useChat`). Only the UI layer, not for model calls.
-- **Math rendering:** KaTeX via `react-markdown` + `katex/contrib/auto-render`
+Dette prosjektet er et konseptprosjekt som har som mål å demonstrere hvordan vi kan bruke RAG, kunnskapsgrafer og ontologi til å gi en elev en digital lærer i form av en bot som kan hjelpe eleven med å forstå konseptene i mattepensumet, men også for å få hjelp med oppgavene eleven jobber med, både via spørsmål, og via bilder av utregninger på papir tatt med mobiltelefonen.
 
-## Verification Commands
+Antatt oppsett er at eleven ser på laptop og jobber fra den, og at mobilen kan brukes som et verktøy for å sende bilder til samme chat som den på laptopen. Appen vår skal også fungere utelukkende fra mobil.
 
-```bash
-npm run typecheck     # next typegen + tsc
-npm run lint          # ESLint (flat config)
-npm run test          # Vitest; DB tests need Postgres running and DATABASE_URL
-npm run build         # Production build
-```
+Verdi for en elev som sitter alene, hjemme etter skolen er det som styrer avgjørelsene i dette prosjektet, både for agenter og utvikler.
 
-## File Structure
+## Regler
 
-```
-db/migrations/          SQL migrations, applied by scripts/db/migrate.ts
-scripts/db/             migrate, seed-demo, shared chunk loader
-scripts/pipeline/       content pipeline (data/raw → chunks → embeddings → Postgres)
-src/app/(auth)/         login, signup, password reset
-src/app/(app)/          chat and settings pages
-src/app/api/            chat, conversations, images, ai (connections/login), auth
-src/components/         chat, settings, auth, ui
-src/lib/ai/             pi: provider registry, Postgres CredentialStore, OAuth bridge, crypto
-src/lib/rag/            embedding, hybrid search, prompt assembly
-src/lib/repo/           data access, always scoped by user id
-src/test/               test setup and DB helpers
-```
+- **Code is English.** Identifiers and code comments are in English. User-facing text is Norwegian.
+- **Only the user's own credentials.** Model calls run server-side through pi, using the credential the user stored. Never let pi fall back to ambient credentials (env vars, files), and never put secrets in client code.
+- **Authorization lives in code; there is no RLS.** Every query on user data filters on the session user id. When you add a user-data query, add a DB test that proves another user can't reach the data.
+- **The AI SDK is for UI streaming only** (`createUIMessageStream` + `useChat`). Don't use it for model calls.
+- **LaTeX discipline.** The LLM outputs standard LaTeX only (`$...$`, `$$...$$`), and KaTeX renders it. No custom math rendering.
+- **Check mathematics with the CAS, not by hand.** `npm run cas -- "solve(x^2-5x+6=0,x)" "diff(ln(x)^2,x)"` runs Giac with exact results and a fresh state per expression (`--json` for machine-readable output). Use it when writing or checking tasks, solutions, figure formulas and transcriptions. Giac syntax: `solve`, `fsolve`, `diff(f,x,2)`, `limit(f,x,a)`, `int(f,x,a,b)`, `factor` (polynomials; `ifactor` for integers), `normal`, `subst(f,x=2)`, `dot`, `norm`, `evalf(expr,6)`; lists in `[ ]`, `inf` for infinity, `*` always explicit (`2*e^x`). Server code uses `casEval` from `src/lib/cas/giac.ts`. Giac is GPL-3 and not in git: `npm run cas:fetch`.
+- **Never edit an applied migration.** Schema changes go in a new numbered file in `db/migrations/`.
 
-## Key Rules
+## Før en oppgave er ferdig
 
-- **Server Components by default.** Only use `'use client'` when needed (interactivity, hooks, browser APIs).
-- **No secrets in client code.** LLM calls go through API routes only.
-- **Never use ambient credentials for users.** `createUserModels()` disables pi's environment lookup; a request must only use the user's stored credential.
-- **Authorization in code.** There is no RLS. Every query on user data filters on the session user id (see `src/lib/repo/`). Add a DB test when adding a new user-data query.
-- **LaTeX discipline.** The LLM produces standard LaTeX only (`$...$`, `$$...$$`). KaTeX renders. No custom math rendering.
-- **Norwegian UI.** User-facing text in Norwegian; code, docs and comments in English.
-- **Content pipeline is separate.** `data/raw/` holds copyrighted source files for local processing and is git-ignored. Do NOT read large HTML/PDF files from it during normal development.
-- **Schema changes** go in a new numbered file in `db/migrations/`. Never edit an applied migration.
-
-## Environment Variables
-
-See `.env.example`: `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `CREDENTIALS_ENCRYPTION_KEY`, `SMTP_URL`, `MAIL_FROM`.
+Run `npm run typecheck`, `npm run lint`, `npm run test` and `npm run build`. The DB tests are skipped silently unless Postgres is running (`docker compose up -d`) and `DATABASE_URL` is set, so start it first.
 
 ## Commits
 
-Format: `type(scope): short description` (e.g. `feat(chat): ...`, `fix(auth): ...`).
+Use `type(scope): short description`, e.g. `feat(chat): ...` or `fix(auth): ...`.
