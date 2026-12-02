@@ -2,6 +2,8 @@
 
 import katex from "katex";
 import type { Pointer } from "@/lib/ui-types";
+import { pointLabel } from "./Graph";
+import { joinLines } from "./MarkdownRenderer";
 
 /** What the student points at: shown above the input while writing, and on the question once it is sent. */
 export function PointerChip({ pointer, onClear }: { pointer: Pointer; onClear?: () => void }) {
@@ -10,11 +12,11 @@ export function PointerChip({ pointer, onClear }: { pointer: Pointer; onClear?: 
       <span
         className="overflow-x-auto"
         // KaTeX escapes the LaTeX it renders; the result is markup KaTeX produced, not model or user HTML.
-        dangerouslySetInnerHTML={{ __html: katex.renderToString(pointer.latex, { throwOnError: false }) }}
+        dangerouslySetInnerHTML={{ __html: katex.renderToString(joinLines(pointer.latex), { throwOnError: false, strict: "ignore" }) }}
       />
     ) : (
       <span>
-        {pointer.label} ({String(pointer.x).replace(".", ",")}, {String(pointer.y).replace(".", ",")}) på grafen
+        {pointLabel(pointer.label, pointer.x, pointer.y)} på grafen
       </span>
     );
   return (
@@ -26,9 +28,9 @@ export function PointerChip({ pointer, onClear }: { pointer: Pointer; onClear?: 
           type="button"
           onClick={onClear}
           aria-label="Fjern pekingen"
-          className="shrink-0 rounded-full p-0.5 text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
+          className="hit-44 shrink-0 rounded-full p-1 text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
         >
-          <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
             <line x1="18" y1="6" x2="6" y2="18" />
             <line x1="6" y1="6" x2="18" y2="18" />
           </svg>

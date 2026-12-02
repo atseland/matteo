@@ -2,7 +2,8 @@
 import { fireEvent, render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { Figure, Pointer } from "@/lib/ui-types";
-import { MarkdownRenderer, splitMarkers } from "./MarkdownRenderer";
+import { Graph, pointLabel } from "./Graph";
+import { joinLines, MarkdownRenderer, normalizeLatex, splitMarkers, stackLines } from "./MarkdownRenderer";
 import { PointingContext } from "./pointing";
 
 const figure: Figure = {
@@ -68,5 +69,119 @@ describe("MarkdownRenderer", () => {
     expect(point).toHaveBeenCalledWith({ kind: "pointer", target: "formula", latex: "f'(x) = 2x" });
     fireEvent.click(container.querySelector('[data-punkt="g1:bunnpunkt"]')!);
     expect(point).toHaveBeenLastCalledWith({ kind: "pointer", target: "point", figure: "g1", label: "bunnpunkt", x: 0, y: 0 });
+  });
+
+  it("keeps the whole text when an answer with inline math streams in", () => {
+    const final =
+      "**Neste steg** er å derivere $f'(x)$ på samme måte for å finne $f''(x)$. Prøv det!\n\n$$\nf'(x) = 3x^2 - 12x + 9\n$$\n\nSå setter du $f''(x) = 0$.";
+    const { container, rerender } = render(<MarkdownRenderer content="" pointable />);
+    // Chunks as they arrive, cut anywhere: inside a formula, right after a $, inside a display formula.
+    for (let end = 1; end <= final.length; end += 7) rerender(<MarkdownRenderer content={final.slice(0, end)} pointable />);
+    rerender(<MarkdownRenderer content={final} pointable />);
+    const text = container.textContent!;
+    expect(text).toContain("på samme måte for å finne");
+    expect(text).toContain("Prøv det!");
+    expect(text).toContain("Så setter du");
+    expect(text).not.toContain("$");
+    expect(container.querySelectorAll(".formel-inline")).toHaveLength(3);
+    expect(container.querySelectorAll(".formel-display")).toHaveLength(1);
+    // The same DOM as rendering the finished answer at once (as after a reload).
+    const fresh = render(<MarkdownRenderer content={final} pointable />).container;
+    expect(container.innerHTML).toBe(fresh.innerHTML);
+  });
+
+  it("shows an unclosed $ or $$ as text while it streams", () => {
+    const { container, rerender } = render(<MarkdownRenderer content={"Neste steg er å derivere $"} />);
+    expect(container.textContent).toBe("Neste steg er å derivere $");
+    rerender(<MarkdownRenderer content={"Da blir nevneren $x - 2"} />);
+    expect(container.textContent).toBe("Da blir nevneren $x - 2");
+    rerender(<MarkdownRenderer content={"Se her:\n\n$$\nf(x) = x^2"} />);
+    expect(container.querySelector(".katex")).toBeNull();
+    expect(container.textContent).toContain("f(x) = x^2");
+    expect(normalizeLatex("$$a$$ og $$b")).toBe("$$a$$ og \\$\\$b");
+  });
+
+  it("renders $$...$$ inside a line as a display formula", () => {
+    const { container } = render(<MarkdownRenderer content={"Vi får $$f'(x) = 2x$$ og $g(x)$."} />);
+    expect(container.querySelectorAll(".formel-display .katex-display")).toHaveLength(1);
+    expect(container.querySelectorAll(".formel-inline")).toHaveLength(1);
+  });
+
+  it("stacks several equations in one display formula", () => {
+    expect(stackLines("f(x) = x^2 \\\\ f'(x) = 2x")).toBe("\\begin{gathered}f(x) = x^2 \\\\ f'(x) = 2x\\end{gathered}");
+    expect(stackLines("f(x) &= x^2 \\\\ f'(x) &= 2x \\\\")).toBe("\\begin{aligned}f(x) &= x^2 \\\\ f'(x) &= 2x \\end{aligned}");
+    expect(stackLines("\\begin{cases} 1 \\\\ 2 \\end{cases}")).toBe("\\begin{cases} 1 \\\\ 2 \\end{cases}");
+    expect(stackLines("\\frac{a}{b} \\, x")).toBe("\\frac{a}{b} \\, x");
+    expect(stackLines("\\{1 \\\\ 2\\}")).toBe("\\begin{gathered}\\{1 \\\\ 2\\}\\end{gathered}");
+    expect(joinLines("a = 1 \\\\ b = 2")).toBe("a = 1 \\qquad  b = 2");
+    const { container } = render(<MarkdownRenderer content={"$$\nf(x) = x^3 \\\\ f'(x) = 3x^2\n$$"} />);
+    // Stacked lines are rows of a KaTeX table; on one line there would be none.
+    expect(container.querySelector(".katex-display .mtable")).not.toBeNull();
+  });
+
+  it("lets the student point at inline and display formulas by click or keyboard, each with its own name", () => {
+    const point = vi.fn<(p: Pointer) => void>();
+    const { container } = render(
+      <PointingContext.Provider value={point}>
+        <MarkdownRenderer content={"Når $x \\to 2$ går\n\n$$\\lim_{x \\to 2} f(x) = 4$$"} pointable />
+      </PointingContext.Provider>
+    );
+    const inline = container.querySelector<HTMLElement>(".formel-inline")!;
+    const display = container.querySelector<HTMLElement>(".formel-display")!;
+    expect(inline.tabIndex).toBe(0);
+    expect(display.tabIndex).toBe(0);
+    expect(inline.getAttribute("aria-label")).not.toBe(display.getAttribute("aria-label"));
+    fireEvent.click(inline);
+    expect(point).toHaveBeenLastCalledWith({ kind: "pointer", target: "formula", latex: "x \\to 2" });
+    fireEvent.keyDown(display, { key: "Enter" });
+    expect(point).toHaveBeenLastCalledWith({ kind: "pointer", target: "formula", latex: "\\lim_{x \\to 2} f(x) = 4" });
+    fireEvent.keyDown(inline, { key: " " });
+    expect(point).toHaveBeenCalledTimes(3);
+  });
+
+  it("leaves a lone number or letter out of the tab order", () => {
+    const { container } = render(
+      <PointingContext.Provider value={vi.fn()}>
+        <MarkdownRenderer content={"Når $x$ går mot $2$, går $f(x)$ mot $-4$."} pointable />
+      </PointingContext.Provider>
+    );
+    expect([...container.querySelectorAll("[role=button]")].map((b) => b.getAttribute("data-latex"))).toEqual(["f(x)"]);
+  });
+
+  it("makes nothing pointable outside the tutor's answers", () => {
+    const { container } = render(<MarkdownRenderer content={"$x$ og $$y$$"} />);
+    expect(container.querySelector("[role=button]")).toBeNull();
+    expect(container.querySelector('[data-formel="y"]')).not.toBeNull();
+  });
+});
+
+describe("Graph", () => {
+  const withPoint = (label: string): Figure => ({ ...figure, points: [{ label, x: 0, y: 0 }] });
+
+  it("names its axes and writes each point's coordinates once", () => {
+    const { container } = render(<Graph figure={withPoint("(0, 0)")} />);
+    const texts = [...container.querySelectorAll("text")].map((t) => t.textContent);
+    expect(texts).toContain("x");
+    expect(texts).toContain("y");
+    expect(texts).toContain("(0, 0)");
+    expect(texts.filter((t) => t === "0")).toHaveLength(1);
+    expect(pointLabel("bunnpunkt", -1.5, 2)).toBe("bunnpunkt (−1,5, 2)");
+    expect(pointLabel("A(1, 2)", 1, 2)).toBe("A(1, 2)");
+  });
+
+  it("lets the student reach a marked point with the keyboard", () => {
+    const point = vi.fn<(p: Pointer) => void>();
+    const { container } = render(
+      <PointingContext.Provider value={point}>
+        <Graph figure={withPoint("bunnpunkt")} />
+      </PointingContext.Provider>
+    );
+    const target = container.querySelector<SVGGElement>('[data-punkt="g1:bunnpunkt"]')!;
+    expect(target.getAttribute("tabindex")).toBe("0");
+    expect(target.getAttribute("aria-label")).toBe("Spør om bunnpunkt (0, 0)");
+    // A target as big as a fingertip: 44 px across.
+    expect(target.querySelector("circle")!.getAttribute("r")).toBe("22");
+    fireEvent.keyDown(target, { key: "Enter" });
+    expect(point).toHaveBeenCalledWith({ kind: "pointer", target: "point", figure: "g1", label: "bunnpunkt", x: 0, y: 0 });
   });
 });

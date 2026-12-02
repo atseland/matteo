@@ -16,7 +16,8 @@
 
   --text-primary: #0d0d0d;
   --text-secondary: #6b6b6b;
-  --text-tertiary: #8e8ea0;
+  /* 4.5:1 or better on --surface, --surface-secondary and --surface-tertiary (WCAG AA for small text). */
+  --text-tertiary: #686878;
   --text-on-dark: #ececec;
 
   --accent: #2d6a4f;
@@ -74,9 +75,7 @@ body {
 
 /* ── KaTeX Overrides ────────────────────────────────────── */
 .katex-display {
-  margin: 1em 0 !important;
-  overflow-x: auto;
-  overflow-y: hidden;
+  margin: 0 !important;
   padding: 0.25em 0;
 }
 
@@ -84,8 +83,55 @@ body {
   font-size: 1.05em !important;
 }
 
+/* ── Formulas (src/components/chat/MarkdownRenderer.tsx) ──
+   A display formula is a block with its own sideways scroll; a shadow at an edge says there is more that way. */
+.formel {
+  position: relative;
+  border-radius: var(--radius-sm);
+}
+.formel-display {
+  display: block;
+  margin: 0.75em 0;
+  /* Its width comes from the column, never from the formula: a wide formula scrolls instead of widening the page. */
+  contain: inline-size;
+}
+.formel-scroll-wrap {
+  position: relative;
+  display: block;
+}
+.formel-scroll {
+  display: block;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+.formel-scroll-wrap::before,
+.formel-scroll-wrap::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 14px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.formel-scroll-wrap::before {
+  left: 0;
+  background: linear-gradient(to right, rgba(0, 0, 0, 0.14), transparent);
+}
+.formel-scroll-wrap::after {
+  right: 0;
+  background: linear-gradient(to left, rgba(0, 0, 0, 0.14), transparent);
+}
+.formel-scroll-wrap[data-more-left]::before,
+.formel-scroll-wrap[data-more-right]::after {
+  opacity: 1;
+}
+
 /* ── Prose Refinements ──────────────────────────────────── */
 .prose-chat {
+  overflow-wrap: anywhere;
   --tw-prose-body: var(--text-primary);
   --tw-prose-headings: var(--text-primary);
   --tw-prose-bold: var(--text-primary);
@@ -132,6 +178,7 @@ body {
   background: var(--surface-secondary) !important;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
+  contain: inline-size;
 }
 
 .prose-chat table {
@@ -222,11 +269,143 @@ g.pek-glow circle:last-of-type {
     fill: var(--accent);
   }
 }
-.pekbar .katex-display {
+.pekbar .formel[role="button"] {
   cursor: pointer;
-  border-radius: var(--radius-sm);
-  transition: background-color 0.15s;
+  transition: background-color 0.15s, box-shadow 0.15s;
 }
-.pekbar .katex-display:hover {
-  background-color: var(--surface-secondary);
+.pekbar .formel[role="button"]:focus {
+  outline: none;
+}
+.pekbar .formel[role="button"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.pekbar .formel[role="button"]:active {
+  background-color: var(--surface-tertiary);
+}
+.pekbar .formel-inline[role="button"] {
+  padding: 0 1px;
+}
+
+/* "Spør om denne" at the top right of a display formula: on hover and focus with a mouse, always (as an icon, in
+   space kept free for it) on a touch screen, where there is no hover to discover it by. */
+.formel-hint {
+  position: absolute;
+  top: -0.7em;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  color: var(--accent);
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 500;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+@media (hover: hover) {
+  .pekbar .formel[role="button"]:hover {
+    background-color: var(--surface-secondary);
+  }
+  .pekbar .formel-display:hover .formel-hint {
+    opacity: 1;
+  }
+  /* Inline formulas have no room for a badge, so a small label shows above them instead. */
+  .pekbar .formel-inline[role="button"]:hover::after {
+    content: "Spør om denne";
+    position: absolute;
+    bottom: calc(100% + 4px);
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 2px 8px;
+    border-radius: var(--radius-full);
+    background: var(--text-primary);
+    color: var(--surface);
+    font-size: 12px;
+    line-height: 1.4;
+    font-weight: 500;
+    white-space: nowrap;
+    pointer-events: none;
+    z-index: 10;
+  }
+}
+.pekbar .formel-display:focus-visible .formel-hint {
+  opacity: 1;
+}
+.pekbar .formel-inline[role="button"]:focus-visible::after {
+  content: "Spør om denne";
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: var(--text-primary);
+  color: var(--surface);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 10;
+}
+@media (hover: none) {
+  .pekbar .formel-display {
+    padding-right: 30px;
+  }
+  .pekbar .formel-display .formel-hint {
+    top: 50%;
+    transform: translateY(-50%);
+    padding: 5px;
+    opacity: 1;
+    color: var(--text-tertiary);
+  }
+  .pekbar .formel-display .formel-hint-text {
+    display: none;
+  }
+}
+
+/* Marked points on a graph (src/components/chat/Graph.tsx): a ring shows keyboard focus. */
+.graf-fokus {
+  stroke: transparent;
+}
+.graf-punkt:focus {
+  outline: none;
+}
+.graf-punkt:focus-visible .graf-fokus {
+  stroke: var(--accent);
+}
+
+/* Source chips under an answer (src/components/chat/SourceReferences.tsx): a 44 px target on touch screens. */
+.kilde {
+  position: relative;
+}
+@media (pointer: coarse) {
+  .kilde {
+    min-height: 36px;
+  }
+  .kilde::before {
+    content: "";
+    position: absolute;
+    inset: -4px 0;
+  }
+}
+
+/* A target at least 44 px each way on touch screens, also when the control looks smaller. */
+.hit-44 {
+  position: relative;
+}
+.hit-44::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  transform: translate(-50%, -50%);
 }
