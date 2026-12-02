@@ -58,6 +58,8 @@ export const PROVIDERS: readonly ProviderOption[] = [
     description: "API-nøkkel fra Anthropic Console.",
     apiKeyUrl: "https://console.anthropic.com/settings/keys",
     apiKeyPlaceholder: "sk-ant-...",
+    // Chosen with the tutor eval (evals/tutor-r1-claude.results.md): Sonnet 5.5 at medium effort tutored best of the
+    // Claude models; Opus wrote longer answers that scored lower, for four times the price.
     preferredModels: ["claude-sonnet-5-5", "claude-sonnet-5", "claude-haiku-5-5"],
   },
   {

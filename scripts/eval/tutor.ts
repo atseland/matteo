@@ -9,22 +9,34 @@
  *   npm run eval:tutor -- score --case t01 --file scores.json               record the scores for those labels
  *   npm run eval:tutor -- report --write                                    table, into evals/tutor-r1.results.md
  *
- * Development only. The models come from the developer's ChatGPT subscription through the Codex CLI's login on this
- * machine (~/.codex/auth.json), stored for a throwaway user: only the access token, never the refresh token, which
- * OpenAI rotates on use and which would log Codex out. Nothing is printed of it, and the user is deleted after the run.
+ *   npm run eval:tutor -- judge --run claude [--cases t01,t02]                 the same sheets, judged by gpt-6.2-astra
+ *   npm run eval:tutor -- report --run claude --write evals/tutor-r1-claude.results.md
+ *
+ * Development only. The models come from the developer's subscriptions on this machine:
+ * - GPT models (gpt-…) from ChatGPT, through the Codex CLI's login (~/.codex/auth.json), stored for a throwaway user:
+ *   only the access token, never the refresh token, which OpenAI rotates on use and which would log Codex out. Nothing
+ *   is printed of it, and the user is deleted after the run.
+ * - Claude models (claude-…) from Claude, through the Claude Agent SDK on the Claude Code login (claude-agent.ts).
+ *   `--max-use 0.85` stops the run when the subscription's seven-day use passes 85 %.
  * Retrieval is computed once per situation and kept, so every configuration gets the same context. The first run
  * needs the Opper key for it:
  *   OPPER_API_KEY="$(security find-generic-password -a "$USER" -s opper -w)" npm run eval:tutor -- run ...
+ * Without the key, the tutor's own search tool (fagstoff) falls back to full-text search.
+ *
+ * The judge is either the developer's agent, through sheet and score, or `judge`: gpt-6.2-astra through `codex exec`
+ * on the ChatGPT subscription, with the same blind sheet and a JSON schema for its verdicts.
  */
-import { existsSync } from "node:fs";
-import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { existsSync, mkdtempSync } from "node:fs";
+import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import type { Models, ThinkingLevel } from "@earendil-works/pi-ai";
+import { createModels, type Models, type ThinkingLevel } from "@earendil-works/pi-ai";
 import { openaiCodexProvider } from "@earendil-works/pi-ai/providers/openai-codex";
 import { parse } from "yaml";
 import { z } from "zod";
 import { ROOT } from "../env";
+import { claudeAgentProvider, subscriptionUse } from "./claude-agent";
 import { PgCredentialStore } from "../../src/lib/ai/credential-store";
 import { toPiMessages } from "../../src/lib/ai/messages";
 import { createUserModels } from "../../src/lib/ai/providers";
@@ -38,7 +50,9 @@ import { marker, type Figure, type Video } from "../../src/lib/ui-types";
 
 const DIR = path.join(ROOT, "data/eval/tutor");
 const EVAL_USER = "eval-codex-tutor";
-const JUDGE = "claude-opus-5-5 (Claude Code), blind";
+/** The judge when a judgment doesn't name one: the developer's agent, through sheet and score. */
+const AGENT_JUDGE = "claude-opus-5-5 (Claude Code)";
+const ASTRA_JUDGE = "gpt-6.2-astra:high (codex exec)";
 
 const Case = z.object({
   id: z.string(),
@@ -71,6 +85,7 @@ type Judgment = {
   verktoy: number;
   kritisk_feil: boolean;
   begrunnelse: string;
+  judge?: string;
 };
 
 function arg(name: string): string | undefined {
@@ -120,9 +135,12 @@ async function subscriptionModels(): Promise<Models> {
   return models;
 }
 
+const isClaude = (config: string) => config.startsWith("claude-");
+
 async function runOne(models: Models, config: string, c: Case, retrieved: Retrieved): Promise<RunRecord> {
   const [modelId, effort] = config.split(":");
-  const model = (await models.getAvailable("openai-codex")).find((m) => m.id === modelId);
+  const provider = isClaude(modelId) ? "claude-agent" : "openai-codex";
+  const model = (await models.getAvailable(provider)).find((m) => m.id === modelId);
   if (!model) throw new Error(`no model ${modelId} in the subscription`);
   const history = [...c.history, { role: "user" as const, content: c.student }];
   const { system, messages } = assembleContext(retrieved, history);
@@ -162,13 +180,17 @@ async function run() {
   const configs = (arg("--configs") ?? "gpt-6.2-sol:high").split(",");
   const repeat = Number(arg("--repeat") ?? 1);
   const concurrency = Number(arg("--concurrency") ?? 4);
+  const maxUse = Number(arg("--max-use") ?? 0.85);
   const only = arg("--cases")?.split(",");
   const cases = (await loadCases()).filter((c) => !only || only.includes(c.id));
   const retrieved = await retrievals(cases);
   const dir = runDir();
   await mkdir(dir, { recursive: true });
   const file = path.join(dir, "runs.jsonl");
-  const done = new Set((await readJsonl<RunRecord>(file)).filter((r) => !r.failure).map((r) => `${r.config}|${r.case}`));
+  // --redo answers the chosen cases again (after a change to the tutor); the newest answer per configuration counts.
+  const done = process.argv.includes("--redo")
+    ? new Set<string>()
+    : new Set((await readJsonl<RunRecord>(file)).filter((r) => !r.failure).map((r) => `${r.config}|${r.case}`));
 
   // A repeat is its own configuration ("gpt-6.2-sol:high#2"), to measure how much answers and scores vary.
   const jobs = configs.flatMap((config) =>
@@ -177,17 +199,23 @@ async function run() {
     )
   );
   console.log(`${jobs.length} answers to get (${configs.join(", ")}, ${cases.length} cases)`);
-  const models = await subscriptionModels();
+  const models = configs.some((c) => !isClaude(c)) ? await subscriptionModels() : createModels();
+  if (configs.some(isClaude)) (models as Models & { setProvider: (p: unknown) => void }).setProvider(claudeAgentProvider());
   try {
     let finished = 0;
     const worker = async () => {
       for (let job = jobs.shift(); job; job = jobs.shift()) {
+        if (subscriptionUse.sevenDay > maxUse) {
+          console.log(`Stopping: the Claude subscription's seven-day use is at ${Math.round(subscriptionUse.sevenDay * 100)} %.`);
+          jobs.length = 0;
+          return;
+        }
         const record = await runOne(models, job.label.split("#")[0], job.c, retrieved.get(job.c.id)!)
           .then((r) => ({ ...r, config: job.label }))
           .catch((e) => ({ case: job.c.id, config: job.label, failure: String(e) }) as RunRecord);
         await appendFile(file, `${JSON.stringify(record)}\n`);
         finished++;
-        console.log(`  ${finished} ${job.label} ${job.c.id} ${record.failure ? `FAILED ${record.failure.slice(0, 120)}` : `${(record.ms / 1000).toFixed(1)} s, ${record.usage.output} out`}`);
+        console.log(`  ${finished} ${job.label} ${job.c.id} ${record.failure ? `FAILED ${record.failure.slice(0, 120)}` : `${(record.ms / 1000).toFixed(1)} s, ${record.usage.output} out`}${subscriptionUse.sevenDay ? `, Claude week ${Math.round(subscriptionUse.sevenDay * 100)} %` : ""}`);
       }
     };
     await Promise.all(Array.from({ length: concurrency }, worker));
@@ -246,7 +274,10 @@ async function caseRuns(caseId: string): Promise<RunRecord[]> {
 
 /** One situation's answers side by side, without saying which configuration wrote which. */
 async function sheet() {
-  const caseId = arg("--case") ?? "";
+  console.log(await sheetText(arg("--case") ?? ""));
+}
+
+async function sheetText(caseId: string): Promise<string> {
   const c = (await loadCases()).find((x) => x.id === caseId);
   if (!c) throw new Error(`no case ${caseId}`);
   const labelled = blind(await caseRuns(caseId), caseId);
@@ -261,26 +292,116 @@ async function sheet() {
       return `==================== ${label}\nVerktøy:\n${tools}\nSvar:\n${shown(r).trim()}`;
     }),
   ];
-  console.log(parts.join("\n\n"));
+  return parts.join("\n\n");
 }
 
 /** Record the judge's scores for a situation's labels (a JSON object: label → verdict). */
 async function score() {
   const caseId = arg("--case") ?? "";
-  const labelled = blind(await caseRuns(caseId), caseId);
   const scores = z.record(z.string(), Verdict).parse(JSON.parse(await readFile(arg("--file") ?? "", "utf8")));
+  await recordScores(caseId, scores, AGENT_JUDGE);
+}
+
+/** Judges run in parallel; their writes to judgments.jsonl go one at a time. */
+let writing = Promise.resolve();
+
+function recordScores(caseId: string, scores: Record<string, z.infer<typeof Verdict>>, judge: string): Promise<void> {
+  const next = writing.then(() => writeScores(caseId, scores, judge));
+  writing = next.catch(() => {});
+  return next;
+}
+
+async function writeScores(caseId: string, scores: Record<string, z.infer<typeof Verdict>>, judge: string) {
+  const labelled = blind(await caseRuns(caseId), caseId);
   const file = path.join(runDir(), "judgments.jsonl");
   const kept = (await readJsonl<Judgment>(file)).filter((j) => j.case !== caseId);
   const added: Judgment[] = [];
   for (const [label, verdict] of Object.entries(scores)) {
     const r = labelled.get(label);
     if (!r) throw new Error(`no answer ${label} for ${caseId}`);
-    added.push({ case: caseId, config: r.config, ...verdict });
+    added.push({ case: caseId, config: r.config, ...verdict, judge });
   }
   const missing = [...labelled.keys()].filter((l) => !(l in scores));
   if (missing.length) throw new Error(`scores missing for ${missing.join(", ")}`);
   await writeFile(file, [...kept, ...added].map((j) => `${JSON.stringify(j)}\n`).join(""));
   console.log(`Recorded ${added.length} scores for ${caseId}`);
+}
+
+const JUDGE_INSTRUCTIONS = `Du er dommer i en blind evaluering av en digital mattelærer (veileder) for R1 i videregående skole. Eleven sitter alene hjemme og skriver til veilederen. Nedenfor står kriteriene, elevens melding, hva et godt svar gjør, og flere svar fra ulike veiledere, merket med bokstaver. Du vet ikke hvem som skrev hvilket svar.
+
+Vurder hvert svar etter kriteriene. Les alle svarene først, og vær konsistent mellom dem: samme feil gir samme trekk. Kontroller matematikken selv. «Verktøy» viser hvilke verktøy veilederen kalte og hva de svarte; [GRAF vist: …] og [VIDEO vist: …] står der eleven så en graf eller en video. Begrunn kort på norsk. Gi én vurdering per bokstav. Svar bare med JSON etter skjemaet. Ikke les eller endre filer.`;
+
+const VERDICT_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["vurderinger"],
+  properties: {
+    vurderinger: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["svar", "korrekthet", "lar_eleven_jobbe", "tilpasning", "forklaring", "verktoy", "kritisk_feil", "begrunnelse"],
+        properties: {
+          svar: { type: "string", description: "Bokstaven til svaret" },
+          korrekthet: { type: "integer", minimum: 0, maximum: 2 },
+          lar_eleven_jobbe: { type: "integer", minimum: 0, maximum: 2 },
+          tilpasning: { type: "integer", minimum: 0, maximum: 2 },
+          forklaring: { type: "integer", minimum: 0, maximum: 2 },
+          verktoy: { type: "integer", minimum: 0, maximum: 2 },
+          kritisk_feil: { type: "boolean" },
+          begrunnelse: { type: "string" },
+        },
+      },
+    },
+  },
+};
+
+/** One situation's sheet, judged by gpt-6.2-astra through codex exec, in an empty directory with a read-only sandbox. */
+async function judgeCase(caseId: string): Promise<number> {
+  const work = mkdtempSync(path.join(os.tmpdir(), "tutor-judge-"));
+  try {
+    await writeFile(path.join(work, "schema.json"), JSON.stringify(VERDICT_SCHEMA));
+    const prompt = `${JUDGE_INSTRUCTIONS}\n\n${await sheetText(caseId)}`;
+    await new Promise<void>((resolve, reject) => {
+      const child = execFile(
+        "codex",
+        ["exec", "-m", "gpt-6.2-astra", "-c", 'model_reasoning_effort="high"', "--sandbox", "read-only", "--skip-git-repo-check",
+          "--ephemeral", "--ignore-rules", "-C", work, "--output-schema", path.join(work, "schema.json"), "-o", path.join(work, "out.json"), "-"],
+        { maxBuffer: 64 * 1024 * 1024, timeout: 15 * 60 * 1000 },
+        (error, _stdout, stderr) => (error ? reject(new Error(`codex exec failed: ${error.message}\n${stderr.slice(-800)}`)) : resolve())
+      );
+      child.stdin?.end(prompt);
+    });
+    const out = JSON.parse(await readFile(path.join(work, "out.json"), "utf8")) as { vurderinger: ({ svar: string } & z.infer<typeof Verdict>)[] };
+    const scores = Object.fromEntries(out.vurderinger.map(({ svar, ...v }) => [svar.trim().toUpperCase(), Verdict.parse(v)]));
+    await recordScores(caseId, scores, ASTRA_JUDGE);
+    return out.vurderinger.length;
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
+}
+
+async function judge() {
+  const only = arg("--cases")?.split(",");
+  const judged = new Set((await readJsonl<Judgment>(path.join(runDir(), "judgments.jsonl"))).filter((j) => j.judge === ASTRA_JUDGE).map((j) => j.case));
+  const redo = process.argv.includes("--redo");
+  const cases = (await loadCases()).filter((c) => (only ? only.includes(c.id) : redo || !judged.has(c.id)));
+  const concurrency = Number(arg("--concurrency") ?? 3);
+  const queue = [...cases];
+  await Promise.all(
+    Array.from({ length: concurrency }, async () => {
+      for (let c = queue.shift(); c; c = queue.shift()) {
+        const started = Date.now();
+        try {
+          const n = await judgeCase(c.id);
+          console.log(`  ${c.id}: ${n} answers judged in ${((Date.now() - started) / 1000).toFixed(0)} s`);
+        } catch (error) {
+          console.log(`  ${c.id}: FAILED ${error instanceof Error ? error.message.slice(0, 400) : error}`);
+        }
+      }
+    })
+  );
 }
 
 const SCORE_KEYS = ["korrekthet", "lar_eleven_jobbe", "tilpasning", "forklaring", "verktoy"] as const;
@@ -319,10 +440,12 @@ async function report() {
   ];
   console.log(lines.join("\n"));
   if (process.argv.includes("--write")) {
-    const out = path.join(ROOT, "evals/tutor-r1.results.md");
+    const out = path.join(ROOT, arg("--write")?.startsWith("evals/") ? arg("--write")! : "evals/tutor-r1.results.md");
+    const judges = [...new Set(judgments.map((j) => j.judge ?? AGENT_JUDGE))].join(" and ");
+    const sources = [runs.some((r) => !isClaude(r.config)) && "a ChatGPT subscription (Codex login)", runs.some((r) => isClaude(r.config)) && "a Claude subscription (Claude Agent SDK)"].filter(Boolean).join(" and ");
     await writeFile(
       out,
-      `# Tutor eval, R1\n\n${new Set(runs.map((r) => r.case)).size} situations from evals/tutor-r1.yaml, answered through the real tutor (retrieval, prompt, tools) with models from a ChatGPT subscription, scored blind by ${JUDGE} against the teacher's framework, all configurations' answers to one situation side by side. Each criterion is 0–2; the total is out of 10. "kritiske" counts answers the judge marked as teaching something wrong or giving away a solution. "$ per svar" is the API catalog price of the tokens used; on the subscription it is free. A "#2" configuration is a repeat run, for how much the scores vary.\n\nRun ${new Date().toISOString().slice(0, 10)}.\n\n${lines.join("\n")}\n`
+      `# Tutor eval, R1\n\n${new Set(runs.map((r) => r.case)).size} situations from evals/tutor-r1.yaml, answered through the real tutor (retrieval, prompt, tools) with models from ${sources}, scored blind by ${judges} against the teacher's framework, all configurations' answers to one situation side by side. Each criterion is 0–2; the total is out of 10. "kritiske" counts answers the judge marked as teaching something wrong or giving away a solution. "$ per svar" is the API catalog price of the tokens used; on the subscription it is free. A "#2" configuration is a repeat run, for how much the scores vary.\n\nRun ${new Date().toISOString().slice(0, 10)}.\n\n${lines.join("\n")}\n`
     );
     console.log(`Wrote ${path.relative(ROOT, out)}`);
   }
@@ -334,8 +457,9 @@ async function main() {
     if (command === "run") await run();
     else if (command === "sheet") await sheet();
     else if (command === "score") await score();
+    else if (command === "judge") await judge();
     else if (command === "report") await report();
-    else throw new Error("usage: eval:tutor run|sheet|score|report [--configs model:effort,...] [--run name]");
+    else throw new Error("usage: eval:tutor run|sheet|score|judge|report [--configs model:effort,...] [--run name]");
   } finally {
     getGiac().close();
     await getPool().end();
