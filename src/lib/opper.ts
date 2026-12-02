@@ -1,0 +1,121 @@
+/**
+ * Opper, for the supporting models that never talk to the student: embeddings, reranking and the annotation model.
+ * They run on the server's own key (OPPER_API_KEY), so every student shares one vector space and one behaviour (see
+ * CLAUDE.md). Send only the text a task needs, never anything about the user.
+ *
+ * In development, give the key to one process from the keychain, never to the shell:
+ *   OPPER_API_KEY="$(security find-generic-password -a "$USER" -s opper -w)" npm run kg:load
+ */
+const OPPER_API = "https://api.opper.ai";
+const RETRIES = 4;
+
+export class OpperError extends Error {
+  constructor(
+    message: string,
+    readonly status?: number
+  ) {
+    super(message);
+  }
+}
+
+export function opperConfigured(): boolean {
+  return Boolean(process.env.OPPER_API_KEY);
+}
+
+/**
+ * Calls can be grouped in a session, so the cost of a whole run can be looked up afterwards. Set OPPER_SESSION to a
+ * `sess_<uuid>` for scripts; requests in the app don't use one.
+ */
+function base(): string {
+  const session = process.env.OPPER_SESSION;
+  return session ? `${OPPER_API}/v3/session/${session}` : `${OPPER_API}/v3/compat`;
+}
+
+async function post<T>(url: string, body: unknown, timeoutMs: number): Promise<T> {
+  const key = process.env.OPPER_API_KEY;
+  if (!key) throw new OpperError("OPPER_API_KEY is not set");
+  let lastError: unknown;
+  for (let attempt = 0; attempt < RETRIES; attempt++) {
+    if (attempt > 0) await new Promise((r) => setTimeout(r, 500 * 2 ** attempt + Math.random() * 250));
+    try {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (response.ok) return (await response.json()) as T;
+      const text = (await response.text()).slice(0, 300);
+      lastError = new OpperError(`Opper ${response.status}: ${text}`, response.status);
+      // Rate limits and server errors are worth another try; a bad request is not.
+      if (response.status !== 429 && response.status < 500) throw lastError;
+    } catch (error) {
+      if (error instanceof OpperError && error.status && error.status !== 429 && error.status < 500) throw error;
+      lastError = error;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new OpperError(String(lastError));
+}
+
+const EMBED_BATCH = 64;
+
+/** Embed texts with `model`, in batches. Vectors come back in the order of `texts`. */
+export async function embed(model: string, texts: string[], timeoutMs = 60_000): Promise<number[][]> {
+  const out: number[][] = [];
+  for (let i = 0; i < texts.length; i += EMBED_BATCH) {
+    const batch = texts.slice(i, i + EMBED_BATCH);
+    const { data } = await post<{ data: { index: number; embedding: number[] }[] }>(
+      `${base()}/embeddings`,
+      { model, input: batch },
+      timeoutMs
+    );
+    if (data.length !== batch.length) throw new OpperError(`expected ${batch.length} embeddings, got ${data.length}`);
+    for (const item of [...data].sort((a, b) => a.index - b.index)) out.push(item.embedding);
+  }
+  return out;
+}
+
+/** Score `documents` against `query`. Returns the top `topN`, best first, with their index in `documents`. */
+export async function rerank(
+  model: string,
+  query: string,
+  documents: string[],
+  topN = documents.length,
+  timeoutMs = 15_000
+): Promise<{ index: number; score: number }[]> {
+  if (documents.length === 0) return [];
+  const { results } = await post<{ results: { index: number; relevance_score: number }[] }>(
+    `${OPPER_API}/v3/rerank`,
+    { model, query, documents, top_n: topN },
+    timeoutMs
+  );
+  return results.map((r) => ({ index: r.index, score: r.relevance_score }));
+}
+
+export type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
+
+/**
+ * One chat completion. Returns the text, what Opper says it cost (USD), and why it stopped. Reasoning models spend
+ * part of `maxTokens` thinking, so leave room ("length" means the answer was cut off).
+ */
+export async function complete(
+  model: string,
+  messages: ChatMessage[],
+  options: { maxTokens?: number; temperature?: number; timeoutMs?: number } = {}
+): Promise<{ text: string; cost: number; finishReason: string }> {
+  const result = await post<{
+    choices: { message: { content: string | null }; finish_reason?: string }[];
+    cost?: number;
+  }>(
+    `${base()}/chat/completions`,
+    {
+      model,
+      messages,
+      max_tokens: options.maxTokens ?? 1000,
+      ...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
+    },
+    options.timeoutMs ?? 120_000
+  );
+  const choice = result.choices[0];
+  return { text: choice?.message.content ?? "", cost: result.cost ?? 0, finishReason: choice?.finish_reason ?? "" };
+}

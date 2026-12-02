@@ -16,12 +16,15 @@
     "content:check": "tsx scripts/ndla/check-math.ts",
     "cas": "tsx scripts/cas.ts",
     "cas:fetch": "sh scripts/fetch-giac.sh",
-    "ontology:check": "tsx scripts/ontology/check.ts"
+    "ontology:check": "tsx scripts/ontology/check.ts",
+    "kg:load": "tsx scripts/kg/load.ts",
+    "kg:annotate": "tsx scripts/kg/annotate.ts",
+    "kg:eval": "tsx scripts/kg/eval.ts",
+    "kg:review": "tsx scripts/kg/review.ts"
   },
   "dependencies": {
     "@ai-sdk/react": "^4.0.192",
     "@earendil-works/pi-ai": "^1.7.0",
-    "@huggingface/transformers": "^4.3.2",
     "@tailwindcss/typography": "^0.5.20",
     "ai": "^7.0.187",
     "better-auth": "^1.7.29",
@@ -60,11 +63,10 @@
   },
   "allowScripts": {
     "esbuild@0.28.2": true,
-    "onnxruntime-node@1.30.0": true,
     "protobufjs@7.6.6": true
   },
   "type": "module",
-  "description": "AI math tutor for Norwegian upper secondary school, grounded in curriculum via hybrid RAG. Users bring their own model via pi.",
+  "description": "AI math tutor for Norwegian upper secondary school, grounded in the curriculum through a knowledge graph and retrieval. Users bring their own model via pi.",
   "private": true,
   "engines": {
     "node": ">=24"
