@@ -38,6 +38,10 @@ Thumbs.db
 *.tsbuildinfo
 next-env.d.ts
 
+# Production settings and data exports (deploy/)
+deploy/.env
+deploy/*.sql.gz
+
 # Vercel
 .vercel
 
