@@ -1,0 +1,134 @@
+import { existsSync } from "node:fs";
+import { createModels, type Message } from "@earendil-works/pi-ai";
+import {
+  fauxAssistantMessage,
+  fauxProvider,
+  fauxText,
+  fauxToolCall,
+} from "@earendil-works/pi-ai/providers/faux";
+import { afterAll, describe, expect, it } from "vitest";
+import { getGiac, giacPath } from "@/lib/cas/giac";
+import { CAS_TOOL_NAME, MAX_CAS_CALLS, MAX_RESULT_CHARS, runCasTool } from "./cas-tool";
+import { MAX_TOOL_ROUNDS, runTutorTurn } from "./tutor-turn";
+
+const question: Message[] = [
+  { role: "user", content: "Løs x^2 - 5x + 6 = 0", timestamp: Date.now() },
+];
+
+function setup() {
+  const faux = fauxProvider({ tokensPerSecond: 0 });
+  const models = createModels();
+  models.setProvider(faux.provider);
+  return { faux, models, model: faux.getModel() };
+}
+
+/** Text of the last tool result the model was given. */
+function lastToolResult(messages: readonly Message[]) {
+  const result = [...messages].reverse().find((m) => m.role === "toolResult");
+  if (!result || result.role !== "toolResult") return undefined;
+  const text = result.content.map((c) => (c.type === "text" ? c.text : "")).join("");
+  return { text, isError: result.isError };
+}
+
+describe.skipIf(!existsSync(giacPath()))("tutor turn with the CAS tool (faux model, real Giac)", () => {
+  afterAll(() => getGiac().close());
+
+  it("lets the model check with the CAS before answering", async () => {
+    const { faux, models, model } = setup();
+    let seen: ReturnType<typeof lastToolResult>;
+    faux.setResponses([
+      fauxAssistantMessage(
+        [fauxText("La meg sjekke."), fauxToolCall(CAS_TOOL_NAME, { expression: "solve(x^2-5*x+6=0,x)" })],
+        { stopReason: "toolUse" }
+      ),
+      (context) => {
+        seen = lastToolResult(context.messages);
+        return fauxAssistantMessage("Prøv å faktorisere: hvilke to tall har sum 5 og produkt 6?");
+      },
+    ]);
+
+    let text = "";
+    const counts: number[] = [];
+    const result = await runTutorTurn({
+      models,
+      model,
+      systemPrompt: "test",
+      messages: question,
+      onText: (d) => (text += d),
+      onCasCalls: (n) => counts.push(n),
+    });
+
+    expect(result).toEqual({ casCalls: 1 });
+    expect(seen).toEqual({ text: "[2,3]", isError: false });
+    expect(counts).toEqual([1]);
+    expect(text).toBe("La meg sjekke.\n\nPrøv å faktorisere: hvilke to tall har sum 5 og produkt 6?");
+  }, 60_000);
+
+  it("returns CAS errors to the model so it can correct itself", async () => {
+    const { faux, models, model } = setup();
+    const results: ReturnType<typeof lastToolResult>[] = [];
+    faux.setResponses([
+      fauxAssistantMessage(fauxToolCall(CAS_TOOL_NAME, { expression: "diff(x^3,x" }), { stopReason: "toolUse" }),
+      (context) => {
+        results.push(lastToolResult(context.messages));
+        return fauxAssistantMessage(fauxToolCall(CAS_TOOL_NAME, { expression: "diff(x^3,x)" }), {
+          stopReason: "toolUse",
+        });
+      },
+      (context) => {
+        results.push(lastToolResult(context.messages));
+        return fauxAssistantMessage("Den deriverte er $3x^2$.");
+      },
+    ]);
+
+    const result = await runTutorTurn({ models, model, systemPrompt: "test", messages: question, onText: () => {} });
+    expect(result.casCalls).toBe(2);
+    expect(results[0]?.isError).toBe(true);
+    expect(results[1]).toEqual({ text: "3*x^2", isError: false });
+  }, 60_000);
+
+  it("cuts huge CAS results", async () => {
+    const result = await runCasTool(fauxToolCall(CAS_TOOL_NAME, { expression: "2^20000" }), 0);
+    const text = result.content[0].type === "text" ? result.content[0].text : "";
+    expect(result.isError).toBe(false);
+    expect(text.length).toBeLessThan(MAX_RESULT_CHARS + 300);
+    expect(text).toMatch(/truncated/);
+  }, 60_000);
+
+  it("stops after a bounded number of rounds", async () => {
+    const { faux, models, model } = setup();
+    faux.setResponses(
+      Array.from({ length: MAX_TOOL_ROUNDS + 2 }, () =>
+        fauxAssistantMessage(fauxToolCall(CAS_TOOL_NAME, { expression: "1+1" }), { stopReason: "toolUse" })
+      )
+    );
+    const result = await runTutorTurn({ models, model, systemPrompt: "test", messages: question, onText: () => {} });
+    expect(result.casCalls).toBe(MAX_TOOL_ROUNDS);
+    expect(faux.state.callCount).toBe(MAX_TOOL_ROUNDS);
+  }, 60_000);
+});
+
+describe("runCasTool guards", () => {
+  const call = (name: string, args: Record<string, unknown>) => fauxToolCall(name, args as never);
+
+  it("rejects unknown tools, bad arguments and calls over the limit", async () => {
+    expect((await runCasTool(call("shell", { expression: "1" }), 0)).isError).toBe(true);
+    expect((await runCasTool(call(CAS_TOOL_NAME, { expr: "1" }), 0)).isError).toBe(true);
+    const over = await runCasTool(call(CAS_TOOL_NAME, { expression: "1+1" }), MAX_CAS_CALLS);
+    expect(over.isError).toBe(true);
+    expect(over.content[0]).toMatchObject({ text: expect.stringMatching(/limit/) });
+  });
+});
+
+describe("annotate", () => {
+  it("explains Giac outputs that are easy to misread", async () => {
+    const { annotate } = await import("./cas-tool");
+    expect(annotate("limit(1/x,x,0)", "infinity").join(" ")).toMatch(/one-sided/);
+    expect(annotate("limit(1/x,x,0,1)", "+infinity")).toEqual([]);
+    expect(annotate("limit(sin(1/x),x,0)", "bounded_function(1)").join(" ")).toMatch(/does not exist/);
+    expect(annotate("solve(x^2+1>0,x)", "[x]").join(" ")).toMatch(/every real x/);
+    expect(annotate("solve(x^3-3*x+1=0,x)", "[1/54*rootof([[3]])]").join(" ")).toMatch(/fsolve/);
+    expect(annotate("solve(sin(x)=1/2,x)", "[1/6*pi,5/6*pi]").join(" ")).toMatch(/period/);
+    expect(annotate("solve(x^2=4,x)", "[-2,2]")).toEqual([]);
+  });
+});

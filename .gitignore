@@ -24,7 +24,9 @@ yarn-error.log*
 # IDE
 .idea/
 .vscode/
-.claude/
+# Claude Code: local settings stay out; project skills are part of the repo
+.claude/*
+!.claude/skills/
 *.swp
 *.swo
 
@@ -42,14 +44,19 @@ next-env.d.ts
 # Supabase
 .supabase/
 
-# Pipeline processed output (generated artifacts)
-data/processed/
-
-# Copyrighted source content and data generated from it
-data/raw/
+# Local source material (may be copyrighted) and data generated from it
+data/
 
 # Local model cache (embeddings)
 .cache/
 
-# pi credentials created by `npm run pipeline:login`
+# pi credentials created by the pi CLI
 auth.json
+
+# Figure engine (Python, uv)
+figurmotor/.venv/
+figurmotor/**/__pycache__/
+figurmotor/.pytest_cache/
+
+# Giac CAS (GPL-3), fetched by scripts/fetch-giac.sh
+vendor/

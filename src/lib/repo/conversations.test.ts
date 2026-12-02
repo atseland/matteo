@@ -38,6 +38,15 @@ describe.skipIf(!hasDatabase)("conversation repository (Postgres)", () => {
     expect(await listMessages(bob.id, conv.id)).toHaveLength(0);
   });
 
+  it("stores how many CAS calls checked an answer", async () => {
+    const conv = await createConversation(alice.id);
+    await insertMessage({ conversationId: conv.id, role: "user", content: "Løs x^2=4" });
+    await insertMessage({ conversationId: conv.id, role: "assistant", content: "…", casCalls: 2 });
+    const [question, answer] = await listMessages(alice.id, conv.id);
+    expect(question.cas_calls).toBe(0);
+    expect(answer.cas_calls).toBe(2);
+  });
+
   it("does not let another user delete a conversation", async () => {
     const conv = await createConversation(alice.id);
     expect(await deleteConversation(bob.id, conv.id)).toBe(false);

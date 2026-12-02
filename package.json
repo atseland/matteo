@@ -9,16 +9,13 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "pipeline": "tsx scripts/pipeline/run-pipeline.ts",
-    "pipeline:strip": "tsx scripts/pipeline/strip-html.ts",
-    "pipeline:curriculum": "tsx scripts/pipeline/process-curriculum.ts",
-    "pipeline:exams": "tsx scripts/pipeline/process-exams.ts",
-    "pipeline:load": "tsx scripts/pipeline/embed-and-load.ts",
-    "pipeline:validate": "tsx scripts/pipeline/validate.ts",
     "db:migrate": "tsx scripts/db/migrate.ts",
-    "db:seed-demo": "tsx scripts/db/seed-demo.ts",
-    "pipeline:login": "pi-ai login",
-    "setup": "docker compose up -d && npm run db:migrate && npm run db:seed-demo"
+    "setup": "docker compose up -d && npm run db:migrate && npm run cas:fetch",
+    "content:fetch": "tsx scripts/ndla/fetch.ts",
+    "content:convert": "tsx scripts/ndla/convert.ts",
+    "content:check": "tsx scripts/ndla/check-math.ts",
+    "cas": "tsx scripts/cas.ts",
+    "cas:fetch": "sh scripts/fetch-giac.sh"
   },
   "dependencies": {
     "@ai-sdk/react": "^4.0.192",
@@ -53,7 +50,7 @@
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.4.6",
     "jsdom": "^31.0.1",
-    "pdf-to-img": "^7.0.2",
+    "node-html-parser": "^7.1.0",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
@@ -65,7 +62,7 @@
     "protobufjs@7.6.6": true
   },
   "type": "module",
-  "description": "AI math tutor for Norwegian upper secondary (R1), grounded in curriculum via hybrid RAG. Users bring their own model via pi.",
+  "description": "AI math tutor for Norwegian upper secondary school, grounded in curriculum via hybrid RAG. Users bring their own model via pi.",
   "private": true,
   "engines": {
     "node": ">=24"

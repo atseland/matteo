@@ -11,6 +11,8 @@ export type ChatUIMessage = UIMessage<
     model: string;
     /** Id of an uploaded image attached to a user message. */
     image: string;
+    /** Number of CAS (Giac) calls the tutor made to check this answer. */
+    cas: number;
   }
 >;
 

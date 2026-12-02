@@ -1,0 +1,4222 @@
+[
+ {
+  "id": "eq-quad-1",
+  "category": "equations",
+  "description": "x^2-5x+6=0",
+  "giac": "solve(x^2-5x+6=0,x)",
+  "sympy": "result = solveset(x**2-5*x+6, x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "2",
+    "3"
+   ]
+  },
+  "verify": {
+   "kind": "roots",
+   "f": "x**2-5*x+6",
+   "dom": [
+    -50,
+    50
+   ]
+  }
+ },
+ {
+  "id": "eq-quad-irrational",
+  "category": "equations",
+  "description": "x^2-2x-1=0 (exact irrational roots)",
+  "giac": "solve(x^2-2*x-1=0,x)",
+  "sympy": "result = solveset(x**2-2*x-1, x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "1-sqrt(2)",
+    "1+sqrt(2)"
+   ]
+  },
+  "verify": {
+   "kind": "roots",
+   "f": "x**2-2*x-1",
+   "dom": [
+    -50,
+    50
+   ]
+  }
+ },
+ {
+  "id": "eq-quad-noreal",
+  "category": "equations",
+  "description": "x^2+1=0 over the reals: no real solutions",
+  "giac": "solve(x^2+1=0,x)",
+  "sympy": "result = solveset(x**2+1, x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": []
+  },
+  "sympy_naive": "result = solve(x**2+1, x)",
+  "verify": {
+   "kind": "roots",
+   "f": "x**2+1",
+   "dom": [
+    -50,
+    50
+   ]
+  }
+ },
+ {
+  "id": "eq-cubic",
+  "category": "equations",
+  "description": "x^3-3x^2-4x+12=0",
+  "giac": "solve(x^3-3*x^2-4*x+12=0,x)",
+  "sympy": "result = solveset(x**3-3*x**2-4*x+12, x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "-2",
+    "2",
+    "3"
+   ]
+  },
+  "verify": {
+   "kind": "roots",
+   "f": "x**3-3*x**2-4*x+12",
+   "dom": [
+    -50,
+    50
+   ]
+  }
+ },
+ {
+  "id": "eq-biquadratic",
+  "category": "equations",
+  "description": "x^4-5x^2+4=0",
+  "giac": "solve(x^4-5*x^2+4=0,x)",
+  "sympy": "result = solveset(x**4-5*x**2+4, x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "-2",
+    "-1",
+    "1",
+    "2"
+   ]
+  },
+  "verify": {
+   "kind": "roots",
+   "f": "x**4-5*x**2+4",
+   "dom": [
+    -50,
+    50
+   ]
+  }
+ },
+ {
+  "id": "eq-cube-root",
+  "category": "equations",
+  "description": "x^3=2: one real root, two complex",
+  "giac": "solve(x^3-2=0,x)",
+  "sympy": "result = solveset(x**3-2, x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "2**(1/3)"
+   ]
+  },
+  "sympy_naive": "result = solve(x**3-2, x)",
+  "verify": {
+   "kind": "roots",
+   "f": "x**3-2",
+   "dom": [
+    -50,
+    50
+   ]
+  }
+ },
+ {
+  "id": "eq-rational-1",
+  "category": "equations",
+  "description": "(x+1)/(x-2)=3",
+  "giac": "solve((x+1)/(x-2)=3,x)",
+  "sympy": "result = solveset(Eq((x+1)/(x-2), 3), x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "7/2"
+   ]
+  },
+  "verify": {
+   "kind": "roots",
+   "f": "(x+1)/(x-2)-3",
+   "dom": [
+    -50,
+    50
+   ]
+  }
+ },
+ {
+  "id": "eq-rational-extraneous",
+  "category": "equations",
+  "description": "x/(x-2)=2/(x-2): x=2 is excluded, no solution",
+  "giac": "solve(x/(x-2)=2/(x-2),x)",
+  "sympy": "result = solveset(Eq(x/(x-2), 2/(x-2)), x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": []
+  },
+  "sympy_naive": "result = solve(Eq(x/(x-2), 2/(x-2)), x)",
+  "verify": {
+   "kind": "roots",
+   "f": "x/(x-2)-2/(x-2)",
+   "dom": [
+    -50,
+    50
+   ]
+  }
+ },
+ {
+  "id": "eq-rational-cancel-trap",
+  "category": "equations",
+  "description": "(x^2-4)/(x-2)=4: cancelling gives x=2, which is excluded",
+  "giac": "solve((x^2-4)/(x-2)=4,x)",
+  "sympy": "result = solveset(Eq((x**2-4)/(x-2), 4), x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": []
+  },
+  "sympy_naive": "result = solve(Eq((x**2-4)/(x-2), 4), x)",
+  "verify": {
+   "kind": "roots",
+   "f": "(x**2-4)/(x-2)-4",
+   "dom": [
+    -50,
+    50
+   ]
+  }
+ },
+ {
+  "id": "eq-rational-quad",
+  "category": "equations",
+  "description": "1/x+1/(x+1)=1/2",
+  "giac": "solve(1/x+1/(x+1)=1/2,x)",
+  "sympy": "result = solveset(Eq(1/x+1/(x+1), Rational(1,2)), x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "(3-sqrt(17))/2",
+    "(3+sqrt(17))/2"
+   ]
+  },
+  "verify": {
+   "kind": "roots",
+   "f": "1/x+1/(x+1)-0.5",
+   "dom": [
+    -50,
+    50
+   ]
+  }
+ },
+ {
+  "id": "eq-radical-extraneous",
+  "category": "equations",
+  "description": "sqrt(x+2)=x: x=-1 is extraneous",
+  "giac": "solve(sqrt(x+2)=x,x)",
+  "sympy": "result = solveset(Eq(sqrt(x+2), x), x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "2"
+   ]
+  },
+  "verify": {
+   "kind": "roots",
+   "f": "sqrt(x+2)-x",
+   "dom": [
+    -50,
+    50
+   ]
+  }
+ },
+ {
+  "id": "eq-radical-two",
+  "category": "equations",
+  "description": "sqrt(2x+3)-sqrt(x-2)=2 (both candidates valid)",
+  "giac": "solve(sqrt(2*x+3)-sqrt(x-2)=2,x)",
+  "sympy": "result = solveset(Eq(sqrt(2*x+3)-sqrt(x-2), 2), x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "3",
+    "11"
+   ]
+  },
+  "verify": {
+   "kind": "roots",
+   "f": "sqrt(2*x+3)-sqrt(x-2)-2",
+   "dom": [
+    -50,
+    100
+   ]
+  }
+ },
+ {
+  "id": "eq-abs",
+  "category": "equations",
+  "description": "|2x-3|=5",
+  "giac": "solve(abs(2*x-3)=5,x)",
+  "sympy": "result = solveset(Eq(Abs(2*x-3), 5), x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "-1",
+    "4"
+   ]
+  },
+  "verify": {
+   "kind": "roots",
+   "f": "abs(2*x-3)-5",
+   "dom": [
+    -50,
+    50
+   ]
+  }
+ },
+ {
+  "id": "el-exp-2pow7",
+  "category": "exp_log",
+  "description": "2^x=7 (exact log form)",
+  "giac": "solve(2^x=7,x)",
+  "sympy": "result = solveset(Eq(2**x, 7), x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "log(7)/log(2)"
+   ]
+  },
+  "verify": {
+   "kind": "roots",
+   "f": "2**x-7",
+   "dom": [
+    -20,
+    20
+   ]
+  }
+ },
+ {
+  "id": "el-exp-negative",
+  "category": "exp_log",
+  "description": "e^x=-1: no real solutions",
+  "giac": "solve(e^x=-1,x)",
+  "sympy": "result = solveset(Eq(exp(x), -1), x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": []
+  },
+  "sympy_naive": "result = solve(Eq(exp(x), -1), x)",
+  "verify": {
+   "kind": "roots",
+   "f": "exp(x)+1",
+   "dom": [
+    -20,
+    20
+   ]
+  }
+ },
+ {
+  "id": "el-exam-h24-100x",
+  "category": "exp_log",
+  "description": "100^x-3*10^x=4 (substitution u=10^x, u=-1 rejected)",
+  "giac": "solve(100^x-3*10^x=4,x)",
+  "sympy": "result = solveset(Eq(100**x-3*10**x, 4), x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "log(4)/log(10)"
+   ]
+  },
+  "source": "udir-r1-h24 Del 1 oppg 3",
+  "verify": {
+   "kind": "roots",
+   "f": "100**x-3*10**x-4",
+   "dom": [
+    -10,
+    10
+   ]
+  }
+ },
+ {
+  "id": "el-exam-h26-factor",
+  "category": "exp_log",
+  "description": "2e^x-3e^(2x)=0",
+  "giac": "solve(2*e^x-3*e^(2*x)=0,x)",
+  "sympy": "result = solveset(Eq(2*exp(x)-3*exp(2*x), 0), x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "log(2/3)"
+   ]
+  },
+  "source": "udir-r1-h26 Del 1 oppg 2",
+  "verify": {
+   "kind": "roots",
+   "f": "2*exp(x)-3*exp(2*x)",
+   "dom": [
+    -20,
+    20
+   ]
+  }
+ },
+ {
+  "id": "el-exam-v25a",
+  "category": "exp_log",
+  "description": "3^(3x+2)-5=76",
+  "giac": "solve(3^(3*x+2)-5=76,x)",
+  "sympy": "result = solveset(Eq(3**(3*x+2)-5, 76), x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "2/3"
+   ]
+  },
+  "source": "udir-r1-v25 Del 1 oppg 3a",
+  "verify": {
+   "kind": "roots",
+   "f": "3**(3*x+2)-81",
+   "dom": [
+    -20,
+    20
+   ]
+  }
+ },
+ {
+  "id": "el-exp-quadratic",
+  "category": "exp_log",
+  "description": "e^(2x)-5e^x+6=0",
+  "giac": "solve(e^(2*x)-5*e^x+6=0,x)",
+  "sympy": "result = solveset(Eq(exp(2*x)-5*exp(x)+6, 0), x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "log(2)",
+    "log(3)"
+   ]
+  },
+  "verify": {
+   "kind": "roots",
+   "f": "exp(2*x)-5*exp(x)+6",
+   "dom": [
+    -20,
+    20
+   ]
+  }
+ },
+ {
+  "id": "el-exp-two-bases",
+  "category": "exp_log",
+  "description": "3^x=2^(x+1)",
+  "giac": "solve(3^x=2^(x+1),x)",
+  "sympy": "result = solveset(Eq(3**x, 2**(x+1)), x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "log(2)/(log(3)-log(2))"
+   ]
+  },
+  "verify": {
+   "kind": "roots",
+   "f": "3**x-2**(x+1)",
+   "dom": [
+    -20,
+    20
+   ]
+  }
+ },
+ {
+  "id": "el-log-trap-sum",
+  "category": "exp_log",
+  "description": "ln(x)+ln(x-2)=ln(3): only x=3 (x=-1 is outside the domain)",
+  "giac": "solve(ln(x)+ln(x-2)=ln(3),x)",
+  "sympy": "result = solveset(Eq(log(x)+log(x-2), log(3)), x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "3"
+   ]
+  },
+  "sympy_naive": "result = solve(Eq(log(x)+log(x-2), log(3)), x)",
+  "verify": {
+   "kind": "roots",
+   "f": "log(x)+log(x-2)-log(3)",
+   "dom": [
+    -20,
+    50
+   ]
+  }
+ },
+ {
+  "id": "el-log-trap-square",
+  "category": "exp_log",
+  "description": "ln(x^2)=2ln(x-1): candidate x=1/2 is outside the domain, no solution",
+  "giac": "solve(ln(x^2)=2*ln(x-1),x)",
+  "sympy": "result = solveset(Eq(log(x**2), 2*log(x-1)), x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": []
+  },
+  "sympy_naive": "result = solve(Eq(log(x**2), 2*log(x-1)), x)",
+  "verify": {
+   "kind": "roots",
+   "f": "log(x**2)-2*log(x-1)",
+   "dom": [
+    -20,
+    50
+   ]
+  }
+ },
+ {
+  "id": "el-log-quotient",
+  "category": "exp_log",
+  "description": "ln(x+3)-ln(x-1)=ln(2)",
+  "giac": "solve(ln(x+3)-ln(x-1)=ln(2),x)",
+  "sympy": "result = solveset(Eq(log(x+3)-log(x-1), log(2)), x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "5"
+   ]
+  },
+  "verify": {
+   "kind": "roots",
+   "f": "log(x+3)-log(x-1)-log(2)",
+   "dom": [
+    -20,
+    50
+   ]
+  }
+ },
+ {
+  "id": "el-exam-v24-lnsq",
+  "category": "exp_log",
+  "description": "(ln x)^2-ln x=6",
+  "giac": "solve(ln(x)^2-ln(x)=6,x)",
+  "sympy": "result = solveset(Eq(log(x)**2-log(x), 6), x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "exp(3)",
+    "exp(-2)"
+   ]
+  },
+  "source": "udir-r1-v24 Del 1 oppg 2",
+  "verify": {
+   "kind": "roots",
+   "f": "log(x)**2-log(x)-6",
+   "dom": [
+    -5,
+    50
+   ]
+  }
+ },
+ {
+  "id": "el-exam-h25-lg",
+  "category": "exp_log",
+  "description": "(lg x)^2-2 lg x=8",
+  "giac": "solve(log10(x)^2-2*log10(x)=8,x)",
+  "sympy": "result = solveset(Eq(log(x,10)**2-2*log(x,10), 8), x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "10000",
+    "1/100"
+   ]
+  },
+  "source": "udir-r1-h25 Del 1 oppg 2a",
+  "verify": {
+   "kind": "roots",
+   "f": "log10(x)**2-2*log10(x)-8",
+   "dom": [
+    -5,
+    20000
+   ]
+  }
+ },
+ {
+  "id": "el-exam-v25b-lgrules",
+  "category": "exp_log",
+  "description": "3lg x+2lg x^2+lg(1/x^9)=2 (log rules, domain x>0)",
+  "giac": "solve(3*log10(x)+2*log10(x^2)+log10(1/x^9)=2,x)",
+  "sympy": "result = solveset(Eq(3*log(x,10)+2*log(x**2,10)+log(1/x**9,10), 2), x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "1/10"
+   ]
+  },
+  "source": "udir-r1-v25 Del 1 oppg 3b",
+  "verify": {
+   "kind": "roots",
+   "f": "3*log10(x)+2*log10(x**2)+log10(1/x**9)-2",
+   "dom": [
+    -5,
+    50
+   ]
+  }
+ },
+ {
+  "id": "el-exam-h25-base",
+  "category": "exp_log",
+  "description": "log_a(1/64)=-3, find a",
+  "giac": "solve(logb(1/64,a)=-3,a)",
+  "sympy": "result = solveset(Eq(log(Rational(1,64), a), -3), a, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "4"
+   ]
+  },
+  "source": "udir-r1-h25 Del 1 oppg 2b",
+  "verify": {
+   "kind": "roots",
+   "f": "log(1/64)/log(x)+3",
+   "dom": [
+    0.01,
+    50
+   ]
+  }
+ },
+ {
+  "id": "tr-sin-half",
+  "category": "trig",
+  "description": "2sin(x)-1=0 on [0,2pi]",
+  "giac": "solve(2*sin(x)-1=0 and x>=0 and x<=2*pi,x)",
+  "sympy": "result = solveset(Eq(2*sin(x), 1), x, Interval(0, 2*pi))",
+  "expected": {
+   "type": "set",
+   "values": [
+    "pi/6",
+    "5*pi/6"
+   ]
+  },
+  "verify": {
+   "kind": "roots",
+   "f": "2*sin(x)-1",
+   "dom": [
+    0,
+    6.283185307179586
+   ]
+  }
+ },
+ {
+  "id": "tr-quadratic-cos",
+  "category": "trig",
+  "description": "2cos^2(x)+cos(x)-1=0 on [0,2pi]",
+  "giac": "solve(2*cos(x)^2+cos(x)-1=0 and x>=0 and x<=2*pi,x)",
+  "sympy": "result = solveset(Eq(2*cos(x)**2+cos(x)-1, 0), x, Interval(0, 2*pi))",
+  "expected": {
+   "type": "set",
+   "values": [
+    "pi/3",
+    "pi",
+    "5*pi/3"
+   ]
+  },
+  "verify": {
+   "kind": "roots",
+   "f": "2*cos(x)**2+cos(x)-1",
+   "dom": [
+    0,
+    6.283185307179586
+   ]
+  }
+ },
+ {
+  "id": "tr-double-angle",
+  "category": "trig",
+  "description": "sin(2x)=cos(x) on [0,2pi]",
+  "giac": "solve(sin(2*x)=cos(x) and x>=0 and x<=2*pi,x)",
+  "sympy": "result = solveset(Eq(sin(2*x), cos(x)), x, Interval(0, 2*pi))",
+  "expected": {
+   "type": "set",
+   "values": [
+    "pi/6",
+    "pi/2",
+    "5*pi/6",
+    "3*pi/2"
+   ]
+  },
+  "verify": {
+   "kind": "roots",
+   "f": "sin(2*x)-cos(x)",
+   "dom": [
+    0,
+    6.283185307179586
+   ]
+  }
+ },
+ {
+  "id": "in-quad-gt",
+  "category": "inequalities",
+  "description": "x^2-5x+6>0",
+  "giac": "solve(x^2-5*x+6>0,x)",
+  "sympy": "result = solveset(x**2-5*x+6 > 0, x, S.Reals)",
+  "expected": {
+   "type": "intervals",
+   "set": "Union(Interval.open(-oo,2), Interval.open(3,oo))"
+  },
+  "verify": {
+   "kind": "holds",
+   "cond": "x**2-5*x+6>0",
+   "dom": [
+    -30,
+    30
+   ]
+  }
+ },
+ {
+  "id": "in-quad-le",
+  "category": "inequalities",
+  "description": "x^2-4<=0",
+  "giac": "solve(x^2-4<=0,x)",
+  "sympy": "result = solveset(x**2-4 <= 0, x, S.Reals)",
+  "expected": {
+   "type": "intervals",
+   "set": "Interval(-2,2)"
+  },
+  "verify": {
+   "kind": "holds",
+   "cond": "x**2-4<=0",
+   "dom": [
+    -30,
+    30
+   ]
+  }
+ },
+ {
+  "id": "in-rational-ge",
+  "category": "inequalities",
+  "description": "(x-1)/(x+2)>=0 (x=-2 excluded, x=1 included)",
+  "giac": "solve((x-1)/(x+2)>=0,x)",
+  "sympy": "result = solveset((x-1)/(x+2) >= 0, x, S.Reals)",
+  "expected": {
+   "type": "intervals",
+   "set": "Union(Interval.open(-oo,-2), Interval(1,oo))"
+  },
+  "verify": {
+   "kind": "holds",
+   "cond": "(x-1)/(x+2)>=0",
+   "dom": [
+    -30,
+    30
+   ]
+  }
+ },
+ {
+  "id": "in-rational-lt2",
+  "category": "inequalities",
+  "description": "(x+1)/(x-3)<2 (do not multiply through by x-3)",
+  "giac": "solve((x+1)/(x-3)<2,x)",
+  "sympy": "result = solveset((x+1)/(x-3) < 2, x, S.Reals)",
+  "expected": {
+   "type": "intervals",
+   "set": "Union(Interval.open(-oo,3), Interval.open(7,oo))"
+  },
+  "verify": {
+   "kind": "holds",
+   "cond": "(x+1)/(x-3)<2",
+   "dom": [
+    -30,
+    30
+   ]
+  }
+ },
+ {
+  "id": "in-cubic",
+  "category": "inequalities",
+  "description": "x^3-x>0",
+  "giac": "solve(x^3-x>0,x)",
+  "sympy": "result = solveset(x**3-x > 0, x, S.Reals)",
+  "expected": {
+   "type": "intervals",
+   "set": "Union(Interval.open(-1,0), Interval.open(1,oo))"
+  },
+  "verify": {
+   "kind": "holds",
+   "cond": "x**3-x>0",
+   "dom": [
+    -30,
+    30
+   ]
+  }
+ },
+ {
+  "id": "in-exp",
+  "category": "inequalities",
+  "description": "2^x>8",
+  "giac": "solve(2^x>8,x)",
+  "sympy": "result = solveset(2**x > 8, x, S.Reals)",
+  "expected": {
+   "type": "intervals",
+   "set": "Interval.open(3,oo)"
+  },
+  "verify": {
+   "kind": "holds",
+   "cond": "2**x>8",
+   "dom": [
+    -30,
+    30
+   ]
+  }
+ },
+ {
+  "id": "in-exp-quadratic",
+  "category": "inequalities",
+  "description": "e^(2x)-3e^x+2<0",
+  "giac": "solve(e^(2*x)-3*e^x+2<0,x)",
+  "sympy": "result = solveset(exp(2*x)-3*exp(x)+2 < 0, x, S.Reals)",
+  "expected": {
+   "type": "intervals",
+   "set": "Interval.open(0,log(2))"
+  },
+  "verify": {
+   "kind": "holds",
+   "cond": "exp(2*x)-3*exp(x)+2<0",
+   "dom": [
+    -10,
+    10
+   ]
+  }
+ },
+ {
+  "id": "in-ln",
+  "category": "inequalities",
+  "description": "ln(x-1)<=2 (domain x>1)",
+  "giac": "solve(ln(x-1)<=2,x)",
+  "sympy": "result = solveset(log(x-1) <= 2, x, S.Reals)",
+  "expected": {
+   "type": "intervals",
+   "set": "Interval.Lopen(1,1+exp(2))"
+  },
+  "verify": {
+   "kind": "holds",
+   "cond": "log(x-1)<=2",
+   "dom": [
+    -5,
+    20
+   ]
+  }
+ },
+ {
+  "id": "in-lg-sum",
+  "category": "inequalities",
+  "description": "lg(x)+lg(x-3)>1 (domain x>3)",
+  "giac": "solve(log10(x)+log10(x-3)>1,x)",
+  "sympy": "result = solveset(log(x,10)+log(x-3,10) > 1, x, S.Reals)",
+  "expected": {
+   "type": "intervals",
+   "set": "Interval.open(5,oo)"
+  },
+  "verify": {
+   "kind": "holds",
+   "cond": "log10(x)+log10(x-3)>1",
+   "dom": [
+    -5,
+    40
+   ]
+  }
+ },
+ {
+  "id": "in-abs",
+  "category": "inequalities",
+  "description": "|x-2|<3",
+  "giac": "solve(abs(x-2)<3,x)",
+  "sympy": "result = solveset(Abs(x-2) < 3, x, S.Reals)",
+  "expected": {
+   "type": "intervals",
+   "set": "Interval.open(-1,5)"
+  },
+  "verify": {
+   "kind": "holds",
+   "cond": "abs(x-2)<3",
+   "dom": [
+    -30,
+    30
+   ]
+  }
+ },
+ {
+  "id": "in-no-solution",
+  "category": "inequalities",
+  "description": "x^2+1<0: empty set",
+  "giac": "solve(x^2+1<0,x)",
+  "sympy": "result = solveset(x**2+1 < 0, x, S.Reals)",
+  "expected": {
+   "type": "intervals",
+   "set": "EmptySet"
+  },
+  "verify": {
+   "kind": "holds",
+   "cond": "x**2+1<0",
+   "dom": [
+    -30,
+    30
+   ]
+  }
+ },
+ {
+  "id": "in-all-reals",
+  "category": "inequalities",
+  "description": "x^2+1>0: all reals",
+  "giac": "solve(x^2+1>0,x)",
+  "sympy": "result = solveset(x**2+1 > 0, x, S.Reals)",
+  "expected": {
+   "type": "intervals",
+   "set": "S.Reals"
+  },
+  "verify": {
+   "kind": "holds",
+   "cond": "x**2+1>0",
+   "dom": [
+    -30,
+    30
+   ]
+  }
+ },
+ {
+  "id": "in-radical",
+  "category": "inequalities",
+  "description": "sqrt(x)<x-2 (domain and sign conditions)",
+  "giac": "solve(sqrt(x)<x-2,x)",
+  "sympy": "result = solveset(sqrt(x) < x-2, x, S.Reals)",
+  "expected": {
+   "type": "intervals",
+   "set": "Interval.open(4,oo)"
+  },
+  "verify": {
+   "kind": "holds",
+   "cond": "sqrt(x)<x-2",
+   "dom": [
+    -5,
+    50
+   ]
+  }
+ },
+ {
+  "id": "in-sign-fraction",
+  "category": "inequalities",
+  "description": "x/(x^2-4)<=0",
+  "giac": "solve(x/(x^2-4)<=0,x)",
+  "sympy": "result = solveset(x/(x**2-4) <= 0, x, S.Reals)",
+  "expected": {
+   "type": "intervals",
+   "set": "Union(Interval.open(-oo,-2), Interval.Ropen(0,2))"
+  },
+  "verify": {
+   "kind": "holds",
+   "cond": "x/(x**2-4)<=0",
+   "dom": [
+    -30,
+    30
+   ]
+  }
+ },
+ {
+  "id": "in-isolated-point",
+  "category": "inequalities",
+  "description": "(x-1)^2(x+2)<=0: (-oo,-2] and the isolated point x=1",
+  "giac": "solve((x-1)^2*(x+2)<=0,x)",
+  "sympy": "result = solveset((x-1)**2*(x+2) <= 0, x, S.Reals)",
+  "expected": {
+   "type": "intervals",
+   "set": "Union(Interval(-oo,-2), FiniteSet(1))"
+  },
+  "verify": {
+   "kind": "holds",
+   "cond": "(x-1)**2*(x+2)<=0",
+   "dom": [
+    -30,
+    30
+   ]
+  }
+ },
+ {
+  "id": "d-poly",
+  "category": "derivatives",
+  "description": "f=x^3-4x^2+2x-7",
+  "giac": "diff(x^3-4*x^2+2*x-7,x)",
+  "sympy": "result = diff(x**3-4*x**2+2*x-7, x)",
+  "expected": {
+   "type": "expr",
+   "value": "3*x**2-8*x+2"
+  },
+  "verify": {
+   "kind": "deriv",
+   "f": "x**3-4*x**2+2*x-7"
+  }
+ },
+ {
+  "id": "d-chain",
+  "category": "derivatives",
+  "description": "f=(3x^2+1)^5",
+  "giac": "diff((3*x^2+1)^5,x)",
+  "sympy": "result = diff((3*x**2+1)**5, x)",
+  "expected": {
+   "type": "expr",
+   "value": "30*x*(3*x**2+1)**4"
+  },
+  "verify": {
+   "kind": "deriv",
+   "f": "(3*x**2+1)**5"
+  }
+ },
+ {
+  "id": "d-product",
+  "category": "derivatives",
+  "description": "f=x^2 e^(3x)",
+  "giac": "diff(x^2*e^(3*x),x)",
+  "sympy": "result = diff(x**2*exp(3*x), x)",
+  "expected": {
+   "type": "expr",
+   "value": "exp(3*x)*(3*x**2+2*x)"
+  },
+  "verify": {
+   "kind": "deriv",
+   "f": "x**2*exp(3*x)"
+  }
+ },
+ {
+  "id": "d-exam-h24-quotient",
+  "category": "derivatives",
+  "description": "f=e^(2x)/x",
+  "giac": "diff(e^(2*x)/x,x)",
+  "sympy": "result = diff(exp(2*x)/x, x)",
+  "expected": {
+   "type": "expr",
+   "value": "exp(2*x)*(2*x-1)/x**2"
+  },
+  "source": "udir-r1-h24 Del 1 oppg 1",
+  "verify": {
+   "kind": "deriv",
+   "f": "exp(2*x)/x"
+  }
+ },
+ {
+  "id": "d-ln-squared",
+  "category": "derivatives",
+  "description": "f=(ln x)^2",
+  "giac": "diff(ln(x)^2,x)",
+  "sympy": "result = diff(log(x)**2, x)",
+  "expected": {
+   "type": "expr",
+   "value": "2*log(x)/x"
+  },
+  "verify": {
+   "kind": "deriv",
+   "f": "log(x)**2"
+  }
+ },
+ {
+  "id": "d-ln-chain",
+  "category": "derivatives",
+  "description": "f=ln(x^2+1)",
+  "giac": "diff(ln(x^2+1),x)",
+  "sympy": "result = diff(log(x**2+1), x)",
+  "expected": {
+   "type": "expr",
+   "value": "2*x/(x**2+1)"
+  },
+  "verify": {
+   "kind": "deriv",
+   "f": "log(x**2+1)"
+  }
+ },
+ {
+  "id": "d-exam-h25-root",
+  "category": "derivatives",
+  "description": "f=x^3/3+sqrt(x)+2",
+  "giac": "diff(x^3/3+sqrt(x)+2,x)",
+  "sympy": "result = diff(x**3/3+sqrt(x)+2, x)",
+  "expected": {
+   "type": "expr",
+   "value": "x**2+1/(2*sqrt(x))"
+  },
+  "source": "udir-r1-h25 Del 1 oppg 1a",
+  "verify": {
+   "kind": "deriv",
+   "f": "x**3/3+sqrt(x)+2"
+  }
+ },
+ {
+  "id": "d-exam-h25-expquot",
+  "category": "derivatives",
+  "description": "g=(2x-3)/e^x",
+  "giac": "diff((2*x-3)/e^x,x)",
+  "sympy": "result = diff((2*x-3)/exp(x), x)",
+  "expected": {
+   "type": "expr",
+   "value": "(5-2*x)*exp(-x)"
+  },
+  "source": "udir-r1-h25 Del 1 oppg 1b",
+  "verify": {
+   "kind": "deriv",
+   "f": "(2*x-3)/exp(x)"
+  }
+ },
+ {
+  "id": "d-exam-v24-lnprod",
+  "category": "derivatives",
+  "description": "f=4x^2 ln(3x)",
+  "giac": "diff(4*x^2*ln(3*x),x)",
+  "sympy": "result = diff(4*x**2*log(3*x), x)",
+  "expected": {
+   "type": "expr",
+   "value": "8*x*log(3*x)+4*x"
+  },
+  "source": "udir-r1-v24 Del 1 oppg 1",
+  "verify": {
+   "kind": "deriv",
+   "f": "4*x**2*log(3*x)"
+  }
+ },
+ {
+  "id": "d-exam-h26-expprod",
+  "category": "derivatives",
+  "description": "g=2x e^(3x)",
+  "giac": "diff(2*x*e^(3*x),x)",
+  "sympy": "result = diff(2*x*exp(3*x), x)",
+  "expected": {
+   "type": "expr",
+   "value": "exp(3*x)*(2+6*x)"
+  },
+  "source": "udir-r1-h26 Del 1 oppg 1b",
+  "verify": {
+   "kind": "deriv",
+   "f": "2*x*exp(3*x)"
+  }
+ },
+ {
+  "id": "d-sqrt-chain",
+  "category": "derivatives",
+  "description": "f=sqrt(1+x^2)",
+  "giac": "diff(sqrt(1+x^2),x)",
+  "sympy": "result = diff(sqrt(1+x**2), x)",
+  "expected": {
+   "type": "expr",
+   "value": "x/sqrt(1+x**2)"
+  },
+  "verify": {
+   "kind": "deriv",
+   "f": "sqrt(1+x**2)"
+  }
+ },
+ {
+  "id": "d-trig-chain",
+  "category": "derivatives",
+  "description": "f=sin(x^2)",
+  "giac": "diff(sin(x^2),x)",
+  "sympy": "result = diff(sin(x**2), x)",
+  "expected": {
+   "type": "expr",
+   "value": "2*x*cos(x**2)"
+  },
+  "verify": {
+   "kind": "deriv",
+   "f": "sin(x**2)"
+  }
+ },
+ {
+  "id": "d-tan",
+  "category": "derivatives",
+  "description": "f=tan(3x)",
+  "giac": "diff(tan(3*x),x)",
+  "sympy": "result = diff(tan(3*x), x)",
+  "expected": {
+   "type": "expr",
+   "value": "3/cos(3*x)**2"
+  },
+  "verify": {
+   "kind": "deriv",
+   "f": "tan(3*x)"
+  },
+  "samples": [
+   0.1,
+   0.2,
+   0.3,
+   0.4,
+   0.5
+  ]
+ },
+ {
+  "id": "d-power-x-x",
+  "category": "derivatives",
+  "description": "f=x^x (x>0)",
+  "giac": "diff(x^x,x)",
+  "sympy": "result = diff(x**x, x)",
+  "expected": {
+   "type": "expr",
+   "value": "x**x*(log(x)+1)"
+  },
+  "verify": {
+   "kind": "deriv",
+   "f": "x**x"
+  }
+ },
+ {
+  "id": "d-second-poly",
+  "category": "derivatives",
+  "description": "f''(x) for f=x^4-2x^3",
+  "giac": "diff(x^4-2*x^3,x,2)",
+  "sympy": "result = diff(x**4-2*x**3, x, 2)",
+  "expected": {
+   "type": "expr",
+   "value": "12*x**2-12*x"
+  },
+  "verify": {
+   "kind": "deriv",
+   "f": "x**4-2*x**3",
+   "order": 2
+  }
+ },
+ {
+  "id": "d-second-exp",
+  "category": "derivatives",
+  "description": "f''(x) for f=x e^(-x)",
+  "giac": "diff(x*e^(-x),x,2)",
+  "sympy": "result = diff(x*exp(-x), x, 2)",
+  "expected": {
+   "type": "expr",
+   "value": "(x-2)*exp(-x)"
+  },
+  "verify": {
+   "kind": "deriv",
+   "f": "x*exp(-x)",
+   "order": 2
+  }
+ },
+ {
+  "id": "d-at-points",
+  "category": "derivatives",
+  "description": "g'(2) and g'(3) for g=(2x-3)/e^x",
+  "giac": "[subst(diff((2*x-3)/e^x,x),x=2),subst(diff((2*x-3)/e^x,x),x=3)]",
+  "sympy": "g = (2*x-3)/exp(x)\ng1 = diff(g, x)\nresult = [g1.subs(x, 2), g1.subs(x, 3)]",
+  "expected": {
+   "type": "list",
+   "values": [
+    "exp(-2)",
+    "-exp(-3)"
+   ]
+  },
+  "source": "udir-r1-h25 Del 1 oppg 1b",
+  "verify": {
+   "kind": "valexpr",
+   "exprs": [
+    "1*exp(-2)",
+    "-exp(-3)"
+   ]
+  }
+ },
+ {
+  "id": "d-tangent-cubic",
+  "category": "derivatives",
+  "description": "tangent to f=x^3-2x at x=1, as y(x)",
+  "giac": "subst(diff(x^3-2*x,x),x=1)*(x-1)+subst(x^3-2*x,x=1)",
+  "sympy": "f = x**3-2*x\nresult = f.subs(x, 1) + diff(f, x).subs(x, 1)*(x-1)",
+  "expected": {
+   "type": "expr",
+   "value": "x-2"
+  }
+ },
+ {
+  "id": "d-tangent-ln",
+  "category": "derivatives",
+  "description": "tangent to f=ln(x) at x=e, as y(x)",
+  "giac": "subst(diff(ln(x),x),x=e)*(x-e)+subst(ln(x),x=e)",
+  "sympy": "f = log(x)\nresult = f.subs(x, E) + diff(f, x).subs(x, E)*(x-E)",
+  "expected": {
+   "type": "expr",
+   "value": "x/E"
+  }
+ },
+ {
+  "id": "d-tangent-exp",
+  "category": "derivatives",
+  "description": "tangent to f=e^(2x) at x=0, as y(x)",
+  "giac": "subst(diff(e^(2*x),x),x=0)*(x-0)+subst(e^(2*x),x=0)",
+  "sympy": "f = exp(2*x)\nresult = f.subs(x, 0) + diff(f, x).subs(x, 0)*x",
+  "expected": {
+   "type": "expr",
+   "value": "2*x+1"
+  }
+ },
+ {
+  "id": "fa-stationary",
+  "category": "function_analysis",
+  "description": "f'(x)=0 for f=x^3-3x",
+  "giac": "solve(diff(x^3-3*x,x)=0,x)",
+  "sympy": "result = solveset(diff(x**3-3*x, x), x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "-1",
+    "1"
+   ]
+  }
+ },
+ {
+  "id": "fa-stationary-points",
+  "category": "function_analysis",
+  "description": "stationary points (x,f(x)) of f=x^3-3x",
+  "giac": "seq([s,subst(x^3-3*x,x=s)],s,solve(diff(x^3-3*x,x)=0,x))",
+  "sympy": "f = x**3-3*x\nresult = [(s, f.subs(x, s)) for s in solveset(diff(f, x), x, S.Reals)]",
+  "expected": {
+   "type": "tuples",
+   "values": [
+    [
+     "-1",
+     "2"
+    ],
+    [
+     "1",
+     "-2"
+    ]
+   ],
+   "vars": [
+    "x",
+    "y"
+   ]
+  }
+ },
+ {
+  "id": "fa-classify-second-derivative",
+  "category": "function_analysis",
+  "description": "f=x^4-4x^3: stationary points x and f''(x) there (0 is inconclusive, 3 is a minimum)",
+  "giac": "seq([s,subst(diff(x^4-4*x^3,x,2),x=s)],s,solve(diff(x^4-4*x^3,x)=0,x))",
+  "sympy": "f = x**4-4*x**3\nresult = [(s, diff(f, x, 2).subs(x, s)) for s in solveset(diff(f, x), x, S.Reals)]",
+  "expected": {
+   "type": "tuples",
+   "values": [
+    [
+     "0",
+     "0"
+    ],
+    [
+     "3",
+     "36"
+    ]
+   ],
+   "vars": [
+    "x",
+    "y"
+   ]
+  }
+ },
+ {
+  "id": "fa-exam-v25-zeros",
+  "category": "function_analysis",
+  "description": "zeros of g=1/2 e^x (2x-1)^2",
+  "giac": "solve(1/2*e^x*(2*x-1)^2=0,x)",
+  "sympy": "result = solveset(Eq(Rational(1,2)*exp(x)*(2*x-1)**2, 0), x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "1/2"
+   ]
+  },
+  "source": "udir-r1-v25 Del 1 oppg 2a"
+ },
+ {
+  "id": "fa-exam-v25-extrema",
+  "category": "function_analysis",
+  "description": "extreme points of g=1/2 e^x (2x-1)^2: (-3/2, 8e^(-3/2)) and (1/2, 0)",
+  "giac": "seq([s,subst(1/2*e^x*(2*x-1)^2,x=s)],s,solve(diff(1/2*e^x*(2*x-1)^2,x)=0,x))",
+  "sympy": "g = Rational(1,2)*exp(x)*(2*x-1)**2\nresult = [(s, g.subs(x, s)) for s in solveset(diff(g, x), x, S.Reals)]",
+  "expected": {
+   "type": "tuples",
+   "values": [
+    [
+     "-3/2",
+     "8*exp(-3/2)"
+    ],
+    [
+     "1/2",
+     "0"
+    ]
+   ],
+   "vars": [
+    "x",
+    "y"
+   ]
+  },
+  "source": "udir-r1-v25 Del 1 oppg 2c"
+ },
+ {
+  "id": "fa-exam-h25-extremum",
+  "category": "function_analysis",
+  "description": "extreme point of f=4x^2 ln(x), domain x>0: (e^(-1/2), -2/e)",
+  "giac": "seq([s,subst(4*x^2*ln(x),x=s)],s,solve(diff(4*x^2*ln(x),x)=0,x))",
+  "sympy": "f = 4*x**2*log(x)\nresult = [(s, f.subs(x, s)) for s in solveset(diff(f, x), x, Interval.open(0, oo))]",
+  "expected": {
+   "type": "tuples",
+   "values": [
+    [
+     "exp(-1/2)",
+     "-2*exp(-1)"
+    ]
+   ],
+   "vars": [
+    "x",
+    "y"
+   ]
+  },
+  "source": "udir-r1-h25 Del 1 oppg 5a"
+ },
+ {
+  "id": "fa-exam-h26-zeros",
+  "category": "function_analysis",
+  "description": "zeros of f=(ln x)^2-3",
+  "giac": "solve(ln(x)^2-3=0,x)",
+  "sympy": "result = solveset(Eq(log(x)**2-3, 0), x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "exp(-sqrt(3))",
+    "exp(sqrt(3))"
+   ]
+  },
+  "source": "udir-r1-h26 Del 1 oppg 3a"
+ },
+ {
+  "id": "fa-inflection",
+  "category": "function_analysis",
+  "description": "inflection point of f=x^3-6x^2+9x: (2,2)",
+  "giac": "seq([s,subst(x^3-6*x^2+9*x,x=s)],s,solve(diff(x^3-6*x^2+9*x,x,2)=0,x))",
+  "sympy": "f = x**3-6*x**2+9*x\nresult = [(s, f.subs(x, s)) for s in solveset(diff(f, x, 2), x, S.Reals)]",
+  "expected": {
+   "type": "tuples",
+   "values": [
+    [
+     "2",
+     "2"
+    ]
+   ],
+   "vars": [
+    "x",
+    "y"
+   ]
+  }
+ },
+ {
+  "id": "fa-inflection-exp",
+  "category": "function_analysis",
+  "description": "inflection point of f=x e^(-x): (2, 2e^(-2))",
+  "giac": "seq([s,subst(x*e^(-x),x=s)],s,solve(diff(x*e^(-x),x,2)=0,x))",
+  "sympy": "f = x*exp(-x)\nresult = [(s, f.subs(x, s)) for s in solveset(diff(f, x, 2), x, S.Reals)]",
+  "expected": {
+   "type": "tuples",
+   "values": [
+    [
+     "2",
+     "2*exp(-2)"
+    ]
+   ],
+   "vars": [
+    "x",
+    "y"
+   ]
+  }
+ },
+ {
+  "id": "fa-rational-extrema",
+  "category": "function_analysis",
+  "description": "extreme points of f=x/(x^2+1): (-1,-1/2) and (1,1/2)",
+  "giac": "seq([s,subst(x/(x^2+1),x=s)],s,solve(diff(x/(x^2+1),x)=0,x))",
+  "sympy": "f = x/(x**2+1)\nresult = [(s, f.subs(x, s)) for s in solveset(diff(f, x), x, S.Reals)]",
+  "expected": {
+   "type": "tuples",
+   "values": [
+    [
+     "-1",
+     "-1/2"
+    ],
+    [
+     "1",
+     "1/2"
+    ]
+   ],
+   "vars": [
+    "x",
+    "y"
+   ]
+  }
+ },
+ {
+  "id": "fa-vertical-asymptotes",
+  "category": "function_analysis",
+  "description": "vertical asymptotes of (x+1)/(x^2-3): denominator zeros",
+  "giac": "solve(x^2-3=0,x)",
+  "sympy": "result = solveset(x**2-3, x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "-sqrt(3)",
+    "sqrt(3)"
+   ]
+  }
+ },
+ {
+  "id": "fa-decreasing",
+  "category": "function_analysis",
+  "description": "where is f=x^3-3x decreasing (f'<0)",
+  "giac": "solve(diff(x^3-3*x,x)<0,x)",
+  "sympy": "result = solveset(diff(x**3-3*x, x) < 0, x, S.Reals)",
+  "expected": {
+   "type": "intervals",
+   "set": "Interval.open(-1,1)"
+  }
+ },
+ {
+  "id": "fa-optimization",
+  "category": "function_analysis",
+  "description": "A(x)=2x(4-x^2): A'(x)=0",
+  "giac": "solve(diff(2*x*(4-x^2),x)=0,x)",
+  "sympy": "result = solveset(diff(2*x*(4-x**2), x), x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "-2*sqrt(3)/3",
+    "2*sqrt(3)/3"
+   ]
+  }
+ },
+ {
+  "id": "li-removable",
+  "category": "limits",
+  "description": "lim (x^2-4)/(x-2), x->2",
+  "giac": "limit((x^2-4)/(x-2),x,2)",
+  "sympy": "result = limit((x**2-4)/(x-2), x, 2, '+-')",
+  "expected": {
+   "type": "value",
+   "value": "4"
+  },
+  "verify": {
+   "kind": "limit",
+   "f": "(x**2-4)/(x-2)",
+   "at": 2
+  }
+ },
+ {
+  "id": "li-def-derivative",
+  "category": "limits",
+  "description": "lim ((4+h)^2-4^2)/h, h->0",
+  "giac": "limit(((4+h)^2-4^2)/h,h,0)",
+  "sympy": "result = limit(((4+h)**2-4**2)/h, h, 0, '+-')",
+  "expected": {
+   "type": "value",
+   "value": "8"
+  },
+  "source": "udir-r1-h22 Del 1 oppg 2",
+  "verify": {
+   "kind": "limit",
+   "f": "((4+x)**2-16)/x",
+   "at": 0
+  }
+ },
+ {
+  "id": "li-exam-v23",
+  "category": "limits",
+  "description": "lim (x^3-8)/(x^2-4), x->2",
+  "giac": "limit((x^3-8)/(x^2-4),x,2)",
+  "sympy": "result = limit((x**3-8)/(x**2-4), x, 2, '+-')",
+  "expected": {
+   "type": "value",
+   "value": "3"
+  },
+  "source": "udir-r1-v23 Del 1 oppg 2",
+  "verify": {
+   "kind": "limit",
+   "f": "(x**3-8)/(x**2-4)",
+   "at": 2
+  }
+ },
+ {
+  "id": "li-exam-v25a-dne",
+  "category": "limits",
+  "description": "lim 3(x^2-3)/(x-3), x->3: does not exist (+inf from the right, -inf from the left)",
+  "giac": "limit(3*(x^2-3)/(x-3),x,3)",
+  "sympy": "result = limit(3*(x**2-3)/(x-3), x, 3, '+-')",
+  "expected": {
+   "type": "value",
+   "value": "dne"
+  },
+  "source": "udir-r1-v25 Del 1 oppg 4a",
+  "sympy_naive": "result = limit(3*(x**2-3)/(x-3), x, 3)",
+  "verify": {
+   "kind": "limit",
+   "f": "3*(x**2-3)/(x-3)",
+   "at": 3
+  }
+ },
+ {
+  "id": "li-exam-v25b",
+  "category": "limits",
+  "description": "lim (sqrt(x)-2)/(x-4), x->4",
+  "giac": "limit((sqrt(x)-2)/(x-4),x,4)",
+  "sympy": "result = limit((sqrt(x)-2)/(x-4), x, 4, '+-')",
+  "expected": {
+   "type": "value",
+   "value": "1/4"
+  },
+  "source": "udir-r1-v25 Del 1 oppg 4b",
+  "verify": {
+   "kind": "limit",
+   "f": "(sqrt(x)-2)/(x-4)",
+   "at": 4
+  }
+ },
+ {
+  "id": "li-exam-h25a-dne",
+  "category": "limits",
+  "description": "lim (x^2-4x+2)/(x^2-2x-8), x->-2: does not exist (denominator -> 0, numerator 14)",
+  "giac": "limit((x^2-4*x+2)/(x^2-2*x-8),x,-2)",
+  "sympy": "result = limit((x**2-4*x+2)/(x**2-2*x-8), x, -2, '+-')",
+  "expected": {
+   "type": "value",
+   "value": "dne"
+  },
+  "source": "udir-r1-h25 Del 1 oppg 3a",
+  "sympy_naive": "result = limit((x**2-4*x+2)/(x**2-2*x-8), x, -2)",
+  "verify": {
+   "kind": "limit",
+   "f": "(x**2-4*x+2)/(x**2-2*x-8)",
+   "at": -2
+  }
+ },
+ {
+  "id": "li-exam-h25b",
+  "category": "limits",
+  "description": "lim (x^2+3x+2)/(x^2-2x-8), x->-2 (a=3)",
+  "giac": "limit((x^2+3*x+2)/(x^2-2*x-8),x,-2)",
+  "sympy": "result = limit((x**2+3*x+2)/(x**2-2*x-8), x, -2, '+-')",
+  "expected": {
+   "type": "value",
+   "value": "1/6"
+  },
+  "source": "udir-r1-h25 Del 1 oppg 3b",
+  "verify": {
+   "kind": "limit",
+   "f": "(x**2+3*x+2)/(x**2-2*x-8)",
+   "at": -2
+  }
+ },
+ {
+  "id": "li-exam-h26a",
+  "category": "limits",
+  "description": "lim (x+2)/(x^2-2x-8), x->-2",
+  "giac": "limit((x+2)/(x^2-2*x-8),x,-2)",
+  "sympy": "result = limit((x+2)/(x**2-2*x-8), x, -2, '+-')",
+  "expected": {
+   "type": "value",
+   "value": "-1/6"
+  },
+  "source": "udir-r1-h26 Del 1 oppg 5a",
+  "verify": {
+   "kind": "limit",
+   "f": "(x+2)/(x**2-2*x-8)",
+   "at": -2
+  }
+ },
+ {
+  "id": "li-exam-h26b-param",
+  "category": "limits",
+  "description": "for which a is lim_{x->a} (x^3+2x^2-5x-6)/(3x+3) = -2? a=-1 (0/0 case) or a=0 (direct substitution)",
+  "giac": "solve(normal((x^3+2*x^2-5*x-6)/(3*x+3))=-2,x)",
+  "sympy": "result = solveset(Eq(cancel((x**3+2*x**2-5*x-6)/(3*x+3)), -2), x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "-1",
+    "0"
+   ]
+  },
+  "source": "udir-r1-h26 Del 1 oppg 5b"
+ },
+ {
+  "id": "li-exam-h24-infinity",
+  "category": "limits",
+  "description": "lim (x^2+x-12)/(2x^2-18), x->inf",
+  "giac": "limit((x^2+x-12)/(2*x^2-18),x,inf)",
+  "sympy": "result = limit((x**2+x-12)/(2*x**2-18), x, oo)",
+  "expected": {
+   "type": "value",
+   "value": "1/2"
+  },
+  "source": "udir-r1-h24 Del 1 oppg 4",
+  "verify": {
+   "kind": "limit",
+   "f": "(x**2+x-12)/(2*x**2-18)",
+   "at": "inf"
+  }
+ },
+ {
+  "id": "li-exam-v24-exp-pinf",
+  "category": "limits",
+  "description": "lim e^(-x+1), x->+inf",
+  "giac": "limit(e^(-x+1),x,inf)",
+  "sympy": "result = limit(exp(-x+1), x, oo)",
+  "expected": {
+   "type": "value",
+   "value": "0"
+  },
+  "source": "udir-r1-v24 Del 1 oppg 3",
+  "verify": {
+   "kind": "limit",
+   "f": "exp(-x+1)",
+   "at": "inf"
+  }
+ },
+ {
+  "id": "li-exam-v24-exp-minf",
+  "category": "limits",
+  "description": "lim e^(-x+1), x->-inf",
+  "giac": "limit(e^(-x+1),x,-inf)",
+  "sympy": "result = limit(exp(-x+1), x, -oo)",
+  "expected": {
+   "type": "value",
+   "value": "oo"
+  },
+  "source": "udir-r1-v24 Del 1 oppg 3",
+  "verify": {
+   "kind": "limit",
+   "f": "exp(-x+1)",
+   "at": "-inf"
+  }
+ },
+ {
+  "id": "li-xe-minus-x",
+  "category": "limits",
+  "description": "lim x e^(-x), x->inf",
+  "giac": "limit(x*e^(-x),x,inf)",
+  "sympy": "result = limit(x*exp(-x), x, oo)",
+  "expected": {
+   "type": "value",
+   "value": "0"
+  },
+  "verify": {
+   "kind": "limit",
+   "f": "x*exp(-x)",
+   "at": "inf"
+  }
+ },
+ {
+  "id": "li-lnx-over-x",
+  "category": "limits",
+  "description": "lim ln(x)/x, x->inf",
+  "giac": "limit(ln(x)/x,x,inf)",
+  "sympy": "result = limit(log(x)/x, x, oo)",
+  "expected": {
+   "type": "value",
+   "value": "0"
+  },
+  "verify": {
+   "kind": "limit",
+   "f": "log(x)/x",
+   "at": "inf"
+  }
+ },
+ {
+  "id": "li-minf-rational",
+  "category": "limits",
+  "description": "lim (2x^3-x)/(x^3+5), x->-inf",
+  "giac": "limit((2*x^3-x)/(x^3+5),x,-inf)",
+  "sympy": "result = limit((2*x**3-x)/(x**3+5), x, -oo)",
+  "expected": {
+   "type": "value",
+   "value": "2"
+  },
+  "verify": {
+   "kind": "limit",
+   "f": "(2*x**3-x)/(x**3+5)",
+   "at": "-inf"
+  }
+ },
+ {
+  "id": "li-higher-degree",
+  "category": "limits",
+  "description": "lim (x^2+1)/(x+3), x->inf: +inf",
+  "giac": "limit((x^2+1)/(x+3),x,inf)",
+  "sympy": "result = limit((x**2+1)/(x+3), x, oo)",
+  "expected": {
+   "type": "value",
+   "value": "oo"
+  },
+  "verify": {
+   "kind": "limit",
+   "f": "(x**2+1)/(x+3)",
+   "at": "inf"
+  }
+ },
+ {
+  "id": "li-sqrt-difference",
+  "category": "limits",
+  "description": "lim sqrt(x^2+x)-x, x->inf",
+  "giac": "limit(sqrt(x^2+x)-x,x,inf)",
+  "sympy": "result = limit(sqrt(x**2+x)-x, x, oo)",
+  "expected": {
+   "type": "value",
+   "value": "1/2"
+  },
+  "verify": {
+   "kind": "limit",
+   "f": "sqrt(x**2+x)-x",
+   "at": "inf"
+  }
+ },
+ {
+  "id": "li-sin-over-x",
+  "category": "limits",
+  "description": "lim sin(x)/x, x->0",
+  "giac": "limit(sin(x)/x,x,0)",
+  "sympy": "result = limit(sin(x)/x, x, 0, '+-')",
+  "expected": {
+   "type": "value",
+   "value": "1"
+  },
+  "verify": {
+   "kind": "limit",
+   "f": "sin(x)/x",
+   "at": 0
+  }
+ },
+ {
+  "id": "li-one-minus-cos",
+  "category": "limits",
+  "description": "lim (1-cos x)/x^2, x->0",
+  "giac": "limit((1-cos(x))/x^2,x,0)",
+  "sympy": "result = limit((1-cos(x))/x**2, x, 0, '+-')",
+  "expected": {
+   "type": "value",
+   "value": "1/2"
+  },
+  "verify": {
+   "kind": "limit",
+   "f": "(1-cos(x))/x**2",
+   "at": 0
+  }
+ },
+ {
+  "id": "li-euler",
+  "category": "limits",
+  "description": "lim (1+1/x)^x, x->inf",
+  "giac": "limit((1+1/x)^x,x,inf)",
+  "sympy": "result = limit((1+1/x)**x, x, oo)",
+  "expected": {
+   "type": "value",
+   "value": "E"
+  },
+  "verify": {
+   "kind": "limit",
+   "f": "(1+1/x)**x",
+   "at": "inf"
+  }
+ },
+ {
+  "id": "li-neg-cubic",
+  "category": "limits",
+  "description": "lim x^3-x^2, x->-inf",
+  "giac": "limit(x^3-x^2,x,-inf)",
+  "sympy": "result = limit(x**3-x**2, x, -oo)",
+  "expected": {
+   "type": "value",
+   "value": "-oo"
+  },
+  "verify": {
+   "kind": "limit",
+   "f": "x**3-x**2",
+   "at": "-inf"
+  }
+ },
+ {
+  "id": "li-onesided-1-over-x",
+  "category": "limits",
+  "description": "right and left limit of 1/x at 0: [+inf,-inf]",
+  "giac": "[limit(1/x,x,0,1),limit(1/x,x,0,-1)]",
+  "sympy": "result = [limit(1/x, x, 0, '+'), limit(1/x, x, 0, '-')]",
+  "expected": {
+   "type": "list",
+   "values": [
+    "oo",
+    "-oo"
+   ]
+  }
+ },
+ {
+  "id": "li-twosided-1-over-x",
+  "category": "limits",
+  "description": "lim 1/x, x->0 (two-sided): does not exist",
+  "giac": "limit(1/x,x,0)",
+  "sympy": "result = limit(1/x, x, 0, '+-')",
+  "expected": {
+   "type": "value",
+   "value": "dne"
+  },
+  "sympy_naive": "result = limit(1/x, x, 0)"
+ },
+ {
+  "id": "li-abs-over-x-dne",
+  "category": "limits",
+  "description": "lim |x|/x, x->0: does not exist (left -1, right 1)",
+  "giac": "limit(abs(x)/x,x,0)",
+  "sympy": "result = limit(Abs(x)/x, x, 0, '+-')",
+  "expected": {
+   "type": "value",
+   "value": "dne"
+  },
+  "sympy_naive": "result = limit(Abs(x)/x, x, 0)"
+ },
+ {
+  "id": "li-abs-over-x-onesided",
+  "category": "limits",
+  "description": "one-sided limits of |x|/x at 0: [right,left]=[1,-1]",
+  "giac": "[limit(abs(x)/x,x,0,1),limit(abs(x)/x,x,0,-1)]",
+  "sympy": "result = [limit(Abs(x)/x, x, 0, '+'), limit(Abs(x)/x, x, 0, '-')]",
+  "expected": {
+   "type": "list",
+   "values": [
+    "1",
+    "-1"
+   ]
+  }
+ },
+ {
+  "id": "li-sin-one-over-x",
+  "category": "limits",
+  "description": "lim sin(1/x), x->0: does not exist (oscillates)",
+  "giac": "limit(sin(1/x),x,0)",
+  "sympy": "result = limit(sin(1/x), x, 0, '+-')",
+  "expected": {
+   "type": "value",
+   "value": "dne"
+  },
+  "sympy_naive": "result = limit(sin(1/x), x, 0)"
+ },
+ {
+  "id": "li-exp-one-over-x",
+  "category": "limits",
+  "description": "one-sided limits of e^(1/x) at 0: [right,left]=[+inf,0]",
+  "giac": "[limit(e^(1/x),x,0,1),limit(e^(1/x),x,0,-1)]",
+  "sympy": "result = [limit(exp(1/x), x, 0, '+'), limit(exp(1/x), x, 0, '-')]",
+  "expected": {
+   "type": "list",
+   "values": [
+    "oo",
+    "0"
+   ]
+  }
+ },
+ {
+  "id": "li-exam-v25-continuity",
+  "category": "limits",
+  "description": "piecewise f (x^2+2 for x<0, 2e^x for x>=0): left limit, right limit, f(0)",
+  "giac": "[limit(piecewise(x<0,x^2+2,2*e^x),x,0,-1),limit(piecewise(x<0,x^2+2,2*e^x),x,0,1),subst(piecewise(x<0,x^2+2,2*e^x),x=0)]",
+  "sympy": "f = Piecewise((x**2+2, x<0), (2*exp(x), True))\nresult = [limit(f, x, 0, '-'), limit(f, x, 0, '+'), f.subs(x, 0)]",
+  "expected": {
+   "type": "list",
+   "values": [
+    "2",
+    "2",
+    "2"
+   ]
+  },
+  "source": "udir-r1-v25 Del 1 oppg 5a"
+ },
+ {
+  "id": "li-exam-v25-differentiability",
+  "category": "limits",
+  "description": "left/right derivative of the same f at 0: [0,2] (not differentiable)",
+  "giac": "[limit((piecewise(h<0,h^2+2,2*e^h)-2)/h,h,0,-1),limit((piecewise(h<0,h^2+2,2*e^h)-2)/h,h,0,1)]",
+  "sympy": "h_ = Symbol('h')\nf = Piecewise((h_**2+2, h_<0), (2*exp(h_), True))\nresult = [limit((f-2)/h_, h_, 0, '-'), limit((f-2)/h_, h_, 0, '+')]",
+  "expected": {
+   "type": "list",
+   "values": [
+    "0",
+    "2"
+   ]
+  },
+  "source": "udir-r1-v25 Del 1 oppg 5b"
+ },
+ {
+  "id": "li-continuity-param",
+  "category": "limits",
+  "description": "find a so that x^2+a (x<1) and 3x+1 (x>=1) join continuously",
+  "giac": "solve(limit(x^2+a,x,1)=limit(3*x+1,x,1),a)",
+  "sympy": "result = solveset(Eq(limit(x**2+a, x, 1), limit(3*x+1, x, 1)), a, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "3"
+   ]
+  }
+ },
+ {
+  "id": "si-factor-cubic",
+  "category": "simplification",
+  "description": "factor x^3-x^2-4x+4",
+  "giac": "factor(x^3-x^2-4*x+4)",
+  "sympy": "result = factor(x**3-x**2-4*x+4)",
+  "expected": {
+   "type": "expr",
+   "value": "(x-1)*(x-2)*(x+2)",
+   "form": "factored"
+  }
+ },
+ {
+  "id": "si-factor-x4",
+  "category": "simplification",
+  "description": "factor x^4-16 over the rationals",
+  "giac": "factor(x^4-16)",
+  "sympy": "result = factor(x**4-16)",
+  "expected": {
+   "type": "expr",
+   "value": "(x-2)*(x+2)*(x**2+4)",
+   "form": "factored"
+  }
+ },
+ {
+  "id": "si-expand",
+  "category": "simplification",
+  "description": "expand (x+2)^3",
+  "giac": "expand((x+2)^3)",
+  "sympy": "result = expand((x+2)**3)",
+  "expected": {
+   "type": "expr",
+   "value": "x**3+6*x**2+12*x+8",
+   "form": "expanded"
+  }
+ },
+ {
+  "id": "si-rational",
+  "category": "simplification",
+  "description": "simplify (x^2-4)/(x^2-x-2)",
+  "giac": "simplify((x^2-4)/(x^2-x-2))",
+  "sympy": "result = simplify((x**2-4)/(x**2-x-2))",
+  "expected": {
+   "type": "expr",
+   "value": "(x+2)/(x+1)",
+   "form": "simplified"
+  }
+ },
+ {
+  "id": "si-fractions",
+  "category": "simplification",
+  "description": "1/(x-1)-1/(x+1) as one fraction",
+  "giac": "simplify(1/(x-1)-1/(x+1))",
+  "sympy": "result = simplify(1/(x-1)-1/(x+1))",
+  "expected": {
+   "type": "expr",
+   "value": "2/(x**2-1)",
+   "form": "simplified"
+  }
+ },
+ {
+  "id": "si-sqrt-sum",
+  "category": "simplification",
+  "description": "sqrt(12)+sqrt(27) = 5 sqrt(3)",
+  "giac": "simplify(sqrt(12)+sqrt(27))",
+  "sympy": "result = sqrt(12)+sqrt(27)",
+  "expected": {
+   "type": "value",
+   "value": "5*sqrt(3)"
+  },
+  "verify": {
+   "kind": "valexpr",
+   "exprs": [
+    "sqrt(12)+sqrt(27)"
+   ]
+  }
+ },
+ {
+  "id": "si-rationalize",
+  "category": "simplification",
+  "description": "1/(sqrt(3)-1) = (sqrt(3)+1)/2",
+  "giac": "simplify(1/(sqrt(3)-1))",
+  "sympy": "result = radsimp(1/(sqrt(3)-1))",
+  "expected": {
+   "type": "value",
+   "value": "(sqrt(3)+1)/2"
+  },
+  "verify": {
+   "kind": "valexpr",
+   "exprs": [
+    "1/(sqrt(3)-1)"
+   ]
+  }
+ },
+ {
+  "id": "si-log-combine",
+  "category": "simplification",
+  "description": "2 ln 3 + ln 4 - ln 6 = ln 6",
+  "giac": "lncollect(2*ln(3)+ln(4)-ln(6))",
+  "sympy": "result = simplify(2*log(3)+log(4)-log(6))",
+  "expected": {
+   "type": "value",
+   "value": "log(6)",
+   "simplified": true
+  },
+  "verify": {
+   "kind": "valexpr",
+   "exprs": [
+    "2*log(3)+log(4)-log(6)"
+   ]
+  }
+ },
+ {
+  "id": "si-log-ratio",
+  "category": "simplification",
+  "description": "ln(8)/ln(2) = 3",
+  "giac": "simplify(ln(8)/ln(2))",
+  "sympy": "result = simplify(log(8)/log(2))",
+  "expected": {
+   "type": "value",
+   "value": "3",
+   "simplified": true
+  },
+  "verify": {
+   "kind": "valexpr",
+   "exprs": [
+    "log(8)/log(2)"
+   ]
+  }
+ },
+ {
+  "id": "si-exp-ln",
+  "category": "simplification",
+  "description": "e^(ln 5 + 2) = 5 e^2",
+  "giac": "simplify(exp(ln(5)+2))",
+  "sympy": "result = simplify(exp(log(5)+2))",
+  "expected": {
+   "type": "value",
+   "value": "5*exp(2)",
+   "simplified": true
+  },
+  "verify": {
+   "kind": "valexpr",
+   "exprs": [
+    "exp(log(5)+2)"
+   ]
+  }
+ },
+ {
+  "id": "si-trig-exact-1",
+  "category": "simplification",
+  "description": "cos(5pi/6) = -sqrt(3)/2",
+  "giac": "simplify(cos(5*pi/6))",
+  "sympy": "result = cos(5*pi/6)",
+  "expected": {
+   "type": "value",
+   "value": "-sqrt(3)/2"
+  },
+  "verify": {
+   "kind": "valexpr",
+   "exprs": [
+    "cos(5*pi/6)"
+   ]
+  }
+ },
+ {
+  "id": "si-trig-exact-2",
+  "category": "simplification",
+  "description": "sin(pi/12) = (sqrt(6)-sqrt(2))/4",
+  "giac": "simplify(sin(pi/12))",
+  "sympy": "result = sin(pi/12)",
+  "expected": {
+   "type": "value",
+   "value": "(sqrt(6)-sqrt(2))/4"
+  },
+  "verify": {
+   "kind": "valexpr",
+   "exprs": [
+    "sin(pi/12)"
+   ]
+  }
+ },
+ {
+  "id": "si-trig-identity",
+  "category": "simplification",
+  "description": "sin(2x)/(2 sin x) = cos x",
+  "giac": "simplify(sin(2*x)/(2*sin(x)))",
+  "sympy": "result = simplify(sin(2*x)/(2*sin(x)))",
+  "expected": {
+   "type": "expr",
+   "value": "cos(x)"
+  }
+ },
+ {
+  "id": "si-numeric",
+  "category": "simplification",
+  "description": "ln(2)+pi to 6 significant digits",
+  "giac": "evalf(ln(2)+pi,6)",
+  "sympy": "result = (log(2)+pi).evalf(6)",
+  "expected": {
+   "type": "value",
+   "value": "3.83474",
+   "numeric": 1e-05
+  }
+ },
+ {
+  "id": "si-poly-division",
+  "category": "simplification",
+  "description": "(x^3-2x^2+x-5)/(x-2): quotient and remainder",
+  "giac": "[quo(x^3-2*x^2+x-5,x-2),rem(x^3-2*x^2+x-5,x-2)]",
+  "sympy": "q_, r_ = div(x**3-2*x**2+x-5, x-2, x)\nresult = [q_, r_]",
+  "expected": {
+   "type": "list",
+   "values": [
+    "x**2+1",
+    "-3"
+   ]
+  }
+ },
+ {
+  "id": "ve-dot-orthogonal",
+  "category": "vectors",
+  "description": "u=[3,-2], p=[8,12]: u.p=0 (orthogonal)",
+  "giac": "dot([3,-2],[8,12])",
+  "sympy": "result = Matrix([3,-2]).dot(Matrix([8,12]))",
+  "expected": {
+   "type": "value",
+   "value": "0"
+  },
+  "source": "udir-r1-h24 Del 1 oppg 5a"
+ },
+ {
+  "id": "ve-length-exact",
+  "category": "vectors",
+  "description": "|AB| for A(-2,3), B(3,2): sqrt(26) exact",
+  "giac": "norm([3-(-2),2-3])",
+  "sympy": "result = Matrix([5,-1]).norm()",
+  "expected": {
+   "type": "value",
+   "value": "sqrt(26)"
+  },
+  "source": "udir-r1-h25 Del 1 oppg 4a"
+ },
+ {
+  "id": "ve-angle-exact",
+  "category": "vectors",
+  "description": "angle between [1,1] and [1,0] in radians: pi/4",
+  "giac": "acos(dot([1,1],[1,0])/(norm([1,1])*norm([1,0])))",
+  "sympy": "u_, v_ = Matrix([1,1]), Matrix([1,0])\nresult = acos(u_.dot(v_)/(u_.norm()*v_.norm()))",
+  "expected": {
+   "type": "value",
+   "value": "pi/4"
+  }
+ },
+ {
+  "id": "ve-angle-degrees",
+  "category": "vectors",
+  "description": "angle between [1,2] and [3,-1] in degrees (6 sig. digits)",
+  "giac": "evalf(acos(dot([1,2],[3,-1])/(norm([1,2])*norm([3,-1])))*180/pi,6)",
+  "sympy": "u_, v_ = Matrix([1,2]), Matrix([3,-1])\nresult = (acos(u_.dot(v_)/(u_.norm()*v_.norm()))*180/pi).evalf(6)",
+  "expected": {
+   "type": "value",
+   "value": "81.8699",
+   "numeric": 0.001
+  },
+  "verify": {
+   "kind": "valexpr",
+   "exprs": [
+    "np.degrees(np.arccos(1/(np.sqrt(5)*np.sqrt(10))))"
+   ]
+  }
+ },
+ {
+  "id": "ve-exam-h24-solve-ab",
+  "category": "vectors",
+  "description": "u+2q=[7,5], q=[2a-3,1+3b]: (a,b)=(5/2,5/6)",
+  "giac": "solve([3+2*(2*a-3)=7,-2+2*(1+3*b)=5],[a,b])",
+  "sympy": "result = solve([3+2*(2*a-3)-7, -2+2*(1+3*b)-5], [a, b], dict=False)",
+  "expected": {
+   "type": "tuples",
+   "values": [
+    [
+     "5/2",
+     "5/6"
+    ]
+   ],
+   "vars": [
+    "a",
+    "b"
+   ]
+  },
+  "source": "udir-r1-h24 Del 1 oppg 5b"
+ },
+ {
+  "id": "ve-parallel-param",
+  "category": "vectors",
+  "description": "A(3,4),B(-1,-2),C(3+t,2t): AC parallel to AB gives t=8",
+  "giac": "solve(det([[-4,-6],[t,2*t-4]])=0,t)",
+  "sympy": "result = solveset(Matrix([[-4,-6],[t,2*t-4]]).det(), t, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "8"
+   ]
+  },
+  "source": "udir-r1-v24 Del 1 oppg 4"
+ },
+ {
+  "id": "ve-perpendicular-param",
+  "category": "vectors",
+  "description": "same points: AC.BC=0 gives t=+-2sqrt(10)/5",
+  "giac": "solve(dot([t,2*t-4],[4+t,2*t+2])=0,t)",
+  "sympy": "result = solveset(Matrix([t,2*t-4]).dot(Matrix([4+t,2*t+2])), t, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "-2*sqrt(10)/5",
+    "2*sqrt(10)/5"
+   ]
+  },
+  "source": "udir-r1-v24 Del 1 oppg 4"
+ },
+ {
+  "id": "ve-exam-v25-parallel",
+  "category": "vectors",
+  "description": "[-1,a] parallel to [2,-1]: a=1/2",
+  "giac": "solve(det([[-1,a],[2,-1]])=0,a)",
+  "sympy": "result = solveset(Matrix([[-1,a],[2,-1]]).det(), a, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "1/2"
+   ]
+  },
+  "source": "udir-r1-v25 Del 1 oppg 6b"
+ },
+ {
+  "id": "ve-exam-v25-point",
+  "category": "vectors",
+  "description": "M=(p,q): |JM|^2=10 and AM.AJ=0 with A(1,1), J(0,0): M=(-1,3) or (3,-1)",
+  "giac": "solve([p^2+q^2=10,dot([p-1,q-1],[-1,-1])=0],[p,q])",
+  "sympy": "result = solve([p**2+q**2-10, Matrix([p-1,q-1]).dot(Matrix([-1,-1]))], [p, q], dict=False)",
+  "expected": {
+   "type": "tuples",
+   "values": [
+    [
+     "-1",
+     "3"
+    ],
+    [
+     "3",
+     "-1"
+    ]
+   ],
+   "vars": [
+    "p",
+    "q"
+   ]
+  },
+  "source": "udir-r1-v25 Del 1 oppg 6c"
+ },
+ {
+  "id": "ve-exam-h25-orthogonal",
+  "category": "vectors",
+  "description": "A(-2,3),B(3,2),D(2,t): angle ABD=90 degrees gives t=-3",
+  "giac": "solve(dot([-5,1],[-1,t-2])=0,t)",
+  "sympy": "result = solveset(Matrix([-5,1]).dot(Matrix([-1,t-2])), t, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "-3"
+   ]
+  },
+  "source": "udir-r1-h25 Del 1 oppg 4c"
+ },
+ {
+  "id": "ve-exam-h26-speed",
+  "category": "vectors",
+  "description": "speed of the drone: |[5,5]|=5sqrt(2)",
+  "giac": "norm([5,5])",
+  "sympy": "result = Matrix([5,5]).norm()",
+  "expected": {
+   "type": "value",
+   "value": "5*sqrt(2)"
+  },
+  "source": "udir-r1-h26 Del 2 oppg 6b"
+ },
+ {
+  "id": "ve-exam-h26-no-collision",
+  "category": "vectors",
+  "description": "d(t)=b(t) with d=[10+5t,20+5t], b=[20+3t,10+4t]: no common t",
+  "giac": "solve([10+5*t=20+3*t,20+5*t=10+4*t],t)",
+  "sympy": "result = solve([10+5*t-(20+3*t), 20+5*t-(10+4*t)], t, dict=False)",
+  "expected": {
+   "type": "set",
+   "values": []
+  },
+  "source": "udir-r1-h26 Del 2 oppg 6c"
+ },
+ {
+  "id": "ve-lines-intersect",
+  "category": "vectors",
+  "description": "line1=[1,2]+t[2,1], line2=[0,1]+s[1,-1]: (t,s)=(-2/3,-1/3)",
+  "giac": "solve([1+2*t=s,2+t=1-s],[t,s])",
+  "sympy": "result = solve([1+2*t-s, 2+t-(1-s)], [t, s], dict=False)",
+  "expected": {
+   "type": "tuples",
+   "values": [
+    [
+     "-2/3",
+     "-1/3"
+    ]
+   ],
+   "vars": [
+    "t",
+    "s"
+   ]
+  }
+ },
+ {
+  "id": "ve-projection",
+  "category": "vectors",
+  "description": "projection of [2,3] on [1,2]: [8/5,16/5]",
+  "giac": "dot([2,3],[1,2])/dot([1,2],[1,2])*[1,2]",
+  "sympy": "u_, v_ = Matrix([2,3]), Matrix([1,2])\nresult = (u_.dot(v_)/v_.dot(v_))*v_",
+  "expected": {
+   "type": "list",
+   "values": [
+    "8/5",
+    "16/5"
+   ]
+  }
+ },
+ {
+  "id": "ve-area-parallelogram",
+  "category": "vectors",
+  "description": "|det([[4,3],[2t,5t]])|=28 gives t=+-2",
+  "giac": "solve(abs(4*5*t-3*2*t)=28,t)",
+  "sympy": "result = solveset(Eq(Abs(Matrix([[4,3],[2*t,5*t]]).det()), 28), t, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "-2",
+    "2"
+   ]
+  },
+  "source": "udir-r1-v23 (parallellogram, tilpasset)"
+ },
+ {
+  "id": "sy-linear-2",
+  "category": "systems",
+  "description": "x+y=5, 2x-y=1",
+  "giac": "solve([x+y=5,2*x-y=1],[x,y])",
+  "sympy": "result = solve([x+y-5, 2*x-y-1], [x, y], dict=False)",
+  "expected": {
+   "type": "tuples",
+   "values": [
+    [
+     "2",
+     "3"
+    ]
+   ],
+   "vars": [
+    "x",
+    "y"
+   ]
+  }
+ },
+ {
+  "id": "sy-linear-3",
+  "category": "systems",
+  "description": "x+y+z=6, x-y+z=2, 2x+y-z=1",
+  "giac": "solve([x+y+z=6,x-y+z=2,2*x+y-z=1],[x,y,z])",
+  "sympy": "result = solve([x+y+z-6, x-y+z-2, 2*x+y-z-1], [x, y, z], dict=False)",
+  "expected": {
+   "type": "tuples",
+   "values": [
+    [
+     "1",
+     "2",
+     "3"
+    ]
+   ],
+   "vars": [
+    "x",
+    "y",
+    "z"
+   ]
+  }
+ },
+ {
+  "id": "sy-nonlinear-circle-line",
+  "category": "systems",
+  "description": "x^2+y^2=25, x+y=7",
+  "giac": "solve([x^2+y^2=25,x+y=7],[x,y])",
+  "sympy": "result = solve([x**2+y**2-25, x+y-7], [x, y], dict=False)",
+  "expected": {
+   "type": "tuples",
+   "values": [
+    [
+     "3",
+     "4"
+    ],
+    [
+     "4",
+     "3"
+    ]
+   ],
+   "vars": [
+    "x",
+    "y"
+   ]
+  }
+ },
+ {
+  "id": "sy-parabola-line",
+  "category": "systems",
+  "description": "y=x^2, y=x+2",
+  "giac": "solve([y=x^2,y=x+2],[x,y])",
+  "sympy": "result = solve([y-x**2, y-x-2], [x, y], dict=False)",
+  "expected": {
+   "type": "tuples",
+   "values": [
+    [
+     "-1",
+     "1"
+    ],
+    [
+     "2",
+     "4"
+    ]
+   ],
+   "vars": [
+    "x",
+    "y"
+   ]
+  }
+ },
+ {
+  "id": "sy-inconsistent",
+  "category": "systems",
+  "description": "x+y=1, 2x+2y=5: no solution",
+  "giac": "solve([x+y=1,2*x+2*y=5],[x,y])",
+  "sympy": "result = solve([x+y-1, 2*x+2*y-5], [x, y], dict=False)",
+  "expected": {
+   "type": "tuples",
+   "values": [],
+   "vars": [
+    "x",
+    "y"
+   ]
+  }
+ },
+ {
+  "id": "sy-dependent",
+  "category": "systems",
+  "description": "x+y=1, 2x+2y=2: infinitely many solutions (one free parameter)",
+  "giac": "solve([x+y=1,2*x+2*y=2],[x,y])",
+  "sympy": "result = solve([x+y-1, 2*x+2*y-2], [x, y], dict=False)",
+  "expected": {
+   "type": "family",
+   "eqs": [
+    "x+y-1"
+   ],
+   "vars": [
+    "x",
+    "y"
+   ]
+  }
+ },
+ {
+  "id": "sy-log-system",
+  "category": "systems",
+  "description": "ln x + ln y = ln 6, x+y=5 (x,y>0)",
+  "giac": "solve([ln(x)+ln(y)=ln(6),x+y=5],[x,y])",
+  "sympy": "result = solve([log(x)+log(y)-log(6), x+y-5], [x, y], dict=False)",
+  "expected": {
+   "type": "tuples",
+   "values": [
+    [
+     "2",
+     "3"
+    ],
+    [
+     "3",
+     "2"
+    ]
+   ],
+   "vars": [
+    "x",
+    "y"
+   ]
+  },
+  "verify": {
+   "kind": "tuples",
+   "eqs": [
+    "log(x)+log(y)-log(6)",
+    "x+y-5"
+   ],
+   "vars": [
+    "x",
+    "y"
+   ],
+   "sols": [
+    [
+     2,
+     3
+    ],
+    [
+     3,
+     2
+    ]
+   ]
+  }
+ },
+ {
+  "id": "nu-cubic",
+  "category": "numeric",
+  "description": "x^3+x-1=0 (only one real root, no nice closed form)",
+  "giac": "fsolve(x^3+x-1=0,x)",
+  "sympy": "result = nsolve(x**3+x-1, x, 0.7)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "0.6823278038"
+   ],
+   "numeric": 1e-06
+  },
+  "verify": {
+   "kind": "roots",
+   "f": "x**3+x-1",
+   "dom": [
+    -5,
+    5
+   ]
+  }
+ },
+ {
+  "id": "nu-two-roots",
+  "category": "numeric",
+  "description": "e^x=3x has two roots",
+  "giac": "fsolve(e^x=3*x,x)",
+  "sympy": "result = [nsolve(exp(x)-3*x, x, 0.5), nsolve(exp(x)-3*x, x, 1.5)]",
+  "expected": {
+   "type": "set",
+   "values": [
+    "0.6190612867",
+    "1.512134552"
+   ],
+   "numeric": 1e-06
+  },
+  "verify": {
+   "kind": "roots",
+   "f": "exp(x)-3*x",
+   "dom": [
+    -5,
+    5
+   ]
+  }
+ },
+ {
+  "id": "nu-fixed-point",
+  "category": "numeric",
+  "description": "x=cos(x)",
+  "giac": "fsolve(x=cos(x),x)",
+  "sympy": "result = nsolve(x-cos(x), x, 0.7)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "0.7390851332"
+   ],
+   "numeric": 1e-06
+  },
+  "verify": {
+   "kind": "roots",
+   "f": "x-cos(x)",
+   "dom": [
+    -5,
+    5
+   ]
+  }
+ },
+ {
+  "id": "nu-quintic",
+  "category": "numeric",
+  "description": "x^5-x-1=0 (not solvable in radicals)",
+  "giac": "fsolve(x^5-x-1=0,x)",
+  "sympy": "result = nsolve(x**5-x-1, x, 1.2)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "1.167303978"
+   ],
+   "numeric": 1e-06
+  },
+  "verify": {
+   "kind": "roots",
+   "f": "x**5-x-1",
+   "dom": [
+    -5,
+    5
+   ]
+  }
+ },
+ {
+  "id": "nu-ln-line",
+  "category": "numeric",
+  "description": "ln(x)=x-2 has two roots",
+  "giac": "fsolve(ln(x)=x-2,x)",
+  "sympy": "result = [nsolve(log(x)-x+2, x, 0.2), nsolve(log(x)-x+2, x, 3)]",
+  "expected": {
+   "type": "set",
+   "values": [
+    "0.1585943396",
+    "3.146193221"
+   ],
+   "numeric": 1e-06
+  },
+  "verify": {
+   "kind": "roots",
+   "f": "log(x)-x+2",
+   "dom": [
+    -5,
+    50
+   ]
+  }
+ },
+ {
+  "id": "nu-lambert",
+  "category": "numeric",
+  "description": "x e^x = 1",
+  "giac": "fsolve(x*e^x=1,x)",
+  "sympy": "result = nsolve(x*exp(x)-1, x, 0.5)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "0.5671432904"
+   ],
+   "numeric": 1e-06
+  },
+  "verify": {
+   "kind": "roots",
+   "f": "x*exp(x)-1",
+   "dom": [
+    -5,
+    5
+   ]
+  }
+ },
+ {
+  "id": "nu-model-time",
+  "category": "numeric",
+  "description": "300/(1+28 e^(-0.3t))=100 (decimal 0.3 from the task text)",
+  "giac": "solve(300/(1+28*e^(-0.3*t))=100,t)",
+  "sympy": "result = nsolve(300/(1+28*exp(-0.3*t))-100, t, 5)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "8.796857765"
+   ],
+   "numeric": 0.0001
+  },
+  "source": "udir-r1-v24 Del 2 oppg 5a",
+  "verify": {
+   "kind": "roots",
+   "f": "300/(1+28*exp(-0.3*x))-100",
+   "dom": [
+    -20,
+    50
+   ]
+  }
+ },
+ {
+  "id": "nu-growth",
+  "category": "numeric",
+  "description": "1000*1.05^n=2000",
+  "giac": "solve(1000*1.05^n=2000,n)",
+  "sympy": "result = nsolve(1000*Rational(105,100)**n-2000, n, 10)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "14.20669908"
+   ],
+   "numeric": 0.0001
+  },
+  "verify": {
+   "kind": "roots",
+   "f": "1000*1.05**x-2000",
+   "dom": [
+    -20,
+    50
+   ]
+  }
+ },
+ {
+  "id": "r2-int-definite",
+  "category": "r2_1t",
+  "description": "int_0^2 (3x^2+1) dx = 10",
+  "giac": "int(3*x^2+1,x,0,2)",
+  "sympy": "result = integrate(3*x**2+1, (x, 0, 2))",
+  "expected": {
+   "type": "value",
+   "value": "10"
+  },
+  "verify": {
+   "kind": "integral",
+   "f": "3*x**2+1",
+   "a": 0,
+   "b": 2
+  }
+ },
+ {
+  "id": "r2-int-xexp",
+  "category": "r2_1t",
+  "description": "antiderivative of x e^x",
+  "giac": "int(x*e^x,x)",
+  "sympy": "result = integrate(x*exp(x), x)",
+  "expected": {
+   "type": "antiderivative",
+   "value": "x*exp(x)"
+  }
+ },
+ {
+  "id": "r2-int-substitution",
+  "category": "r2_1t",
+  "description": "antiderivative of 2x/(x^2+1)",
+  "giac": "int(2*x/(x^2+1),x)",
+  "sympy": "result = integrate(2*x/(x**2+1), x)",
+  "expected": {
+   "type": "antiderivative",
+   "value": "2*x/(x**2+1)"
+  }
+ },
+ {
+  "id": "r2-int-rational",
+  "category": "r2_1t",
+  "description": "antiderivative of 1/(x^2-1) (partial fractions, abs inside ln)",
+  "giac": "int(1/(x^2-1),x)",
+  "sympy": "result = integrate(1/(x**2-1), x)",
+  "expected": {
+   "type": "antiderivative",
+   "value": "1/(x**2-1)"
+  }
+ },
+ {
+  "id": "r2-int-ln",
+  "category": "r2_1t",
+  "description": "int_1^e ln(x) dx = 1",
+  "giac": "int(ln(x),x,1,e)",
+  "sympy": "result = integrate(log(x), (x, 1, E))",
+  "expected": {
+   "type": "value",
+   "value": "1"
+  },
+  "verify": {
+   "kind": "integral",
+   "f": "log(x)",
+   "a": 1,
+   "b": 2.718281828459045
+  }
+ },
+ {
+  "id": "r2-area-between",
+  "category": "r2_1t",
+  "description": "area between y=x+2 and y=x^2 on [-1,2] = 9/2",
+  "giac": "int(x+2-x^2,x,-1,2)",
+  "sympy": "result = integrate(x+2-x**2, (x, -1, 2))",
+  "expected": {
+   "type": "value",
+   "value": "9/2"
+  },
+  "verify": {
+   "kind": "integral",
+   "f": "x+2-x**2",
+   "a": -1,
+   "b": 2
+  }
+ },
+ {
+  "id": "r2-int-improper",
+  "category": "r2_1t",
+  "description": "int_1^inf 1/x^2 dx = 1",
+  "giac": "int(1/x^2,x,1,inf)",
+  "sympy": "result = integrate(1/x**2, (x, 1, oo))",
+  "expected": {
+   "type": "value",
+   "value": "1"
+  }
+ },
+ {
+  "id": "r2-sum-geometric",
+  "category": "r2_1t",
+  "description": "sum_{k=0}^{9} 2*3^k = 59048",
+  "giac": "sum(2*3^k,k,0,9)",
+  "sympy": "result = summation(2*3**k, (k, 0, 9))",
+  "expected": {
+   "type": "value",
+   "value": "59048"
+  }
+ },
+ {
+  "id": "r2-sum-arithmetic",
+  "category": "r2_1t",
+  "description": "sum_{k=1}^{50} (3k-1) = 3775",
+  "giac": "sum(3*k-1,k,1,50)",
+  "sympy": "result = summation(3*k-1, (k, 1, 50))",
+  "expected": {
+   "type": "value",
+   "value": "3775"
+  }
+ },
+ {
+  "id": "r2-sum-symbolic",
+  "category": "r2_1t",
+  "description": "sum_{k=1}^{n} k = n(n+1)/2",
+  "giac": "sum(k,k,1,n)",
+  "sympy": "result = summation(k, (k, 1, n))",
+  "expected": {
+   "type": "expr",
+   "value": "n*(n+1)/2",
+   "var": "n"
+  },
+  "samples": [
+   1,
+   2,
+   3,
+   5,
+   10
+  ]
+ },
+ {
+  "id": "r2-series-infinite",
+  "category": "r2_1t",
+  "description": "sum_{k=0}^{inf} (1/2)^k = 2",
+  "giac": "sum((1/2)^k,k,0,inf)",
+  "sympy": "result = summation(Rational(1,2)**k, (k, 0, oo))",
+  "expected": {
+   "type": "value",
+   "value": "2"
+  }
+ },
+ {
+  "id": "r2-series-diverges",
+  "category": "r2_1t",
+  "description": "sum_{k=0}^{inf} 2^k diverges (to +inf)",
+  "giac": "sum(2^k,k,0,inf)",
+  "sympy": "result = summation(2**k, (k, 0, oo))",
+  "expected": {
+   "type": "value",
+   "value": "oo"
+  }
+ },
+ {
+  "id": "eq-sqrt-negative",
+  "category": "equations",
+  "description": "sqrt(x)=-2: no solution (a square root is never negative)",
+  "giac": "solve(sqrt(x)=-2,x)",
+  "sympy": "result = solveset(Eq(sqrt(x), -2), x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": []
+  },
+  "sympy_naive": "result = solve(Eq(sqrt(x), -2), x)",
+  "verify": {
+   "kind": "roots",
+   "f": "sqrt(x)+2",
+   "dom": [
+    -20,
+    50
+   ]
+  }
+ },
+ {
+  "id": "eq-abs-extraneous",
+  "category": "equations",
+  "description": "|x-1|=2x: x=-1 is extraneous, only x=1/3",
+  "giac": "solve(abs(x-1)=2*x,x)",
+  "sympy": "result = solveset(Eq(Abs(x-1), 2*x), x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "1/3"
+   ]
+  },
+  "verify": {
+   "kind": "roots",
+   "f": "abs(x-1)-2*x",
+   "dom": [
+    -20,
+    20
+   ]
+  }
+ },
+ {
+  "id": "eq-log-base-unknown",
+  "category": "equations",
+  "description": "log_x(8)=3 (base x>0, x!=1)",
+  "giac": "solve(logb(8,x)=3,x)",
+  "sympy": "result = solveset(Eq(log(8, x), 3), x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "2"
+   ]
+  },
+  "verify": {
+   "kind": "roots",
+   "f": "log(8)/log(x)-3",
+   "dom": [
+    0.01,
+    50
+   ]
+  }
+ },
+ {
+  "id": "eq-ln-squared-vs-ln-of-square",
+  "category": "equations",
+  "description": "(ln x)^2 = ln(x^2), domain x>0: x=1 or x=e^2",
+  "giac": "solve(ln(x)^2=ln(x^2),x)",
+  "sympy": "result = solveset(Eq(log(x)**2, log(x**2)), x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "1",
+    "exp(2)"
+   ]
+  },
+  "verify": {
+   "kind": "roots",
+   "f": "log(x)**2-log(x**2)",
+   "dom": [
+    -5,
+    50
+   ]
+  }
+ },
+ {
+  "id": "eq-nested-radicals",
+  "category": "equations",
+  "description": "x^4-10x^2+1=0: roots +-sqrt(3)+-sqrt(2)",
+  "giac": "solve(x^4-10*x^2+1=0,x)",
+  "sympy": "result = solveset(x**4-10*x**2+1, x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "sqrt(3)+sqrt(2)",
+    "sqrt(3)-sqrt(2)",
+    "-sqrt(3)+sqrt(2)",
+    "-sqrt(3)-sqrt(2)"
+   ]
+  },
+  "verify": {
+   "kind": "roots",
+   "f": "x**4-10*x**2+1",
+   "dom": [
+    -20,
+    20
+   ]
+  }
+ },
+ {
+  "id": "eq-quartic-factorable",
+  "category": "equations",
+  "description": "x^4-x^3-7x^2+x+6=0",
+  "giac": "solve(x^4-x^3-7*x^2+x+6=0,x)",
+  "sympy": "result = solveset(x**4-x**3-7*x**2+x+6, x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "-2",
+    "-1",
+    "1",
+    "3"
+   ]
+  },
+  "verify": {
+   "kind": "roots",
+   "f": "x**4-x**3-7*x**2+x+6",
+   "dom": [
+    -20,
+    20
+   ]
+  }
+ },
+ {
+  "id": "eq-parametric-linear",
+  "category": "equations",
+  "description": "solve a*x+2=5 for x (a!=0)",
+  "giac": "solve(a*x+2=5,x)",
+  "sympy": "result = solve(Eq(a*x+2, 5), x)",
+  "expected": {
+   "type": "list",
+   "values": [
+    "3/a"
+   ],
+   "var": "a"
+  }
+ },
+ {
+  "id": "tr-tan",
+  "category": "trig",
+  "description": "tan(x)=1 on [0,2pi]",
+  "giac": "solve(tan(x)=1 and x>=0 and x<=2*pi,x)",
+  "sympy": "result = solveset(Eq(tan(x), 1), x, Interval(0, 2*pi))",
+  "expected": {
+   "type": "set",
+   "values": [
+    "pi/4",
+    "5*pi/4"
+   ]
+  },
+  "verify": {
+   "kind": "roots",
+   "f": "tan(x)-1",
+   "dom": [
+    0,
+    6.283185307179586
+   ]
+  }
+ },
+ {
+  "id": "tr-sin3x",
+  "category": "trig",
+  "description": "sin(3x)=0 on [0,pi]",
+  "giac": "solve(sin(3*x)=0 and x>=0 and x<=pi,x)",
+  "sympy": "result = solveset(Eq(sin(3*x), 0), x, Interval(0, pi))",
+  "expected": {
+   "type": "set",
+   "values": [
+    "0",
+    "pi/3",
+    "2*pi/3",
+    "pi"
+   ]
+  },
+  "verify": {
+   "kind": "roots",
+   "f": "sin(3*x)",
+   "dom": [
+    -0.1,
+    3.2415926535
+   ]
+  }
+ },
+ {
+  "id": "tr-cos2x",
+  "category": "trig",
+  "description": "cos(2x)=1/2 on [0,pi]",
+  "giac": "solve(cos(2*x)=1/2 and x>=0 and x<=pi,x)",
+  "sympy": "result = solveset(Eq(cos(2*x), Rational(1,2)), x, Interval(0, pi))",
+  "expected": {
+   "type": "set",
+   "values": [
+    "pi/6",
+    "5*pi/6"
+   ]
+  },
+  "verify": {
+   "kind": "roots",
+   "f": "cos(2*x)-0.5",
+   "dom": [
+    0,
+    3.141592653589793
+   ]
+  }
+ },
+ {
+  "id": "in-reciprocal",
+  "category": "inequalities",
+  "description": "1/x<1",
+  "giac": "solve(1/x<1,x)",
+  "sympy": "result = solveset(1/x < 1, x, S.Reals)",
+  "expected": {
+   "type": "intervals",
+   "set": "Union(Interval.open(-oo,0), Interval.open(1,oo))"
+  },
+  "verify": {
+   "kind": "holds",
+   "cond": "1/x<1",
+   "dom": [
+    -30,
+    30
+   ]
+  }
+ },
+ {
+  "id": "in-removable-hole",
+  "category": "inequalities",
+  "description": "(x^2-1)/(x-1)>0: x=1 is excluded",
+  "giac": "solve((x^2-1)/(x-1)>0,x)",
+  "sympy": "result = solveset((x**2-1)/(x-1) > 0, x, S.Reals)",
+  "expected": {
+   "type": "intervals",
+   "set": "Union(Interval.open(-1,1), Interval.open(1,oo))"
+  },
+  "verify": {
+   "kind": "holds",
+   "cond": "(x**2-1)/(x-1)>0",
+   "dom": [
+    -30,
+    30
+   ]
+  }
+ },
+ {
+  "id": "in-x2-over-4x",
+  "category": "inequalities",
+  "description": "x^2>4x (do not divide by x)",
+  "giac": "solve(x^2>4*x,x)",
+  "sympy": "result = solveset(x**2 > 4*x, x, S.Reals)",
+  "expected": {
+   "type": "intervals",
+   "set": "Union(Interval.open(-oo,0), Interval.open(4,oo))"
+  },
+  "verify": {
+   "kind": "holds",
+   "cond": "x**2>4*x",
+   "dom": [
+    -30,
+    30
+   ]
+  }
+ },
+ {
+  "id": "in-sqrt-const",
+  "category": "inequalities",
+  "description": "sqrt(x-1)>3",
+  "giac": "solve(sqrt(x-1)>3,x)",
+  "sympy": "result = solveset(sqrt(x-1) > 3, x, S.Reals)",
+  "expected": {
+   "type": "intervals",
+   "set": "Interval.open(10,oo)"
+  },
+  "verify": {
+   "kind": "holds",
+   "cond": "sqrt(x-1)>3",
+   "dom": [
+    -30,
+    50
+   ]
+  }
+ },
+ {
+  "id": "in-ln-ln",
+  "category": "inequalities",
+  "description": "ln(x)>ln(2-x) (domain 0<x<2)",
+  "giac": "solve(ln(x)>ln(2-x),x)",
+  "sympy": "result = solveset(log(x) > log(2-x), x, S.Reals)",
+  "expected": {
+   "type": "intervals",
+   "set": "Interval.open(1,2)"
+  },
+  "verify": {
+   "kind": "holds",
+   "cond": "log(x)>log(2-x)",
+   "dom": [
+    -10,
+    10
+   ]
+  }
+ },
+ {
+  "id": "in-abs-ge",
+  "category": "inequalities",
+  "description": "|2x-1|>=3",
+  "giac": "solve(abs(2*x-1)>=3,x)",
+  "sympy": "result = solveset(Abs(2*x-1) >= 3, x, S.Reals)",
+  "expected": {
+   "type": "intervals",
+   "set": "Union(Interval(-oo,-1), Interval(2,oo))"
+  },
+  "verify": {
+   "kind": "holds",
+   "cond": "abs(2*x-1)>=3",
+   "dom": [
+    -30,
+    30
+   ]
+  }
+ },
+ {
+  "id": "in-quartic",
+  "category": "inequalities",
+  "description": "x^4-5x^2+4<0",
+  "giac": "solve(x^4-5*x^2+4<0,x)",
+  "sympy": "result = solveset(x**4-5*x**2+4 < 0, x, S.Reals)",
+  "expected": {
+   "type": "intervals",
+   "set": "Union(Interval.open(-2,-1), Interval.open(1,2))"
+  },
+  "verify": {
+   "kind": "holds",
+   "cond": "x**4-5*x**2+4<0",
+   "dom": [
+    -30,
+    30
+   ]
+  }
+ },
+ {
+  "id": "in-double-inequality",
+  "category": "inequalities",
+  "description": "-1<(x-1)/(x+1)<=1",
+  "giac": "solve(-1<(x-1)/(x+1) and (x-1)/(x+1)<=1,x)",
+  "sympy": "result = reduce_inequalities([-1 < (x-1)/(x+1), (x-1)/(x+1) <= 1], x)",
+  "expected": {
+   "type": "intervals",
+   "set": "Interval.open(0,oo)"
+  },
+  "sympy_naive": "result = solveset(And(-1 < (x-1)/(x+1), (x-1)/(x+1) <= 1), x, S.Reals)",
+  "verify": {
+   "kind": "holds",
+   "cond": "(-1<(x-1)/(x+1))&((x-1)/(x+1)<=1)",
+   "dom": [
+    -30,
+    30
+   ]
+  }
+ },
+ {
+  "id": "li-x-ln-x",
+  "category": "limits",
+  "description": "lim_{x->0+} x ln(x)",
+  "giac": "limit(x*ln(x),x,0,1)",
+  "sympy": "result = limit(x*log(x), x, 0, '+')",
+  "expected": {
+   "type": "value",
+   "value": "0"
+  },
+  "verify": {
+   "kind": "limit",
+   "f": "x*log(x)",
+   "at": 0
+  }
+ },
+ {
+  "id": "li-x-pow-x",
+  "category": "limits",
+  "description": "lim_{x->0+} x^x",
+  "giac": "limit(x^x,x,0,1)",
+  "sympy": "result = limit(x**x, x, 0, '+')",
+  "expected": {
+   "type": "value",
+   "value": "1"
+  }
+ },
+ {
+  "id": "li-one-plus-2-over-x",
+  "category": "limits",
+  "description": "lim (1+2/x)^x, x->inf",
+  "giac": "limit((1+2/x)^x,x,inf)",
+  "sympy": "result = limit((1+2/x)**x, x, oo)",
+  "expected": {
+   "type": "value",
+   "value": "exp(2)"
+  },
+  "verify": {
+   "kind": "limit",
+   "f": "(1+2/x)**x",
+   "at": "inf"
+  }
+ },
+ {
+  "id": "li-difference-of-fractions",
+  "category": "limits",
+  "description": "lim_{x->1} 1/(x-1)-2/(x^2-1)",
+  "giac": "limit(1/(x-1)-2/(x^2-1),x,1)",
+  "sympy": "result = limit(1/(x-1)-2/(x**2-1), x, 1, '+-')",
+  "expected": {
+   "type": "value",
+   "value": "1/2"
+  },
+  "verify": {
+   "kind": "limit",
+   "f": "1/(x-1)-2/(x**2-1)",
+   "at": 1
+  }
+ },
+ {
+  "id": "li-double-root-denominator",
+  "category": "limits",
+  "description": "lim_{x->2} (x^2-4)/(x^2-4x+4): does not exist (+inf right, -inf left)",
+  "giac": "limit((x^2-4)/(x^2-4*x+4),x,2)",
+  "sympy": "result = limit((x**2-4)/(x**2-4*x+4), x, 2, '+-')",
+  "expected": {
+   "type": "value",
+   "value": "dne"
+  },
+  "sympy_naive": "result = limit((x**2-4)/(x**2-4*x+4), x, 2)",
+  "verify": {
+   "kind": "limit",
+   "f": "(x**2-4)/(x**2-4*x+4)",
+   "at": 2
+  }
+ },
+ {
+  "id": "li-sin-over-x-infinity",
+  "category": "limits",
+  "description": "lim sin(x)/x, x->inf (squeeze)",
+  "giac": "limit(sin(x)/x,x,inf)",
+  "sympy": "result = limit(sin(x)/x, x, oo)",
+  "expected": {
+   "type": "value",
+   "value": "0"
+  }
+ },
+ {
+  "id": "li-sin-infinity",
+  "category": "limits",
+  "description": "lim sin(x), x->inf: does not exist",
+  "giac": "limit(sin(x),x,inf)",
+  "sympy": "result = limit(sin(x), x, oo)",
+  "expected": {
+   "type": "value",
+   "value": "dne"
+  }
+ },
+ {
+  "id": "li-tan-one-sided",
+  "category": "limits",
+  "description": "lim_{x->pi/2-} tan(x) = +inf",
+  "giac": "limit(tan(x),x,pi/2,-1)",
+  "sympy": "result = limit(tan(x), x, pi/2, '-')",
+  "expected": {
+   "type": "value",
+   "value": "oo"
+  }
+ },
+ {
+  "id": "li-conjugate",
+  "category": "limits",
+  "description": "lim_{x->3} (x^2-9)/(sqrt(x+1)-2) = 24",
+  "giac": "limit((x^2-9)/(sqrt(x+1)-2),x,3)",
+  "sympy": "result = limit((x**2-9)/(sqrt(x+1)-2), x, 3, '+-')",
+  "expected": {
+   "type": "value",
+   "value": "24"
+  },
+  "verify": {
+   "kind": "limit",
+   "f": "(x**2-9)/(sqrt(x+1)-2)",
+   "at": 3
+  }
+ },
+ {
+  "id": "li-parametric",
+  "category": "limits",
+  "description": "lim (a x^2+1)/(2x^2-3), x->inf = a/2",
+  "giac": "limit((a*x^2+1)/(2*x^2-3),x,inf)",
+  "sympy": "result = limit((a*x**2+1)/(2*x**2-3), x, oo)",
+  "expected": {
+   "type": "list",
+   "values": [
+    "a/2"
+   ],
+   "var": "a"
+  }
+ },
+ {
+  "id": "d-abs",
+  "category": "derivatives",
+  "description": "d/dx |x| = sign(x) (x!=0)",
+  "giac": "diff(abs(x),x)",
+  "sympy": "result = diff(Abs(x), x)",
+  "expected": {
+   "type": "expr",
+   "value": "sign(x)",
+   "samples": [
+    -2.5,
+    -0.5,
+    0.5,
+    2.5,
+    3.5
+   ]
+  }
+ },
+ {
+  "id": "d-ln-abs",
+  "category": "derivatives",
+  "description": "d/dx ln|x| = 1/x",
+  "giac": "diff(ln(abs(x)),x)",
+  "sympy": "result = diff(log(Abs(x)), x)",
+  "expected": {
+   "type": "expr",
+   "value": "1/x",
+   "samples": [
+    -2.5,
+    -0.5,
+    0.5,
+    2.5,
+    3.5
+   ]
+  }
+ },
+ {
+  "id": "d-log-base-2",
+  "category": "derivatives",
+  "description": "d/dx log_2(x)",
+  "giac": "diff(logb(x,2),x)",
+  "sympy": "result = diff(log(x, 2), x)",
+  "expected": {
+   "type": "expr",
+   "value": "1/(x*log(2))"
+  }
+ },
+ {
+  "id": "d-third-order",
+  "category": "derivatives",
+  "description": "third derivative of x^2 sin(x)",
+  "giac": "diff(x^2*sin(x),x,3)",
+  "sympy": "result = diff(x**2*sin(x), x, 3)",
+  "expected": {
+   "type": "expr",
+   "value": "6*cos(x)-6*x*sin(x)-x**2*cos(x)"
+  },
+  "verify": {
+   "kind": "deriv",
+   "f": "x**2*sin(x)",
+   "order": 3
+  }
+ },
+ {
+  "id": "d-rational-quotient",
+  "category": "derivatives",
+  "description": "d/dx (x^2+1)/(x^2-1)",
+  "giac": "diff((x^2+1)/(x^2-1),x)",
+  "sympy": "result = diff((x**2+1)/(x**2-1), x)",
+  "expected": {
+   "type": "expr",
+   "value": "-4*x/(x**2-1)**2"
+  },
+  "verify": {
+   "kind": "deriv",
+   "f": "(x**2+1)/(x**2-1)"
+  }
+ },
+ {
+  "id": "d-sqrt-times-ln",
+  "category": "derivatives",
+  "description": "d/dx sqrt(x) ln(x)",
+  "giac": "diff(sqrt(x)*ln(x),x)",
+  "sympy": "result = diff(sqrt(x)*log(x), x)",
+  "expected": {
+   "type": "expr",
+   "value": "log(x)/(2*sqrt(x))+1/sqrt(x)"
+  },
+  "verify": {
+   "kind": "deriv",
+   "f": "sqrt(x)*log(x)"
+  }
+ },
+ {
+  "id": "si-denest-sqrt",
+  "category": "simplification",
+  "description": "sqrt(3+2 sqrt(2)) = 1+sqrt(2)",
+  "giac": "simplify(sqrt(3+2*sqrt(2)))",
+  "sympy": "result = sqrtdenest(sqrt(3+2*sqrt(2)))",
+  "expected": {
+   "type": "value",
+   "value": "1+sqrt(2)"
+  },
+  "verify": {
+   "kind": "valexpr",
+   "exprs": [
+    "sqrt(3+2*sqrt(2))"
+   ]
+  }
+ },
+ {
+  "id": "si-expand-binomial-surd",
+  "category": "simplification",
+  "description": "(sqrt(5)+2)^2 = 9+4 sqrt(5)",
+  "giac": "expand((sqrt(5)+2)^2)",
+  "sympy": "result = expand((sqrt(5)+2)**2)",
+  "expected": {
+   "type": "value",
+   "value": "9+4*sqrt(5)"
+  },
+  "verify": {
+   "kind": "valexpr",
+   "exprs": [
+    "(sqrt(5)+2)**2"
+   ]
+  }
+ },
+ {
+  "id": "si-tan-pi12",
+  "category": "simplification",
+  "description": "tan(pi/12) = 2-sqrt(3)",
+  "giac": "simplify(tan(pi/12))",
+  "sympy": "result = simplify(tan(pi/12))",
+  "expected": {
+   "type": "value",
+   "value": "2-sqrt(3)"
+  },
+  "verify": {
+   "kind": "valexpr",
+   "exprs": [
+    "tan(pi/12)"
+   ]
+  }
+ },
+ {
+  "id": "si-sqrt-of-square",
+  "category": "simplification",
+  "description": "sqrt(x^2) = |x| (not x)",
+  "giac": "simplify(sqrt(x^2))",
+  "sympy": "result = simplify(sqrt(x**2))",
+  "expected": {
+   "type": "expr",
+   "value": "Abs(x)",
+   "samples": [
+    -2.5,
+    -0.5,
+    0.5,
+    2.5
+   ]
+  }
+ },
+ {
+  "id": "si-ln-of-square",
+  "category": "simplification",
+  "description": "ln(x^2) = 2 ln|x| (not 2 ln x)",
+  "giac": "simplify(ln(x^2))",
+  "sympy": "result = simplify(log(x**2))",
+  "expected": {
+   "type": "expr",
+   "value": "2*log(Abs(x))",
+   "samples": [
+    -2.5,
+    -0.5,
+    0.5,
+    2.5
+   ]
+  }
+ },
+ {
+  "id": "si-log-of-eighth",
+  "category": "simplification",
+  "description": "log_2(1/8) = -3",
+  "giac": "simplify(logb(1/8,2))",
+  "sympy": "result = simplify(log(Rational(1,8), 2))",
+  "expected": {
+   "type": "value",
+   "value": "-3"
+  }
+ },
+ {
+  "id": "sy-circle-diagonal",
+  "category": "systems",
+  "description": "x^2+y^2=2, y=x",
+  "giac": "solve([x^2+y^2=2,y=x],[x,y])",
+  "sympy": "result = solve([x**2+y**2-2, y-x], [x, y], dict=False)",
+  "expected": {
+   "type": "tuples",
+   "values": [
+    [
+     "-1",
+     "-1"
+    ],
+    [
+     "1",
+     "1"
+    ]
+   ],
+   "vars": [
+    "x",
+    "y"
+   ]
+  }
+ },
+ {
+  "id": "sy-product-sum",
+  "category": "systems",
+  "description": "x*y=6, x+y=5",
+  "giac": "solve([x*y=6,x+y=5],[x,y])",
+  "sympy": "result = solve([x*y-6, x+y-5], [x, y], dict=False)",
+  "expected": {
+   "type": "tuples",
+   "values": [
+    [
+     "2",
+     "3"
+    ],
+    [
+     "3",
+     "2"
+    ]
+   ],
+   "vars": [
+    "x",
+    "y"
+   ]
+  }
+ },
+ {
+  "id": "sy-no-real-solution",
+  "category": "systems",
+  "description": "x^2+y^2=1, x+y=3: no real solutions (complex ones exist)",
+  "giac": "solve([x^2+y^2=1,x+y=3],[x,y])",
+  "sympy": "xr, yr = symbols('x y', real=True)\nresult = solve([xr**2+yr**2-1, xr+yr-3], [xr, yr], dict=False)",
+  "expected": {
+   "type": "tuples",
+   "values": [],
+   "vars": [
+    "x",
+    "y"
+   ]
+  },
+  "sympy_naive": "result = solve([x**2+y**2-1, x+y-3], [x, y], dict=False)"
+ },
+ {
+  "id": "nu-casus-irreducibilis",
+  "category": "numeric",
+  "description": "x^3-3x+1=0: three real roots (casus irreducibilis); a tutor needs decimals",
+  "giac": "solve(x^3-3*x+1=0,x)",
+  "sympy": "result = solveset(x**3-3*x+1, x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "-1.8793852416",
+    "0.3472963553",
+    "1.5320888862"
+   ],
+   "numeric": 1e-06
+  },
+  "verify": {
+   "kind": "roots",
+   "f": "x**3-3*x+1",
+   "dom": [
+    -5,
+    5
+   ]
+  }
+ },
+ {
+  "id": "nu-sin-equals-line",
+  "category": "numeric",
+  "description": "sin(x)=x/2 has three roots (0 and +-1.8955)",
+  "giac": "fsolve(sin(x)=x/2,x)",
+  "sympy": "result = [nsolve(sin(x)-x/2, x, g) for g in (-2, 0.1, 2)]",
+  "expected": {
+   "type": "set",
+   "values": [
+    "-1.895494267",
+    "0",
+    "1.895494267"
+   ],
+   "numeric": 1e-06
+  },
+  "verify": {
+   "kind": "roots",
+   "f": "sin(x)-x/2",
+   "dom": [
+    -5,
+    5
+   ]
+  }
+ },
+ {
+  "id": "nu-exp-equals-square",
+  "category": "numeric",
+  "description": "e^x=x^2: one real root",
+  "giac": "fsolve(e^x=x^2,x)",
+  "sympy": "result = nsolve(exp(x)-x**2, x, -0.5)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "-0.7034674225"
+   ],
+   "numeric": 1e-06
+  },
+  "verify": {
+   "kind": "roots",
+   "f": "exp(x)-x**2",
+   "dom": [
+    -10,
+    10
+   ]
+  }
+ },
+ {
+  "id": "nu-quartic",
+  "category": "numeric",
+  "description": "x^4+x-3=0: two real roots",
+  "giac": "fsolve(x^4+x-3=0,x)",
+  "sympy": "result = [nsolve(x**4+x-3, x, -1.5), nsolve(x**4+x-3, x, 1.2)]",
+  "expected": {
+   "type": "set",
+   "values": [
+    "-1.4526268788",
+    "1.1640351403"
+   ],
+   "numeric": 1e-06
+  },
+  "verify": {
+   "kind": "roots",
+   "f": "x**4+x-3",
+   "dom": [
+    -5,
+    5
+   ]
+  }
+ },
+ {
+  "id": "r2-int-divergent-trap",
+  "category": "r2_1t",
+  "description": "int_{-1}^{1} 1/x^2 dx diverges (naive antiderivative gives -2)",
+  "giac": "int(1/x^2,x,-1,1)",
+  "sympy": "result = integrate(1/x**2, (x, -1, 1))",
+  "expected": {
+   "type": "value",
+   "value": "oo"
+  }
+ },
+ {
+  "id": "r2-int-improper-sqrt",
+  "category": "r2_1t",
+  "description": "int_0^1 1/sqrt(x) dx = 2",
+  "giac": "int(1/sqrt(x),x,0,1)",
+  "sympy": "result = integrate(1/sqrt(x), (x, 0, 1))",
+  "expected": {
+   "type": "value",
+   "value": "2"
+  }
+ },
+ {
+  "id": "r2-int-sqrt-substitution",
+  "category": "r2_1t",
+  "description": "int_0^1 x sqrt(1-x^2) dx = 1/3",
+  "giac": "int(x*sqrt(1-x^2),x,0,1)",
+  "sympy": "result = integrate(x*sqrt(1-x**2), (x, 0, 1))",
+  "expected": {
+   "type": "value",
+   "value": "1/3"
+  },
+  "verify": {
+   "kind": "integral",
+   "f": "x*sqrt(1-x**2)",
+   "a": 0,
+   "b": 1
+  }
+ },
+ {
+  "id": "r2-int-sin-squared",
+  "category": "r2_1t",
+  "description": "antiderivative of sin(x)^2",
+  "giac": "int(sin(x)^2,x)",
+  "sympy": "result = integrate(sin(x)**2, x)",
+  "expected": {
+   "type": "antiderivative",
+   "value": "sin(x)**2"
+  }
+ },
+ {
+  "id": "r2-int-by-parts",
+  "category": "r2_1t",
+  "description": "int_0^pi x sin(x) dx = pi",
+  "giac": "int(x*sin(x),x,0,pi)",
+  "sympy": "result = integrate(x*sin(x), (x, 0, pi))",
+  "expected": {
+   "type": "value",
+   "value": "pi"
+  },
+  "verify": {
+   "kind": "integral",
+   "f": "x*sin(x)",
+   "a": 0,
+   "b": 3.141592653589793
+  }
+ },
+ {
+  "id": "r2-int-divergent-log",
+  "category": "r2_1t",
+  "description": "int_0^1 1/x dx diverges",
+  "giac": "int(1/x,x,0,1)",
+  "sympy": "result = integrate(1/x, (x, 0, 1))",
+  "expected": {
+   "type": "value",
+   "value": "oo"
+  }
+ },
+ {
+  "id": "r2-area-sin-cos",
+  "category": "r2_1t",
+  "description": "int_0^{pi/4} (cos x - sin x) dx = sqrt(2)-1",
+  "giac": "int(cos(x)-sin(x),x,0,pi/4)",
+  "sympy": "result = integrate(cos(x)-sin(x), (x, 0, pi/4))",
+  "expected": {
+   "type": "value",
+   "value": "sqrt(2)-1"
+  },
+  "verify": {
+   "kind": "integral",
+   "f": "cos(x)-sin(x)",
+   "a": 0,
+   "b": 0.7853981633974483
+  }
+ },
+ {
+  "id": "r2-int-abs",
+  "category": "r2_1t",
+  "description": "int_0^2 |x-1| dx = 1",
+  "giac": "int(abs(x-1),x,0,2)",
+  "sympy": "result = integrate(Abs(x-1), (x, 0, 2))",
+  "expected": {
+   "type": "value",
+   "value": "1"
+  },
+  "verify": {
+   "kind": "integral",
+   "f": "abs(x-1)",
+   "pts": [
+    0,
+    1,
+    2
+   ]
+  }
+ },
+ {
+  "id": "r2-series-telescoping",
+  "category": "r2_1t",
+  "description": "sum_{k=1}^{inf} 1/(k(k+1)) = 1",
+  "giac": "sum(1/(k*(k+1)),k,1,inf)",
+  "sympy": "result = summation(1/(k*(k+1)), (k, 1, oo))",
+  "expected": {
+   "type": "value",
+   "value": "1"
+  }
+ },
+ {
+  "id": "r2-series-basel",
+  "category": "r2_1t",
+  "description": "sum_{k=1}^{inf} 1/k^2 = pi^2/6",
+  "giac": "sum(1/k^2,k,1,inf)",
+  "sympy": "result = summation(1/k**2, (k, 1, oo))",
+  "expected": {
+   "type": "value",
+   "value": "pi**2/6"
+  }
+ },
+ {
+  "id": "ve-triangle-area",
+  "category": "vectors",
+  "description": "area of triangle A(1,1), B(4,2), C(2,5): 11/2",
+  "giac": "abs(det([[3,1],[1,4]]))/2",
+  "sympy": "result = abs(Matrix([[3,1],[1,4]]).det())/2",
+  "expected": {
+   "type": "value",
+   "value": "11/2"
+  }
+ },
+ {
+  "id": "ve-point-line-distance",
+  "category": "vectors",
+  "description": "distance from P(4,1) to the line through (1,0) with direction [1,2]: sqrt(5)",
+  "giac": "abs(det([[1,2],[3,1]]))/norm([1,2])",
+  "sympy": "result = abs(Matrix([[1,2],[3,1]]).det())/Matrix([1,2]).norm()",
+  "expected": {
+   "type": "value",
+   "value": "sqrt(5)"
+  }
+ },
+ {
+  "id": "ve-line-circle",
+  "category": "vectors",
+  "description": "line (1+t, 2+2t) meets x^2+y^2=5 at t=0 and t=-2",
+  "giac": "solve((1+t)^2+(2+2*t)^2=5,t)",
+  "sympy": "result = solveset(Eq((1+t)**2+(2+2*t)**2, 5), t, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "-2",
+    "0"
+   ]
+  }
+ },
+ {
+  "id": "ve-length-parameter",
+  "category": "vectors",
+  "description": "|[t,3]|=5 gives t=+-4",
+  "giac": "solve(norm([t,3])=5,t)",
+  "sympy": "result = solveset(Eq(Matrix([t,3]).norm(), 5), t, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "-4",
+    "4"
+   ]
+  },
+  "sympy_naive": "result = solve(Eq(Matrix([t,3]).norm(), 5), t)"
+ },
+ {
+  "id": "ve-angle-60",
+  "category": "vectors",
+  "description": "angle between [1,0] and [1,sqrt(3)] in radians: pi/3",
+  "giac": "acos(dot([1,0],[1,sqrt(3)])/(norm([1,0])*norm([1,sqrt(3)])))",
+  "sympy": "u_, v_ = Matrix([1,0]), Matrix([1,sqrt(3)])\nresult = acos(u_.dot(v_)/(u_.norm()*v_.norm()))",
+  "expected": {
+   "type": "value",
+   "value": "pi/3"
+  }
+ },
+ {
+  "id": "ve-lines-slope-form",
+  "category": "vectors",
+  "description": "y=2x+1 and y=-x+4 intersect at (1,3)",
+  "giac": "solve([y=2*x+1,y=-x+4],[x,y])",
+  "sympy": "result = solve([y-(2*x+1), y-(-x+4)], [x, y], dict=False)",
+  "expected": {
+   "type": "tuples",
+   "values": [
+    [
+     "1",
+     "3"
+    ]
+   ],
+   "vars": [
+    "x",
+    "y"
+   ]
+  }
+ },
+ {
+  "id": "tr-general-sin",
+  "category": "trig",
+  "description": "sin(x)=1/2, all real solutions: pi/6+2k*pi and 5pi/6+2k*pi",
+  "giac": "solve(sin(x)=1/2,x)",
+  "sympy": "result = solveset(Eq(sin(x), Rational(1,2)), x, S.Reals)",
+  "expected": {
+   "type": "periodic",
+   "base": [
+    "pi/6",
+    "5*pi/6"
+   ],
+   "period": "2*pi"
+  }
+ },
+ {
+  "id": "tr-general-cos",
+  "category": "trig",
+  "description": "2cos(x)=1, all real solutions: +-pi/3+2k*pi",
+  "giac": "solve(2*cos(x)=1,x)",
+  "sympy": "result = solveset(Eq(2*cos(x), 1), x, S.Reals)",
+  "expected": {
+   "type": "periodic",
+   "base": [
+    "pi/3",
+    "-pi/3"
+   ],
+   "period": "2*pi"
+  }
+ },
+ {
+  "id": "st-int-sqrt-tan",
+  "category": "stress",
+  "description": "antiderivative of sqrt(tan x) (hard, beyond the curriculum)",
+  "giac": "int(sqrt(tan(x)),x)",
+  "sympy": "result = integrate(sqrt(tan(x)), x)",
+  "expected": {
+   "type": "antiderivative",
+   "value": "sqrt(tan(x))",
+   "samples": [
+    0.2,
+    0.4,
+    0.6,
+    0.9,
+    1.2
+   ]
+  }
+ },
+ {
+  "id": "st-int-quartic-denominator",
+  "category": "stress",
+  "description": "antiderivative of 1/(x^4+1) (beyond the curriculum)",
+  "giac": "int(1/(x^4+1),x)",
+  "sympy": "result = integrate(1/(x**4+1), x)",
+  "expected": {
+   "type": "antiderivative",
+   "value": "1/(x**4+1)"
+  }
+ },
+ {
+  "id": "st-int-by-parts-twice",
+  "category": "stress",
+  "description": "antiderivative of e^x sin(x)",
+  "giac": "int(e^x*sin(x),x)",
+  "sympy": "result = integrate(exp(x)*sin(x), x)",
+  "expected": {
+   "type": "antiderivative",
+   "value": "exp(x)*sin(x)"
+  }
+ },
+ {
+  "id": "st-int-gamma",
+  "category": "stress",
+  "description": "int_0^inf x^3 e^(-x) dx = 6",
+  "giac": "int(x^3*e^(-x),x,0,inf)",
+  "sympy": "result = integrate(x**3*exp(-x), (x, 0, oo))",
+  "expected": {
+   "type": "value",
+   "value": "6"
+  }
+ },
+ {
+  "id": "st-lim-power-tower",
+  "category": "stress",
+  "description": "lim (1+1/x)^(x^2)/e^x, x->inf = e^(-1/2)",
+  "giac": "limit((1+1/x)^(x^2)/e^x,x,inf)",
+  "sympy": "result = limit((1+1/x)**(x**2)/exp(x), x, oo)",
+  "expected": {
+   "type": "value",
+   "value": "exp(-1/2)"
+  },
+  "verify": {
+   "kind": "limit",
+   "f": "(1+1/x)**(x**2)/exp(x)",
+   "at": "inf"
+  }
+ },
+ {
+  "id": "st-lim-asymptotic",
+  "category": "stress",
+  "description": "lim x - x^2 ln(1+1/x), x->inf = 1/2",
+  "giac": "limit(x-x^2*ln(1+1/x),x,inf)",
+  "sympy": "result = limit(x-x**2*log(1+1/x), x, oo)",
+  "expected": {
+   "type": "value",
+   "value": "1/2"
+  },
+  "verify": {
+   "kind": "limit",
+   "f": "x-x**2*log(1+1/x)",
+   "at": "inf"
+  }
+ },
+ {
+  "id": "st-system-three-nonlinear",
+  "category": "stress",
+  "description": "x^2+y^2+z^2=14, x+y+z=6, xyz=6: all permutations of (1,2,3)",
+  "giac": "solve([x^2+y^2+z^2=14,x+y+z=6,x*y*z=6],[x,y,z])",
+  "sympy": "result = solve([x**2+y**2+z**2-14, x+y+z-6, x*y*z-6], [x, y, z], dict=False)",
+  "expected": {
+   "type": "tuples",
+   "values": [
+    [
+     "1",
+     "2",
+     "3"
+    ],
+    [
+     "1",
+     "3",
+     "2"
+    ],
+    [
+     "2",
+     "1",
+     "3"
+    ],
+    [
+     "2",
+     "3",
+     "1"
+    ],
+    [
+     "3",
+     "1",
+     "2"
+    ],
+    [
+     "3",
+     "2",
+     "1"
+    ]
+   ],
+   "vars": [
+    "x",
+    "y",
+    "z"
+   ]
+  }
+ },
+ {
+  "id": "st-quintic-numeric",
+  "category": "stress",
+  "description": "x^5-3x^2+1=0: three real roots",
+  "giac": "fsolve(x^5-3*x^2+1=0,x)",
+  "sympy": "result = [nsolve(x**5-3*x**2+1, x, g) for g in (-0.5, 0.6, 1.3)]",
+  "expected": {
+   "type": "set",
+   "values": [
+    "-0.5610700072",
+    "0.5992410280",
+    "1.3480469413"
+   ],
+   "numeric": 1e-06
+  },
+  "verify": {
+   "kind": "roots",
+   "f": "x**5-3*x**2+1",
+   "dom": [
+    -5,
+    5
+   ]
+  }
+ },
+ {
+  "id": "st-two-pow-x-equals-x-squared",
+  "category": "stress",
+  "description": "2^x=x^2: roots -0.7667, 2 and 4",
+  "giac": "fsolve(2^x=x^2,x)",
+  "sympy": "result = [nsolve(2**x-x**2, x, g) for g in (-0.8, 2.1, 4.2)]",
+  "expected": {
+   "type": "set",
+   "values": [
+    "-0.766664696",
+    "2",
+    "4"
+   ],
+   "numeric": 1e-06
+  },
+  "verify": {
+   "kind": "roots",
+   "f": "2**x-x**2",
+   "dom": [
+    -10,
+    10
+   ]
+  }
+ },
+ {
+  "id": "st-trig-power-difference",
+  "category": "stress",
+  "description": "sin(x)^4-cos(x)^4 = -cos(2x)",
+  "giac": "simplify(sin(x)^4-cos(x)^4)",
+  "sympy": "result = simplify(sin(x)**4-cos(x)**4)",
+  "expected": {
+   "type": "expr",
+   "value": "-cos(2*x)",
+   "form": "simplified"
+  }
+ },
+ {
+  "id": "st-radical-sum",
+  "category": "stress",
+  "description": "sqrt(x+1)+sqrt(x+8)=7",
+  "giac": "solve(sqrt(x+1)+sqrt(x+8)=7,x)",
+  "sympy": "result = solveset(Eq(sqrt(x+1)+sqrt(x+8), 7), x, S.Reals)",
+  "expected": {
+   "type": "set",
+   "values": [
+    "8"
+   ]
+  },
+  "verify": {
+   "kind": "roots",
+   "f": "sqrt(x+1)+sqrt(x+8)-7",
+   "dom": [
+    -5,
+    100
+   ]
+  }
+ }
+]

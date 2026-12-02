@@ -69,8 +69,9 @@ describe("assembleContext", () => {
     expect(system).toContain("Kjerneregelen");
   });
 
-  it("handles empty chunks gracefully", () => {
+  it("asks for no citations when there is no context", () => {
     const { system } = assembleContext([], []);
-    expect(system).toContain("Ingen relevant kontekst funnet");
+    expect(system).toContain("Ikke oppgi kilder");
+    expect(system).not.toContain("[Kap X: Tema]");
   });
 });

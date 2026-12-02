@@ -3,6 +3,7 @@ import { createUIMessageStream, createUIMessageStreamResponse } from "ai";
 import { z } from "zod";
 import { friendlyModelError, toPiMessages } from "@/lib/ai/messages";
 import { createUserModels, getProviderOption, resolveChatModel } from "@/lib/ai/providers";
+import { runTutorTurn } from "@/lib/ai/tutor-turn";
 import { AI_NOT_CONNECTED, type ChatUIMessage } from "@/lib/chat-types";
 import { getUser, jsonError, rateLimited, readJsonWithLimit } from "@/lib/http";
 import { assembleContext } from "@/lib/rag/context";
@@ -128,7 +129,6 @@ export async function POST(request: Request) {
       const textId = randomUUID();
       let answer = "";
       let started = false;
-      let lastContentIndex: number | undefined;
       let failure: string | undefined;
 
       const emit = (delta: string) => {
@@ -141,28 +141,23 @@ export async function POST(request: Request) {
         writer.write({ type: "text-delta", id: textId, delta });
       };
 
+      let casCalls = 0;
       try {
-        const events = models.streamSimple(
+        const result = await runTutorTurn({
+          models,
           model,
-          {
-            systemPrompt: system,
-            messages: toPiMessages(messages, model, image ? { data: image.data, mimeType: image.mime_type } : undefined),
-          },
-          { reasoning: model.reasoning ? "medium" : undefined, signal: request.signal }
-        );
-
-        for await (const event of events) {
-          if (event.type === "text_delta") {
-            // Separate text from different content blocks.
-            if (lastContentIndex !== undefined && event.contentIndex !== lastContentIndex) {
-              emit("\n\n");
-            }
-            lastContentIndex = event.contentIndex;
-            emit(event.delta);
-          } else if (event.type === "error" && event.reason !== "aborted") {
-            failure = event.error.errorMessage;
-          }
-        }
+          systemPrompt: system,
+          messages: toPiMessages(
+            messages,
+            model,
+            image ? { data: image.data, mimeType: image.mime_type } : undefined
+          ),
+          signal: request.signal,
+          onText: emit,
+          onCasCalls: (count) => writer.write({ type: "data-cas", id: "cas", data: count }),
+        });
+        failure = result.failure;
+        casCalls = result.casCalls;
       } catch (error) {
         failure = error instanceof Error ? error.message : String(error);
       } finally {
@@ -176,6 +171,7 @@ export async function POST(request: Request) {
             content: answer,
             sources,
             model: modelLabel,
+            casCalls,
           });
         }
         await touchConversation(conversationId);

@@ -1,0 +1,122 @@
+[
+ {
+  "id": "h-solve-xx",
+  "category": "hang",
+  "giac": "solve(x^x=100,x)",
+  "sympy": "result = solveset(Eq(x**x,100),x,S.Reals)",
+  "expected": {
+   "type": "none",
+   "note": "not graded: timing / timeout probe only"
+  }
+ },
+ {
+  "id": "h-factor-x100",
+  "category": "hang",
+  "giac": "factor(x^100-1)",
+  "sympy": "result = factor(x**100-1)",
+  "expected": {
+   "type": "none",
+   "note": "not graded: timing / timeout probe only"
+  }
+ },
+ {
+  "id": "h-int-exp-x3-sin",
+  "category": "hang",
+  "giac": "int(exp(x^3)*sin(x),x)",
+  "sympy": "result = integrate(exp(x**3)*sin(x),x)",
+  "expected": {
+   "type": "none",
+   "note": "not graded: timing / timeout probe only"
+  }
+ },
+ {
+  "id": "h-solve-trig-mix",
+  "category": "hang",
+  "giac": "solve(sin(x)+cos(2*x)+tan(x/3)=0,x)",
+  "sympy": "result = solveset(sin(x)+cos(2*x)+tan(x/3),x,S.Reals)",
+  "expected": {
+   "type": "none",
+   "note": "not graded: timing / timeout probe only"
+  }
+ },
+ {
+  "id": "h-limit-nested",
+  "category": "hang",
+  "giac": "limit((x^x)^x/x^(x^x),x,inf)",
+  "sympy": "result = limit((x**x)**x/x**(x**x),x,oo)",
+  "expected": {
+   "type": "none",
+   "note": "not graded: timing / timeout probe only"
+  }
+ },
+ {
+  "id": "h-solve-poly-sys",
+  "category": "hang",
+  "giac": "solve([x^5+y^5=1,x^3-y^2=2],[x,y])",
+  "sympy": "result = solve([x**5+y**5-1,x**3-y**2-2],[x,y])",
+  "expected": {
+   "type": "none",
+   "note": "not graded: timing / timeout probe only"
+  }
+ },
+ {
+  "id": "h-simplify-big",
+  "category": "hang",
+  "giac": "simplify((sin(x)+cos(x))^12-(1+sin(2*x))^6)",
+  "sympy": "result = simplify((sin(x)+cos(x))**12-(1+sin(2*x))**6)",
+  "expected": {
+   "type": "none",
+   "note": "not graded: timing / timeout probe only"
+  }
+ },
+ {
+  "id": "h-int-1-over-sin-pow",
+  "category": "hang",
+  "giac": "int(1/(sin(x)^5+cos(x)^5),x)",
+  "sympy": "result = integrate(1/(sin(x)**5+cos(x)**5),x)",
+  "expected": {
+   "type": "none",
+   "note": "not graded: timing / timeout probe only"
+  }
+ },
+ {
+  "id": "h-solve-exp-poly",
+  "category": "hang",
+  "giac": "solve(exp(x)+x^3-2*x-5=0,x)",
+  "sympy": "result = solveset(exp(x)+x**3-2*x-5,x,S.Reals)",
+  "expected": {
+   "type": "none",
+   "note": "not graded: timing / timeout probe only"
+  }
+ },
+ {
+  "id": "h-limit-trig-pow",
+  "category": "hang",
+  "giac": "limit((tan(x)-sin(x))/x^3,x,0)",
+  "sympy": "result = limit((tan(x)-sin(x))/x**3,x,0)",
+  "expected": {
+   "type": "none",
+   "note": "not graded: timing / timeout probe only"
+  }
+ },
+ {
+  "id": "h-sum-symbolic",
+  "category": "hang",
+  "giac": "sum(k^2*2^k,k,0,n)",
+  "sympy": "result = summation(k**2*2**k,(k,0,n))",
+  "expected": {
+   "type": "none",
+   "note": "not graded: timing / timeout probe only"
+  }
+ },
+ {
+  "id": "h-solve-ln-quadratic-mix",
+  "category": "hang",
+  "giac": "solve(ln(x)^2+x=5,x)",
+  "sympy": "result = solveset(log(x)**2+x-5,x,S.Reals)",
+  "expected": {
+   "type": "none",
+   "note": "not graded: timing / timeout probe only"
+  }
+ }
+]

@@ -22,6 +22,7 @@ export function toUIMessage(message: StoredMessage): ChatUIMessage {
   parts.push({ type: "text", text: message.content });
   if (message.sources.length > 0) parts.push({ type: "data-sources", data: message.sources });
   if (message.model) parts.push({ type: "data-model", data: message.model });
+  if (message.cas_calls > 0) parts.push({ type: "data-cas", data: message.cas_calls });
   return { id: message.id, role: message.role, parts };
 }
 

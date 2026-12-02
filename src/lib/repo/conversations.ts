@@ -27,6 +27,8 @@ export type StoredMessage = {
   sources: MessageSource[];
   image_id: string | null;
   model: string | null;
+  /** CAS calls the tutor made while writing this answer. */
+  cas_calls: number;
   created_at: string;
 };
 
@@ -102,7 +104,7 @@ export async function touchConversation(conversationId: string) {
 /** Messages for a conversation the user owns, oldest first. */
 export function listMessages(userId: string, conversationId: string) {
   return query<StoredMessage>(
-    `SELECT m.id, m.role, m.content, m.sources, m.image_id, m.model, m.created_at
+    `SELECT m.id, m.role, m.content, m.sources, m.image_id, m.model, m.cas_calls, m.created_at
      FROM messages m
      JOIN conversations c ON c.id = m.conversation_id
      WHERE m.conversation_id = $1 AND c.user_id = $2
@@ -114,7 +116,7 @@ export function listMessages(userId: string, conversationId: string) {
 /** The most recent `limit` messages, returned oldest first. */
 export async function recentMessages(conversationId: string, limit: number) {
   const rows = await query<StoredMessage>(
-    `SELECT id, role, content, sources, image_id, model, created_at FROM messages
+    `SELECT id, role, content, sources, image_id, model, cas_calls, created_at FROM messages
      WHERE conversation_id = $1 ORDER BY created_at DESC LIMIT $2`,
     [conversationId, limit]
   );
@@ -128,10 +130,11 @@ export async function insertMessage(message: {
   sources?: MessageSource[];
   imageId?: string | null;
   model?: string | null;
+  casCalls?: number;
 }) {
   const row = await queryOne<{ id: string }>(
-    `INSERT INTO messages (conversation_id, role, content, sources, image_id, model)
-     VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+    `INSERT INTO messages (conversation_id, role, content, sources, image_id, model, cas_calls)
+     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
     [
       message.conversationId,
       message.role,
@@ -139,6 +142,7 @@ export async function insertMessage(message: {
       JSON.stringify(message.sources ?? []),
       message.imageId ?? null,
       message.model ?? null,
+      message.casCalls ?? 0,
     ]
   );
   return row!.id;

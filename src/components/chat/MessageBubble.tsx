@@ -12,6 +12,7 @@ export function MessageBubble({ message }: { message: ChatUIMessage }) {
   const imageId = message.parts.find((p) => p.type === "data-image")?.data;
   const sources = message.parts.find((p) => p.type === "data-sources")?.data ?? [];
   const model = message.parts.find((p) => p.type === "data-model")?.data;
+  const casCalls = message.parts.find((p) => p.type === "data-cas")?.data ?? 0;
 
   if (message.role === "user") {
     return (
@@ -44,7 +45,11 @@ export function MessageBubble({ message }: { message: ChatUIMessage }) {
       <div className="max-w-full py-1">
         <MarkdownRenderer content={text} />
         <SourceReferences sources={sources} />
-        {model && <p className="mt-2 text-[11px] text-[var(--text-tertiary)]">{model}</p>}
+        {(model || casCalls > 0) && (
+          <p className="mt-2 text-[11px] text-[var(--text-tertiary)]">
+            {[casCalls > 0 && "Kontrollregnet med CAS", model].filter(Boolean).join(" · ")}
+          </p>
+        )}
       </div>
     </div>
   );

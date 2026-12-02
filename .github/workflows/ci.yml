@@ -39,9 +39,14 @@ jobs:
         with:
           path: .cache/models
           key: embedding-model-multilingual-e5-small-q8
+      - name: Cache Giac (CAS)
+        uses: actions/cache@v4
+        with:
+          path: vendor/giac
+          key: giac-a39869bb02000d0b
       - run: npm ci
+      - run: npm run cas:fetch
       - run: npm run db:migrate
-      - run: npm run db:seed-demo
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run test
