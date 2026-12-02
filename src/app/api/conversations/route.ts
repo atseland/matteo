@@ -1,5 +1,5 @@
 import { getUser, jsonError } from "@/lib/http";
-import { createConversation, listConversations } from "@/lib/repo/conversations";
+import { listConversations, startConversation } from "@/lib/repo/conversations";
 
 export async function GET(request: Request) {
   const user = await getUser(request.headers);
@@ -7,8 +7,9 @@ export async function GET(request: Request) {
   return Response.json(await listConversations(user.id));
 }
 
+/** "Ny samtale": an empty conversation the user already has, or a new one. */
 export async function POST(request: Request) {
   const user = await getUser(request.headers);
   if (!user) return jsonError(401, "Unauthorized");
-  return Response.json(await createConversation(user.id));
+  return Response.json(await startConversation(user.id));
 }

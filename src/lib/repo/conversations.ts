@@ -67,6 +67,37 @@ export async function createConversation(userId: string) {
 }
 
 /**
+ * A conversation to start in: the user's most recent one without messages,
+ * moved to the top of the list, or a new one. Pressing "Ny samtale" again
+ * then doesn't pile up empty conversations.
+ */
+export async function startConversation(userId: string) {
+  const reused = await queryOne<Conversation>(
+    `UPDATE conversations SET updated_at = now()
+     WHERE id = (
+       SELECT c.id FROM conversations c
+       WHERE c.user_id = $1
+         AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id)
+       ORDER BY c.updated_at DESC LIMIT 1
+     ) AND user_id = $1
+     RETURNING id, title, created_at, updated_at`,
+    [userId]
+  );
+  return reused ?? createConversation(userId);
+}
+
+export const MAX_TITLE_LENGTH = 100;
+
+/** Rename a conversation the user owns. Returns false when there is none. */
+export async function renameConversation(userId: string, conversationId: string, title: string) {
+  const rows = await query<{ id: string }>(
+    "UPDATE conversations SET title = $3 WHERE id = $1 AND user_id = $2 RETURNING id",
+    [conversationId, userId, title]
+  );
+  return rows.length > 0;
+}
+
+/**
  * Delete a conversation and the images attached to its messages (students'
  * photos shouldn't outlive the conversation). Messages cascade.
  * Returns true when a conversation was deleted.
