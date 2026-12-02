@@ -1,0 +1,76 @@
+import {
+  createModels,
+  createProvider,
+  envApiKeyAuth,
+  type Api,
+  type AuthContext,
+  type Model,
+  type Models,
+} from "@earendil-works/pi-ai";
+import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
+import { opperConfigured } from "@/lib/opper";
+import { checkRateLimit, type RateLimitResult } from "@/lib/rate-limit";
+
+/**
+ * The demo tutor: students who haven't connected an AI account get gpt-6.1-terra (the tutor eval's choice,
+ * evals/tutor-r1.results.md) through Opper on the server's key, so the app can be tried without an account. It is
+ * the one exception to "the tutor speaks with the user's own credentials", by the owner's decision, and it is off
+ * unless TUTOR_DEMO=1. A student who signs in with ChatGPT gets the same model on their own subscription.
+ *
+ * Only the conversation goes to Opper, never the student's identity. Answers are capped per student per day
+ * (TUTOR_DEMO_DAILY_LIMIT), since the owner pays for them.
+ */
+
+export const DEMO_PROVIDER_ID = "opper";
+const BASE_URL = "https://api.opper.ai/v3/compat";
+/** Opper's route to the model; the EU route keeps the students' conversations in the EU. */
+const DEMO_MODEL_ID = process.env.TUTOR_DEMO_MODEL || "azure:eu/gpt-6.1-terra";
+export const DEMO_DAILY_LIMIT = Number(process.env.TUTOR_DEMO_DAILY_LIMIT ?? "40");
+
+export function demoEnabled(): boolean {
+  return process.env.TUTOR_DEMO === "1" && opperConfigured();
+}
+
+export const DEMO_MODEL_NAME = "GPT-6.1 Terra (demo)";
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export const DEMO_MODEL: Model<"openai-completions"> = {
+  id: DEMO_MODEL_ID,
+  name: DEMO_MODEL_NAME,
+  api: "openai-completions",
+  provider: DEMO_PROVIDER_ID,
+  baseUrl: BASE_URL,
+  reasoning: true,
+  thinkingLevelMap: { off: "none", minimal: null, low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "max" },
+  input: ["text", "image"],
+  // Opper's price for the EU route (USD per million tokens), for the usage log.
+  cost: { input: 1.2, output: 6, cacheRead: 0, cacheWrite: 0 },
+  contextWindow: 272_000,
+  maxTokens: 32_000,
+};
+
+/** The server's Opper key, and nothing else from the environment or the disk. */
+const OPPER_KEY_ONLY: AuthContext = {
+  env: async (name) => (name === "OPPER_API_KEY" ? process.env.OPPER_API_KEY : undefined),
+  fileExists: async () => false,
+};
+
+/** pi's Models with only the demo model, on the server's Opper key. */
+export function createDemoModels(): { models: Models; model: Model<Api> } {
+  const models = createModels({ authContext: OPPER_KEY_ONLY });
+  models.setProvider(
+    createProvider({
+      id: DEMO_PROVIDER_ID,
+      name: "Opper",
+      auth: { apiKey: envApiKeyAuth("Opper", ["OPPER_API_KEY"]) },
+      models: [DEMO_MODEL],
+      api: { "openai-completions": openAICompletionsApi() },
+    })
+  );
+  return { models, model: DEMO_MODEL };
+}
+
+/** Counts one demo answer for the student; refused once they've had today's (per calendar day, UTC). */
+export function takeDemoAnswer(userId: string): Promise<RateLimitResult> {
+  return checkRateLimit(`demo:${userId}`, DEMO_DAILY_LIMIT, DAY_MS);
+}

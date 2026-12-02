@@ -1,10 +1,10 @@
 /**
  * A pi provider for chat models through Opper's OpenAI-compatible endpoint, for the tutor eval only (free models for
- * a demo). The key comes from OPPER_API_KEY for the one process. The app's own chat never uses it: there the tutor
- * speaks with each user's credential.
+ * a demo), and the app's demo tutor (src/lib/ai/demo.ts). The key comes from OPPER_API_KEY for the one process.
  */
 import { createProvider, envApiKeyAuth, type Model, type Provider } from "@earendil-works/pi-ai";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
+import { DEMO_MODEL } from "@/lib/ai/demo";
 
 const BASE_URL = "https://api.opper.ai/v3/compat";
 
@@ -29,6 +29,7 @@ export function opperChatProvider(): Provider {
       maxTokens: 8192,
     })
   );
+  models.push(DEMO_MODEL);
   return createProvider({
     id: "opper",
     name: "Opper",

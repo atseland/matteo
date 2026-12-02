@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createUIMessageStream, createUIMessageStreamResponse } from "ai";
 import { z } from "zod";
+import { createDemoModels, demoEnabled, takeDemoAnswer } from "@/lib/ai/demo";
 import { friendlyModelError, toPiMessages } from "@/lib/ai/messages";
 import { createUserModels, getProviderOption, resolveChatModel } from "@/lib/ai/providers";
 import { runTutorTool, TUTOR_TOOLS, type TurnContext } from "@/lib/ai/tools";
@@ -109,8 +110,11 @@ export async function POST(request: Request) {
   if (imageId && !image) return jsonError(404, "Fant ikke bildet.");
   if (!userText && !image) return jsonError(400, "Meldingen er tom.");
 
-  const models = createUserModels(user.id);
-  const model = await resolveChatModel(user.id, models);
+  let models = createUserModels(user.id);
+  let model = await resolveChatModel(user.id, models);
+  // A student without an AI account of their own gets the demo tutor, if the server offers it.
+  const demo = !model && demoEnabled();
+  if (demo) ({ models, model } = createDemoModels());
   if (!model) {
     return jsonError(
       409,
@@ -123,6 +127,16 @@ export async function POST(request: Request) {
       400,
       `${model.name} kan ikke lese bilder. Velg en annen modell under Innstillinger.`
     );
+  }
+
+  if (demo) {
+    const allowance = await takeDemoAnswer(user.id);
+    if (!allowance.allowed) {
+      return rateLimited(
+        allowance.retryAfterSeconds,
+        "Du har brukt dagens svar i demoen. Logg inn med ChatGPT under Innstillinger for å fortsette, eller kom tilbake i morgen."
+      );
+    }
   }
 
   const promptText = userText || IMAGE_ONLY_PROMPT;
@@ -238,7 +252,11 @@ export async function POST(request: Request) {
 
       if (failure) {
         console.error(`[chat] ${model.provider}/${model.id} failed:`, failure);
-        throw new UserFacingError(friendlyModelError(failure, providerName));
+        throw new UserFacingError(
+          demo
+            ? "Demoen svarer ikke akkurat nå. Prøv igjen om litt, eller logg inn med ChatGPT under Innstillinger."
+            : friendlyModelError(failure, providerName)
+        );
       }
     },
     onError(error) {

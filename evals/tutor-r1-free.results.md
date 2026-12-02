@@ -40,3 +40,14 @@ OpenRouter's free models share a per-minute limit and 1000 calls a day, and Gemm
 - **Free for five more days.** After 2026-12-07 the launch offer ends; Kolibri 1 costs $0.08 / $0.28 per M tokens at Opper.
 
 The Nemotron, ERNIE and Flint answers are kept (gitignored, `data/eval/tutor/free/`) but not judged.
+
+## The demo instead: gpt-6.1-terra through Opper
+
+The demo uses the paid model chosen in evals/tutor-r1.results.md, on the server's Opper key (`src/lib/ai/demo.ts`, Opper's EU route `azure:eu/gpt-6.1-terra`). A student who signs in with ChatGPT gets the same model on their own subscription. The 17 situations were answered through Opper and judged by gpt-6.2-astra:high beside the subscription's answers from the earlier eval:
+
+| route | n | gpt-6.2-astra:high /10 | kritiske | tokens ut | $ per svar |
+|---|---|---|---|---|---|
+| ChatGPT subscription | 17 | 9.29 | 0 | 220 | 0 (subscription) |
+| Opper, `azure:eu/gpt-6.1-terra` | 17 | 9.18 | 0 | 407 | 0.0024 |
+
+The two routes tutor alike; the difference is within what Astra varies between passes (≤0.15). Every situation answered, in 1–21 s, except t07, where one Opper call took 119 s.

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DEMO_DAILY_LIMIT, DEMO_MODEL_NAME, DEMO_PROVIDER_ID, demoEnabled } from "@/lib/ai/demo";
 import {
   createUserModels,
   getProviderOption,
@@ -22,7 +23,8 @@ export type AiSettingsResponse = {
     connection: "api_key" | "oauth" | null;
     models: { id: string; name: string; vision: boolean }[];
   }[];
-  selected: { providerId: string; modelId: string; name: string } | null;
+  /** The model chat uses; `demo` when it is the server's demo tutor, because the student has no account connected. */
+  selected: { providerId: string; modelId: string; name: string; demo?: { dailyLimit: number } } | null;
 };
 
 /** Providers, connection status, selectable models and the active model. */
@@ -60,7 +62,9 @@ export async function GET(request: Request) {
     providers,
     selected: active
       ? { providerId: active.provider, modelId: active.id, name: active.name }
-      : null,
+      : demoEnabled()
+        ? { providerId: DEMO_PROVIDER_ID, modelId: "demo", name: DEMO_MODEL_NAME, demo: { dailyLimit: DEMO_DAILY_LIMIT } }
+        : null,
   };
   return Response.json(body);
 }

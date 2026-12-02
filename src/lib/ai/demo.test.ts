@@ -1,0 +1,52 @@
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { query } from "@/lib/db";
+import { createTestUser, hasDatabase } from "@/test/db";
+import { createDemoModels, DEMO_DAILY_LIMIT, DEMO_PROVIDER_ID, demoEnabled, takeDemoAnswer } from "./demo";
+
+describe("demo tutor", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("is off unless the owner turns it on and the server has an Opper key", () => {
+    vi.stubEnv("OPPER_API_KEY", "op-test");
+    vi.stubEnv("TUTOR_DEMO", "");
+    expect(demoEnabled()).toBe(false);
+    vi.stubEnv("TUTOR_DEMO", "1");
+    expect(demoEnabled()).toBe(true);
+    vi.stubEnv("OPPER_API_KEY", "");
+    expect(demoEnabled()).toBe(false);
+  });
+
+  it("uses the Opper key and no other key on the server", async () => {
+    vi.stubEnv("OPPER_API_KEY", "op-test");
+    vi.stubEnv("OPENAI_API_KEY", "sk-owner");
+    vi.stubEnv("OPENROUTER_API_KEY", "sk-or-owner");
+    const { models, model } = createDemoModels();
+    expect(model.provider).toBe(DEMO_PROVIDER_ID);
+    expect(await models.getAuth(model)).toMatchObject({ auth: { apiKey: "op-test" } });
+    expect(await models.getAuth("openai")).toBeUndefined();
+    expect(await models.getAuth("openrouter")).toBeUndefined();
+  });
+});
+
+describe.skipIf(!hasDatabase)("demo tutor's daily answers (Postgres)", () => {
+  let alice: Awaited<ReturnType<typeof createTestUser>>;
+  let bob: Awaited<ReturnType<typeof createTestUser>>;
+
+  beforeAll(async () => {
+    alice = await createTestUser();
+    bob = await createTestUser();
+  });
+
+  afterAll(async () => {
+    await query("DELETE FROM rate_limits WHERE key = ANY($1)", [[`demo:${alice.id}`, `demo:${bob.id}`]]);
+    await alice.cleanup();
+    await bob.cleanup();
+  });
+
+  it("counts each student's answers on their own", async () => {
+    for (let i = 0; i < DEMO_DAILY_LIMIT; i++) expect((await takeDemoAnswer(alice.id)).allowed).toBe(true);
+    expect((await takeDemoAnswer(alice.id)).allowed).toBe(false);
+    // Alice using up her answers leaves Bob's alone.
+    expect((await takeDemoAnswer(bob.id)).allowed).toBe(true);
+  });
+});

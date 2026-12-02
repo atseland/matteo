@@ -118,10 +118,18 @@ export function AiSettings({ welcome, loginResult }: { welcome: boolean; loginRe
   }
 
   const connected = data.providers.filter((p) => p.connection);
+  const demo = data.selected?.demo;
 
   return (
     <div className="space-y-10">
-      {welcome && connected.length === 0 && (
+      {welcome && connected.length === 0 && demo && (
+        <div className="rounded-2xl bg-[var(--accent-light)] px-5 py-4 text-sm leading-relaxed text-[var(--accent-hover)]">
+          <strong>Velkommen!</strong> Du kan begynne å chatte med en gang: i demoen svarer {data.selected?.name},
+          og du får {demo.dailyLimit} svar om dagen. Har du ChatGPT Plus/Pro, kan du logge inn under for å bruke
+          samme modell på ditt eget abonnement, uten grense fra oss.
+        </div>
+      )}
+      {welcome && connected.length === 0 && !demo && (
         <div className="rounded-2xl bg-[var(--accent-light)] px-5 py-4 text-sm leading-relaxed text-[var(--accent-hover)]">
           <strong>Velkommen!</strong> Mattelæreren bruker din egen AI-konto, så du har full
           kontroll over hvilken modell som brukes og hva det koster. Koble til én av leverandørene
@@ -143,7 +151,12 @@ export function AiSettings({ welcome, loginResult }: { welcome: boolean; loginRe
 
       <section>
         <h2 className="text-base font-semibold">Modell</h2>
-        {connected.length === 0 ? (
+        {connected.length === 0 && demo ? (
+          <p className="mt-2 text-sm text-[var(--text-secondary)]">
+            Du bruker demoen: {data.selected?.name}, {demo.dailyLimit} svar om dagen. Logg inn med ChatGPT for å
+            bruke samme modell på ditt eget abonnement, eller koble til en annen leverandør for å velge modell selv.
+          </p>
+        ) : connected.length === 0 ? (
           <p className="mt-2 text-sm text-[var(--text-secondary)]">
             Koble til en leverandør for å velge modell.
           </p>

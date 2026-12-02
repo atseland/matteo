@@ -11,7 +11,7 @@ Verdi for en elev som sitter alene, hjemme etter skolen er det som styrer avgjø
 ## Regler
 
 - **Code is English.** Identifiers and code comments are in English. User-facing text is Norwegian.
-- **The tutor speaks with the user's own credentials.** Model calls that write to the student run server-side through pi, using the credential the user stored. Never let pi fall back to ambient credentials (env vars, files), and never put secrets in client code.
+- **The tutor speaks with the user's own credentials.** Model calls that write to the student run server-side through pi, using the credential the user stored. Never let pi fall back to ambient credentials (env vars, files), and never put secrets in client code. The one exception is the demo tutor (`src/lib/ai/demo.ts`, `TUTOR_DEMO=1`): a student with no account connected gets gpt-6.1-terra through Opper on the server's key, capped per student per day. It sees only the Opper key, never other ambient keys.
 - **Supporting models use the server's Opper key.** Models that never talk to the student (embeddings, reranking, decision and classification models) run on the server's own Opper key, so everyone shares one vector space and one behaviour. Send them only the text the task needs, never user identity or account data.
 - **Authorization lives in code; there is no RLS.** Every query on user data filters on the session user id. When you add a user-data query, add a DB test that proves another user can't reach the data.
 - **The AI SDK is for UI streaming only** (`createUIMessageStream` + `useChat`). Don't use it for model calls.
