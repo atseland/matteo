@@ -6,9 +6,14 @@
  *   ... npm run kg:load -- --models deepinfra/BAAI/bge-m3,openai/text-embedding-3-large   (for the eval)
  *   ... npm run kg:load -- --no-embeddings                                                (graph and text only)
  */
+import { existsSync } from "node:fs";
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
+import { parse } from "yaml";
+import { z } from "zod";
 import { ROOT } from "../env";
 import { getPool, withTransaction } from "../../src/lib/db";
-import { nodeEmbeddingText, nodeRows, unitEmbeddingText, unitRows } from "../../src/lib/kg/build";
+import { nodeEmbeddingText, nodeRows, unitEmbeddingText, unitRows, type SolutionCheck } from "../../src/lib/kg/build";
 import { validateOntology } from "../../src/lib/ontology/graph";
 import { loadOntology } from "../../src/lib/ontology/load";
 import { embeddingModel } from "../../src/lib/rag/models";
@@ -16,6 +21,29 @@ import { embedCached } from "./embeddings";
 
 const SUBJECT = "r1";
 const BATCH = 200;
+
+const ChecksFile = z.object({
+  units: z.array(
+    z.object({
+      unit: z.string(),
+      verdict: z.enum(["ok", "error", "partial", "not-checkable"]),
+      answer: z.string().default(""),
+      note: z.string().nullish(),
+    })
+  ),
+});
+
+/** The CAS checks of NDLA's exam solutions (data/exams/<subject>-lk20/checks/*.yaml), by unit. */
+async function loadChecks(subject: string): Promise<Map<string, SolutionCheck>> {
+  const dir = path.join(ROOT, "data/exams", `${subject}-lk20`, "checks");
+  const checks = new Map<string, SolutionCheck>();
+  if (!existsSync(dir)) return checks;
+  for (const file of (await readdir(dir)).filter((f) => f.endsWith(".yaml"))) {
+    for (const c of ChecksFile.parse(parse(await readFile(path.join(dir, file), "utf8"))).units)
+      checks.set(c.unit, { verdict: c.verdict, answer: c.answer, note: c.note ?? "" });
+  }
+  return checks;
+}
 
 function arg(name: string): string | undefined {
   const at = process.argv.indexOf(name);
@@ -33,7 +61,8 @@ async function main() {
   if (errors.length) throw new Error(`fix the ontology first (npm run ontology:check):\n  ${errors.join("\n  ")}`);
 
   const { nodes, edges } = nodeRows(ontology.nodes);
-  const { units, unitNodes, refs } = unitRows(ontology);
+  const checks = await loadChecks(SUBJECT);
+  const { units, unitNodes, refs } = unitRows(ontology, checks);
   const searchable = units.filter((u) => u.searchable);
   console.log(`${nodes.length} nodes, ${edges.length} edges, ${units.length} units (${searchable.length} searchable)`);
 
@@ -84,7 +113,7 @@ async function main() {
       [
         "id", "subject", "doc_id", "doc_title", "doc_type", "source_url", "license", "authors", "kind", "headings",
         "role", "parent_id", "section_id", "focus", "context", "hints", "solutions", "videos", "exam", "searchable",
-        "not_searchable_reason", "search_text",
+        "not_searchable_reason", "search_text", "solution_check",
       ],
       units.map((u) => ({ ...u, subject: SUBJECT }))
     );
@@ -109,6 +138,8 @@ async function main() {
 
   const approved = new Set(unitNodes.filter((r) => r.approved).map((r) => r.unit_id)).size;
   const annotated = new Set(unitNodes.map((r) => r.unit_id)).size;
+  const checked = units.filter((u) => u.solution_check).length;
+  console.log(`${units.filter((u) => u.solutions.length).length} units with worked solutions, ${checked} of them checked with the CAS`);
   console.log(
     `Loaded. ${annotated} units annotated (${approved} approved), ${refs.length} references, embeddings: ${models.join(", ") || "none"}`
   );

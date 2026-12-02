@@ -49,7 +49,11 @@ export type UnitRow = {
   searchable: boolean;
   not_searchable_reason: string | null;
   search_text: string;
+  solution_check: SolutionCheck | null;
 };
+
+/** The CAS check of a unit's worked solution (data/exams/<subject>-lk20/checks/*.yaml). */
+export type SolutionCheck = { verdict: "ok" | "error" | "partial" | "not-checkable"; answer: string; note: string };
 
 export type UnitNodeRow = { unit_id: string; node_id: string; relation: "target" | "uses" | "misconception"; approved: boolean };
 
@@ -123,7 +127,10 @@ export function nodeRows(nodes: Node[]): { nodes: NodeRow[]; edges: EdgeRow[] } 
   return { nodes: rows, edges };
 }
 
-export function unitRows(ontology: LoadedOntology): {
+export function unitRows(
+  ontology: LoadedOntology,
+  checks: Map<string, SolutionCheck> = new Map()
+): {
   units: UnitRow[];
   unitNodes: UnitNodeRow[];
   refs: { unit_id: string; ref_id: string }[];
@@ -162,6 +169,8 @@ export function unitRows(ontology: LoadedOntology): {
       searchable: reason === null,
       not_searchable_reason: reason,
       search_text: `${unitTitle(unit, doc)}\n${text}`,
+      // A check is only meaningful for the solutions it checked.
+      solution_check: unit.solutions.length ? (checks.get(unit.id) ?? null) : null,
     });
     for (const ref of unit.refers ?? []) refs.push({ unit_id: unit.id, ref_id: ref });
     if (annotation) {
