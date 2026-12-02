@@ -1,5 +1,6 @@
 import { betterAuth } from "better-auth";
 import { nextCookies } from "better-auth/next-js";
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "./auth-forms";
 import { getPool } from "./db";
 import { sendMail } from "./mail";
 
@@ -10,7 +11,8 @@ export const auth = betterAuth({
   database: getPool(),
   emailAndPassword: {
     enabled: true,
-    minPasswordLength: 8,
+    minPasswordLength: MIN_PASSWORD_LENGTH,
+    maxPasswordLength: MAX_PASSWORD_LENGTH,
     autoSignIn: true,
     revokeSessionsOnPasswordReset: true,
     async sendResetPassword({ user, url }) {

@@ -1,22 +1,34 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
+import { auth } from "@/lib/auth";
+import { isAuthPage, safeNextPath } from "@/lib/auth-forms";
 
-const AUTH_PAGES = ["/login", "/signup", "/reset-password"];
+/** Pages that lead to the chat anyway, so logging in needn't return to them. */
+const START_PAGES = ["/", "/chat"];
 
 /**
  * Optimistic redirects based on the presence of a session cookie. This only
  * steers navigation; pages and API routes verify the session themselves.
  */
-export function proxy(request: NextRequest) {
-  const { pathname } = request.nextUrl;
+export async function proxy(request: NextRequest) {
+  const { pathname, search } = request.nextUrl;
   const hasSession = Boolean(getSessionCookie(request));
-  const isAuthPage = AUTH_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
-  if (!hasSession && !isAuthPage) {
-    return NextResponse.redirect(new URL("/login", request.url));
+  if (!hasSession && !isAuthPage(pathname)) {
+    // Remember the page (a shared conversation link, settings) so logging in returns to it.
+    const login = new URL("/login", request.url);
+    const next = START_PAGES.includes(pathname) ? null : safeNextPath(`${pathname}${search}`);
+    if (next) login.searchParams.set("next", next);
+    return NextResponse.redirect(login);
   }
   if (hasSession && (pathname === "/login" || pathname === "/signup")) {
-    return NextResponse.redirect(new URL("/chat", request.url));
+    // A cookie can outlive its session (expired, or revoked by a password reset). The pages send such a student to
+    // /login, so sending them on from here without checking would loop; this check runs only on these two pages.
+    const session = await auth.api.getSession({ headers: request.headers }).catch(() => null);
+    if (session) {
+      const next = safeNextPath(request.nextUrl.searchParams.get("next")) ?? "/chat";
+      return NextResponse.redirect(new URL(next, request.url));
+    }
   }
   return NextResponse.next();
 }

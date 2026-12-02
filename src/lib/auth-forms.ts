@@ -1,0 +1,59 @@
+/**
+ * Rules and messages for the login, signup and password forms. Shared by the forms (Norwegian messages instead of
+ * the browser's own, which follow the browser's language), the auth config and the proxy, so it stays free of
+ * server-only imports.
+ */
+
+export const MIN_PASSWORD_LENGTH = 8;
+/** Better Auth's default upper limit. */
+export const MAX_PASSWORD_LENGTH = 128;
+
+export const PASSWORD_RULE = `Minst ${MIN_PASSWORD_LENGTH} tegn.`;
+
+/** One line on the login and signup pages about what the app is, for a first visit. */
+export const APP_INTRO =
+  "Mattehjelp for R1: still spørsmål, få forklart det du står fast på, og send bilde av utregningen din fra mobilen.";
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function validateEmail(email: string): string | null {
+  const value = email.trim();
+  if (!value) return "Skriv inn e-postadressen din.";
+  if (!EMAIL_PATTERN.test(value)) return "Sjekk e-postadressen. Den skal se slik ut: navn@eksempel.no";
+  return null;
+}
+
+/** `mode` "current" only checks that something was typed: an old password may predate the rules. */
+export function validatePassword(password: string, mode: "current" | "new"): string | null {
+  if (!password) return mode === "current" ? "Skriv inn passordet ditt." : "Velg et passord.";
+  if (mode === "current") return null;
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    return `Passordet må ha minst ${MIN_PASSWORD_LENGTH} tegn (nå har det ${password.length}).`;
+  }
+  if (password.length > MAX_PASSWORD_LENGTH) return `Passordet kan ha maks ${MAX_PASSWORD_LENGTH} tegn.`;
+  return null;
+}
+
+const AUTH_PAGES = ["/login", "/signup", "/reset-password"];
+
+export function isAuthPage(pathname: string): boolean {
+  return AUTH_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+}
+
+/**
+ * Where to go after logging in, from a `next` parameter: only a relative path on this site (never "//evil.example"
+ * or "/\evil.example", which browsers treat as other hosts), and never back to an auth page. Null otherwise.
+ */
+export function safeNextPath(value: unknown): string | null {
+  if (typeof value !== "string" || !value.startsWith("/") || value.length > 2000) return null;
+  if (value.startsWith("//") || /[\\\u0000-\u001F\u007F]/.test(value)) return null;
+  const base = "http://mattelaereren.invalid";
+  let url: URL;
+  try {
+    url = new URL(value, base);
+  } catch {
+    return null;
+  }
+  if (url.origin !== base || isAuthPage(url.pathname)) return null;
+  return `${url.pathname}${url.search}${url.hash}`;
+}

@@ -1,45 +1,52 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { AuthCard, Field, FormError, SubmitButton, TextLink } from "@/components/auth/AuthCard";
 import { authClient, authErrorMessage } from "@/lib/auth-client";
+import { PASSWORD_RULE, validatePassword } from "@/lib/auth-forms";
 
-function NewPasswordForm() {
-  const router = useRouter();
+function NewPasswordForm({ onDone }: { onDone: () => void }) {
   const params = useSearchParams();
   const token = params.get("token");
   const linkError = params.get("error");
+  const [password, setPassword] = useState("");
+  const [passwordError, setPasswordError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(
     linkError || !token ? "Lenken er ugyldig eller utløpt. Be om en ny." : null
   );
   const [pending, setPending] = useState(false);
 
-  async function handleSubmit(formData: FormData) {
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
     if (!token) return;
+    const invalid = validatePassword(password, "new");
+    setPasswordError(invalid);
+    if (invalid) return;
+
     setPending(true);
     setError(null);
-    const { error } = await authClient.resetPassword({
-      token,
-      newPassword: String(formData.get("password")),
-    });
+    const { error } = await authClient.resetPassword({ token, newPassword: password });
     if (error) {
       setError(authErrorMessage(error));
       setPending(false);
       return;
     }
-    router.replace("/login");
+    onDone();
   }
 
   return (
-    <form action={handleSubmit} className="space-y-4">
+    <form onSubmit={handleSubmit} noValidate className="space-y-4">
       <Field
         label="Nytt passord"
         name="password"
         type="password"
         autoComplete="new-password"
-        minLength={8}
-        required
+        hint={PASSWORD_RULE}
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        error={passwordError}
         disabled={!token}
       />
       <FormError message={error} />
@@ -51,13 +58,31 @@ function NewPasswordForm() {
 }
 
 export default function NewPasswordPage() {
+  const [done, setDone] = useState(false);
+
+  if (done) {
+    return (
+      <AuthCard
+        title="Passordet er endret"
+        subtitle="Nå kan du logge inn med det nye passordet. Var du logget inn på mobilen eller en annen maskin, må du logge inn på nytt der også."
+      >
+        <Link
+          href="/login?reset=1"
+          className="flex min-h-11 w-full items-center justify-center rounded-xl bg-[var(--text-primary)] py-2.5 text-[15px] font-medium text-[var(--surface)] hover:opacity-90"
+        >
+          Logg inn
+        </Link>
+      </AuthCard>
+    );
+  }
+
   return (
     <AuthCard
       title="Velg nytt passord"
       footer={<TextLink href="/reset-password">Be om en ny lenke</TextLink>}
     >
       <Suspense>
-        <NewPasswordForm />
+        <NewPasswordForm onDone={() => setDone(true)} />
       </Suspense>
     </AuthCard>
   );
