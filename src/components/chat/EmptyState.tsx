@@ -4,11 +4,12 @@ import Link from "next/link";
 
 const EXAMPLE_PROMPTS = [
   {
-    text: "Forklar den deriverte til en funksjon",
+    // Checking one's own work: the answer is wrong (the product rule gives 2x·eˣ + x²·eˣ).
+    text: "Jeg deriverte x²·eˣ og fikk 2x·eˣ. Har jeg gjort det riktig?",
     icon: (
       <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
-        <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+        <path d="M9 11l3 3 8-8" />
+        <path d="M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
       </svg>
     ),
   },
@@ -109,6 +110,11 @@ export function EmptyState({ onPromptClick, needsConnection }: Props) {
           </button>
         ))}
       </div>
+
+      <ul className="max-w-2xl space-y-1.5 text-center text-sm leading-relaxed text-[var(--text-secondary)]">
+        <li>Lurer du på noe i et svar? Trykk på en formel eller et punkt på en graf for å spørre om akkurat det.</li>
+        <li>Regner du på papir? Ta bilde av utregningen med mobilen og send det i samme samtale.</li>
+      </ul>
     </div>
   );
 }

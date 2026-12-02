@@ -1,6 +1,7 @@
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { describe, expect, it } from "vitest";
-import { friendlyModelError, toPiMessages } from "./messages";
+import type { Figure, Video } from "@/lib/ui-types";
+import { friendlyModelError, historyContent, toPiMessages } from "./messages";
 
 const model = { id: "gpt-test", provider: "openai", api: "openai-responses" } as unknown as Model<Api>;
 
@@ -49,5 +50,40 @@ describe("friendlyModelError", () => {
 
   it("falls back to a generic message", () => {
     expect(friendlyModelError(undefined, "X")).toMatch(/Prøv igjen/);
+  });
+});
+
+describe("historyContent", () => {
+  const figure: Figure = {
+    kind: "figure",
+    id: "g1",
+    x: [-1, 5],
+    y: [-1, 25],
+    curves: [{ label: "f", expression: "x^2", segments: [] }],
+    points: [{ label: "bunnpunkt", x: 0, y: 0 }],
+    lines: [],
+  };
+  const video: Video = { kind: "video", id: "v1", title: "Kjerneregelen", url: "https://ndla.no/v", page: "Derivasjon" };
+
+  it("replaces graph and video markers with what the student saw", () => {
+    const text = historyContent({
+      content: "Se på grafen:\n\n[[figur:g1]]\n\nOg videoen:\n\n[[video:v1]]",
+      ui: [figure, video],
+    });
+    expect(text).not.toContain("[[");
+    expect(text).toContain("[GRAF vist, id g1: f(x) = x^2; x fra -1 til 5; punkter: bunnpunkt (0, 0)]");
+    expect(text).toContain("[VIDEO vist: «Kjerneregelen» fra NDLA-siden «Derivasjon»]");
+  });
+
+  it("drops a marker whose item is missing", () => {
+    expect(historyContent({ content: "A [[figur:g9]] B", ui: [] })).toBe("A  B");
+  });
+
+  it("adds what the student pointed at to the question", () => {
+    const text = historyContent({
+      content: "Hvorfor?",
+      ui: [{ kind: "pointer", target: "formula", latex: "f'(x)=2x" }],
+    });
+    expect(text).toBe("Hvorfor?\n\n(Eleven peker på denne formelen i samtalen: $$f'(x)=2x$$)");
   });
 });

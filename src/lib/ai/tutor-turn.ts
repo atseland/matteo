@@ -82,6 +82,8 @@ export async function runTutorTurn({
 
   try {
     for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+      // Stopped (by the student) while a tool ran: don't start another model turn.
+      if (signal?.aborted) break;
       const events = models.streamSimple(
         model,
         { systemPrompt, messages: conversation, tools },
@@ -103,7 +105,7 @@ export async function runTutorTurn({
           count(final);
         } else if (event.type === "error") {
           count(event.error);
-          if (event.reason === "aborted") return { casCalls, usage };
+          if (event.reason === "aborted" || signal?.aborted) return { casCalls, usage };
           return { failure: event.error.errorMessage ?? "Unknown error", casCalls, usage };
         }
       }
@@ -127,6 +129,8 @@ export async function runTutorTurn({
       onCasCalls?.(casCalls);
     }
   } catch (error) {
+    // A stop is not a failure, whichever way the provider reports the abort.
+    if (signal?.aborted) return { casCalls, usage };
     return { failure: error instanceof Error ? error.message : String(error), casCalls, usage };
   }
   return { casCalls, usage };
