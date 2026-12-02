@@ -198,7 +198,7 @@ function rerankText(u: UnitRow): string {
   return `${[u.doc_title, ...u.headings].join(" › ")}\n${u.focus.slice(0, 1500)}${context}`;
 }
 
-async function describeConcepts(ids: string[], subject: string): Promise<RetrievedConcept[]> {
+export async function describeConcepts(ids: string[], subject: string): Promise<RetrievedConcept[]> {
   if (!ids.length) return [];
   const nodes = await query<Omit<RetrievedConcept, "prerequisites" | "misconceptions"> & { key_distinction: string | null }>(
     `SELECT id, kind, label, summary, anchor, key_distinction, status FROM kg_nodes
@@ -235,7 +235,7 @@ async function describeConcepts(ids: string[], subject: string): Promise<Retriev
 }
 
 /** Videos on the pages of `units`: first those whose film section points at one of the units ("eksempel 2"). */
-async function videosFor(units: RetrievedUnit[]): Promise<RetrievedVideo[]> {
+export async function videosFor(units: RetrievedUnit[]): Promise<RetrievedVideo[]> {
   if (!units.length) return [];
   const rows = await query<{ doc_title: string; videos: { title: string; url: string }[]; points_at_found: boolean }>(
     `SELECT u.doc_title, u.videos,

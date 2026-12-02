@@ -1,8 +1,10 @@
 "use client";
 
 import Image from "next/image";
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import type { Pointer } from "@/lib/ui-types";
 import { ImageUpload } from "./ImageUpload";
+import { PointerChip } from "./PointerChip";
 
 type Props = {
   onSend: (message: string) => void;
@@ -13,6 +15,9 @@ type Props = {
   uploading?: boolean;
   uploadError?: string | null;
   disabled?: boolean;
+  /** What the student points at in an answer, sent with the question. */
+  pointer?: Pointer | null;
+  onPointerClear?: () => void;
 };
 
 export function ChatInput({
@@ -24,10 +29,17 @@ export function ChatInput({
   uploading,
   uploadError,
   disabled,
+  pointer,
+  onPointerClear,
 }: Props) {
   const [input, setInput] = useState("");
   const [focused, setFocused] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // Pointing at something starts a question about it.
+  useEffect(() => {
+    if (pointer) textareaRef.current?.focus();
+  }, [pointer]);
 
   function handleSubmit() {
     const trimmed = input.trim();
@@ -85,6 +97,8 @@ export function ChatInput({
         </div>
       )}
 
+      {pointer && <PointerChip pointer={pointer} onClear={onPointerClear} />}
+
       {uploading && (
         <p className="mb-2 text-xs" style={{ color: "var(--text-tertiary)" }}>
           Laster opp bilde...
@@ -123,9 +137,11 @@ export function ChatInput({
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           placeholder={
-            imagePreviewUrl
-              ? "Beskriv hva du trenger hjelp med..."
-              : "Skriv et mattespørsmål..."
+            pointer
+              ? "Hva lurer du på her?"
+              : imagePreviewUrl
+                ? "Beskriv hva du trenger hjelp med..."
+                : "Skriv et mattespørsmål..."
           }
           disabled={disabled}
           aria-label="Melding"

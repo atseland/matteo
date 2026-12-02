@@ -194,3 +194,39 @@ body {
   outline: none;
   box-shadow: none;
 }
+
+/* Pointing (src/components/chat/pointing.ts). The tutor's pek lights an element up; in answers, the student can tap a
+   display formula to ask about it. */
+.pek-glow {
+  animation: pek-glow 2.6s ease-out;
+  border-radius: var(--radius-sm);
+}
+@keyframes pek-glow {
+  0%,
+  60% {
+    background-color: var(--accent-light);
+    box-shadow: 0 0 0 3px var(--accent-light);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: 0 0 0 3px transparent;
+  }
+}
+g.pek-glow circle:last-of-type {
+  animation: pek-point 2.6s ease-out;
+}
+@keyframes pek-point {
+  0%,
+  60% {
+    r: 9px;
+    fill: var(--accent);
+  }
+}
+.pekbar .katex-display {
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  transition: background-color 0.15s;
+}
+.pekbar .katex-display:hover {
+  background-color: var(--surface-secondary);
+}

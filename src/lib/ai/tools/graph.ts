@@ -1,0 +1,128 @@
+/**
+ * Graphs for the tutor's `vis_graf` action. The CAS computes the function values; this turns them into curves the
+ * browser can draw, broken where the function is undefined, complex or jumps (an asymptote).
+ */
+import { casEval } from "@/lib/cas/giac";
+import type { Figure } from "@/lib/ui-types";
+
+const SAMPLES = 240;
+const TIMEOUT_MS = 6_000;
+
+/** An expression in x: Giac syntax, no assignments or statements, short. */
+export const EXPRESSION = /^[0-9a-zA-Z+\-*/^().,_ ]{1,200}$/;
+
+/** Parse one value of a Giac list: a real number, or null (undef, infinity, complex). */
+export function parseValue(token: string): number | null {
+  const t = token.trim();
+  if (!/^-?\d+(\.\d+)?(e[+-]?\d+)?$/i.test(t)) return null;
+  const value = Number(t);
+  return Number.isFinite(value) ? value : null;
+}
+
+/** The function's values at evenly spaced x from `from` to `to`, or an error message for the model. */
+export async function sample(expression: string, from: number, to: number, n = SAMPLES): Promise<(number | null)[] | string> {
+  if (!EXPRESSION.test(expression) || /:=|;/.test(expression)) return `«${expression}» kan ikke tegnes: skriv ett uttrykk i x.`;
+  const step = (to - from) / n;
+  const result = await casEval(`evalf(seq(subst(${expression},x=${from}+k*${step}),k,0,${n}),10)`, TIMEOUT_MS);
+  if (!result.ok) return `CAS kunne ikke regne ut «${expression}»: ${result.message}`;
+  const list = result.output.trim().replace(/^\[|\]$/g, "");
+  const values = list.split(",").map(parseValue);
+  if (values.length !== n + 1) return `«${expression}» ga ikke en verdi for hver x. Er uttrykket en funksjon av x?`;
+  return values;
+}
+
+/** The value of `expression` at x, or null. */
+export async function valueAt(expression: string, x: number): Promise<number | null> {
+  const result = await casEval(`evalf(subst(${expression},x=${x}),10)`, TIMEOUT_MS);
+  return result.ok ? parseValue(result.output) : null;
+}
+
+/** A y-range that shows the curves' shape: the middle of their values, padded, so one huge value doesn't flatten it. */
+export function viewRange(values: number[], extra: number[]): [number, number] {
+  const all = [...values].sort((a, b) => a - b);
+  if (!all.length) return [-5, 5];
+  const q = (p: number) => all[Math.min(all.length - 1, Math.max(0, Math.round(p * (all.length - 1))))];
+  let lo = Math.min(q(0.03), ...extra);
+  let hi = Math.max(q(0.97), ...extra);
+  if (hi - lo < 1e-9) {
+    lo -= 1;
+    hi += 1;
+  }
+  const pad = (hi - lo) * 0.12;
+  return [round(lo - pad), round(hi + pad)];
+}
+
+const round = (v: number) => Number(v.toPrecision(4));
+
+/** Split sampled values into drawable segments: break at gaps, outside the view, and at jumps across the view. */
+export function segments(xs: number[], ys: (number | null)[], [lo, hi]: [number, number]): [number, number][][] {
+  const out: [number, number][][] = [];
+  let current: [number, number][] = [];
+  const span = hi - lo;
+  const margin = span * 0.5;
+  for (let i = 0; i < xs.length; i++) {
+    const y = ys[i];
+    const prev = i > 0 ? ys[i - 1] : null;
+    // Neighbouring samples on opposite sides with most of the view between them: a vertical asymptote, not a steep curve.
+    const jump = y !== null && prev !== null && Math.abs(y - prev) > span * 0.8 && Math.sign(y) !== Math.sign(prev);
+    const inView = y !== null && y >= lo - margin && y <= hi + margin;
+    if (!inView || jump) {
+      if (current.length > 1) out.push(current);
+      current = [];
+      if (!inView) continue;
+    }
+    current.push([round(xs[i]), round(y!)]);
+  }
+  if (current.length > 1) out.push(current);
+  return out;
+}
+
+export type GraphRequest = {
+  functions: { expression: string; label?: string }[];
+  x: [number, number];
+  y?: [number, number];
+  points?: { label: string; x: number; y?: number; on?: string }[];
+  lines?: { label?: string; axis: "x" | "y"; value: number }[];
+  title?: string;
+};
+
+/** Build the figure, or an error message for the model. */
+export async function buildFigure(id: string, req: GraphRequest): Promise<Figure | string> {
+  const [from, to] = req.x;
+  if (!(to > from) || to - from > 1e6) return "x-intervallet må ha x_min < x_max.";
+  const xs = Array.from({ length: SAMPLES + 1 }, (_, k) => from + (k * (to - from)) / SAMPLES);
+  const labels = req.functions.map((f, i) => f.label || ["f", "g", "h", "p"][i] || `f${i + 1}`);
+  const sampled: (number | null)[][] = [];
+  for (const f of req.functions) {
+    const values = await sample(f.expression, from, to);
+    if (typeof values === "string") return values;
+    sampled.push(values);
+  }
+
+  const points: Figure["points"] = [];
+  for (const p of req.points ?? []) {
+    let y = p.y;
+    if (y === undefined) {
+      const index = p.on ? labels.indexOf(p.on) : 0;
+      const fn = req.functions[index];
+      if (!fn) return `Punktet «${p.label}» sier at det ligger på «${p.on}», men det finnes ingen slik funksjon.`;
+      const v = await valueAt(fn.expression, p.x);
+      if (v === null) return `«${labels[index]}» er ikke definert i x = ${p.x}, så punktet «${p.label}» kan ikke tegnes der.`;
+      y = v;
+    }
+    points.push({ label: p.label, x: round(p.x), y: round(y) });
+  }
+
+  const finite = sampled.flat().filter((v): v is number => v !== null);
+  const y = req.y && req.y[1] > req.y[0] ? req.y : viewRange(finite, points.map((p) => p.y));
+  return {
+    kind: "figure",
+    id,
+    ...(req.title ? { title: req.title } : {}),
+    x: [from, to],
+    y,
+    curves: req.functions.map((f, i) => ({ label: labels[i], expression: f.expression, segments: segments(xs, sampled[i], y) })),
+    points,
+    lines: (req.lines ?? []).map((l) => ({ label: l.label ?? "", axis: l.axis, value: l.value })),
+  };
+}

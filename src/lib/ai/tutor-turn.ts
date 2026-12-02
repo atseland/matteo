@@ -1,8 +1,8 @@
-import type { Api, AssistantMessage, Message, Model, Models } from "@earendil-works/pi-ai";
-import { CAS_TOOL, runCasTool } from "./cas-tool";
+import type { Api, AssistantMessage, Message, Model, Models, Tool, ToolCall, ToolResultMessage } from "@earendil-works/pi-ai";
+import { CAS_TOOL, CAS_TOOL_NAME, runCasTool } from "./cas-tool";
 
-/** Model turns per answer: the model may call the CAS, read the results and call it again. */
-export const MAX_TOOL_ROUNDS = 6;
+/** Model turns per answer: the model may call tools, read the results and call again. */
+export const MAX_TOOL_ROUNDS = 8;
 
 export type TutorTurnResult = {
   /** Error message from the provider, if the answer failed. Partial text may still have been sent. */
@@ -12,9 +12,10 @@ export type TutorTurnResult = {
 };
 
 /**
- * One tutor answer. The model may answer directly, or call the CAS (Giac), read the results and
- * continue, up to MAX_TOOL_ROUNDS turns. Text from every turn is passed to `onText` as one answer
- * (with a blank line between separate blocks); `onCasCalls` reports the running CAS call count.
+ * One tutor answer. The model may answer directly, or call tools (the CAS by default; the chat passes the full set
+ * from src/lib/ai/tools), read the results and continue, up to MAX_TOOL_ROUNDS turns. Text from every turn is passed
+ * to `onText` as one answer (with a blank line between separate blocks); `onCasCalls` reports the running CAS call
+ * count. A tool can put something into the answer itself (a graph), through its own callbacks, between text deltas.
  */
 export async function runTutorTurn({
   models,
@@ -25,6 +26,8 @@ export async function runTutorTurn({
   onText,
   onCasCalls,
   onToolCall,
+  tools = [CAS_TOOL],
+  runTool = (call, casCallsSoFar) => runCasTool(call, casCallsSoFar),
 }: {
   models: Models;
   model: Model<Api>;
@@ -33,8 +36,10 @@ export async function runTutorTurn({
   signal?: AbortSignal;
   onText: (delta: string) => void;
   onCasCalls?: (count: number) => void;
-  /** Every CAS call with its result, e.g. for logging and evaluation. */
-  onToolCall?: (call: { expression: unknown; result: string; isError: boolean; ms: number }) => void;
+  /** Every tool call with its result, e.g. for logging and evaluation. */
+  onToolCall?: (call: { name: string; arguments: unknown; result: string; isError: boolean; ms: number }) => void;
+  tools?: Tool[];
+  runTool?: (call: ToolCall, casCallsSoFar: number) => Promise<ToolResultMessage>;
 }): Promise<TutorTurnResult> {
   const conversation = [...messages];
   let casCalls = 0;
@@ -51,7 +56,7 @@ export async function runTutorTurn({
     for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
       const events = models.streamSimple(
         model,
-        { systemPrompt, messages: conversation, tools: [CAS_TOOL] },
+        { systemPrompt, messages: conversation, tools },
         { reasoning: model.reasoning ? "medium" : undefined, signal }
       );
 
@@ -78,11 +83,12 @@ export async function runTutorTurn({
 
       conversation.push(final);
       for (const call of toolCalls) {
-        const result = await runCasTool(call, casCalls);
+        const result = await runTool(call, casCalls);
         conversation.push(result);
-        casCalls++;
+        if (call.name === CAS_TOOL_NAME) casCalls++;
         onToolCall?.({
-          expression: call.arguments?.expression,
+          name: call.name,
+          arguments: call.arguments,
           result: result.content.map((c) => (c.type === "text" ? c.text : "")).join(""),
           isError: result.isError,
           ms: result.durationMs ?? 0,

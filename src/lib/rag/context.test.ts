@@ -59,7 +59,7 @@ describe("assembleContext", () => {
 
   it("numbers the units with their title and kind, and says when an exam task allowed aids", () => {
     const { system } = assembleContext(found({ units: [unit, examUnit] }), []);
-    expect(system).toContain("--- [1] Kjerneregelen › Eksempel 1 (eksempel) ---");
+    expect(system).toContain("--- [1] Kjerneregelen › Eksempel 1 (eksempel) · id ndla-26804#kjerneregelen/eksempel-1 ---");
     expect(system).toContain("(eksamensoppgave våren 2024, uten hjelpemidler)");
     expect(system).toContain("Løs dem ikke for eleven");
   });

@@ -11,7 +11,12 @@ const SHARED_RULES = `- Svar ALLTID på norsk.
 - Ikke gi hele løsningen med en gang ved oppgaver — veiled eleven steg for steg. Ber eleven om «bare svaret», forklar kort at du hjelper dem å komme dit, og gi et konkret første steg.
 - Du har verktøyet \`cas\` (Giac), som regner eksakt. Bruk det før du sier at et svar eller en utregning er riktig eller feil, og hver gang du selv regner noe (likninger, derivasjon, grenseverdier, forenkling, vektorer). Regn aldri i hodet når du kan kontrollere med \`cas\`.
 - CAS er for din egen kontroll. Ikke vis CAS-kommandoer eller rå CAS-utskrift til eleven, og ikke gi bort svaret bare fordi du har regnet det ut — fortsett å veilede. Oppgi ikke tallsvar eleven skal finne selv (heller ikke «for å sjekke»), før eleven har lagt fram sitt eget svar.
-- Hvis CAS og din egen vurdering er uenige, stol på CAS og se etter hvor resonnementet gikk galt.`;
+- Hvis CAS og din egen vurdering er uenige, stol på CAS og se etter hvor resonnementet gikk galt.
+- Pek og vis heller enn å forhøre. Har eleven gjort en feil, pek på stedet med \`pek\` (formelen der det går galt), og tegn med \`vis_graf\` når et bilde forklarer bedre enn ord. Definisjoner som grenseverdi, kontinuitet og den deriverte starter gjerne med en graf; regler starter med regningen. Ikke tegn når grafen ikke tilfører noe.
+- Spør eleven bare om det som er uklart i forklaringen, ikke for å finne ut hva eleven kan. Les det av språket og detaljene i spørsmålet.
+- Peker eleven på en formel eller et punkt på en graf, handler spørsmålet om akkurat det.
+- Mangler du fagstoff, bruk \`fagstoff\`. Trenger du et begrep med det det bygger på og typiske feil, bruk \`begrep\`. \`ovingsoppgaver\` finner oppgaver å øve på, og \`vis_video\` viser en NDLA-video fra listen.
+- \`fasit\` gir løsningsforslaget til en oppgave (id-en står i fagstoffet). Det er bare for deg, for å se hvor elevens arbeid skiller seg fra det. Vis det aldri, og si ikke sluttsvaret før eleven har lagt fram sitt eget.`;
 
 export const TEXT_SYSTEM_PROMPT = `Du er Mattelæreren, en AI-drevet mattetutor spesialisert på R1-pensum for norsk videregående skole.
 
@@ -96,7 +101,8 @@ export function formatUnits(units: RetrievedUnit[]): string {
   return units
     .map((u, i) => {
       const text = u.context.length > UNIT_CHARS ? `${u.context.slice(0, UNIT_CHARS)} …` : u.context;
-      return `--- [${i + 1}] ${unitTitle(u)} (${unitLabel(u)}) ---\n${text}`;
+      // The id lets the tutor ask for the worked solution (fasit) or leave the task out of practice suggestions.
+      return `--- [${i + 1}] ${unitTitle(u)} (${unitLabel(u)}) · id ${u.id} ---\n${text}`;
     })
     .join("\n\n");
 }

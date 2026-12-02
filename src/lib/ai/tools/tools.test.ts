@@ -1,0 +1,205 @@
+import { existsSync } from "node:fs";
+import { createModels, type ToolCall } from "@earendil-works/pi-ai";
+import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { getGiac, giacPath } from "@/lib/cas/giac";
+import { query } from "@/lib/db";
+import { hasDatabase } from "@/test/db";
+import type { Figure, Highlight, Video } from "@/lib/ui-types";
+import { buildFigure, parseValue, segments, viewRange } from "./graph";
+import { runTutorTurn } from "../tutor-turn";
+import { runTutorTool, TUTOR_TOOLS, type TurnContext } from "./index";
+
+const call = (name: string, args: ToolCall["arguments"]): ToolCall => ({ type: "toolCall", id: `c-${name}`, name, arguments: args });
+const text = (r: Awaited<ReturnType<typeof runTutorTool>>) => r.content.map((c) => (c.type === "text" ? c.text : "")).join("");
+
+function context(over: Partial<TurnContext> = {}) {
+  const placed: (Figure | Video)[] = [];
+  const highlights: Highlight[] = [];
+  const ctx: TurnContext = {
+    subject: "r1",
+    conversationText: () => "Vi deriverer: $$f'(x) = 2(4x-1) \\cdot 4$$",
+    figures: new Map(),
+    videos: new Map(),
+    place: (item) => placed.push(item),
+    highlight: (h) => highlights.push(h),
+    drawn: 0,
+    ...over,
+  };
+  return { ctx, placed, highlights };
+}
+
+describe("graph values", () => {
+  it("reads real numbers and treats everything else as a gap", () => {
+    expect(parseValue("1.0686475e+13")).toBe(1.0686475e13);
+    expect(parseValue("-0.5")).toBe(-0.5);
+    for (const t of ["infinity", "-infinity", "undef", "3.1415927*i", "i"]) expect(parseValue(t)).toBeNull();
+  });
+
+  it("breaks a curve at gaps and at a jump across an asymptote", () => {
+    const xs = [-2, -1, 0.9, 1.1, 2, 3];
+    const ys = [-0.33, -0.5, -10, 10, 1, 0.5];
+    expect(segments(xs, ys, [-12, 12]).map((s) => s.length)).toEqual([3, 3]);
+    expect(segments([0, 1, 2, 3], [1, null, 2, 3], [-5, 5])).toEqual([[[2, 2], [3, 3]]]);
+  });
+
+  it("picks a view from the middle of the values, so one huge value doesn't flatten the curve", () => {
+    const values = [...Array.from({ length: 98 }, (_, i) => i / 10), 1e9, -1e9];
+    const [lo, hi] = viewRange(values, []);
+    expect(lo).toBeGreaterThan(-5);
+    expect(hi).toBeLessThan(20);
+  });
+});
+
+describe.skipIf(!existsSync(giacPath()))("buildFigure (real Giac)", () => {
+  afterAll(() => getGiac().close());
+
+  it("draws 1/(x-1) as two pieces and puts a point on the curve", async () => {
+    const figure = await buildFigure("g1", {
+      functions: [{ expression: "1/(x-1)", label: "f" }],
+      x: [-3, 4],
+      points: [{ label: "A", x: 2 }],
+      lines: [{ axis: "x", value: 1, label: "x = 1" }],
+    });
+    if (typeof figure === "string") throw new Error(figure);
+    expect(figure.curves[0].segments).toHaveLength(2);
+    expect(figure.points).toEqual([{ label: "A", x: 2, y: 1 }]);
+  });
+
+  it("lets the model draw a graph and point at it in one answer", async () => {
+    const faux = fauxProvider({ tokensPerSecond: 0 });
+    const models = createModels();
+    models.setProvider(faux.provider);
+    faux.setResponses([
+      fauxAssistantMessage(
+        [
+          fauxText("Se på grafen."),
+          fauxToolCall("vis_graf", { funksjoner: [{ uttrykk: "x^3-3*x", navn: "f" }], x_min: -3, x_max: 3, punkter: [{ navn: "toppunkt", x: -1 }] }),
+        ],
+        { stopReason: "toolUse" }
+      ),
+      fauxAssistantMessage(fauxToolCall("pek", { figur: "g1", punkt: "toppunkt" }), { stopReason: "toolUse" }),
+      fauxAssistantMessage(fauxText("Her snur grafen.")),
+    ]);
+    const { ctx, placed, highlights } = context();
+    let answer = "";
+    const result = await runTutorTurn({
+      models,
+      model: faux.getModel(),
+      systemPrompt: "test",
+      messages: [{ role: "user", content: "Hvor er toppunktet?", timestamp: Date.now() }],
+      onText: (d) => (answer += d),
+      tools: TUTOR_TOOLS,
+      runTool: (c, n) => runTutorTool(c, ctx, n),
+    });
+    expect(result.failure).toBeUndefined();
+    expect(placed).toHaveLength(1);
+    expect((placed[0] as Figure).points).toEqual([{ label: "toppunkt", x: -1, y: 2 }]);
+    expect(highlights).toEqual([{ target: "figure", figure: "g1", point: "toppunkt" }]);
+    expect(answer).toContain("Her snur grafen.");
+  });
+
+  it("tells the model when an expression can't be drawn or a point isn't defined", async () => {
+    expect(await buildFigure("g1", { functions: [{ expression: "x:=2" }], x: [0, 1] })).toMatch(/kan ikke tegnes/);
+    expect(await buildFigure("g1", { functions: [{ expression: "ln(x)" }], x: [0.1, 3], points: [{ label: "P", x: -1 }] })).toMatch(
+      /ikke definert/
+    );
+  });
+});
+
+describe("page actions", () => {
+  it("points at a formula only if it is in the conversation, spacing aside", async () => {
+    const { ctx, highlights } = context();
+    const ok = await runTutorTool(call("pek", { formel: "f'(x)=2(4x-1)\\cdot 4" }), ctx, 0);
+    expect(ok.isError).toBe(false);
+    expect(highlights).toEqual([{ target: "formula", latex: "f'(x)=2(4x-1)\\cdot 4" }]);
+    const missing = await runTutorTool(call("pek", { formel: "g'(x) = 3" }), ctx, 0);
+    expect(missing.isError).toBe(true);
+  });
+
+  it("points at a graph's marked point, and refuses a point that isn't there", async () => {
+    const figure: Figure = {
+      kind: "figure", id: "g1", x: [0, 1], y: [0, 1], curves: [], points: [{ label: "toppunkt", x: 0.5, y: 1 }], lines: [],
+    };
+    const { ctx, highlights } = context({ figures: new Map([["g1", figure]]) });
+    expect((await runTutorTool(call("pek", { figur: "g1", punkt: "toppunkt" }), ctx, 0)).isError).toBe(false);
+    expect(highlights).toEqual([{ target: "figure", figure: "g1", point: "toppunkt" }]);
+    expect(text(await runTutorTool(call("pek", { figur: "g1", punkt: "bunnpunkt" }), ctx, 0))).toMatch(/har ikke noe punkt/);
+    expect((await runTutorTool(call("pek", { figur: "g7" }), ctx, 0)).isError).toBe(true);
+  });
+
+  it("shows only videos the search found", async () => {
+    const url = "https://players.brightcove.net/1/x_default/index.html?videoId=2";
+    const { ctx, placed } = context({ videos: new Map([[url, { title: "Kjerneregelen", url, page: "Kjerneregelen" }]]) });
+    expect((await runTutorTool(call("vis_video", { url }), ctx, 0)).isError).toBe(false);
+    expect(placed).toEqual([{ kind: "video", id: "v1", title: "Kjerneregelen", url, page: "Kjerneregelen" }]);
+    expect((await runTutorTool(call("vis_video", { url: "https://example.test/annen" }), ctx, 0)).isError).toBe(true);
+  });
+
+  it("stops drawing after four graphs in one answer", async () => {
+    const { ctx } = context({ drawn: 4 });
+    const result = await runTutorTool(call("vis_graf", { funksjoner: [{ uttrykk: "x" }], x_min: 0, x_max: 1 }), ctx, 0);
+    expect(text(result)).toMatch(/nok grafer/);
+  });
+
+  it("answers an unknown tool with an error", async () => {
+    expect((await runTutorTool(call("tegn_brok", {}), context().ctx, 0)).isError).toBe(true);
+  });
+});
+
+// The knowledge tools against the database, with a fixture of their own.
+describe.skipIf(!hasDatabase)("knowledge tools", () => {
+  const SUBJECT = "test-tools";
+  const id = (s: string) => `tt-${s}`;
+
+  beforeAll(async () => {
+    await cleanup();
+    await query(
+      `INSERT INTO kg_nodes (id, subject, kind, label, aliases, summary, course, names, anchor, status)
+       VALUES ($1, $2, 'rule', 'Kjerneregelen', '{kjerneregel}', 'Deriver ytre, gang med indre.', 'R1', 'kjerneregelen | kjerneregel', 'Ytre ganger indre.', 'must')`,
+      [id("chain-rule"), SUBJECT]
+    );
+    const unit = (uid: string, role: string, solutions: string[], check: object | null) =>
+      query(
+        `INSERT INTO content_units (id, subject, doc_id, doc_title, doc_type, kind, headings, role, focus, context,
+                                    searchable, search_text, solutions, solution_check)
+         VALUES ($1, $2, 'tt-doc', 'Kjerneregelen', 'Oppgave', 'subtask', '{"Oppgave 1","a)"}', $3, $4, $4, true, $4, $5, $6)`,
+        [id(uid), SUBJECT, role, `Deriver oppgave ${uid}.`, solutions, check ? JSON.stringify(check) : null]
+      );
+    await unit("a", "exercise", ["NDLA løsningsforslag:\n\n$f'(x) = 8(4x-1)$"], { verdict: "error", answer: "8(4x-1)", note: "Fortegnsfeil." });
+    await unit("b", "exercise", [], null);
+    await unit("c", "exam", [], null);
+    for (const u of ["a", "b", "c"])
+      await query(`INSERT INTO unit_nodes (unit_id, node_id, relation) VALUES ($1, $2, 'target')`, [id(u), id("chain-rule")]);
+  });
+
+  afterAll(cleanup);
+
+  async function cleanup() {
+    await query("DELETE FROM content_units WHERE subject = $1", [SUBJECT]);
+    await query("DELETE FROM kg_nodes WHERE subject = $1", [SUBJECT]);
+  }
+
+  const ctx = () => context({ subject: SUBJECT }).ctx;
+
+  it("gives the worked solution for the tutor only, with the CAS check, and says when there is none", async () => {
+    const result = text(await runTutorTool(call("fasit", { oppgave: id("a") }), ctx(), 0));
+    expect(result).toMatch(/bare for deg/);
+    expect(result).toContain("$f'(x) = 8(4x-1)$");
+    expect(result).toMatch(/fant en feil.*Fortegnsfeil.*Riktig sluttsvar: 8\(4x-1\)/s);
+    expect(text(await runTutorTool(call("fasit", { oppgave: id("b") }), ctx(), 0))).toMatch(/ikke noe løsningsforslag/);
+  });
+
+  it("finds practice tasks for a concept by a misspelled name, leaving out those already given", async () => {
+    const result = text(await runTutorTool(call("ovingsoppgaver", { begrep: "kjerneregl", type: "oppgave", utelat: [id("a")] }), ctx(), 0));
+    expect(result).toContain(`id ${id("b")}`);
+    expect(result).not.toContain(`id ${id("a")}`);
+    expect(result).not.toContain(`id ${id("c")}`);
+  });
+
+  it("looks up a concept with its anchor", async () => {
+    const result = text(await runTutorTool(call("begrep", { navn: "kjerneregelen" }), ctx(), 0));
+    expect(result).toContain("Bærende betydning: Ytre ganger indre.");
+    expect(text(await runTutorTool(call("begrep", { navn: "integrasjon" }), ctx(), 0))).toMatch(/Fant ikke/);
+  });
+});

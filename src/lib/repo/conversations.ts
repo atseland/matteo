@@ -1,4 +1,5 @@
 import { query, queryOne, withTransaction } from "@/lib/db";
+import type { MessageUi } from "@/lib/ui-types";
 
 /**
  * Data access for conversations and messages. Every function takes the
@@ -33,6 +34,8 @@ export type StoredMessage = {
   model: string | null;
   /** CAS calls the tutor made while writing this answer. */
   cas_calls: number;
+  /** Graphs and videos in the answer, or what the student pointed at. */
+  ui: MessageUi[];
   created_at: string;
 };
 
@@ -108,7 +111,7 @@ export async function touchConversation(conversationId: string) {
 /** Messages for a conversation the user owns, oldest first. */
 export function listMessages(userId: string, conversationId: string) {
   return query<StoredMessage>(
-    `SELECT m.id, m.role, m.content, m.sources, m.image_id, m.model, m.cas_calls, m.created_at
+    `SELECT m.id, m.role, m.content, m.sources, m.image_id, m.model, m.cas_calls, m.ui, m.created_at
      FROM messages m
      JOIN conversations c ON c.id = m.conversation_id
      WHERE m.conversation_id = $1 AND c.user_id = $2
@@ -120,7 +123,7 @@ export function listMessages(userId: string, conversationId: string) {
 /** The most recent `limit` messages, returned oldest first. */
 export async function recentMessages(conversationId: string, limit: number) {
   const rows = await query<StoredMessage>(
-    `SELECT id, role, content, sources, image_id, model, cas_calls, created_at FROM messages
+    `SELECT id, role, content, sources, image_id, model, cas_calls, ui, created_at FROM messages
      WHERE conversation_id = $1 ORDER BY created_at DESC LIMIT $2`,
     [conversationId, limit]
   );
@@ -135,10 +138,11 @@ export async function insertMessage(message: {
   imageId?: string | null;
   model?: string | null;
   casCalls?: number;
+  ui?: MessageUi[];
 }) {
   const row = await queryOne<{ id: string }>(
-    `INSERT INTO messages (conversation_id, role, content, sources, image_id, model, cas_calls)
-     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+    `INSERT INTO messages (conversation_id, role, content, sources, image_id, model, cas_calls, ui)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
     [
       message.conversationId,
       message.role,
@@ -147,6 +151,7 @@ export async function insertMessage(message: {
       message.imageId ?? null,
       message.model ?? null,
       message.casCalls ?? 0,
+      JSON.stringify(message.ui ?? []),
     ]
   );
   return row!.id;

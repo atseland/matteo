@@ -3,6 +3,7 @@ import { createUIMessageStream, createUIMessageStreamResponse } from "ai";
 import { z } from "zod";
 import { friendlyModelError, toPiMessages } from "@/lib/ai/messages";
 import { createUserModels, getProviderOption, resolveChatModel } from "@/lib/ai/providers";
+import { runTutorTool, TUTOR_TOOLS, type TurnContext } from "@/lib/ai/tools";
 import { runTutorTurn } from "@/lib/ai/tutor-turn";
 import { AI_NOT_CONNECTED, type ChatUIMessage } from "@/lib/chat-types";
 import { getUser, jsonError, rateLimited, readJsonWithLimit } from "@/lib/http";
@@ -17,6 +18,7 @@ import {
   touchConversation,
 } from "@/lib/repo/conversations";
 import { getImage } from "@/lib/repo/images";
+import { describePointer, marker, type Figure, type MessageUi, type Pointer } from "@/lib/ui-types";
 import { sanitizeText, validateMessageLength } from "@/lib/validation";
 
 const CHAT_RATE_LIMIT = Number(process.env.CHAT_RATE_LIMIT ?? "60");
@@ -50,6 +52,19 @@ const requestSchema = z.object({
   }),
 });
 
+/** What the student pointed at in the conversation (a formula, or a marked point on a graph). */
+const pointerSchema = z.union([
+  z.object({ kind: z.literal("pointer"), target: z.literal("formula"), latex: z.string().min(1).max(500) }),
+  z.object({
+    kind: z.literal("pointer"),
+    target: z.literal("point"),
+    figure: z.string().regex(/^[a-z0-9-]{1,20}$/),
+    label: z.string().min(1).max(40),
+    x: z.number().finite(),
+    y: z.number().finite(),
+  }),
+]);
+
 /** Error whose message is safe to show the student. */
 class UserFacingError extends Error {}
 
@@ -82,6 +97,9 @@ export async function POST(request: Request) {
   const imageId = imagePart ? z.uuid().safeParse(imagePart.data).data : undefined;
   if (imagePart && !imageId) return jsonError(400, "Ugyldig bilde.");
   const userText = sanitizeText(rawText).trim();
+  const pointerPart = message.parts.find((p) => p.type === "data-pointer");
+  const pointer: Pointer | undefined = pointerPart ? pointerSchema.safeParse(pointerPart.data).data : undefined;
+  if (pointerPart && !pointer) return jsonError(400, "Ugyldig peking.");
 
   const lengthError = validateMessageLength(userText);
   if (lengthError) return jsonError(400, lengthError);
@@ -113,13 +131,19 @@ export async function POST(request: Request) {
     role: "user",
     content: promptText,
     imageId: image?.id ?? null,
+    ui: pointer ? [pointer] : [],
   });
   await setTitleIfDefault(conversationId, userText || "Bildeanalyse");
 
-  const history = (await recentMessages(conversationId, 10)).map((m) => ({
-    role: m.role,
-    content: m.content,
-  }));
+  const recent = await recentMessages(conversationId, 10);
+  // The model reads what the student pointed at as part of the question.
+  const history = recent.map((m) => {
+    const pointed = m.ui.find((u): u is Pointer => u.kind === "pointer");
+    return { role: m.role, content: pointed ? `${m.content}\n\n${describePointer(pointed)}` : m.content };
+  });
+  const figures = new Map(
+    recent.flatMap((m) => m.ui).filter((u): u is Figure => u.kind === "figure").map((f) => [f.id, f])
+  );
   const retrieved = userText ? await retrieveSafely(userText) : NOTHING_FOUND;
   const { system, messages } = assembleContext(retrieved, history, {
     mode: image ? "image" : "text",
@@ -153,9 +177,30 @@ export async function POST(request: Request) {
         writer.write({ type: "text-delta", id: textId, delta });
       };
 
+      // What the tools put into this answer, kept with it.
+      const ui: MessageUi[] = [];
+      const turn: TurnContext = {
+        subject: "r1",
+        conversationText: () => [...history.map((m) => m.content), answer].join("\n"),
+        figures,
+        videos: new Map(retrieved.videos.map((v) => [v.url, v])),
+        drawn: 0,
+        place(item) {
+          ui.push(item);
+          if (item.kind === "figure") writer.write({ type: "data-figure", id: item.id, data: item });
+          else writer.write({ type: "data-video", id: item.id, data: item });
+          emit(`\n\n${marker(item)}\n\n`);
+        },
+        highlight(h) {
+          writer.write({ type: "data-pek", data: h, transient: true });
+        },
+      };
+
       let casCalls = 0;
       try {
         const result = await runTutorTurn({
+          tools: TUTOR_TOOLS,
+          runTool: (call, casCallsSoFar) => runTutorTool(call, turn, casCallsSoFar),
           models,
           model,
           systemPrompt: system,
@@ -184,6 +229,7 @@ export async function POST(request: Request) {
             sources,
             model: modelLabel,
             casCalls,
+            ui,
           });
         }
         await touchConversation(conversationId);

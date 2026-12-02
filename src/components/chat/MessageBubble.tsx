@@ -2,7 +2,9 @@
 
 import Image from "next/image";
 import type { ChatUIMessage } from "@/lib/chat-types";
+import type { Figure, Video } from "@/lib/ui-types";
 import { MarkdownRenderer } from "./MarkdownRenderer";
+import { PointerChip } from "./PointerChip";
 import { SourceReferences } from "./SourceReferences";
 
 export function MessageBubble({ message }: { message: ChatUIMessage }) {
@@ -13,6 +15,13 @@ export function MessageBubble({ message }: { message: ChatUIMessage }) {
   const sources = message.parts.find((p) => p.type === "data-sources")?.data ?? [];
   const model = message.parts.find((p) => p.type === "data-model")?.data;
   const casCalls = message.parts.find((p) => p.type === "data-cas")?.data ?? 0;
+  const pointer = message.parts.find((p) => p.type === "data-pointer")?.data;
+  const figures = new Map<string, Figure>();
+  const videos = new Map<string, Video>();
+  for (const p of message.parts) {
+    if (p.type === "data-figure") figures.set(p.data.id, p.data);
+    if (p.type === "data-video") videos.set(p.data.id, p.data);
+  }
 
   if (message.role === "user") {
     return (
@@ -28,6 +37,7 @@ export function MessageBubble({ message }: { message: ChatUIMessage }) {
               className="mb-2 h-auto max-h-60 w-auto rounded-2xl"
             />
           )}
+          {pointer && <PointerChip pointer={pointer} />}
           {text && (
             <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-[var(--text-primary)]">
               {text}
@@ -43,7 +53,7 @@ export function MessageBubble({ message }: { message: ChatUIMessage }) {
   return (
     <div className="flex justify-start animate-fade-in">
       <div className="max-w-full py-1">
-        <MarkdownRenderer content={text} />
+        <MarkdownRenderer content={text} figures={figures} videos={videos} pointable />
         <SourceReferences sources={sources} />
         {(model || casCalls > 0) && (
           <p className="mt-2 text-[11px] text-[var(--text-tertiary)]">

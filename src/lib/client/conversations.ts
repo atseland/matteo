@@ -19,7 +19,14 @@ export async function createConversation(): Promise<Conversation | null> {
 export function toUIMessage(message: StoredMessage): ChatUIMessage {
   const parts: ChatUIMessage["parts"] = [];
   if (message.image_id) parts.push({ type: "data-image", data: message.image_id });
+  for (const item of message.ui ?? []) {
+    if (item.kind === "pointer") parts.push({ type: "data-pointer", data: item });
+  }
   parts.push({ type: "text", text: message.content });
+  for (const item of message.ui ?? []) {
+    if (item.kind === "figure") parts.push({ type: "data-figure", id: item.id, data: item });
+    if (item.kind === "video") parts.push({ type: "data-video", id: item.id, data: item });
+  }
   if (message.sources.length > 0) parts.push({ type: "data-sources", data: message.sources });
   if (message.model) parts.push({ type: "data-model", data: message.model });
   if (message.cas_calls > 0) parts.push({ type: "data-cas", data: message.cas_calls });

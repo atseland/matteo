@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ChatInput } from "@/components/chat/ChatInput";
+import { highlightOnPage, PointingContext } from "@/components/chat/pointing";
 import { EmptyState } from "@/components/chat/EmptyState";
 import { MessageList } from "@/components/chat/MessageList";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
@@ -16,6 +17,7 @@ import {
   toUIMessage,
 } from "@/lib/client/conversations";
 import type { StoredMessage } from "@/lib/repo/conversations";
+import type { Pointer } from "@/lib/ui-types";
 
 export default function ChatConversationPage() {
   const { id } = useParams<{ id: string }>();
@@ -85,7 +87,13 @@ function Conversation({
     messages: initialMessages,
     transport,
     onFinish: () => notifyConversationsChanged(),
+    // The tutor's pek: light up what it points at. Transient, so it isn't kept in the message.
+    onData: (part) => {
+      if (part.type === "data-pek") highlightOnPage(part.data);
+    },
   });
+  // What the student points at in an answer (a formula, a point on a graph), sent with the next question.
+  const [pointer, setPointer] = useState<Pointer | null>(null);
 
   const [image, setImage] = useState<PendingImage | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -137,45 +145,51 @@ function Conversation({
       clearError();
       const parts: ChatUIMessage["parts"] = [];
       if (image?.imageId) parts.push({ type: "data-image", data: image.imageId });
+      if (pointer) parts.push({ type: "data-pointer", data: pointer });
       parts.push({ type: "text", text });
       void sendMessage({ parts });
       if (messages.length === 0) notifyConversationsChanged();
       clearImage();
+      setPointer(null);
     },
-    [image, messages.length, sendMessage, clearError, clearImage]
+    [image, pointer, messages.length, sendMessage, clearError, clearImage]
   );
 
   return (
-    <div className="flex flex-1 flex-col overflow-hidden">
-      {messages.length === 0 ? (
-        <EmptyState onPromptClick={handleSend} needsConnection={needsConnection} />
-      ) : (
-        <MessageList messages={messages} isStreaming={isBusy} />
-      )}
+    <PointingContext.Provider value={isBusy ? null : setPointer}>
+      <div className="flex flex-1 flex-col overflow-hidden">
+        {messages.length === 0 ? (
+          <EmptyState onPromptClick={handleSend} needsConnection={needsConnection} />
+        ) : (
+          <MessageList messages={messages} isStreaming={isBusy} />
+        )}
 
-      {chatError && (
-        <div className="mx-auto w-full max-w-3xl px-4 pb-2 sm:px-6">
-          <ErrorMessage
-            message={chatError.message}
-            action={
-              chatError.code === AI_NOT_CONNECTED
-                ? { label: "Koble til", href: "/settings" }
-                : { label: "Lukk", onClick: clearError }
-            }
-          />
-        </div>
-      )}
+        {chatError && (
+          <div className="mx-auto w-full max-w-3xl px-4 pb-2 sm:px-6">
+            <ErrorMessage
+              message={chatError.message}
+              action={
+                chatError.code === AI_NOT_CONNECTED
+                  ? { label: "Koble til", href: "/settings" }
+                  : { label: "Lukk", onClick: clearError }
+              }
+            />
+          </div>
+        )}
 
-      <ChatInput
-        onSend={handleSend}
-        onImageSelect={handleImageSelect}
-        onImageClear={clearImage}
-        onImageError={setUploadError}
-        imagePreviewUrl={image?.previewUrl ?? null}
-        uploading={image?.uploading ?? false}
-        uploadError={uploadError}
-        disabled={isBusy || needsConnection}
-      />
-    </div>
+        <ChatInput
+          onSend={handleSend}
+          onImageSelect={handleImageSelect}
+          onImageClear={clearImage}
+          onImageError={setUploadError}
+          imagePreviewUrl={image?.previewUrl ?? null}
+          uploading={image?.uploading ?? false}
+          uploadError={uploadError}
+          disabled={isBusy || needsConnection}
+          pointer={pointer}
+          onPointerClear={() => setPointer(null)}
+        />
+      </div>
+    </PointingContext.Provider>
   );
 }
