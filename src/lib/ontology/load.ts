@@ -19,8 +19,8 @@ export async function loadOntology(root: string, subject: string) {
   const { exclude } = await load("sources.yaml", SourcesFile);
   const dirs = contentDirs(root, subject);
   const corpus: Corpus | null = await loadCorpus(dirs, new Map(exclude.map((e) => [e.doc, e.reason])));
-  // The transcribed exams (udir-*) are local and not distributed. Without them, their annotations describe nothing,
-  // so a fresh checkout with only NDLA's content leaves them out instead of failing.
+  // Without the transcribed exams (udir-*, data/exams), their annotations describe nothing, so a checkout without
+  // them leaves those annotations out instead of failing.
   const examsPresent = existsSync(dirs[2]);
   const isExam = (a: { unit: string }) => a.unit.startsWith("udir-");
   const skippedExamAnnotations = examsPresent ? 0 : annotations.filter(isExam).length;

@@ -1,0 +1,220 @@
+exam: udir-r1-v23
+checked_by: claude-sonnet-5-5 med Giac
+units:
+  - unit: udir-r1-v23#del-1/oppgave-1
+    verdict: ok
+    answer: "f'(x) = e^x + \\frac{1}{x}"
+    cas:
+      - "diff(e^x+ln(x),x) => exp(x)+1/x"
+    note: ""
+
+  - unit: udir-r1-v23#del-1/oppgave-2
+    verdict: ok
+    answer: "\\lim_{x \\to 2} \\frac{x^3-8}{x^2-4} = 3"
+    cas:
+      - "limit((x^3-8)/(x^2-4),x,2) => 3"
+      - "factor(x^3-8) => (x-2)*(x^2+2*x+4)"
+    note: ""
+
+  - unit: udir-r1-v23#del-1/oppgave-3/a
+    verdict: ok
+    answer: "\\overrightarrow{BA} \\cdot \\overrightarrow{BC} = -3 < 0, \\text{ så } \\angle CBA > 90^\\circ \\; (\\approx 96{,}3^\\circ)"
+    cas:
+      - "dot([1-4,3-0],[9-4,4-0]) => -3"
+      - "evalf(acos(dot([-3,3],[5,4])/(norm([-3,3])*norm([5,4])))*180/pi,6) => 96.3402"
+    note: ""
+
+  - unit: udir-r1-v23#del-1/oppgave-3/b
+    verdict: ok
+    answer: "P = (-26, -24)"
+    cas:
+      - "solve(dot([3,-3],[4+5*t-1,4*t-3])=0,t) => [-6]"
+      - "dot([4-1,0-3],[-26-1,-24-3]) => 0"
+    note: ""
+
+  - unit: udir-r1-v23#del-1/oppgave-4/a
+    verdict: error
+    answer: "A(t) = t \\cdot f(t) \\text{ er arealet. Programmet øker } t \\text{ med } 0{,}01 \\text{ så lenge } A(t) < A(t+0{,}01), \\text{ og stopper første gang dette ikke lenger er sant. Da er } t \\approx 1."
+    cas:
+      - "subst(x*(x^2-9)^4,x=1) => 4096"
+      - "evalf(subst(diff(x*(x^2-9)^4,x),x=0.99),6) => 92.3852"
+      - "evalf(subst(diff(x*(x^2-9)^4,x),x=1.01),6) => -91.9244"
+    note: >-
+      Én setning er feil. NDLA skriver at løkka gjentas så lenge A(t) < A(t+d), og at «når denne betingelsen er
+      oppnådd», har t den verdien som gir størst areal. Det er motsatt: løkka stopper når betingelsen ikke lenger
+      er oppfylt, altså når A(t) >= A(t+d). Resten av forklaringen av strategien er riktig. En kjøring av programmet
+      i Python gir t = 1.0000000000000007.
+
+  - unit: udir-r1-v23#del-1/oppgave-4/b
+    verdict: ok
+    answer: "t = 1 \\quad (A(1) = 4096)"
+    cas:
+      - "factor(diff(x*(x^2-9)^4,x)) => 9*(x-3)^3*(x-1)*(x+1)*(x+3)^3"
+      - "solve(diff(x*(x^2-9)^4,x)=0,x) => [-3,-1,1,3]"
+      - "evalf(subst(diff(x*(x^2-9)^4,x),x=0.5),6) => 4521.97"
+      - "evalf(subst(diff(x*(x^2-9)^4,x),x=2),6) => -3375.0"
+    note: >-
+      Svaret er riktig, men begrunnelsen mangler et ledd: NDLA viser ikke med fortegnslinje eller lignende at t = 1
+      er et toppunkt (A' skifter fra positiv til negativ). Påstanden «en funksjon har sin største verdi når den
+      deriverte er lik 0» gjelder heller ikke generelt.
+
+  - unit: udir-r1-v23#del-2/oppgave-1/a
+    verdict: ok
+    answer: "x = \\left(\\frac{340{,}10}{272{,}55}\\right)^{1/14} \\approx 1{,}01594, \\text{ dvs. ca. } 1{,}59\\,\\% \\text{ vekst per år}"
+    cas:
+      - "evalf((340.10/272.55)^(1/14),10) => 1.015941271"
+      - "fsolve(272.55*x^14=340.10,x=1) => 1.01594127111"
+    note: ""
+
+  - unit: udir-r1-v23#del-2/oppgave-1/b
+    verdict: ok
+    answer: "g(x) = 277{,}83 \\cdot 1{,}0155^x"
+    cas:
+      - "exponential_regression([0,2,5,7,11,14],[272.55,285.50,307.30,314.00,327.60,340.10]) => 1.01545671802,277.832658149"
+    note: ""
+
+  - unit: udir-r1-v23#del-2/oppgave-1/c
+    verdict: error
+    answer: "\\text{Amalie (2008–2022): ca. } 8\\,188\\,601 \\text{ kr. Per (2008–2022): ca. } 7\\,811\\,670 \\text{ kr når timelønnen holdes uendret i årene som mangler i tabellen}"
+    cas:
+      - "evalf(1700*272.55*sum(1.023^k,k,0,14),12) => 8188601.23656"
+      - "1700*(2*27255/100+3*2855/10+2*3073/10+4*314+3*3276/10+3401/10) => 7811670"
+      - "evalf(1700*277.83*sum(1.0155^k,k,0,14),12) => 7907466.06306"
+    note: >-
+      Tallene stemmer, men begge svarsetningene har feil årstall: Amalies sum gjelder 2008–2022, ikke «2008 til
+      2016», og Pers sum gjelder 2008–2022, ikke «2008 til 2012». For Per forutsetter NDLA uten å si det at
+      timelønnen er uendret i årene som mangler i tabellen. Andre rimelige forutsetninger gir andre svar: modellen g
+      fra b) gir ca. 7 907 466 kr, og lineær interpolasjon mellom tabellverdiene gir ca. 7 921 363 kr. Forutsetningen
+      bør oppgis.
+
+  - unit: udir-r1-v23#del-2/oppgave-1/d
+    verdict: ok
+    answer: "x = \\left(\\frac{272{,}55 \\cdot 1{,}023^{17}}{340{,}10}\\right)^{1/3} \\approx 1{,}0566, \\text{ dvs. ca. } 5{,}66\\,\\% \\text{ per år}"
+    cas:
+      - "evalf(272.55*1.023^17,10) => 401.1732432"
+      - "evalf((272.55*1.023^17/340.10)^(1/3),10) => 1.056594736"
+      - "fsolve(340.10*x^3=401.17,x=1) => 1.05659188829"
+    note: ""
+
+  - unit: udir-r1-v23#del-2/oppgave-2/a
+    verdict: ok
+    answer: "B = (7, 5), \\quad C = (7+2t, 5+5t), \\quad D = (3+2t, 2+5t)"
+    cas:
+      - "[3,2]+[4,3] => [7,5]"
+      - "[3,2]+[4,3]+[2*t,5*t] => [7+2*t,5+5*t]"
+      - "[3,2]+[2*t,5*t] => [3+2*t,2+5*t]"
+    note: ""
+
+  - unit: udir-r1-v23#del-2/oppgave-2/b
+    verdict: ok
+    answer: "t = 3"
+    cas:
+      - "solve([(3+7+2*t)/2=8,(2+5+5*t)/2=11],[t]) => [[3]]"
+      - "solve([(7+3+2*t)/2=8,(5+2+5*t)/2=11],[t]) => [[3]]"
+    note: >-
+      Svaret og utregningen er riktige. Skrivefeil i teksten: «En parameterframstilling for linja fra A til D» skal
+      handle om diagonalen AC, og det som regnes ut er vektoren AC, ikke en parameterframstilling.
+
+  - unit: udir-r1-v23#del-2/oppgave-3/a
+    verdict: ok
+    answer: "\\text{Usann. Moteksempel: } \\left(\\ln \\tfrac12\\right)^4 \\approx 0{,}23, \\text{ mens } 4\\ln\\tfrac12 \\approx -2{,}77"
+    cas:
+      - "evalf(ln(1/2)^4,6) => 0.230835"
+      - "evalf(4*ln(1/2),6) => -2.77259"
+      - "solve(ln(x)^4=4*ln(x),x) => [1,exp(4^(1/3))]"
+    note: ""
+
+  - unit: udir-r1-v23#del-2/oppgave-3/b
+    verdict: ok
+    answer: "\\text{Sann. } f' \\text{ er en tredjegradsfunksjon, som alltid skifter fortegn minst én gang, så } f \\text{ har minst ett ekstremalpunkt}"
+    cas:
+      - "limit(4*x^3+3*x^2-7*x+1,x,-inf) => -infinity"
+      - "limit(4*x^3+3*x^2-7*x+1,x,inf) => +infinity"
+    note: ""
+
+  - unit: udir-r1-v23#del-2/oppgave-3/c
+    verdict: partial
+    answer: "\\text{Usann. Moteksempel: } f(x) = x \\text{ for } x \\in [0, 1] \\text{ og } f(x) = 4 - x \\text{ for } x \\in \\langle 1, 2] \\text{ er én-entydig, men verken strengt voksende eller strengt avtakende}"
+    cas: []
+    note: >-
+      Konklusjonen og resonnementet er riktige (vurdert ved lesing), men NDLA gir ikke noe konkret moteksempel, bare
+      en påstand om at det kan finnes. Det bør også sies at påstanden faktisk gjelder for kontinuerlige funksjoner på
+      et intervall; moteksemplet må derfor ha brudd eller delt definisjonsmengde.
+
+  - unit: udir-r1-v23#del-2/oppgave-4/a
+    verdict: partial
+    answer: "f \\text{ har ikke omvendt funksjon. } g, h \\text{ og } k \\text{ har omvendt funksjon}"
+    cas: []
+    note: >-
+      Stemmer med figurene (vurdert ved å lese grafene, ikke ved beregning). Merk ellers: figurbeskrivelsen i
+      oppgaveteksten sier at grafen til f går gjennom ca. (±0,3; 1), men originalfiguren viser (±1, 1). Feilen ligger
+      i beskrivelsen, ikke i NDLAs løsning, og påvirker ikke konklusjonen.
+
+  - unit: udir-r1-v23#del-2/oppgave-4/b
+    verdict: partial
+    answer: "D_{g^{-1}} = [1, 6], \\quad D_{h^{-1}} = [-1, 3], \\quad D_{k^{-1}} = \\langle -1, 3]"
+    cas: []
+    note: >-
+      Stemmer med figurene (avlest fra grafene, ikke beregnet). For h er verdimengden [-1, 2] fra høyre del og
+      ⟨2, 3] fra venstre del, til sammen [-1, 3].
+
+  - unit: udir-r1-v23#del-2/oppgave-5/a
+    verdict: ok
+    answer: "I = 10 \\text{ W/m}^2"
+    cas:
+      - "solve(120+10*log10(I)=130,I) => [10]"
+    note: ""
+
+  - unit: udir-r1-v23#del-2/oppgave-5/b
+    verdict: ok
+    answer: "10^{1/5} \\approx 1{,}585, \\text{ dvs. en økning på ca. } 58{,}5\\,\\%"
+    cas:
+      - "simplify(10^((L+2-120)/10)/10^((L-120)/10)) => 10^(1/5)=1.58489319246"
+    note: ""
+
+  - unit: udir-r1-v23#del-2/oppgave-5/c
+    verdict: ok
+    answer: "r = 50\\sqrt{10} \\approx 158{,}11 \\text{ m (lydstyrken er under 130 dB for } r > 50\\sqrt{10}\\text{)}"
+    cas:
+      - "solve(120+10*log10(I)=140,I) => [100]"
+      - "solve(100=E/(4*pi*50^2),E) => [1000000*pi]"
+      - "solve(10^6*pi/(4*pi*r^2)=10,r) => [-50*sqrt(10),50*sqrt(10)]"
+      - "evalf(50*sqrt(10),8) => 158.11388"
+    note: ""
+
+  - unit: udir-r1-v23#del-2/oppgave-6/a
+    verdict: ok
+    answer: "d = \\frac{18}{\\sqrt{17}} = \\frac{18\\sqrt{17}}{17}"
+    cas:
+      - "normal((6-(-2))/(6-4)) => 4"
+      - "abs(4*2-8-18)/sqrt(4^2+1) => 18/sqrt(17)=4.36564125065"
+      - "normal(abs(4*2-8-18)/sqrt(17)-18*sqrt(17)/17) => 0"
+    note: >-
+      Svaret er riktig. Bildebeskrivelsen av CAS-utklippet sier at P defineres som (A, B); det skal være P := (2, 8).
+
+  - unit: udir-r1-v23#del-2/oppgave-6/b
+    verdict: ok
+    answer: "d_{\\min} = \\sqrt{17} \\text{ (for } x = 1\\text{)}"
+    cas:
+      - "normal(4*x-(x^2+2*x)-18) => -x^2+2*x-18"
+      - "solve(x^2-2*x+18=0,x) => []"
+      - "solve(diff((x^2-2*x+18)/sqrt(17),x)=0,x) => [1]"
+      - "normal(subst((x^2-2*x+18)/sqrt(17),x=1)) => sqrt(17)=4.12310562562"
+    note: >-
+      Svaret er riktig. Bildebeskrivelsen av CAS-utklippet gir g(x) uten kvadrat på parentesen; uttrykket skal være
+      sqrt((x^2-2x+18)^2/17).
+
+  - unit: udir-r1-v23#del-2/oppgave-7
+    verdict: error
+    answer: "\\bar f = \\int_0^1 \\sqrt{x}\\,dx = \\frac{2}{3} \\approx 0{,}667. \\text{ Programmet skal regne } \\frac{1}{N+1}\\sum_{i=0}^{N} f\\left(a + i \\cdot \\frac{b-a}{N}\\right)"
+    cas:
+      - "int(sqrt(x),x,0,1) => 2/3=0.666666666667"
+      - "evalf(sum(sqrt(k/10),k,0,10)/11,6) => 0.645918"
+      - "evalf(sum(sqrt(k/1000),k,0,1000)/1001,6) => 0.666494"
+    note: >-
+      Svaret 0,667 er riktig, men programmet følger ikke algoritmen i oppgaven. Det deler på N, ikke på antall
+      funksjonsverdier N+1, og løkka «while xVerdi < b» skal etter koden utelate x = b. Om endepunktet likevel kommer
+      med, avhenger av avrundingsfeil i flyttall: kjørt i Python gir N = 10 000 000 hele 10 000 001 runder (utskrift
+      0.6666667166303378, mens algoritmen gir ca. 0.66666665), N = 10 gir 11 runder delt på 10 (0,7105 mot riktig
+      0,6459), og N = 100 gir 100 runder (0,6615 mot 0,6648). Løsning: bruk «for i in range(N+1)» med x = a + i*avstand,
+      og del på N+1. Kommentarene til a og b er dessuten byttet om (a = 0 er nedre grense, b = 1 øvre).

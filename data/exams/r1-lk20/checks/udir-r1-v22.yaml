@@ -1,0 +1,201 @@
+exam: udir-r1-v22
+checked_by: claude-sonnet-5-5 med Giac
+units:
+  - unit: udir-r1-v22#del-1/oppgave-1/a
+    verdict: ok
+    answer: "f'(x) = 3x^2 + \\frac{1}{x}"
+    cas:
+      - "diff(x^3+ln(x),x) => 3*x^2+1/x"
+    note: ""
+
+  - unit: udir-r1-v22#del-1/oppgave-1/b
+    verdict: ok
+    answer: "g'(x) = \\mathrm{e}^{2x}(1+2x)"
+    cas:
+      - "diff(x*e^(2*x),x) => exp(2*x)+x*2*exp(2*x)"
+      - "normal(diff(x*e^(2*x),x)-e^(2*x)*(1+2*x)) => 0"
+    note: ""
+
+  - unit: udir-r1-v22#del-1/oppgave-2
+    verdict: ok
+    answer: "x = \\ln 2"
+    cas:
+      - "solve(e^(2*x)-e^x=2,x) => [ln(2)]"
+      - "factor(X^2-X-2) => (X-2)*(X+1)"
+    note: ""
+
+  - unit: udir-r1-v22#del-1/oppgave-3
+    verdict: ok
+    answer: "\\lim_{x \\to 3} \\frac{x-3}{x^2+x-12} = \\frac{1}{7}"
+    cas:
+      - "limit((x-3)/(x^2+x-12),x,3) => 1/7"
+      - "factor(x^2+x-12) => (x-3)*(x+4)"
+    note: ""
+
+  - unit: udir-r1-v22#del-1/oppgave-4/a
+    verdict: ok
+    answer: "t = 4"
+    cas:
+      - "solve(dot([1-(-1),2-5],[t-1,4-2])=0,t) => [4]"
+      - "dot([-1-1,5-2],[4-1,4-2]) => 0"
+    note: ""
+
+  - unit: udir-r1-v22#del-1/oppgave-4/b
+    verdict: ok
+    answer: "t = -\\frac{1}{3}"
+    cas:
+      - "solve([-2=k*(t+1),3=k*(-1)],[k,t]) => [[-3,-1/3]]"
+      - "normal((-1-1)*(4-2)-(5-2)*(-1/3-1)) => 0"
+    note: ""
+
+  - unit: udir-r1-v22#del-1/oppgave-5/a
+    verdict: ok
+    answer: "\\text{Programmet øker } x \\text{ fra } 0 \\text{ i steg på } 0{,}001 \\text{ så lenge } f(x) \\le f(x+h) \\text{ og skriver ut } x. \\text{ Eleven søker } x\\text{-verdien til toppunktet til } f \\text{ for } x \\ge 0."
+    cas:
+      - "factor((x+h)/(1+(x+h)^2)-x/(1+x^2)) => -h*(x^2+x*h-1)/((x^2+1)*(h^2+2*h*x+x^2+1))"
+      - "evalf(solve(x*(x+1/1000)=1,x),10) => [-1.000500125,0.999500125] (løkka stopper ved første steg etter 0.9995, altså x ≈ 1)"
+      - "python3-simulering av programmet (ikke CAS) => skriver 1.0000000000000007 etter 1000 gjennomløp"
+    note: ""
+
+  - unit: udir-r1-v22#del-1/oppgave-5/b
+    verdict: ok
+    answer: "x = 1 \\quad (\\text{toppunkt } (1, \\tfrac{1}{2}))"
+    cas:
+      - "factor(diff(x/(1+x^2),x)) => -(x-1)*(x+1)/(x^2+1)^2"
+      - "solve(diff(x/(1+x^2),x)=0,x) => [-1,1]"
+      - "[subst(x/(1+x^2),x=-1),subst(x/(1+x^2),x=1)] => [-1/2,1/2]"
+      - "[subst(diff(x/(1+x^2),x),x=0),subst(diff(x/(1+x^2),x),x=2),subst(diff(x/(1+x^2),x),x=-2)] => [1,-3/25,-3/25]"
+    note: "Småting: begrunnelsen for toppunkt er ufullstendig. At f(-1) < f(1) og f er kontinuerlig viser bare at f vokser mellom -1 og 1, ikke at f avtar etter x = 1. Det trengs et fortegnsskjema eller f'(2) < 0. Programmet skriver dessuten 1.0000000000000007 (flyttall), ikke nøyaktig 1. Svaret er riktig."
+
+  - unit: udir-r1-v22#del-2/oppgave-1/a
+    verdict: ok
+    answer: "t = -3"
+    cas:
+      - "limit(x^2+1,x,2,-1) => 5"
+      - "solve(2-t=5,t) => [-3]"
+    note: ""
+
+  - unit: udir-r1-v22#del-2/oppgave-1/b
+    verdict: ok
+    answer: "f \\text{ er ikke deriverbar i } x = 2 \\text{ (venstrederivert } 4, \\text{ høyrederivert } 1)"
+    cas:
+      - "limit((x^2+1-5)/(x-2),x,2,-1) => 4"
+      - "limit((x-(-3)-5)/(x-2),x,2,1) => 1"
+    note: ""
+
+  - unit: udir-r1-v22#del-2/oppgave-2/a
+    verdict: error
+    answer: "|\\vec{u}| = \\sqrt{7}, \\quad |\\vec{v}| = \\sqrt{|\\vec{a}|^2 - 2 \\cdot 6\\, \\vec{a}\\cdot\\vec{b} + 36|\\vec{b}|^2} = \\sqrt{364} = 2\\sqrt{91}"
+    cas:
+      - "sqrt(2^2+2*(-3)+3^2) => sqrt(7)"
+      - "sqrt(2^2-2*6*(-3)+(-6*3)^2) => 2*sqrt(91) (riktig formel)"
+      - "sqrt(2^2+2*6*(-3)+(-6*3)^2) => 2*sqrt(73) (formelen slik den står i teksten)"
+    note: "Fortegnsfeil i den utskrevne formelen for |v|: det står +2·6·a·b, men det skal være -2·6·a·b. Formelen i teksten gir 2√73. CAS-utregningen (slik bildet er beskrevet) har riktig fortegn, så sluttsvarene √7 og 2√91 er riktige."
+
+  - unit: udir-r1-v22#del-2/oppgave-2/b
+    verdict: ok
+    answer: "\\angle(\\vec{u},\\vec{v}) = \\arccos\\left(\\frac{-35}{\\sqrt{7}\\cdot 2\\sqrt{91}}\\right) \\approx 133{,}9^\\circ"
+    cas:
+      - "2^2-5*(-3)-6*3^2 => -35"
+      - "-35/(sqrt(7)*2*sqrt(91)) => -35/(2*sqrt(7)*sqrt(91)) ≈ -0.693375245282"
+      - "evalf(acos(-35/(sqrt(7)*2*sqrt(91)))*180/pi,8) => 133.89789"
+    note: ""
+
+  - unit: udir-r1-v22#del-2/oppgave-3
+    verdict: ok
+    answer: "I = [-\\sqrt{2}, \\sqrt{2}]"
+    cas:
+      - "solve(diff(x^3-6*x,x)=0,x) => [-sqrt(2),sqrt(2)]"
+      - "[subst(diff(x^3-6*x,x),x=-2),subst(diff(x^3-6*x,x),x=0),subst(diff(x^3-6*x,x),x=2)] => [6,-6,6]"
+    note: ""
+
+  - unit: udir-r1-v22#del-2/oppgave-4
+    verdict: ok
+    answer: "t = \\frac{2\\ln(10/3)}{\\ln(15/11)} \\approx 7{,}76 \\text{ min, altså etter ca. } 7{,}8 \\text{ minutter}"
+    cas:
+      - "solve(ln(66-22)=-k*2+ln(82-22),k) => [ln(15/11)/2]"
+      - "solve(ln(40-22)=-(ln(60)-ln(44))/2*t+ln(60),t) => [(2*ln(3)-ln(4)-2*ln(5))/(ln(11)-ln(3)-ln(5))]"
+      - "evalf(2*ln(10/3)/ln(15/11),8) => 7.7636864"
+    note: ""
+
+  - unit: udir-r1-v22#del-2/oppgave-5/a
+    verdict: error
+    answer: "\\overrightarrow{AC} = [e-a,\\, f-b]. \\text{ Trekanten er rettvinklet hvis } \\overrightarrow{AB}\\cdot\\overrightarrow{AC} = 0, \\ \\overrightarrow{AB}\\cdot\\overrightarrow{BC} = 0 \\text{ eller } \\overrightarrow{AC}\\cdot\\overrightarrow{BC} = 0 \\text{ (og de tre punktene er forskjellige).}"
+    cas:
+      - "[dot([1,1],[1,-1]),dot([1,1],[0,-2]),dot([0,-2],[1,1-0]),dot([1,1],[1,1-0])] => [0,-2,-2,2] (A(0,0), B(1,1), C(1,-1): riktig AB·AC = 0; med y_AC = e - b blir alle tre skalarproduktene ulik 0)"
+    note: "Feil i algoritmen: y-koordinaten til AC står som e - b, men skal være f - b. Med feilen blir for eksempel A(0,0), B(1,1), C(1,-1), som er rettvinklet i A, avvist. Koden i oppgave b har riktig f - b. Algoritmen sjekker heller ikke at punktene er forskjellige: faller to sammen, blir et skalarprodukt 0 selv om det ikke er noen trekant."
+
+  - unit: udir-r1-v22#del-2/oppgave-5/b
+    verdict: partial
+    answer: "\\text{Regn ut } \\overrightarrow{AB} = [c-a, d-b], \\ \\overrightarrow{BC} = [e-c, f-d], \\ \\overrightarrow{AC} = [e-a, f-b] \\text{ og test om ett av de tre skalarproduktene er } 0."
+    cas:
+      - "dot([6-1,1-1],[6-6,5-1]) => 0 (eksempelverdiene i koden: rett vinkel i B)"
+      - "dot([1/10,2/10],[3/10-1/10,1/10-2/10]) => 0 (A(0,0), B(0.1,0.2), C(0.3,0.1) er rettvinklet i B)"
+      - "python3-kjøring av logikken (ikke CAS) => eksempelverdiene gir 'rettvinklet'; A(0,0), B(0.1,0.2), C(0.3,0.1) gir 'ikke rettvinklet' med flyttall"
+    note: "Vektorkoordinatene og skalarproduktene er riktige, og koden gir riktig svar for eksempelverdiene. Svakheter: (1) == 0 med flyttall kan gi feil svar for desimale koordinater, bruk toleranse som abs(s) < 1e-9. (2) To sammenfallende punkter gir 'rettvinklet trekant'. (3) Oppgaven ber om a–f som input, men koden har faste verdier og bruker ikke float(input()). Innrykket under if/else kan ikke kontrolleres, fordi koden er gjengitt i en tabell uten innrykk."
+
+  - unit: udir-r1-v22#del-2/oppgave-6
+    verdict: ok
+    answer: "s = 1 + 2\\sqrt{2}, \\quad \\text{største areal } = 32"
+    cas:
+      - "factor(x^3-3*x^2-13*x+15) => (x-5)*(x-1)*(x+3)"
+      - "[subst(x^3-3*x^2-13*x+15,x=1),subst(x^3-3*x^2-13*x+15,x=3),subst(x^3-3*x^2-13*x+15,x=5)] => [0,-24,0]"
+      - "normal(-(x-1)*(x^3-3*x^2-13*x+15)/2) => -1/2*x^4+2*x^3+5*x^2-14*x+15/2"
+      - "solve(diff(-(x-1)*(x^3-3*x^2-13*x+15)/2,x)=0,x) => [-2*sqrt(2)+1,1,2*sqrt(2)+1]"
+      - "normal(subst(diff(-(x-1)*(x^3-3*x^2-13*x+15)/2,x,2),x=1+2*sqrt(2))) => -32"
+      - "normal(subst(-(x-1)*(x^3-3*x^2-13*x+15)/2,x=1+2*sqrt(2))) => 32"
+    note: "Småting: i alternativ 1 skal g(x) ≤ 0 på [1, 5] kontrolleres ved å regne ut g(1) og g(5). Begge er 0, så det viser ingenting om fortegnet. Faktoriseringen (x-1)(x-5)(x+3), eventuelt med g(3) = -24, gir begrunnelsen. Svaret er riktig."
+
+  - unit: udir-r1-v22#del-2/oppgave-7/a
+    verdict: ok
+    answer: "|\\vec{v}_1| = 4\\sqrt{61} \\text{ km/h} \\approx 31{,}24 \\text{ km/h}"
+    cas:
+      - "diff([2+24*t,4+20*t],t) => [24,20]"
+      - "sqrt(24^2+20^2) => 4*sqrt(61) ≈ 31.2409987036"
+    note: ""
+
+  - unit: udir-r1-v22#del-2/oppgave-7/b
+    verdict: ok
+    answer: "\\text{Nei. } x\\text{-koordinatene er like for } t = 1, \\ y\\text{-koordinatene for } t = \\tfrac{1}{7}, \\text{ så båtene møtes ikke.}"
+    cas:
+      - "solve(26*t=2+24*t,t) => [1]"
+      - "solve(10-22*t=4+20*t,t) => [1/7]"
+      - "solve([26*t=2+24*t,10-22*t=4+20*t],[t]) => []"
+    note: ""
+
+  - unit: udir-r1-v22#del-2/oppgave-7/c
+    verdict: ok
+    answer: "|\\vec{v}_3| = 4\\sqrt{65} \\text{ km/h} \\approx 32{,}25 \\text{ km/h}"
+    cas:
+      - "solve(2+24*t=8,t) => [1/4]"
+      - "solve(4+20*t=9,t) => [1/4]"
+      - "solve([a/4=8,10-b/4=9],[a,b]) => [[32,4]]"
+      - "sqrt(32^2+(-4)^2) => 4*sqrt(65) ≈ 32.2490309932"
+    note: "Småting: teksten sier at a og b er koordinatene til fartsvektoren, men med r3 = [at, 10 - bt] er fartsvektoren [a, -b]. Videre i løsningen brukes riktig [32, -4]."
+
+  - unit: udir-r1-v22#del-2/oppgave-8/a
+    verdict: error
+    answer: "\\text{Grafene tangerer i } (0, 3) \\text{ (felles stigningstall } 2) \\text{ og skjærer i } (3, 9) \\text{ (} f'(3) = 20 \\ne g'(3) = 2)."
+    cas:
+      - "factor((2*x^3-6*x^2+2*x+3)-(2*x+3)) => 2*x^2*(x-3)"
+      - "[subst(2*x+3,x=0),subst(2*x+3,x=3)] => [3,9]"
+      - "[subst(diff(2*x^3-6*x^2+2*x+3,x),x=0),subst(diff(2*x^3-6*x^2+2*x+3,x),x=3)] => [2,20]"
+      - "normal(20*(x-3)+9) => 20*x-51"
+    note: "Feil i konklusjonsteksten: tangeringspunktet oppgis som (0, 0), men er (0, 3). Det står også (3, g(0)) = (3, 9), der det skal være (3, g(3)) = (3, 9). CAS-utregningene (slik bildet er beskrevet) og resten av resonnementet stemmer."
+
+  - unit: udir-r1-v22#del-2/oppgave-8/b
+    verdict: error
+    answer: "\\text{Påstanden stemmer (} a \\ne 0): F(0) = G(0) = d \\text{ og } F'(0) = G'(0) = c, \\text{ så grafene tangerer i } (0, d). \\text{ Tangenten: } y - d = c(x - 0)."
+    cas:
+      - "factor((a*x^3+b*x^2+c*x+d)-(c*x+d)) => x^2*(b+a*x)"
+      - "subst(diff(a*x^3+b*x^2+c*x+d,x),x=0) => c"
+      - "normal(subst(diff(a*x^3+b*x^2+c*x+d,x),x=-b/a)*(x+b/a)+subst(a*x^3+b*x^2+c*x+d,x=-b/a)-(a^2*c*x+a^2*d+a*b^2*x+b^3)/a^2) => 0"
+    note: "Konklusjonen er riktig, men teksten har feil: punktet kalles først (0, F(0)) = (0, d) og deretter (0, c), som er galt (det er (0, d)). Ettpunktsformelen skrives y - y1 = a(x - x1), der a allerede er koeffisienten foran x^3. Stigningstallet i formelen er F'(0) = c. Forutsetningen a ≠ 0 nevnes ikke."
+
+  - unit: udir-r1-v22#del-2/oppgave-8/c
+    verdict: ok
+    answer: "x_{\\text{vendepunkt}} = -\\frac{b}{3a} = \\frac{1}{3} \\cdot \\left(-\\frac{b}{a}\\right), \\text{ en tredel av } x\\text{-koordinaten til skjæringspunktet}"
+    cas:
+      - "solve(diff(a*x^3+b*x^2+c*x+d,x,2)=0,x) => [-b/(3*a)]"
+      - "factor((a*x^3+b*x^2+c*x+d)-(c*x+d)) => x^2*(b+a*x)"
+    note: "Småting: tilfellet b = 0 nevnes ikke. Da faller de to fellespunktene sammen i x = 0, som er vendepunktet, og grafene både tangerer og krysser der. Sammenhengen 0 = 1/3 · 0 gjelder fortsatt."

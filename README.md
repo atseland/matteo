@@ -69,7 +69,7 @@ npm run dev
 
 Sign up at http://localhost:3000 and connect an AI account under Innstillinger.
 
-**What isn't in the repository.** The curriculum content is fetched from NDLA into the git-ignored `data/` (NDLA publishes it mostly under CC BY-SA 4.0). The transcribed national exams (Udir) and the teacher's lecture material used during development are not distributed, so a fresh setup has NDLA's content, exercises and its copies of the exams, but not the transcribed exams with their CAS-checked solutions; `kg:load` then leaves out the annotations of those exam tasks. Giac (GPL-3) is downloaded by `npm run cas:fetch` and isn't part of this repository.
+**What is and isn't in the repository.** The ten national R1 exams from Utdanningsdirektoratet (spring 2022 to autumn 2026) are included as transcribed Markdown in [`data/exams/r1-lk20/content`](data/exams/r1-lk20/content), with their figures redrawn as code and the CAS checks of NDLA's worked solutions in [`checks`](data/exams/r1-lk20/checks). NDLA's curriculum content is fetched into the git-ignored rest of `data/` by `npm run content:fetch` (NDLA publishes it mostly under CC BY-SA 4.0). The teacher's lecture material used during development is not distributed. Giac (GPL-3) is downloaded by `npm run cas:fetch` and isn't part of this repository.
 
 Before a change is done: `npm run typecheck`, `npm run lint`, `npm run test` and `npm run build` (the database tests run when Postgres is up). [`CLAUDE.md`](CLAUDE.md) has the project's rules for contributors and coding agents.
 
@@ -79,4 +79,4 @@ A working concept, not a product. The knowledge graph and its 1803 annotations w
 
 ## License
 
-[MIT](LICENSE) for the code in this repository. Content fetched from NDLA keeps its own licenses, and Giac is GPL-3.
+[MIT](LICENSE) for the code in this repository. The exam texts are Utdanningsdirektoratet's, content fetched from NDLA keeps its own licenses, and Giac is GPL-3.

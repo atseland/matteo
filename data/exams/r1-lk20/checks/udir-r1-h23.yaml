@@ -1,0 +1,248 @@
+exam: udir-r1-h23
+checked_by: claude-sonnet-5-5 med Giac
+units:
+  - unit: udir-r1-h23#del-1/oppgave-1
+    verdict: ok
+    answer: "f'(x) = 2x\\ln x + x = x(2\\ln x + 1)"
+    cas:
+      - "diff(x^2*ln(x),x) => 2*x*ln(x)+x^2/x"
+      - "factor(diff(x^2*ln(x),x)) => (2*ln(x)+1)*x"
+    note: ""
+
+  - unit: udir-r1-h23#del-1/oppgave-2
+    # Småting: LaTeX-feil i andre linje (\lg{10) = ... i stedet for \lg 10) = ...). Regningen er riktig.
+    verdict: ok
+    answer: "3\\lg 70 < 2\\ln \\mathrm{e}^3 = 6 < \\mathrm{e}^{3\\ln 2} = 8"
+    cas:
+      - "simplify(2*ln(e^3)) => 6"
+      - "evalf(3*log10(70),8) => 5.5352941"
+      - "simplify(e^(3*ln(2))) => 8"
+    note: ""
+
+  - unit: udir-r1-h23#del-1/oppgave-3/a
+    # Småting: konklusjonssetningen er ufullstendig («Siden BC er den korteste siden i trekanten.»).
+    verdict: ok
+    answer: "BC \\text{ er kortest: } |\\overrightarrow{BC}| = 5 < |\\overrightarrow{AB}| = \\sqrt{26} < |\\overrightarrow{AC}| = \\sqrt{73}"
+    cas:
+      - "[2-(-3),-2-(-1)] => [5,-1]"
+      - "[5-2,2-(-2)] => [3,4]"
+      - "[5-(-3),2-(-1)] => [8,3]"
+      - "norm([5,-1]) => sqrt(26)"
+      - "norm([3,4]) => 5"
+      - "norm([8,3]) => sqrt(73)"
+    note: ""
+
+  - unit: udir-r1-h23#del-1/oppgave-3/b
+    # Småting: AB·BC = 11 er ikke skalarproduktet for vinkel B (BA·BC = -11), men testen mot 0 blir den samme.
+    verdict: ok
+    answer: "\\text{Ingen vinkel er } 90^\\circ: \\; \\overrightarrow{AB}\\cdot\\overrightarrow{AC} = 37,\\; \\overrightarrow{BA}\\cdot\\overrightarrow{BC} = -11,\\; \\overrightarrow{CA}\\cdot\\overrightarrow{CB} = 36"
+    cas:
+      - "dot([5,-1],[8,3]) => 37"
+      - "dot([5,-1],[3,4]) => 11"
+      - "dot([-5,1],[3,4]) => -11"
+      - "dot([3,4],[8,3]) => 36"
+      - "dot([-8,-3],[-3,-4]) => 36"
+    note: ""
+
+  - unit: udir-r1-h23#del-1/oppgave-4/a
+    verdict: partial
+    answer: "\\text{Egil øker } a = 0, 1, 2, \\ldots \\text{ så lenge } \\frac{f(a+h)-f(a)}{h} < 0, \\text{ og tar første heltall der den ikke er negativ som } x\\text{-koordinat til bunnpunktet: } (3, -11)"
+    cas:
+      - "diff(2*x^2-9*x-2,x) => 4*x-9"
+      - "solve(4*x-9=0,x) => [9/4]"
+      - "subst(2*x^2-9*x-2,x=3) => -11"
+      - "python: Egils løkke med steg 1 => (3, -11), df = 3.002 ved stopp"
+    note: "Hovedideen (finne der den deriverte skifter fortegn fra minus til pluss) er riktig, men beskrivelsen er upresis. Programmet bruker en tilnærmet derivert (differanseforholdet med h = 0,001), ikke f'(a). Løkka stopper ved første heltall a der denne ikke lenger er negativ; den finner ikke en a der den deriverte er 0 (ved a = 3 er den ca. 3). a er dessuten x-koordinaten til det antatte ekstremalpunktet, ikke en «ekstremalverdi». Selve forklaringen kan bare vurderes ved lesing."
+
+  - unit: udir-r1-h23#del-1/oppgave-4/b
+    # Småting: forslaget gir ikke selve kodelinjen (a = a + 0.05), og y-koordinaten -97/8 oppgis ikke. At 0,05 treffer eksakt skyldes at 9/4 er et multiplum av 0,05 (opp til flyttallsavrunding).
+    verdict: ok
+    answer: "\\text{Bytt } a = a + 1 \\text{ med } a = a + 0{,}05. \\text{ Eksakt bunnpunkt: } \\left(\\tfrac{9}{4}, -\\tfrac{97}{8}\\right) = (2{,}25;\\, -12{,}125)"
+    cas:
+      - "solve(4*x-9=0,x) => [9/4]"
+      - "subst(2*x^2-9*x-2,x=9/4) => -97/8"
+      - "solve(4*a-9+2/1000<0,a) => [a<4499/2000]"
+      - "python: steg 0.1 => (2.3000000000000007, -12.12)"
+      - "python: steg 0.05 => (2.25, -12.125)"
+    note: ""
+
+  - unit: udir-r1-h23#del-2/oppgave-1/a
+    verdict: partial
+    answer: "\\text{Regresjon på } (t,\\, c - 2{,}5): \\; y = -2{,}5006 \\cdot 0{,}9881^t, \\text{ altså } c(t) \\approx 2{,}5 - 2{,}5 \\cdot 0{,}988^t. \\text{ Oppgavens } 0{,}99 \\text{ er en grov avrunding av grunntallet.}"
+    cas:
+      - "exponential_regression([0,10,20,30,40,50,60],[2.5,2.22,1.97,1.74,1.55,1.37,1.22]) => 0.988080566224,2.50061305644 (grunntall, koeffisient)"
+      - "evalf(2.5-2.5*0.99^10,4) => 0.239 (tabell: 0.28)"
+      - "evalf(2.5-2.5*0.99^30,4) => 0.6507 (tabell: 0.76)"
+      - "evalf(2.5-2.5*0.99^60,4) => 1.132 (tabell: 1.28)"
+      - "evalf(2.5-2.5006*0.9881^60,4) => 1.281 (tabell: 1.28)"
+    note: "Regresjonsresultatet -2,5006·0,9881^t og tillegget av 2,5 er riktig. NDLA sier at uttrykket er «det samme» som siste ledd i modellen, men det stemmer bare når 0,9881 avrundes til to desimaler (0,99). NDLA sammenligner heller ikke f med tabellverdiene. Modellen i oppgaven (samme tall i original-PDF-en) ligger systematisk under målingene, med opptil ca. 0,15 mmol/L (1,13 mot 1,28 ved t = 60, ca. 12 %). Dette burde vært nevnt. Om modellen er «god», er en vurdering."
+
+  - unit: udir-r1-h23#del-2/oppgave-1/b
+    # Småting: resultatet avhenger sterkt av avrundingen av grunntallet (med 0,9881 fås ca. 134 s). Oppgaven spør ut fra modellen med 0,99.
+    verdict: ok
+    answer: "t = \\frac{\\ln 0{,}2}{\\ln 0{,}99} \\approx 160{,}1 \\text{ s} \\; (\\text{ca. 2 min 40 s})"
+    cas:
+      - "fsolve(2.5-2.5*0.99^t=2,t=1) => 160.13772434"
+      - "evalf(ln(0.2)/ln(0.99),8) => 160.13772"
+      - "evalf(ln(0.2)/ln(0.9881),8) => 134.44056"
+    note: ""
+
+  - unit: udir-r1-h23#del-2/oppgave-1/c
+    # Småting: konklusjonssetningen mangler «per sekund».
+    verdict: ok
+    answer: "f'(t) < 0{,}001 \\text{ når } t > 320{,}8, \\text{ altså etter ca. 321 s}"
+    cas:
+      - "fsolve(-2.5*ln(0.99)*0.99^t=0.001,t=1) => 320.775029917"
+      - "evalf(-2.5*ln(0.99)*0.99^320,6) => 0.00100782"
+      - "evalf(-2.5*ln(0.99)*0.99^322,6) => 0.000987764"
+      - "evalf(ln(0.04)/ln(0.99),8) => 320.27545 (kontroll med f(t+1)-f(t) < 0.001, gir også 321 hele sekunder)"
+    note: ""
+
+  - unit: udir-r1-h23#del-2/oppgave-2/a
+    # Småting: argumentet sier ikke uttrykkelig at f(k) = 2k (lik grenseverdiene), eller at hver gren er et polynom og derfor kontinuerlig for x ≠ k. Begge deler er sanne.
+    verdict: ok
+    answer: "\\lim_{x\\to k^-} f(x) = \\lim_{x\\to k^+} f(x) = f(k) = 2k, \\text{ og grenene er polynomer, så } f \\text{ er kontinuerlig for alle } k"
+    cas:
+      - "limit(-x^2+(2+k)*x,x,k,-1) => 2*k"
+      - "limit(x^2+(2-k)*x,x,k,1) => 2*k"
+    note: ""
+
+  - unit: udir-r1-h23#del-2/oppgave-2/b
+    # Småting: notasjonen lim f'(k) skal være lim f'(x), og f'(x) bør ikke defineres for x ≥ k før deriverbarheten i k er avklart (bruk x > k).
+    verdict: ok
+    answer: "k = 0"
+    cas:
+      - "limit((-(k+h)^2+(2+k)*(k+h)-2*k)/h,h,0,-1) => -k+2"
+      - "limit(((k+h)^2+(2-k)*(k+h)-2*k)/h,h,0,1) => k+2"
+      - "solve(2-k=2+k,k) => [0]"
+    note: ""
+
+  - unit: udir-r1-h23#del-2/oppgave-2/c
+    # Småting: «den deriverte må være positiv for alle verdier av k» skal være «ikke-negativ for alle x». Det begrunnes ikke at f ikke kan være avtagende overalt (venstre gren går mot -∞ når x → -∞).
+    verdict: ok
+    answer: "k \\in [-2, 2]"
+    cas:
+      - "solve(diff(-x^2+(2+k)*x,x)=0,x) => [(k+2)/2]"
+      - "solve(diff(x^2+(2-k)*x,x)=0,x) => [(k-2)/2]"
+      - "solve([(k+2)/2>=k,k>=(k-2)/2],k) => [k>=-2 and k<=2]"
+    note: ""
+
+  - unit: udir-r1-h23#del-2/oppgave-3/a
+    verdict: ok
+    answer: "\\text{Usann. Moteksempel: } f(x) = x^3+x^2+x+1, \\; f'(x) = 3x^2+2x+1 > 0"
+    cas:
+      - "solve(diff(x^3+x^2+x+1,x)=0,x) => []"
+    note: ""
+
+  - unit: udir-r1-h23#del-2/oppgave-3/b
+    verdict: ok
+    answer: "\\text{Sann: } f(x) - (ax+b) \\text{ er et tredjegradspolynom og har alltid minst ett reelt nullpunkt (med fortegnsskifte)}"
+    cas: []
+    note: ""
+
+  - unit: udir-r1-h23#del-2/oppgave-3/c
+    verdict: ok
+    answer: "\\text{Sann: } f' \\text{ er et andregradspolynom symmetrisk om } x = 3, \\text{ så } f'(1) = f'(5)"
+    cas:
+      - "solve(diff(a*x^3+b*x^2+c*x+d,x,2)=0,x) => [-b/(3*a)] (x = 3 gir b = -9a)"
+      - "normal(subst(diff(a*x^3-9*a*x^2+c*x+d,x),x=1)-subst(diff(a*x^3-9*a*x^2+c*x+d,x),x=5)) => 0"
+    note: ""
+
+  - unit: udir-r1-h23#del-2/oppgave-4/a
+    # Småting: «Areal sideplater: s·h» er arealet av én sideplate; totalarealet er riktig.
+    verdict: ok
+    answer: "h = \\tfrac{19}{4} \\text{ dm}, \\; V = \\tfrac{475}{4} \\text{ dm}^3 = 118{,}75 \\text{ dm}^3"
+    cas:
+      - "solve(5^2+4*5*h=120,h) => [19/4]"
+      - "5^2*19/4 => 475/4=118.75"
+    note: ""
+
+  - unit: udir-r1-h23#del-2/oppgave-4/b
+    verdict: error
+    answer: "V_{\\max} = 40\\sqrt{10} \\text{ dm}^3 \\approx 126{,}5 \\text{ dm}^3, \\text{ når } s = 2\\sqrt{10} \\approx 6{,}32 \\text{ dm og } h = \\sqrt{10} \\approx 3{,}16 \\text{ dm}"
+    cas:
+      - "solve(s^2+4*s*h=120,h) => [-(s^2-120)/(4*s)]"
+      - "solve(diff((120*s-s^3)/4,s)=0,s) => [-2*sqrt(10),2*sqrt(10)]"
+      - "normal(subst((120*s-s^3)/4,s=2*sqrt(10))) => 40*sqrt(10)"
+      - "evalf(40*sqrt(10),8) => 126.49111"
+      - "diff((120*s-s^3)/4,s,2) => -3*s/2 (negativ for s > 0, altså maksimum)"
+      - "normal((120-40)/(4*2*sqrt(10))) => sqrt(10)"
+    note: "Konklusjonssetningen er feil: «Det maksimale volumet kassen kan få, er når sidekantene er 40√10 dm³». 40√10 dm³ er det maksimale volumet, ikke en sidekant. Sidekanten i bunnen er 2√10 dm og høyden √10 dm. Volumet 126,5 liter og utregningen ellers er riktig. Småting: V(s) = (120s - s³)/4 er riktig, men teksten skriver f'(x) = 0 for V'(s) = 0, og definisjonsområdet 0 < s < √120 nevnes ikke."
+
+  - unit: udir-r1-h23#del-2/oppgave-4/c
+    # Småting: sidekanten s = 2·∛20 ≈ 5,43 dm og høyden ≈ 2,71 dm står bare i CAS-bildet. Kravet A ≤ 120 dm² er oppfylt.
+    verdict: ok
+    answer: "A_{\\min} = 12 \\cdot 20^{2/3} \\approx 88{,}4 \\text{ dm}^2, \\text{ når } s = 2\\sqrt[3]{20} \\approx 5{,}43 \\text{ dm}"
+    cas:
+      - "solve(diff(s^2+320/s,s)=0,s) => [2*20^(1/3)]"
+      - "evalf(12*20^(2/3),8) => 88.416756"
+      - "evalf(2*20^(1/3),8) => 5.4288352"
+      - "subst(diff(s^2+320/s,s,2),s=2*20^(1/3)) => 6.0 (minimum)"
+      - "evalf(80/(2*20^(1/3))^2,8) => 2.7144176"
+    note: ""
+
+  - unit: udir-r1-h23#del-2/oppgave-5/a
+    verdict: ok
+    answer: "|\\vec{v}(0)| = |[-16, -10]| = 2\\sqrt{89} \\approx 18{,}87 \\text{ m/s}"
+    cas:
+      - "diff([8*(e^(-t)-t),5*(e^(-t)-t)],t) => [8*(-exp(-t)-1),5*(-exp(-t)-1)]"
+      - "subst(diff([8*(e^(-t)-t),5*(e^(-t)-t)],t),t=0) => [-16,-10]"
+      - "norm([-16,-10]) => 2*sqrt(89)=18.8679622641"
+    note: ""
+
+  - unit: udir-r1-h23#del-2/oppgave-5/b
+    # Småting: «minkende tallverdier» skal være «minkende verdier» (tallverdien avtar først og øker så). NDLA ser bort fra de avrundede hjørnene; treffpunktet (-24, -15) ligger etter figuren på den rette langsiden (hjørneradius ca. 4,5 m i tegningen), så det påvirker ikke svaret. x = -24 ved treff nevnes ikke.
+    verdict: ok
+    answer: "t \\approx 3{,}05 \\text{ s (pucken treffer langsiden } y = -15 \\text{ i } (-24, -15))"
+    cas:
+      - "subst([8*(e^(-t)-t),5*(e^(-t)-t)],t=0) => [8,5]"
+      - "fsolve(5*(e^(-t)-t)=-15,t=1) => 3.04747849102"
+      - "fsolve(8*(e^(-t)-t)=-30,t=1) => 3.77298339242"
+      - "evalf(subst(8*(e^(-t)-t),t=3.0475),8) => -24.00018"
+    note: ""
+
+  - unit: udir-r1-h23#del-2/oppgave-5/c
+    # Småting: det vises ikke at avstanden aldri blir liten; minste avstand mellom puck og spiller er ca. 6,6 m ved t ≈ 1,81 s.
+    verdict: ok
+    answer: "\\text{Banene krysser i ca. } (-10{,}5;\\, -6{,}5), \\text{ men pucken er der ved } t \\approx 1{,}53 \\text{ s og spilleren ved } t = \\tfrac{178}{71} \\approx 2{,}51 \\text{ s, så spilleren treffes ikke}"
+    cas:
+      - "solve([8*u=-18+3*s,5*u=11-7*s],[u,s]) => [[-93/71,178/71]]"
+      - "fsolve(e^(-t)-t=-93/71,t=1) => 1.52703730307"
+      - "fsolve([8*(e^(-t)-t)=-18+3*s,5*(e^(-t)-t)=11-7*s],[t,s],[1,1]) => [1.52703730307,2.50704225352]"
+      - "evalf([-18+3*178/71,11-7*178/71],6) => [-10.4789,-6.5493]"
+      - "fsolve(diff((8*(e^(-t)-t)+18-3*t)^2+(5*(e^(-t)-t)-11+7*t)^2,t)=0,t=1.8) => 1.81244842468 (avstand der ca. 6.59 m)"
+    note: ""
+
+  - unit: udir-r1-h23#del-2/oppgave-6/a
+    verdict: ok
+    answer: "c = 2"
+    cas:
+      - "solve(diff(x^2+3*x+1,x)=((3^2+3*3+1)-(1+3+1))/(3-1),x) => [2]"
+    note: ""
+
+  - unit: udir-r1-h23#del-2/oppgave-6/b
+    # Småting, men verdt å rette: teksten sier h = 0.001, koden har h = 0.0001. Med h = 0.001 stopper løkka ikke for f.eks. a = 1, b = 4 (testet med grense på 2 000 000 runder). a og b er hardkodet, og løkka stopper heller ikke hvis a > b. Innrykkene i koden er borte i tabellgjengivelsen.
+    verdict: ok
+    answer: "\\text{Programmet (med } h = 0{,}0001) \\text{ finner } c \\text{ der } f'(c) \\approx \\frac{f(b)-f(a)}{b-a}; \\text{ for } a = 1, b = 3 \\text{ gir det } c = 2{,}00"
+    cas:
+      - "solve(2*x+3=(b^2+3*b+1-(a^2+3*a+1))/(b-a),x) => [(a+b)/2]"
+      - "python: NDLAs program, h=0.0001, a=1, b=3 => c = 2.00"
+      - "python: h=0.001, a=1, b=4 => ingen terminering innen 2 000 000 runder"
+    note: ""
+
+  - unit: udir-r1-h23#del-2/oppgave-6/c
+    verdict: ok
+    answer: "c = \\frac{a+b}{2}"
+    cas:
+      - "solve(2*x+3=(b^2+3*b+1-(a^2+3*a+1))/(b-a),x) => [(a+b)/2]"
+      - "python: NDLAs program (h=0.0001) for (1,3), (1,4), (1,5), (1,6), (4,10), (10,20) => 2.00, 2.50, 3.00, 3.50, 7.00, 15.00"
+    note: ""
+
+  - unit: udir-r1-h23#del-2/oppgave-6/d
+    # Småting: i CAS-løsningen brukes c både som konstantledd i g og som den ukjente. Konstantleddet faller bort, så svaret blir riktig, men notasjonen er forvirrende.
+    verdict: ok
+    answer: "\\text{Riktig: for } g(x) = px^2+qx+r \\; (p \\neq 0) \\text{ er } c = \\frac{2+8}{2} = 5"
+    cas:
+      - "solve(2*p*x+q=((p*b^2+q*b+r)-(p*a^2+q*a+r))/(b-a),x) => [(a+b)/2]"
+      - "solve(2*a*c+b=((a*8^2+b*8+c)-(a*2^2+b*2+c))/(8-2),c) => [60*a/(12*a)] (= 5)"
+    note: ""

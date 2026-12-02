@@ -44,8 +44,21 @@ next-env.d.ts
 # Supabase
 .supabase/
 
-# Local source material (may be copyrighted) and data generated from it
-data/
+# Local source material and data generated from it. NDLA's content is fetched (npm run content:fetch); the
+# transcribed R1 exams from Udir may be published, so their text, CAS checks and figure code are in git, but not the
+# source PDFs, page images, extracted images or the working files.
+data/*
+!data/exams/
+data/exams/*
+!data/exams/r1-lk20/
+data/exams/r1-lk20/*
+!data/exams/r1-lk20/content/
+!data/exams/r1-lk20/checks/
+data/exams/r1-lk20/checks/*.input.md
+!data/exams/r1-lk20/figures/
+data/exams/r1-lk20/figures/*
+!data/exams/r1-lk20/figures/*.py
+!data/exams/r1-lk20/figures/*.svg
 
 # Local model cache (embeddings)
 .cache/
