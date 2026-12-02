@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { query } from "@/lib/db";
 import { createTestUser, hasDatabase } from "@/test/db";
-import { createDemoModels, DEMO_DAILY_LIMIT, DEMO_PROVIDER_ID, demoEnabled, takeDemoAnswer } from "./demo";
+import { createDemoModels, DEMO_DAILY_LIMIT, DEMO_PROVIDER_ID, DEMO_TOTAL_DAILY_LIMIT, demoEnabled, takeDemoAnswer } from "./demo";
 
 describe("demo tutor", () => {
   afterEach(() => vi.unstubAllEnvs());
@@ -33,12 +33,13 @@ describe.skipIf(!hasDatabase)("demo tutor's daily answers (Postgres)", () => {
   let bob: Awaited<ReturnType<typeof createTestUser>>;
 
   beforeAll(async () => {
+    await query("DELETE FROM rate_limits WHERE key = 'demo:everyone'");
     alice = await createTestUser();
     bob = await createTestUser();
   });
 
   afterAll(async () => {
-    await query("DELETE FROM rate_limits WHERE key = ANY($1)", [[`demo:${alice.id}`, `demo:${bob.id}`]]);
+    await query("DELETE FROM rate_limits WHERE key = ANY($1)", [[`demo:${alice.id}`, `demo:${bob.id}`, "demo:everyone"]]);
     await alice.cleanup();
     await bob.cleanup();
   });
@@ -48,5 +49,10 @@ describe.skipIf(!hasDatabase)("demo tutor's daily answers (Postgres)", () => {
     expect((await takeDemoAnswer(alice.id)).allowed).toBe(false);
     // Alice using up her answers leaves Bob's alone.
     expect((await takeDemoAnswer(bob.id)).allowed).toBe(true);
+  });
+
+  it("stops everyone's demo answers once the day's total is used, whoever signed up", async () => {
+    await query("UPDATE rate_limits SET count = $1 WHERE key = 'demo:everyone'", [DEMO_TOTAL_DAILY_LIMIT]);
+    expect(await takeDemoAnswer(bob.id)).toMatchObject({ allowed: false, scope: "everyone" });
   });
 });

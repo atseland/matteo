@@ -173,7 +173,9 @@ export async function POST(request: Request) {
     if (!allowance.allowed) {
       return rateLimited(
         allowance.retryAfterSeconds,
-        "Du har brukt dagens svar i demoen. Logg inn med ChatGPT under Innstillinger for å fortsette, eller kom tilbake i morgen."
+        allowance.scope === "everyone"
+          ? "Demoen har brukt opp dagens svar for alle. Logg inn med ChatGPT under Innstillinger for å fortsette, eller kom tilbake i morgen."
+          : "Du har brukt dagens svar i demoen. Logg inn med ChatGPT under Innstillinger for å fortsette, eller kom tilbake i morgen."
       );
     }
   }
