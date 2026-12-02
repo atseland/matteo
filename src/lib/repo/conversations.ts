@@ -13,11 +13,15 @@ export type Conversation = {
   updated_at: string;
 };
 
+/** Content an answer was grounded in: a unit of an NDLA page or an exam (see src/lib/rag/retrieve.ts). */
 export type MessageSource = {
   id: string;
-  chapter: string;
-  topic: string;
-  content_type: string;
+  /** "Kjerneregelen › Eksempel 1" */
+  title: string;
+  /** "teori", "eksempel", "oppgave" or "eksamensoppgave". */
+  kind: string;
+  /** The page on NDLA, when the unit has one. */
+  url: string | null;
 };
 
 export type StoredMessage = {

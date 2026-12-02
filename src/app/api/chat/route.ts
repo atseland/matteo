@@ -6,8 +6,8 @@ import { createUserModels, getProviderOption, resolveChatModel } from "@/lib/ai/
 import { runTutorTurn } from "@/lib/ai/tutor-turn";
 import { AI_NOT_CONNECTED, type ChatUIMessage } from "@/lib/chat-types";
 import { getUser, jsonError, rateLimited, readJsonWithLimit } from "@/lib/http";
-import { assembleContext } from "@/lib/rag/context";
-import { hybridSearch } from "@/lib/rag/search";
+import { assembleContext, ROLE_LABELS, unitTitle, type Retrieved } from "@/lib/rag/context";
+import { retrieve } from "@/lib/rag/retrieve";
 import { checkRateLimit } from "@/lib/rate-limit";
 import {
   getConversation,
@@ -22,6 +22,18 @@ import { sanitizeText, validateMessageLength } from "@/lib/validation";
 const CHAT_RATE_LIMIT = Number(process.env.CHAT_RATE_LIMIT ?? "60");
 const IMAGE_ONLY_PROMPT = "Analyser dette matematiske arbeidet.";
 const MAX_BODY_BYTES = 64 * 1024;
+
+const NOTHING_FOUND: Retrieved = { units: [], concepts: [], videos: [] };
+
+/** The tutor can answer without curriculum context, so a failing search shouldn't fail the answer. */
+async function retrieveSafely(text: string): Promise<Retrieved> {
+  try {
+    return await retrieve(text);
+  } catch (error) {
+    console.error("[chat] retrieval failed:", error);
+    return NOTHING_FOUND;
+  }
+}
 
 const partSchema = z.looseObject({
   type: z.string(),
@@ -108,15 +120,15 @@ export async function POST(request: Request) {
     role: m.role,
     content: m.content,
   }));
-  const chunks = userText ? await hybridSearch(userText, 5) : [];
-  const { system, messages } = assembleContext(chunks, history, {
+  const retrieved = userText ? await retrieveSafely(userText) : NOTHING_FOUND;
+  const { system, messages } = assembleContext(retrieved, history, {
     mode: image ? "image" : "text",
   });
-  const sources = chunks.map((c) => ({
-    id: c.id,
-    chapter: c.chapter,
-    topic: c.topic,
-    content_type: c.content_type,
+  const sources = retrieved.units.map((u) => ({
+    id: u.id,
+    title: unitTitle(u),
+    kind: ROLE_LABELS[u.role],
+    url: u.sourceUrl,
   }));
   const providerName = getProviderOption(model.provider)?.name ?? model.provider;
   const modelLabel = `${model.provider}/${model.id}`;

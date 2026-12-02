@@ -1,9 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // Loaded from node_modules at runtime instead of bundled: native ONNX bindings,
-  // and pi-ai, which lazy-loads provider SDKs with dynamic imports.
-  serverExternalPackages: ["@huggingface/transformers", "onnxruntime-node", "@earendil-works/pi-ai"],
+  // Loaded from node_modules at runtime instead of bundled: pi-ai lazy-loads provider SDKs with dynamic imports.
+  serverExternalPackages: ["@earendil-works/pi-ai"],
   async headers() {
     return [
       {

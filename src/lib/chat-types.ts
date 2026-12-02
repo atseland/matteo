@@ -5,7 +5,7 @@ import type { MessageSource } from "@/lib/repo/conversations";
 export type ChatUIMessage = UIMessage<
   unknown,
   {
-    /** Retrieved curriculum chunks the answer is grounded in. */
+    /** Content units the answer is grounded in. */
     sources: MessageSource[];
     /** Model that answered, as "provider/model-id". */
     model: string;

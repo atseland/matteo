@@ -1,4 +1,4 @@
-import type { SearchResult } from "./search";
+import type { RetrievedConcept, RetrievedUnit, RetrievedVideo } from "./retrieve";
 
 export type Message = {
   role: "user" | "assistant";
@@ -33,44 +33,113 @@ ${SHARED_RULES}
 - Hvis du ikke kan lese bildet tydelig, si det og be eleven prøve igjen med et tydeligere bilde.
 - Bruk fagstoffet under når det er relevant.`;
 
-/** Render retrieved chunks as a numbered context block for the system prompt. */
-export function formatContext(chunks: SearchResult[]): string {
-  return chunks
-    .map((chunk, i) => {
-      const meta = [
-        `[${i + 1}] ${chunk.chapter}: ${chunk.topic}`,
-        `Type: ${chunk.content_type}`,
-        chunk.exam_metadata ? `Eksamen: ${JSON.stringify(chunk.exam_metadata)}` : null,
-      ]
-        .filter(Boolean)
-        .join(" | ");
-      return `--- ${meta} ---\n${chunk.content}`;
+export type Retrieved = { units: RetrievedUnit[]; concepts: RetrievedConcept[]; videos: RetrievedVideo[] };
+
+const UNIT_CHARS = 2500;
+
+export const ROLE_LABELS: Record<RetrievedUnit["role"], string> = {
+  explains: "teori",
+  example: "eksempel",
+  exercise: "oppgave",
+  exam: "eksamensoppgave",
+};
+
+const STATUS_LABELS: Record<string, string> = {
+  must: "må kunne",
+  nice: "kjekt å kunne",
+  lookup: "kan slås opp",
+  aware: "verdt å vite at finnes",
+};
+
+const KIND_LABELS: Record<RetrievedConcept["kind"], string> = {
+  concept: "begrep",
+  rule: "regel",
+  method: "metode",
+  misconception: "typisk feil",
+};
+
+/** "r1-v24" -> "våren 2024". */
+function sitting(key: string | null): string {
+  const m = key?.match(/^r1-([hv])(\d{2})$/);
+  return m ? `${m[1] === "v" ? "våren" : "høsten"} 20${m[2]}` : "";
+}
+
+function unitLabel(unit: RetrievedUnit): string {
+  if (unit.role !== "exam" || !unit.exam) return ROLE_LABELS[unit.role];
+  const aids = unit.exam.aids === null ? "" : unit.exam.aids ? ", med hjelpemidler" : ", uten hjelpemidler";
+  return `eksamensoppgave ${sitting(unit.exam.sitting)}${aids}`.replace("  ", " ");
+}
+
+/** Title shown for a unit, and used by the tutor to cite it: "Kjerneregelen › Eksempel 1". */
+export function unitTitle(unit: Pick<RetrievedUnit, "docTitle" | "headings">): string {
+  // A page's first heading often repeats its title.
+  return [unit.docTitle, ...unit.headings].filter((part, i, all) => part && part !== all[i - 1]).join(" › ");
+}
+
+/** The concepts a question is about, with what the tutor needs to explain and diagnose: meaning, layers, errors. */
+export function formatConcepts(concepts: RetrievedConcept[]): string {
+  return concepts
+    .map((c) => {
+      const lines = [`• ${c.label} (${[KIND_LABELS[c.kind], c.status ? STATUS_LABELS[c.status] : null].filter(Boolean).join(", ")})`];
+      if (c.summary) lines.push(`  ${c.summary}`);
+      if (c.anchor) lines.push(`  Bærende betydning: ${c.anchor}`);
+      if (c.keyDistinction) lines.push(`  Hold fast ved: ${c.keyDistinction}`);
+      if (c.prerequisites.length) lines.push(`  Bygger på: ${c.prerequisites.map((p) => p.label).join(", ")}`);
+      for (const m of c.misconceptions) lines.push(`  Typisk feil: ${m.label}. ${m.summary ?? ""}`.trimEnd());
+      return lines.join("\n");
+    })
+    .join("\n");
+}
+
+/** Retrieved units as a numbered block: where each comes from and what the student sees in it. */
+export function formatUnits(units: RetrievedUnit[]): string {
+  return units
+    .map((u, i) => {
+      const text = u.context.length > UNIT_CHARS ? `${u.context.slice(0, UNIT_CHARS)} …` : u.context;
+      return `--- [${i + 1}] ${unitTitle(u)} (${unitLabel(u)}) ---\n${text}`;
     })
     .join("\n\n");
 }
 
+function formatVideos(videos: RetrievedVideo[]): string {
+  return videos.map((v) => `- ${v.title} (fra «${v.page}»): ${v.url}`).join("\n");
+}
+
 /**
- * Assemble the prompt: system prompt with retrieved chunks, plus the most
- * recent conversation history.
+ * Assemble the prompt: system prompt with what retrieval found (concepts from the curriculum graph, units of
+ * content, videos), plus the most recent conversation history.
  */
 export function assembleContext(
-  chunks: SearchResult[],
+  retrieved: Retrieved,
   conversationHistory: Message[],
   options: { maxHistoryMessages?: number; mode?: "text" | "image" } = {}
 ): { system: string; messages: Message[] } {
   const { maxHistoryMessages = 10, mode = "text" } = options;
   const basePrompt = mode === "image" ? IMAGE_SYSTEM_PROMPT : TEXT_SYSTEM_PROMPT;
+  const { units, concepts, videos } = retrieved;
 
-  // Citations only when there is something to cite; otherwise models invent chapter references.
-  const context = formatContext(chunks);
-  const system = context
-    ? `${basePrompt}
-- Oppgi kilder etter svaret i formatet [Kap X: Tema], bare fra fagstoffet under.
+  const parts = [basePrompt];
+  if (concepts.length) {
+    parts.push(`- Begrepene under er fra pensumgrafen for R1. Bruk den bærende betydningen til å forankre forklaringen, og vær presis der det står «Hold fast ved».
+- Står eleven fast, sjekk det begrepet bygger på («Bygger på»), nærmeste lag først.
+- «Typisk feil» er hypoteser du sjekker mot det eleven faktisk har skrevet. Ikke anta at eleven gjør dem.
+
+BEGREPER SPØRSMÅLET HANDLER OM:
+${formatConcepts(concepts)}`);
+  }
+  if (units.length) {
+    parts.push(`- Henvis til fagstoffet med tittelen i hakeparentes, for eksempel [Kjerneregelen › Eksempel 1], og bare til fagstoffet under. Oppgaver og eksamensoppgaver under er for at du skal kjenne dem igjen eller foreslå dem til øving. Løs dem ikke for eleven.
 
 FAGSTOFF (kontekst):
-${context}`
-    : `${basePrompt}
-- Det finnes ikke noe fagstoff for dette spørsmålet. Ikke oppgi kilder eller kapitler.`;
+${formatUnits(units)}`);
+  } else {
+    parts.push("- Det finnes ikke noe fagstoff for dette spørsmålet. Ikke oppgi kilder eller kapitler.");
+  }
+  if (videos.length) {
+    parts.push(`VIDEOER fra NDLA (kan anbefales med lenken når en forklaring på video vil hjelpe):
+${formatVideos(videos)}`);
+  }
+  const system = parts.join("\n\n");
 
   // Providers expect the conversation to open with a user turn.
   const messages = conversationHistory.slice(-maxHistoryMessages);

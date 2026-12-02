@@ -1,0 +1,711 @@
+# Retrieval eval for R1. Each query is something a student working alone at home might type. relevant: unit ids;
+# 2 = answers or directly shows what the student needs, 1 = useful but secondary.
+#
+# Written from the content units alone (data/ndla/r1, data/exams/r1-lk20), without running any search system,
+# so it can be used to compare embedding/reranker models and to test whether the concept graph helps.
+#
+# kind:
+#   concept        what does X mean / why
+#   method         how do I do X
+#   exercise       find me a task (NDLA exercise or exam) about X
+#   misconception  the student states an error or confusion
+#   exam           the student pastes task text from an exam or exercise page; the target is that unit at 2,
+#                  the theory behind it at 1
+#
+# Relevance lists for exercise queries are complete for the narrow request as phrased, not for the whole topic.
+queries:
+
+  # ---------------------------------------------------------------- concept
+
+  - id: q01
+    query: "hva betyr det at en funksjon er kontinuerlig"
+    kind: concept
+    relevant:
+      ndla-26617#oppsummering: 2
+      ndla-26617#kontinuitet-i-punkter: 2
+      ndla-26617#kontinuerlige-funksjoner: 2
+      ndla-26617#kontinuitet-og-diskontinuitet: 1
+      ndla-26617#kontinuitet-i-et-intervall: 1
+      ndla-26617#intro: 1
+
+  - id: q02
+    query: "hva er egentlig en grenseverdi? skjønner ikke hva lim betyr"
+    kind: concept
+    relevant:
+      ndla-26478#presis-definisjon-av-grenseverdi: 2
+      ndla-26478#utforsking-av-grenseverdier: 2
+      ndla-26478#intro: 1
+      ndla-26478#utforsking-av-grenseverdier/oppgave: 1
+      ndla-29871#intro: 1
+
+  - id: q03
+    query: "hva er en asymptote"
+    kind: concept
+    relevant:
+      ndla-26488#vertikal-asymptote/definisjon-av-vertikal-asymptote: 2
+      ndla-26490#horisontal-asymptote: 2
+      ndla-26969#asymptoter/vertikal-asymptote: 1
+      ndla-26969#asymptoter/horisontal-asymptote: 1
+      ndla-26488#intro: 1
+      ndla-26490#asymptotefunksjon: 1
+
+  - id: q04
+    query: "hva er den deriverte egentlig, hva betyr f'(x) i praksis"
+    kind: concept
+    relevant:
+      ndla-26644#den-deriverte: 2
+      ndla-26644#momentan-vekstfart-uten-hjelpemidler: 2
+      ndla-26644#intro: 1
+      ndla-26651#innledning: 1
+      ndla-26644#momentan-vekstfart-uten-hjelpemidler/prov-selv: 1
+
+  - id: q05
+    query: "hva betyr deriverbar i et punkt"
+    kind: concept
+    relevant:
+      ndla-26654#deriverbarhet: 2
+      ndla-26654#det-forste-kravet-for-deriverbarhet: 2
+      ndla-26654#det-andre-kravet-for-deriverbarhet: 2
+      ndla-26654#hvordan-forholder-vi-oss-til-disse-to-kravene-om-deriverbarhet: 1
+      ndla-26654#deriverbare-funksjoner-er-kontinuerlige/deriverbarhet-i-et-punkt: 1
+      ndla-26654#intro: 1
+
+  - id: q06
+    query: "hva er et vendepunkt og hva betyr at grafen vender den hule siden opp"
+    kind: concept
+    relevant:
+      ndla-26884#krumningsforhold-og-vendepunkter/vendepunkt: 2
+      ndla-26884#krumningsforhold-og-vendepunkter/definisjon-av-vendepunkt: 2
+      ndla-26884#krumningsforhold-og-vendepunkter/krumningsforhold: 2
+      ndla-26884#krumningsforhold-og-vendepunkter: 1
+      ndla-38596#eksempelfunksjon/flere-begreper: 1
+
+  - id: q07
+    query: "omvendt funksjon hva er det"
+    kind: concept
+    relevant:
+      ndla-26995#hva-er-en-omvendt-funksjon: 2
+      ndla-27014#formell-definisjon-av-omvendte-funksjoner: 2
+      ndla-26995#intro: 1
+      ndla-26995#symmetri-i-omvendte-funksjoner: 1
+      ndla-26995#eksponential-og-logaritmefunksjonen: 1
+
+  - id: q08
+    query: "hva betyr at en funksjon er en-entydig"
+    kind: concept
+    relevant:
+      ndla-27014#definisjon: 2
+      ndla-27014#entydighet-og-en-entydighet: 2
+      ndla-27014#utforskende-eksempel: 1
+      ndla-27014#intro: 1
+      ndla-31554#intro: 1
+
+  - id: q09
+    query: "hva er forskjellen på ln og lg"
+    kind: concept
+    relevant:
+      ndla-26426#den-naturlige-logaritmen/definisjon: 2
+      ndla-26426#briggske-logaritmer/definisjon: 2
+      ndla-26426#den-naturlige-logaritmen: 1
+      ndla-26426#andre-logaritmer: 1
+      ndla-26426#briggske-logaritmer: 1
+
+  - id: q10
+    query: "hva er en vektor"
+    kind: concept
+    relevant:
+      ndla-27703#hva-er-en-vektor: 2
+      ndla-27703#intro: 2
+      ndla-27703#lengden-av-en-vektor: 1
+      ndla-29409#intro: 1
+
+  - id: q11
+    query: "hva er prikkprodukt / skalarprodukt"
+    kind: concept
+    relevant:
+      ndla-27717#hva-er-skalarprodukt: 2
+      ndla-27717#hva-er-skalarprodukt/definisjon: 2
+      ndla-27762#formel-for-skalarpodukt-for-vektorer-pa-koordinatform: 1
+      ndla-27717#intro: 1
+      ndla-27717#regneregler-for-skalarproduktet: 1
+
+  - id: q12
+    query: "parameterfremstilling hva er det og hva er t"
+    kind: concept
+    relevant:
+      ndla-27867#parameterframstilling: 2
+      ndla-27867#generell-kurve: 2
+      ndla-27867#intro: 1
+      ndla-27867#hvordan-framstiller-vi-kurven/ved-papir-og-blyant: 1
+
+  - id: q13
+    query: "hva er logistisk vekst og hva betyr bæreevne"
+    kind: concept
+    relevant:
+      ndla-27618#logistisk-vekst-generelt: 2
+      ndla-27618#logistisk-vekst-generelt/sporsmal: 2
+      ndla-27618#intro: 1
+      ndla-27618#logistisk-vekst-av-en-orretbestand-i-et-vann-etter-kalking: 1
+      ndla-27615#videre-utvikling-av-orretbestanden: 1
+
+  - id: q14
+    query: "funksjon med delt forskrift, hva er det"
+    kind: concept
+    relevant:
+      ndla-26635#funksjoner-med-delt-forskrift: 2
+      ndla-26635#intro: 2
+      ndla-26635#funksjoner-med-delt-forskrift/eksempel-1: 1
+      ndla-26635#funksjoner-med-delt-forskrift/eksempel-2: 1
+
+  - id: q15
+    query: "hva betyr x->a minus og x->a pluss, venstre og høyre grenseverdi"
+    kind: concept
+    relevant:
+      ndla-26635#ensidige-grenseverdier: 2
+      ndla-26635#ensidige-grenseverdier/oppsummering: 2
+      ndla-26635#ensidige-grenseverdier/eksempel: 1
+
+  - id: q16
+    query: "forskjell på toppunkt og absolutt maksimum?"
+    kind: concept
+    relevant:
+      ndla-38596#intro: 2
+      ndla-38596#eksempelfunksjon/de-mest-grunnleggende-begrepene: 2
+      ndla-38596#eksempelfunksjon/beskrivelse-av-figuren: 2
+      ndla-38596#eksempelfunksjon: 1
+
+  - id: q17
+    query: "numerisk derivasjon hva er det, hvorfor bruker man en liten h"
+    kind: concept
+    relevant:
+      ndla-26548#intro: 2
+      ndla-26548#numerisk-derivasjon-i-python: 2
+      ndla-26548#numerisk-metode-med-cas-i-geogebra: 1
+      ndla-26548#numerisk-derivasjon-i-python/algoritme: 1
+
+  - id: q18
+    query: "hva er en posisjonsvektor"
+    kind: concept
+    relevant:
+      ndla-27754#posisjonsvektor: 2
+      ndla-27754#intro: 2
+      ndla-27754#a-finne-vektoren-mellom-to-punkter: 1
+      ndla-29994#intro: 1
+
+  - id: q19
+    query: "hva betyr det nar eksponenten er en brøk, er x^(1/2) det samme som roten av x"
+    kind: concept
+    relevant:
+      ndla-26407#nar-eksponenten-er-en-brok: 2
+      ndla-26407#intro: 1
+      ndla-26407#nar-eksponenten-er-en-brok/eksempel: 1
+      ndla-26406#ikke-bare-kvadratrot: 1
+      ndla-26405#hva-er-kvadratrot: 1
+
+  # ---------------------------------------------------------------- method
+
+  - id: q20
+    query: "hvordan deriverer jeg (3x+1)^5"
+    kind: method
+    relevant:
+      ndla-26804#kjerneregelen: 2
+      ndla-26804#kjerneregelen/eksempel-1: 2
+      ndla-26804#derivasjon-av-sammensatte-funksjoner: 1
+      ndla-26804#intro: 1
+      ndla-32147#kjerneregelen: 1
+      ndla-26830#intro: 1
+
+  - id: q21
+    query: "hvordan finner jeg vendepunktet"
+    kind: method
+    relevant:
+      ndla-26884#krumningsforhold-og-vendepunkter/vendepunkt: 2
+      ndla-26884#krumningsforhold-og-vendepunkter/krumningsforhold: 2
+      ndla-26884#krumningsforhold-og-vendepunkter/definisjon-av-vendepunkt: 1
+      ndla-26969#krumningsforhold-og-vendepunkter: 1
+      ndla-26975#krumningsforhold-og-vendepunkter: 1
+
+  - id: q22
+    query: "hvordan løser jeg 2^x = 10 nar x er i eksponenten"
+    kind: method
+    relevant:
+      ndla-26443#hva-er-en-eksponentiallikning: 2
+      ndla-26443#hva-er-en-eksponentiallikning/eksempel-1: 2
+      ndla-26443#intro: 1
+      ndla-26443#hva-er-en-eksponentiallikning/eksempel-5: 1
+      ndla-26451#intro: 1
+
+  - id: q23
+    query: "hvordan finne likningen for tangenten i et punkt på grafen"
+    kind: method
+    relevant:
+      ndla-26828#tangentlikning: 2
+      ndla-26828#intro: 2
+      ndla-26828#tangentlikning-med-geogebra: 1
+      ndla-26828#tangentlikning/utforsking: 1
+      ndla-26884#vendetangent: 1
+
+  - id: q24
+    query: "hvordan finner man horisontal asymptote uten hjelpemidler"
+    kind: method
+    relevant:
+      ndla-26490#horisontal-asymptote: 2
+      ndla-26490#horisontal-asymptote/eksempel-1: 2
+      ndla-26490#horisontal-asymptote/eksempel-2: 1
+      ndla-26969#asymptoter/horisontal-asymptote: 1
+      ndla-26487#eksempel: 1
+      ndla-26487#definisjon-av-grenseverdi-nar-x-gar-mot-uendelig: 1
+
+  - id: q25
+    query: "grenseverdi der jeg far 0/0 når jeg setter inn, hva gjør jeg da"
+    kind: method
+    relevant:
+      ndla-26484#grenseverdien-til-en-rasjonal-funksjon/3-grenseverdi-for-en-brok-der-bade-telleren-og-nevneren-gar-mot-null: 2
+      ndla-26484#grenseverdien-til-en-rasjonal-funksjon/eksempel-2: 2
+      ndla-26484#grenseverdien-til-en-rasjonal-funksjon/eksempel-3: 1
+      ndla-26478#utforsking-av-grenseverdier: 1
+
+  - id: q26
+    query: "hvordan deriverer man en brøk"
+    kind: method
+    relevant:
+      ndla-26787#brokregelen-for-derivasjon: 2
+      ndla-26787#eksempel-1: 1
+      ndla-26787#eksempel-2: 1
+      ndla-26787#intro: 1
+      ndla-26830#intro: 1
+
+  - id: q27
+    query: "derivere ln(x^2+1)"
+    kind: method
+    relevant:
+      ndla-26818#eksempel-2: 2
+      ndla-26818#den-deriverte-til-logaritmefunksjonen: 2
+      ndla-26804#kjerneregelen: 1
+      ndla-26975#monotoniegenskaper-og-topp-og-bunnpunkter: 1
+      ndla-32134#intro: 1
+
+  - id: q28
+    query: "hvordan regner jeg ut vinkelen mellom to vektorer"
+    kind: method
+    relevant:
+      ndla-27765#vinkelen-mellom-vektorer-pa-koordinatform: 2
+      ndla-27717#hva-er-skalarprodukt/definisjon: 1
+      ndla-27765#vinkelen-mellom-vektorer-pa-koordinatform/vinkel-mellom-vektorer-i-geogebra: 1
+      ndla-27762#formel-for-skalarpodukt-for-vektorer-pa-koordinatform: 1
+
+  - id: q29
+    query: "hvordan sjekker jeg om to vektorer står vinkelrett på hverandre"
+    kind: method
+    relevant:
+      ndla-27762#ortogonale-vektorer: 2
+      ndla-27717#ortogonale-vektorer: 2
+      ndla-27762#intro: 1
+      ndla-27762#formel-for-skalarpodukt-for-vektorer-pa-koordinatform: 1
+
+  - id: q30
+    query: "logistisk regresjon i geogebra hvordan"
+    kind: method
+    relevant:
+      ndla-27618#logistisk-vekst-av-en-orretbestand-i-et-vann-etter-kalking: 2
+      ndla-27615#regresjon-med-geogebra: 1
+      ndla-27618#logistisk-vekst-generelt: 1
+      ndla-30715#oppgave-1/a: 1
+
+  - id: q31
+    query: "hvordan finner jeg uttrykket til den omvendte funksjonen"
+    kind: method
+    relevant:
+      ndla-26995#hva-er-en-omvendt-funksjon: 2
+      ndla-27014#utforskende-eksempel: 2
+      ndla-27014#formell-definisjon-av-omvendte-funksjoner: 1
+      ndla-26995#eksponential-og-logaritmefunksjonen: 1
+      ndla-30372#oppgave-2/c: 1
+
+  - id: q32
+    query: "finne g'(b) når g er den omvendte til f uten å finne g"
+    kind: method
+    relevant:
+      ndla-27215#sammenhengen-mellom-den-deriverte-til-en-funksjon-og-den-deriverte-til-den-omvendte-funksjonen: 2
+      ndla-27215#sammenhengen-mellom-den-deriverte-til-en-funksjon-og-den-deriverte-til-den-omvendte-funksjonen/eksempel: 2
+      ndla-27215#intro: 1
+      ndla-32406#oppgave-2/b: 1
+
+  - id: q33
+    query: "hvordan sjekke om en delt funksjon er deriverbar der den skifter uttrykk"
+    kind: method
+    relevant:
+      ndla-26654#det-andre-kravet-for-deriverbarhet: 2
+      ndla-26654#eksempel-2-knekkpunkt/vi-undersoker-problemet-ved-regning: 2
+      ndla-26654#det-forste-kravet-for-deriverbarhet: 2
+      ndla-26654#hvordan-forholder-vi-oss-til-disse-to-kravene-om-deriverbarhet: 1
+      ndla-26654#eksempel-1-diskontinuerlig-funksjon/vi-undersoker-problemet-ved-regning: 1
+
+  - id: q34
+    query: "hvordan finner jeg hvor grafen stiger og synker med fortegnslinje"
+    kind: method
+    relevant:
+      ndla-47334#monotoniegenskaper/fortegnslinjer-for-funksjonen-og-den-deriverte-til-funksjonen: 2
+      ndla-47334#monotoniegenskaper/monotoniegenskapene-til-en-tredjegradsfunksjon: 2
+      ndla-47334#monotoniegenskaper/monotoniegenskaper-og-den-deriverte/oppsummering: 2
+      ndla-47334#monotoniegenskaper: 1
+      ndla-26969#monotoniegenskaper-og-topp-og-bunnpunkter: 1
+
+  - id: q35
+    query: "skjæringspunkt mellom to linjer på parameterform, de har forskjellig t og s"
+    kind: method
+    relevant:
+      ndla-28165#to-baters-reiseruter/vil-batene-kollidere: 2
+      ndla-28165#to-baters-reiseruter: 1
+      ndla-28165#avstand-mellom-batene: 1
+      ndla-30591#oppgave-1/b: 1
+
+  - id: q36
+    query: "hvordan leser jeg inn en csv fil fra ssb i python"
+    kind: method
+    relevant:
+      ndla-25251#innlesing-av-datafila: 2
+      ndla-25251#innlesing-av-datafila/kode-for-innlesingen: 2
+      ndla-25251#innlesing-av-datafila/forklaring-av-koden: 2
+      ndla-25251#nedlasting-av-datafiler-fra-statistisk-sentralbyra: 1
+      ndla-25251#intro: 1
+
+  - id: q37
+    query: "hvordan løser jeg en ulikhet med lg, typ lg x < 2"
+    kind: method
+    relevant:
+      ndla-26452#eksempel-1: 2
+      ndla-26452#eksempel-3: 1
+      ndla-26452#eksempel-4: 1
+      ndla-26452#intro: 1
+      ndla-26452#ulikheter-kan-ogsa-loses-grafisk: 1
+
+  - id: q38
+    query: "sirkellikning som ikke står på fin form, hvordan finner jeg sentrum og radius"
+    kind: method
+    relevant:
+      ndla-27799#omforming-av-sirkellikning: 2
+      ndla-27799#omforming-av-sirkellikning/sirkelen-var: 2
+      ndla-27799#likningen-for-en-sirkel/eksempel-2: 1
+      ndla-27799#omforming-av-sirkellikning/eksempel-1: 1
+      ndla-27799#omforming-av-sirkellikning/eksempel-2: 1
+      ndla-27799#likningen-for-en-sirkel/setning: 1
+
+  - id: q39
+    query: "hvordan finner jeg fart og akselerasjon når jeg har strekningen s(t)"
+    kind: method
+    relevant:
+      ndla-31049#eksempel-3-strekning-fart-og-akselerasjon: 2
+      ndla-28165#vektorfunksjoner-og-fart: 1
+      ndla-30482#oppgave-2/d: 1
+      ndla-30482#oppgave-2/f: 1
+
+  - id: q40
+    query: "korteste avstand fra et punkt til en linje med vektorer"
+    kind: method
+    relevant:
+      ndla-27785#avstand-fra-punkt-til-linje: 2
+      ndla-27785#avstand-fra-punkt-til-linje/a-finne-hoyden-i-en-trekant: 2
+      ndla-27785#avstand-fra-punkt-til-linje/tips: 2
+      ndla-28165#holder-bat-a-sikker-avstand-til-skjaeret: 1
+      udir-r1-v23#del-2/oppgave-6/a: 1
+
+  # ---------------------------------------------------------------- exercise
+
+  - id: q41
+    query: "har dere oppgaver der jeg må bruke kjerneregelen på en rot"
+    kind: exercise
+    relevant:
+      ndla-32147#oppgave-1/b: 2
+      ndla-32147#oppgave-1/d: 2
+      ndla-32147#oppgave-3/a: 2
+      ndla-32147#oppgave-2/c: 1
+      ndla-26804#kjerneregelen/eksempel-2: 1
+
+  - id: q42
+    query: "eksamensoppgave der man skal lage en logistisk modell fra en tabell"
+    kind: exercise
+    relevant:
+      udir-r1-h22#del-2/oppgave-1/a: 2
+      udir-r1-h26#del-2/oppgave-1/a: 2
+      udir-r1-h25#del-2/oppgave-1/a: 2
+      udir-r1-v26#del-2/oppgave-1/a: 2
+      udir-r1-h24#del-2/oppgave-3/b: 1
+      udir-r1-v25#del-2/oppgave-1/c: 1
+      ndla-30715#oppgave-3/a: 1
+      ndla-30715#oppgave-2/a: 1
+
+  - id: q43
+    query: "eksamen: bestem største intervall så f har en omvendt funksjon"
+    kind: exercise
+    relevant:
+      udir-r1-v22#del-2/oppgave-3: 2
+      udir-r1-v25#del-2/oppgave-2/a: 2
+      udir-r1-h26#del-1/oppgave-6/b: 2
+      udir-r1-h26#del-1/oppgave-6/a: 1
+      ndla-27014#voksende-og-avtagende-funksjoner: 1
+      ndla-27014#formell-definisjon-av-omvendte-funksjoner: 1
+
+  - id: q44
+    query: "gi meg noen oppgaver på vendepunkt og krumning uten hjelpemidler"
+    kind: exercise
+    relevant:
+      ndla-47447#oppgave-1/a: 2
+      ndla-47447#oppgave-4/a: 2
+      ndla-47447#oppgave-5/a: 2
+      ndla-47447#oppgave-2/c: 2
+      ndla-29896#oppgave-7/a: 2
+      ndla-29896#oppgave-1/a: 1
+      ndla-47447#oppgave-1/b: 1
+
+  - id: q45
+    query: "oppgaver med skalarprodukt på koordinatform der jeg må finne ut om vektorer er vinkelrette"
+    kind: exercise
+    relevant:
+      ndla-29997#oppgave-3/b: 2
+      ndla-29997#oppgave-2/b: 2
+      ndla-29997#oppgave-2/c: 2
+      ndla-29997#oppgave-2/d: 2
+      ndla-29997#oppgave-3/a: 1
+      ndla-27762#ortogonale-vektorer: 1
+
+  - id: q46
+    query: "eksamensoppgave med to ting som beveger seg på parameterform, møtes de eller kolliderer de"
+    kind: exercise
+    relevant:
+      udir-r1-v22#del-2/oppgave-7/b: 2
+      udir-r1-v25#del-2/oppgave-4/c: 2
+      udir-r1-h23#del-2/oppgave-5/c: 2
+      udir-r1-h25#del-2/oppgave-4/d: 2
+      udir-r1-h26#del-1/oppgave-8/d: 1
+      ndla-28165#to-baters-reiseruter/vil-batene-kollidere: 1
+      ndla-30591#oppgave-2/b: 1
+
+  - id: q47
+    query: "eksamensoppgaver med python kode som bruker numerisk derivert"
+    kind: exercise
+    relevant:
+      udir-r1-h22#del-1/oppgave-5: 2
+      udir-r1-h26#del-1/oppgave-7: 2
+      udir-r1-h23#del-1/oppgave-4/a: 2
+      udir-r1-v26#del-1/oppgave-9/a: 2
+      udir-r1-v24#del-2/oppgave-6/a: 2
+      udir-r1-h23#del-1/oppgave-4/b: 1
+      ndla-26548#numerisk-derivasjon-i-python: 1
+
+  - id: q48
+    query: "vil øve på ulikheter med logaritmer"
+    kind: exercise
+    relevant:
+      ndla-22613#oppgave-1/d: 2
+      ndla-22613#oppgave-1/e: 2
+      ndla-22613#oppgave-2/a: 2
+      ndla-22613#oppgave-2/b: 2
+      ndla-22613#oppgave-2/c: 2
+      ndla-26452#eksempel-1: 1
+      ndla-26452#eksempel-4: 1
+
+  - id: q49
+    query: "eksamensoppgaver med grenseverdi der man får 0/0 og må faktorisere"
+    kind: exercise
+    relevant:
+      udir-r1-v22#del-1/oppgave-3: 2
+      udir-r1-v23#del-1/oppgave-2: 2
+      udir-r1-h26#del-1/oppgave-5/a: 2
+      udir-r1-h25#del-1/oppgave-3/b: 2
+      udir-r1-v25#del-1/oppgave-4/b: 1
+      udir-r1-h22#del-1/oppgave-2: 1
+      ndla-26484#grenseverdien-til-en-rasjonal-funksjon/3-grenseverdi-for-en-brok-der-bade-telleren-og-nevneren-gar-mot-null: 1
+
+  - id: q50
+    query: "oppgave der jeg må forklare hva asymptoten betyr i praksis"
+    kind: exercise
+    relevant:
+      ndla-28186#oppgave-4/e: 2
+      ndla-28186#oppgave-4/f: 2
+      ndla-28186#oppgave-6/c: 2
+      udir-r1-h24#del-2/oppgave-1/c: 2
+      udir-r1-v24#del-2/oppgave-1/c: 2
+      ndla-28186#oppgave-4/b: 1
+      ndla-28186#oppgave-4/c: 1
+
+  - id: q51
+    query: "optimeringsoppgave største volum av en eske, bruk derivasjon"
+    kind: exercise
+    relevant:
+      ndla-30483#oppgave-1/a: 2
+      udir-r1-h23#del-2/oppgave-4/b: 2
+      ndla-30483#oppgave-1/b: 1
+      ndla-30483#oppgave-1/d: 1
+      udir-r1-h23#del-2/oppgave-4/a: 1
+      udir-r1-h23#del-2/oppgave-4/c: 1
+
+  - id: q52
+    query: "eksamen delt forskrift bestem a og b så f blir kontinuerlig og deriverbar"
+    kind: exercise
+    relevant:
+      udir-r1-h25#del-2/oppgave-2/b: 2
+      udir-r1-h26#del-2/oppgave-2/a: 2
+      udir-r1-h26#del-2/oppgave-2/b: 2
+      udir-r1-h23#del-2/oppgave-2/b: 2
+      udir-r1-v22#del-2/oppgave-1/a: 2
+      udir-r1-v22#del-2/oppgave-1/b: 1
+      ndla-32161#oppgave-3: 1
+
+  # ---------------------------------------------------------------- misconception
+
+  - id: q53
+    query: "jeg fikk ln(a+b) = ln a + ln b, hvorfor er det feil"
+    kind: misconception
+    relevant:
+      ndla-26432#de-tre-logaritmesetningene/forste-logaritmesetning: 2
+      ndla-26432#de-tre-logaritmesetningene/utledning-av-forste-logaritmesetning: 2
+      ndla-26432#de-tre-logaritmesetningene: 1
+      ndla-26432#intro: 1
+
+  - id: q54
+    query: "er (ln x)^4 det samme som 4 ln x?"
+    kind: misconception
+    relevant:
+      ndla-26432#de-tre-logaritmesetningene/tredje-logaritmesetning: 2
+      udir-r1-v23#del-2/oppgave-3/a: 2
+      ndla-26432#de-tre-logaritmesetningene/utledning-av-tredje-logaritmesetning: 1
+
+  - id: q55
+    query: "deriverte e^(2x) og fikk e^(2x) men fasiten sier 2e^(2x)??"
+    kind: misconception
+    relevant:
+      ndla-26807#hva-gjor-vi-nar-eksponenten-er-en-funksjon-av-x: 2
+      ndla-26804#kjerneregelen: 2
+      ndla-32140#derivasjonsregler-for-eksponentialfunksjoner: 1
+      ndla-26807#eksempel-2: 1
+
+  - id: q56
+    query: "kan jeg ikke bare derivere hver faktor for seg? x^2*e^x blir vel 2x*e^x"
+    kind: misconception
+    relevant:
+      ndla-26764#produktregelen-for-derivasjon: 2
+      ndla-26764#intro: 2
+      ndla-26764#eksempel-1: 1
+      ndla-26764#bevis-for-produktregelen: 1
+
+  - id: q57
+    query: "f''(x)=0 i x=0 men læreren sier det ikke er vendepunkt, skjønner ikke"
+    kind: misconception
+    relevant:
+      ndla-26884#krumningsforhold-og-vendepunkter/definisjon-av-vendepunkt: 2
+      ndla-26884#krumningsforhold-og-vendepunkter/vendepunkt: 2
+      ndla-29896#oppgave-7/a: 1
+
+  - id: q58
+    query: "funksjonen er kontinuerlig så hvorfor er den ikke deriverbar der? det er en knekk"
+    kind: misconception
+    relevant:
+      ndla-26654#eksempel-2-knekkpunkt/grafisk-betraktning: 2
+      ndla-26654#eksempel-2-knekkpunkt: 2
+      ndla-26654#det-andre-kravet-for-deriverbarhet: 2
+      ndla-26654#deriverbare-funksjoner-er-kontinuerlige/kontinuitet-og-deriverbarhet: 1
+      ndla-26654#eksempel-2-knekkpunkt/vi-undersoker-problemet-ved-regning: 1
+      udir-r1-h24#del-2/oppgave-2/b: 1
+
+  - id: q59
+    query: "fikk x=-2 og x=3 på lg x + lg(x-1) = lg 6 men fasit har bare 3"
+    kind: misconception
+    relevant:
+      ndla-26447#eksempel-4: 2
+      ndla-26447#eksempel-1: 1
+      ndla-26447#intro: 1
+      ndla-27342#oppgave-2/a: 1
+
+  - id: q60
+    query: "f'(x)=0 betyr vel alltid at det er toppunkt eller bunnpunkt?"
+    kind: misconception
+    relevant:
+      ndla-47334#stasjonaere-punkter: 2
+      ndla-47334#terrassepunkter: 2
+      ndla-38596#eksempelfunksjon/flere-begreper: 1
+      ndla-26884#toppunkt-eller-bunnpunkt-dobbeltderiverttesten: 1
+
+  - id: q61
+    query: "grafen hopper der nevneren er null, så funksjonen kan vel ikke være kontinuerlig?"
+    kind: misconception
+    relevant:
+      ndla-26617#kontinuerlige-funksjoner: 2
+      ndla-26617#kontinuitet-i-punkter: 1
+      ndla-26617#oppsummering: 1
+      ndla-30652#oppgave-6/b: 1
+
+  - id: q62
+    query: "satte inn x=2 og fikk 3/0, er grenseverdien uendelig eller finnes den ikke"
+    kind: misconception
+    relevant:
+      ndla-26484#grenseverdien-til-en-rasjonal-funksjon/2-grenseverdi-for-en-brok-der-nevneren-gar-mot-null-men-telleren-ikke-gar-mot-null: 2
+      ndla-26484#grenseverdien-til-en-rasjonal-funksjon/2-grenseverdi-for-en-brok-der-nevneren-gar-mot-null-men-telleren-ikke-gar-mot-null/oppgave: 2
+      ndla-26484#grenseverdien-til-en-rasjonal-funksjon/2-grenseverdi-for-en-brok-der-nevneren-gar-mot-null-men-telleren-ikke-gar-mot-null/eksempel: 2
+      ndla-26488#vertikal-asymptote: 1
+      ndla-26488#vertikal-asymptote/definisjon-av-vertikal-asymptote: 1
+
+  # ---------------------------------------------------------------- exam (pasted task text)
+
+  - id: q63
+    query: "Bestem grenseverdien lim h->0 ((4+h)^2 - 4^2)/h"
+    kind: exam
+    relevant:
+      udir-r1-h22#del-1/oppgave-2: 2
+      ndla-26644#den-deriverte: 1
+      ndla-26650#finne-den-deriverte-i-et-punkt-uten-a-kjenne-den-deriverte-funksjonen: 1
+
+  - id: q64
+    query: "Løs likningen 100^x - 3*10^x = 4"
+    kind: exam
+    relevant:
+      udir-r1-h24#del-1/oppgave-3: 2
+      ndla-26443#hva-er-en-eksponentiallikning/eksempel-6: 1
+
+  - id: q65
+    query: "løs likningen (ln x)^2 - ln x = 6"
+    kind: exam
+    relevant:
+      udir-r1-v24#del-1/oppgave-2: 2
+      ndla-26452#eksempel-5: 1
+      ndla-26426#den-naturlige-logaritmen/definisjon: 1
+
+  - id: q66
+    query: "Deriver funksjonen f(x) = x^2 * ln x"
+    kind: exam
+    relevant:
+      udir-r1-h23#del-1/oppgave-1: 2
+      ndla-26764#produktregelen-for-derivasjon: 1
+      ndla-26818#den-deriverte-til-logaritmefunksjonen: 1
+
+  - id: q67
+    query: "En funksjon f gitt ved f(x)=ln(x+2) har en omvendt funksjon g. Bestem g'(1)"
+    kind: exam
+    relevant:
+      udir-r1-v26#del-1/oppgave-6: 2
+      ndla-27215#sammenhengen-mellom-den-deriverte-til-en-funksjon-og-den-deriverte-til-den-omvendte-funksjonen: 1
+      ndla-27215#sammenhengen-mellom-den-deriverte-til-en-funksjon-og-den-deriverte-til-den-omvendte-funksjonen/eksempel: 1
+
+  - id: q68
+    query: "f(x) = x^3 - 3x^2 - 9x + 10 finn uten hjelpemidler ekstremalpunkter og vendepunkter"
+    kind: exam
+    relevant:
+      ndla-29896#oppgave-5: 2
+      ndla-47344#oppgave-11/a: 2
+      ndla-47334#monotoniegenskaper/monotoniegenskapene-til-en-tredjegradsfunksjon: 1
+      ndla-26884#krumningsforhold-og-vendepunkter/vendepunkt: 1
+
+  - id: q69
+    query: "lim x->4 (sqrt(x) - 2)/(x - 4)"
+    kind: exam
+    relevant:
+      udir-r1-v25#del-1/oppgave-4/b: 2
+      ndla-26484#grenseverdien-til-en-rasjonal-funksjon/eksempel-3: 1
+      ndla-26484#grenseverdien-til-en-rasjonal-funksjon/3-grenseverdi-for-en-brok-der-bade-telleren-og-nevneren-gar-mot-null: 1
+
+  - id: q70
+    query: "e^x - 6e^(-x) = 1 hvordan løser jeg denne"
+    kind: exam
+    relevant:
+      ndla-27342#oppgave-4/c: 2
+      ndla-26443#hva-er-en-eksponentiallikning/eksempel-6: 1

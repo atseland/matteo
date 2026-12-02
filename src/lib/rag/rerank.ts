@@ -1,35 +1,21 @@
-export type RankedItem = {
-  id: string;
-  vectorRank?: number;
-  ftsRank?: number;
-};
-
 /**
- * Reciprocal Rank Fusion (RRF) — merges ranked lists into a single score.
+ * Reciprocal Rank Fusion (RRF): merge ranked lists into one.
  *
- * score(d) = sum over lists: 1 / (k + rank_in_list)
+ *   score(d) = sum over the lists that contain d: weight of the list / (k + rank of d in that list)
  *
- * Items missing from a list get a penalty rank of `penaltyRank`.
+ * A list that doesn't contain an item adds nothing for it, so an empty list (a search step that was skipped) leaves
+ * the others' order as it was.
  */
 export function reciprocalRankFusion(
-  vectorResults: string[],
-  ftsResults: string[],
-  k: number = 60,
-  penaltyRank: number = 1000
+  lists: string[][],
+  k = 60,
+  /** How much each list counts, 1 by default. */
+  weights: number[] = []
 ): { id: string; score: number }[] {
-  const allIds = new Set([...vectorResults, ...ftsResults]);
-  const scored: { id: string; score: number }[] = [];
-
-  for (const id of allIds) {
-    const vectorRank = vectorResults.indexOf(id);
-    const ftsRank = ftsResults.indexOf(id);
-
-    const score =
-      1 / (k + (vectorRank >= 0 ? vectorRank + 1 : penaltyRank)) +
-      1 / (k + (ftsRank >= 0 ? ftsRank + 1 : penaltyRank));
-
-    scored.push({ id, score });
-  }
-
-  return scored.sort((a, b) => b.score - a.score);
+  const scores = new Map<string, number>();
+  lists.forEach((list, i) => {
+    const weight = weights[i] ?? 1;
+    list.forEach((id, rank) => scores.set(id, (scores.get(id) ?? 0) + weight / (k + rank + 1)));
+  });
+  return [...scores].map(([id, score]) => ({ id, score })).sort((a, b) => b.score - a.score);
 }
