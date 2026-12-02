@@ -1,0 +1,490 @@
+# R1 ontology: topics, concepts, rules, methods and misconceptions. Schema: src/lib/ontology/schema.ts.
+#
+# Scope is R1 as it is taught and examined, read broadly: NDLA, a full R1 lecture series (chapters 1A–7A) and
+# the LK20 exams. Material from earlier courses (course: 10 or 1T) is here as prerequisites.
+#
+# DRAFT 2026-12-02: all topics, and the nodes that the sample annotations need (derivation rules, logarithms,
+# vectors). The rest is filled in from the content once this form is approved.
+
+nodes:
+  # ---------------------------------------------------------------------------------------------------------------
+  # Topics (chapter level)
+  # ---------------------------------------------------------------------------------------------------------------
+  # A topic has its label only. Names of what it contains belong to nodes under it (`broader`), or to `planned`
+  # until those nodes exist; as topic aliases they would steer text to the topic, which can't be annotated.
+  - id: powers-and-roots
+    kind: topic
+    label: Potenser og n-te røtter
+    goals: [KM3098]
+  - id: logarithms
+    kind: topic
+    label: Logaritmer
+    goals: [KM3098]
+  - id: exp-log-equations
+    kind: topic
+    label: Eksponential- og logaritmelikninger
+    goals: [KM3098]
+  - id: piecewise-functions
+    kind: topic
+    label: Funksjoner med delt forskrift
+    goals: [KM3118]
+  - id: limits
+    kind: topic
+    label: Grenseverdier
+    goals: [KM3110, KM3117]
+  - id: continuity
+    kind: topic
+    label: Kontinuitet
+    goals: [KM3110, KM3118]
+  - id: asymptotes
+    kind: topic
+    label: Asymptoter
+    goals: [KM3111, KM3117]
+  - id: rate-of-change
+    kind: topic
+    label: Vekstfart og den deriverte
+    goals: [KM3110, KM3119]
+  - id: differentiation-rules
+    kind: topic
+    label: Derivasjonsregler
+    goals: [KM3111, KM3116]
+  - id: differentiability
+    kind: topic
+    label: Deriverbarhet
+    goals: [KM3119]
+  - id: numerical-differentiation
+    kind: topic
+    label: Numerisk derivasjon
+    goals: [KM3119]
+  - id: function-analysis
+    kind: topic
+    label: Funksjonsdrøfting
+    aliases: [drøfting]
+    goals: [KM3111]
+  - id: curvature
+    kind: topic
+    label: Krumning og vendepunkter
+    goals: [KM3111]
+  - id: tangents
+    kind: topic
+    label: Tangenter
+    goals: [KM3110, KM3111]
+  - id: lhopital
+    kind: topic
+    label: L'Hôpitals regel
+    aliases: [L'Hopitals regel, Lopitals regel]
+    goals: [KM3117]
+  - id: modelling
+    kind: topic
+    label: Modellering og vekst
+    aliases: [matematiske modeller]
+    goals: [KM3109, KM3114]
+  - id: inverse-functions
+    kind: topic
+    label: Omvendte funksjoner
+    aliases: [inverse funksjoner]
+    goals: [KM3116]
+  - id: vectors
+    kind: topic
+    label: Vektorer i planet
+    aliases: [vektorregning]
+    goals: [KM3112]
+  - id: vector-geometry
+    kind: topic
+    label: Geometri med vektorer
+    goals: [KM3112]
+  - id: parametric-lines
+    kind: topic
+    label: Parameterframstillinger
+    goals: [KM3115]
+  - id: data-and-programming
+    kind: topic
+    label: Datasett og programmering
+    goals: [KM3113]
+  - id: algebra-foundations
+    kind: topic
+    label: Grunnleggende algebra og funksjoner
+    summary: Stoff fra tidligere år som R1 bygger på.
+    course: 1T
+
+  # ---------------------------------------------------------------------------------------------------------------
+  # From earlier courses (prerequisites)
+  # ---------------------------------------------------------------------------------------------------------------
+  - id: function
+    kind: concept
+    label: Funksjon
+    aliases: [funksjonsuttrykk, funksjonsverdi]
+    course: "10"
+    broader: [algebra-foundations]
+  - id: domain
+    kind: concept
+    label: Definisjonsmengde
+    aliases: [D_f, definisjonsområde]
+    course: 1T
+    requires: [function]
+    broader: [algebra-foundations]
+  - id: slope
+    kind: concept
+    label: Stigningstall
+    aliases: [stigning, a i y = ax + b]
+    course: "10"
+    requires: [function]
+    broader: [algebra-foundations]
+  - id: linear-equation
+    kind: method
+    label: Førstegradslikninger
+    aliases: [lineære likninger]
+    course: "10"
+    broader: [algebra-foundations]
+  - id: quadratic-equation
+    kind: method
+    label: Andregradslikninger
+    aliases: [abc-formelen, andregradsformelen]
+    course: 1T
+    broader: [algebra-foundations]
+  - id: substitution
+    kind: method
+    label: Innføre ny variabel
+    aliases: [substitusjon, sett u = ln x, sett u = e^x]
+    summary: Et uttrykk som går igjen, for eksempel $\ln x$ eller $e^x$, byttes ut med en ny variabel $u$, så likningen blir enklere å løse.
+    course: 1T
+    broader: [algebra-foundations]
+  - id: power-laws
+    kind: rule
+    label: Potensreglene
+    aliases: [regneregler for potenser, potensregler, røtter som potenser]
+    summary: $a^m \cdot a^n = a^{m+n}$, $\frac{a^m}{a^n} = a^{m-n}$, $(a^m)^n = a^{m \cdot n}$, $a^{-n} = \frac{1}{a^n}$ og $\sqrt[n]{a} = a^{\frac{1}{n}}$. Reglene gjelder for alle eksponenter når $a > 0$. Med negativt grunntall gjelder de bare for hele eksponenter, ellers kan de gi feil svar, for eksempel er $\sqrt{(-3)^2} = 3$, ikke $-3$.
+    course: 1T
+    broader: [powers-and-roots]
+  - id: average-rate-of-change
+    kind: concept
+    label: Gjennomsnittlig vekstfart
+    aliases: [stigningstallet til sekanten]
+    summary: Endringen i funksjonsverdi delt på endringen i $x$, $\frac{f(b)-f(a)}{b-a}$. Det er stigningstallet til linja gjennom to punkter på grafen.
+    course: 1T
+    requires: [slope]
+    broader: [rate-of-change]
+
+  # ---------------------------------------------------------------------------------------------------------------
+  # Derivation
+  # ---------------------------------------------------------------------------------------------------------------
+  - id: limit
+    kind: concept
+    label: Grenseverdi
+    aliases: [lim, går mot]
+    summary: $\lim_{x \to a} f(x)$ er verdien $f(x)$ nærmer seg når $x$ nærmer seg $a$, uten at $x$ trenger å være lik $a$.
+    goals: [KM3110, KM3117]
+    requires: [function]
+    broader: [limits]
+  - id: derivative
+    kind: concept
+    label: Den deriverte
+    aliases: [derivert, momentan vekstfart, "f'(x)", stigningstallet til tangenten]
+    summary: $f'(a)$ er stigningstallet til tangenten i $x = a$, altså den momentane vekstfarten. $f'(x)$ er en ny funksjon som gir vekstfarten i hvert punkt der $f$ er deriverbar.
+    course: 1T
+    goals: [KM3110]
+    requires: [average-rate-of-change]
+    broader: [rate-of-change]
+  - id: derivative-definition
+    kind: rule
+    label: Definisjonen av den deriverte
+    aliases: [den algebraiske definisjonen av den deriverte, derivasjon ved grenseverdi, h går mot 0]
+    summary: $f'(a) = \lim_{h \to 0} \frac{f(a+h)-f(a)}{h}$, gjennomsnittlig vekstfart over et intervall som krymper mot null.
+    goals: [KM3110, KM3119]
+    requires: [derivative, limit]
+    broader: [rate-of-change]
+  - id: power-rule
+    kind: rule
+    label: Derivasjon av potensfunksjoner
+    aliases: [derivasjon av polynomfunksjoner, potensregelen for derivasjon]
+    summary: $(x^n)' = n \cdot x^{n-1}$. Konstanter faller bort, og en konstant faktor står urørt.
+    course: 1T
+    requires: [derivative]
+    broader: [differentiation-rules]
+  - id: composite-function
+    kind: concept
+    label: Sammensatt funksjon
+    aliases: [kjerne, kjernefunksjon, indre funksjon, ytre funksjon]
+    summary: En funksjon der resultatet av én funksjon sendes inn i en annen, $f(x) = g(u(x))$. $u$ kalles kjernen.
+    requires: [function]
+    broader: [differentiation-rules]
+  - id: chain-rule
+    kind: rule
+    label: Kjerneregelen
+    aliases: [derivasjon av sammensatte funksjoner, kjerneregel]
+    summary: Er $f(x) = g(u(x))$, er $f'(x) = g'(u) \cdot u'(x)$. Deriver den ytre funksjonen med kjernen urørt, og gang med den deriverte av kjernen.
+    goals: [KM3111, KM3116]
+    requires: [derivative, composite-function]
+    broader: [differentiation-rules]
+  - id: product-rule
+    kind: rule
+    label: Produktregelen
+    aliases: [derivasjon av produkt]
+    summary: $(u \cdot v)' = u' \cdot v + u \cdot v'$.
+    goals: [KM3111]
+    requires: [derivative]
+    broader: [differentiation-rules]
+  - id: quotient-rule
+    kind: rule
+    label: Brøkregelen
+    aliases: [kvotientregelen, derivasjon av brøk]
+    summary: $\left(\frac{u}{v}\right)' = \frac{u' \cdot v - u \cdot v'}{v^2}$.
+    goals: [KM3111]
+    requires: [derivative]
+    broader: [differentiation-rules]
+    related: [product-rule]
+  - id: derivative-of-ln
+    kind: rule
+    label: Den deriverte av ln x
+    aliases: [derivasjon av ln x, "(ln x)'"]
+    summary: $(\ln x)' = \frac{1}{x}$ for $x > 0$.
+    goals: [KM3111, KM3116]
+    requires: [derivative, natural-logarithm]
+    broader: [differentiation-rules]
+  - id: derivative-of-exp
+    kind: rule
+    label: Den deriverte av e^x
+    aliases: [derivasjon av e^x, derivasjon av eksponentialfunksjoner, "(e^x)'"]
+    summary: $(e^x)' = e^x$. For andre grunntall er $(a^x)' = a^x \cdot \ln a$.
+    goals: [KM3111, KM3116]
+    requires: [derivative, number-e]
+    broader: [differentiation-rules]
+    related: [natural-logarithm]
+
+  # ---------------------------------------------------------------------------------------------------------------
+  # Logarithms
+  # ---------------------------------------------------------------------------------------------------------------
+  - id: logarithm
+    kind: concept
+    label: Logaritme
+    aliases: [generelle logaritmer, logaritme med grunntall b]
+    summary: $\log_b a$ er tallet vi må opphøye grunntallet $b$ i for å få $a$, så $\log_b a = c$ betyr $b^c = a$. Det krever $a > 0$, $b > 0$ og $b \neq 1$.
+    goals: [KM3098]
+    requires: [power-laws]
+    broader: [logarithms]
+  - id: common-logarithm
+    kind: concept
+    label: Tierlogaritmen
+    aliases: [briggsk logaritme, briggske logaritmer, lg]
+    summary: Logaritmen med grunntall $10$. $\lg a$ er tallet vi må opphøye $10$ i for å få $a$, så $10^{\lg a} = a$ for $a > 0$.
+    goals: [KM3098]
+    requires: [logarithm]
+    broader: [logarithms]
+  - id: number-e
+    kind: concept
+    label: Tallet e
+    aliases: [Eulers tall, "e ≈ 2,718"]
+    summary: Et irrasjonalt tall, $e \approx 2{,}718$, som brukes som grunntall fordi $e^x$ er sin egen deriverte. Siden $e > 0$, er $e^x > 0$ for alle $x$.
+    goals: [KM3098]
+    broader: [logarithms]
+  - id: natural-logarithm
+    kind: concept
+    label: Den naturlige logaritmen
+    aliases: [ln, ln x, naturlige logaritmer]
+    summary: Logaritmen med grunntall $e$. $\ln a$ er tallet vi må opphøye $e$ i for å få $a$, så $e^{\ln a} = a$ for $a > 0$ og $\ln e^x = x$.
+    goals: [KM3098]
+    requires: [logarithm, number-e]
+    broader: [logarithms]
+  - id: logarithm-laws
+    kind: rule
+    label: Logaritmesetningene
+    aliases: [logaritmereglene, regneregler for logaritmer]
+    summary: For logaritmer med samme grunntall, som $\ln$ eller $\lg$, er $\ln(a \cdot b) = \ln a + \ln b$, $\ln\frac{a}{b} = \ln a - \ln b$ og $\ln a^n = n \cdot \ln a$, for $a, b > 0$.
+    goals: [KM3098]
+    requires: [logarithm, power-laws]
+    broader: [logarithms]
+  - id: exponential-equation
+    kind: method
+    label: Eksponentiallikninger
+    aliases: [likninger med x i eksponenten]
+    summary: Likninger der den ukjente står i eksponenten. Vi isolerer potensen og løser så med samme grunntall eller ved å ta logaritmen på begge sider, alt etter hva likningen tillater.
+    goals: [KM3098]
+    requires: [power-laws]
+    broader: [exp-log-equations]
+  - id: same-base
+    kind: method
+    label: Skrive med samme grunntall
+    aliases: [like grunntall gir like eksponenter, samme grunntall]
+    summary: Skriv begge sider som potenser med samme grunntall $a$, for eksempel $8 = 2^3$. Når $a > 0$ og $a \neq 1$, gir $a^u = a^v$ at $u = v$, så $2^x = 2^3$ gir $x = 3$. Med $a = 1$ gjelder det ikke, for $1^x = 1$ for alle $x$.
+    goals: [KM3098]
+    requires: [power-laws]
+    broader: [exponential-equation]
+  - id: log-both-sides
+    kind: method
+    label: Ta logaritmen på begge sider
+    aliases: [ta ln på begge sider, ta lg på begge sider]
+    summary: Når grunntallene ikke kan gjøres like, tar vi logaritmen på begge sider og flytter eksponenten ned foran, så $e^{2x} = 5$ gir $2x = \ln 5$.
+    goals: [KM3098]
+    requires: [logarithm-laws]
+    broader: [exponential-equation]
+  - id: logarithmic-equation
+    kind: method
+    label: Logaritmelikninger
+    summary: Likninger der den ukjente står inni en logaritme. Vi får logaritmen alene, eller bytter den ut med en ny variabel, og bruker definisjonen, for eksempel at $\lg x = c$ betyr $x = 10^c$ og $\ln x = c$ betyr $x = e^c$. Til slutt sjekker vi at uttrykket inni logaritmen er positivt.
+    goals: [KM3098]
+    requires: [logarithm, domain]
+    broader: [exp-log-equations]
+  - id: combine-logarithms
+    kind: method
+    label: Samle til én logaritme
+    aliases: [slå sammen logaritmer]
+    summary: Bruk logaritmesetningene til å skrive flere logaritmeledd som én logaritme, så likningen får formen $\ln(\ldots) = c$.
+    goals: [KM3098]
+    requires: [logarithm-laws]
+    broader: [logarithmic-equation]
+
+  # ---------------------------------------------------------------------------------------------------------------
+  # Vectors
+  # ---------------------------------------------------------------------------------------------------------------
+  - id: vector
+    kind: concept
+    label: Vektor
+    aliases: [vektorer, lengde og retning]
+    summary: En størrelse med både lengde og retning, tegnet som en pil. To vektorer er like når de har samme lengde og samme retning.
+    goals: [KM3112]
+    broader: [vectors]
+  - id: vector-coordinates
+    kind: concept
+    label: Vektor på koordinatform
+    aliases: [koordinatform, "[x, y]"]
+    summary: En vektor skrevet som $[x, y]$, altså $x$ steg bortover og $y$ steg oppover.
+    goals: [KM3112]
+    requires: [vector]
+    broader: [vectors]
+  - id: vector-between-points
+    kind: rule
+    label: Vektoren mellom to punkter
+    aliases: [vektor fra A til B, AB-vektor]
+    summary: $\overrightarrow{AB} = [x_B - x_A,\ y_B - y_A]$, sluttpunkt minus startpunkt.
+    goals: [KM3112]
+    requires: [vector-coordinates]
+    broader: [vectors]
+  - id: parallel-vectors
+    kind: rule
+    label: Parallelle vektorer
+    aliases: [parallellitet]
+    summary: $\vec{u} \parallel \vec{v}$ når $\vec{u} = t \cdot \vec{v}$ for et tall $t$. Tre punkter $A$, $B$ og $C$ ligger på en rett linje når $\overrightarrow{AB} \parallel \overrightarrow{AC}$.
+    goals: [KM3112]
+    requires: [vector-coordinates]
+    broader: [vectors]
+  - id: dot-product
+    kind: concept
+    label: Skalarprodukt
+    aliases: [skalarproduktet, prikkprodukt]
+    summary: $\vec{u} \cdot \vec{v} = |\vec{u}| \cdot |\vec{v}| \cdot \cos \alpha$, der $\alpha$ er vinkelen mellom vektorene, og på koordinatform $[x_1, y_1] \cdot [x_2, y_2] = x_1 x_2 + y_1 y_2$. Svaret er et tall, ikke en vektor.
+    goals: [KM3112]
+    requires: [vector-coordinates]
+    broader: [vectors]
+  - id: perpendicular-vectors
+    kind: rule
+    label: Vinkelrette vektorer
+    aliases: [ortogonale vektorer, normale vektorer]
+    summary: $\vec{u} \perp \vec{v}$ når $\vec{u} \cdot \vec{v} = 0$, så lenge ingen av dem er nullvektoren.
+    goals: [KM3112]
+    requires: [dot-product]
+    broader: [vectors]
+
+  # ---------------------------------------------------------------------------------------------------------------
+  # Misconceptions
+  # ---------------------------------------------------------------------------------------------------------------
+  - id: chain-rule-missing-inner
+    kind: misconception
+    label: Glemmer den deriverte av kjernen
+    summary: Eleven deriverer den ytre funksjonen, men ganger ikke med $u'(x)$, for eksempel $\left((4x-1)^2\right)' = 2(4x-1)$. Riktig er $2(4x-1) \cdot 4 = 8(4x-1)$.
+    about: [chain-rule]
+  - id: product-rule-as-product
+    kind: misconception
+    label: Deriverer et produkt faktor for faktor
+    summary: Eleven skriver $(u \cdot v)' = u' \cdot v'$. Det går galt allerede for $x \cdot x$, der $(x^2)' = 2x$, men $1 \cdot 1 = 1$.
+    about: [product-rule]
+  - id: log-of-sum
+    kind: misconception
+    label: Splitter logaritmen av en sum
+    summary: Eleven skriver $\ln(a+b) = \ln a + \ln b$. Logaritmesetningen gjelder et produkt, $\ln(a \cdot b) = \ln a + \ln b$.
+    about: [logarithm-laws]
+  - id: log-domain-ignored
+    kind: misconception
+    label: Beholder løsninger utenfor definisjonsmengden
+    summary: Eleven sjekker ikke at uttrykket inni logaritmen er positivt, og beholder løsninger som ikke gjelder.
+    about: [logarithmic-equation, domain]
+  - id: dot-product-as-vector
+    kind: misconception
+    label: Skalarproduktet blir en vektor
+    summary: Eleven ganger koordinat for koordinat og skriver svaret som vektoren $[x_1 x_2,\ y_1 y_2]$. Skalarproduktet er summen $x_1 x_2 + y_1 y_2$, et tall.
+    about: [dot-product]
+  - id: substitution-not-reversed
+    kind: misconception
+    label: Glemmer å bytte tilbake etter substitusjon
+    summary: Eleven løser for den nye variabelen, for eksempel $u = \ln x$, og stopper med $u = 3$ og $u = -2$. Oppgaven spør etter $x$, så vi må løse $\ln x = 3$ og $\ln x = -2$.
+    about: [substitution]
+  - id: negative-log-rejected
+    kind: misconception
+    label: Forkaster en negativ logaritmeverdi
+    summary: Eleven forkaster $\ln x = -2$ fordi en logaritme ikke kan være negativ. Det er $x$ som må være positiv. Logaritmen selv kan ha alle verdier, og $x = e^{-2} > 0$ er en gyldig løsning.
+    about: [natural-logarithm, domain]
+  - id: root-of-square
+    kind: misconception
+    label: Tror at kvadratroten av et kvadrat gir tallet tilbake
+    summary: Eleven skriver $\sqrt{x^2} = x$. Det stemmer bare for $x \ge 0$. Generelt er $\sqrt{x^2} = |x|$, for eksempel $\sqrt{(-3)^2} = 3$.
+    about: [power-laws]
+
+# Concepts, rules and methods R1 teaches that have no node yet: the work list for the next step. Each becomes a node
+# under the topic given here. Taken from the topics' old aliases, NDLA's pages and the lecture series.
+planned:
+  - { label: Tall på standardform, broader: powers-and-roots, course: "10" }
+  - { label: n-te rot, broader: powers-and-roots, course: 1T }
+  - { label: Logaritmefunksjonen, broader: logarithms }
+  - { label: Eksponentialfunksjonen, broader: logarithms, course: 1T }
+  - { label: Eksponentialulikheter, broader: exp-log-equations }
+  - { label: Logaritmeulikheter, broader: exp-log-equations }
+  - { label: Funksjon med delt forskrift, broader: piecewise-functions }
+  - { label: Absoluttverdifunksjonen, broader: piecewise-functions }
+  - { label: Ensidige grenseverdier, broader: limits }
+  - { label: Grenseverdi når x går mot uendelig, broader: limits }
+  - { label: Grenseverdisetningene, broader: limits }
+  - { label: Kontinuitet i et punkt, broader: continuity }
+  - { label: Rasjonal funksjon, broader: asymptotes }
+  - { label: Vertikal asymptote, broader: asymptotes }
+  - { label: Horisontal asymptote, broader: asymptotes }
+  - { label: Skrå asymptote, broader: asymptotes }
+  - { label: Grafen til den deriverte, broader: rate-of-change }
+  - { label: Knekkpunkt, broader: differentiability }
+  - { label: Newtons kvotient, broader: numerical-differentiation }
+  - { label: Newtons symmetriske kvotient, broader: numerical-differentiation }
+  - { label: Monotoniegenskaper, broader: function-analysis }
+  - { label: Fortegnslinje, broader: function-analysis }
+  - { label: Stasjonære punkter, broader: function-analysis }
+  - { label: Ekstremalpunkter, broader: function-analysis }
+  - { label: Størst og minst verdi, broader: function-analysis }
+  - { label: Den andrederiverte, broader: curvature }
+  - { label: Vendepunkt, broader: curvature }
+  - { label: Vendetangent, broader: curvature }
+  - { label: Andrederiverttesten, broader: curvature }
+  - { label: Størst og minst vekst, broader: curvature }
+  - { label: Tangentlikning, broader: tangents }
+  - { label: "0/0-uttrykk", broader: lhopital }
+  - { label: Regresjon, broader: modelling }
+  - { label: Eksponentiell vekst, broader: modelling }
+  - { label: Logistisk vekst, broader: modelling }
+  - { label: Optimering, broader: modelling }
+  - { label: Omvendt funksjon, broader: inverse-functions }
+  - { label: Én-entydig funksjon, broader: inverse-functions }
+  - { label: Den deriverte av en omvendt funksjon, broader: inverse-functions }
+  - { label: Sum og differanse av vektorer, broader: vectors }
+  - { label: Dekomponering av vektorer, broader: vectors }
+  - { label: Enhetsvektorer, broader: vectors }
+  - { label: Tre punkter på en linje, broader: vectors }
+  - { label: Vektorlikninger, broader: vectors }
+  - { label: Midtpunkt, broader: vector-geometry }
+  - { label: Sirkellikning, broader: vector-geometry }
+  - { label: Avstand fra punkt til linje, broader: vector-geometry }
+  - { label: Areal av trekant, broader: vector-geometry }
+  - { label: Tverrvektor, broader: vector-geometry }
+  - { label: Thalessetningen, broader: vector-geometry }
+  - { label: Parameterframstilling for en linje, broader: parametric-lines }
+  - { label: Skjæring mellom linjer, broader: parametric-lines }
+  - { label: Bevegelse og kollisjon, broader: parametric-lines }
+  - { label: Python, broader: data-and-programming }
+  - { label: Store datasett, broader: data-and-programming }
+  - { label: Selvstendig arbeid med reelle datasett, broader: data-and-programming }
+  - { label: Løse likninger ved faktorisering, broader: algebra-foundations, course: 1T }

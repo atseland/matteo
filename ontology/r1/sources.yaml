@@ -1,0 +1,19 @@
+# Pages in the content that are not teaching material. They stay on disk (the content mirrors NDLA) and keep their
+# unit ids, but are left out of annotation and retrieval. Topic pages, download lists, videos and "Her finner du …"
+# openings are recognised by rule (src/lib/ontology/segment.ts); this list is for whole pages no rule can tell apart.
+
+exclude:
+  - doc: ndla-30748
+    reason: Om faget (navigasjon til årsplaner og fagsider)
+  - doc: ndla-32423
+    reason: Om faget matematikk R1 på NDLA (navigering, GeoGebra, KI)
+  - doc: ndla-32318
+    reason: Årsplaner for alle mattefagene (fillenker)
+  - doc: ndla-32422
+    reason: Nedlastbare oppgavefiler og eksamensløsninger (navigasjon)
+  - doc: ndla-32471
+    reason: Nedlastbare oppgaver (fillenker)
+  - doc: ndla-26718
+    reason: Eksamensoppgaver og -løsninger (fillenker; eksamenene er egne dokumenter)
+  - doc: ndla-27386
+    reason: Hva kan du om logaritmer? (bare en interaktiv quiz vi ikke har teksten til)

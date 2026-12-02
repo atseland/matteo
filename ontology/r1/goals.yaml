@@ -1,0 +1,41 @@
+# Competency goals for R1 (LK20), Udir's Grep set KV293. Generated from data/ndla/r1/grep.json.
+# The goals are read broadly: see src/lib/ontology/schema.ts.
+source: "https://data.udir.no/kl06/v201906/kompetansemaalsett-lk20/KV293"
+license: "NLOD 2.0 (Utdanningsdirektoratet)"
+goals:
+  - code: KM3098
+    title: "utforske og forstå regneregler for potenser og logaritmer, og bruke ulike strategier for å løse eksponentialligninger og logaritmeligninger"
+    set: KV293
+  - code: KM3109
+    title: "modellere og analysere eksponentiell og logistisk vekst i reelle datasett"
+    set: KV293
+  - code: KM3110
+    title: "forstå begrepene vekstfart, grenseverdi, derivasjon og kontinuitet, og bruke disse for å løse praktiske problemer"
+    set: KV293
+  - code: KM3111
+    title: "analysere og tolke ulike funksjoner ved å bruke derivasjon"
+    set: KV293
+  - code: KM3112
+    title: "forstå begrepet vektor og regneregler for vektorer i planet, og bruke vektorer til å beregne ulike størrelser i planet"
+    set: KV293
+  - code: KM3113
+    title: "planlegge og gjennomføre et selvstendig arbeid med reelle datasett knyttet til naturvitenskapelige temaer og forhold, og analysere og presentere funn"
+    set: KV293
+  - code: KM3114
+    title: "anvende derivasjon til å analysere og tolke egne matematiske modeller av reelle datasett"
+    set: KV293
+  - code: KM3115
+    title: "anvende parameterframstillinger til linjer og bruke parameterframstillinger til å løse naturvitenskapelige problemer"
+    set: KV293
+  - code: KM3116
+    title: "utforske, analysere og derivere ulike funksjoner og deres omvendte funksjoner, og gjøre rede for egenskaper til og sammenhenger mellom slike funksjoner"
+    set: KV293
+  - code: KM3117
+    title: "bruke ulike strategier for å utforske og bestemme grenseverdier til funksjoner, og utforske og argumentere for anvendelser av grenseverdier"
+    set: KV293
+  - code: KM3118
+    title: "gjøre rede for og argumentere for om en funksjon er kontinuerlig eller diskontinuerlig i et punkt i et definisjonsområde, og gi eksempler på anvendelser av diskontinuerlige funksjoner"
+    set: KV293
+  - code: KM3119
+    title: "bestemme den deriverte i et punkt geometrisk, algebraisk og ved numeriske metoder, og gi eksempler på funksjoner som ikke er deriverbare i gitte punkter"
+    set: KV293

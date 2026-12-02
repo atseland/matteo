@@ -1,0 +1,78 @@
+# Which nodes each piece of content explains or trains. Unit ids come from src/lib/ontology/segment.ts.
+# targets: what the unit is about. uses: needed along the way, where a stuck student is often really stuck.
+# misconceptions: errors that would show as a concrete step in the student's work on this unit (hypotheses for the
+# tutor to confirm against that work, never assumptions). fingerprint: set by `npm run ontology:check -- --stamp`
+# once an annotation is approved.
+#
+# DRAFT 2026-12-02: three sample documents, to approve the form before the rest is annotated.
+# Exam units (udir-*) refer to the transcribed exams in the gitignored data/exams/; only the ids are here.
+
+annotations:
+  # NDLA "Kjerneregelen" (fagstoff), https://ndla.no/r/matematikk-r1/kjerneregelen/5c79eaccb3
+  - unit: ndla-26804#derivasjon-av-sammensatte-funksjoner
+    role: explains
+    targets: [composite-function]
+    uses: [function]
+  - unit: ndla-26804#kjerneregelen
+    role: explains
+    targets: [chain-rule]
+    uses: [composite-function, derivative]
+  - unit: ndla-26804#kjerneregelen/eksempel-1
+    role: example
+    targets: [chain-rule]
+    uses: [power-rule]
+    misconceptions: [chain-rule-missing-inner]
+  - unit: ndla-26804#kjerneregelen/eksempel-2
+    role: example
+    targets: [chain-rule]
+    uses: [power-rule, power-laws]
+  - unit: ndla-26804#bevis-for-brokregelen
+    role: explains
+    targets: [quotient-rule]
+    uses: [product-rule, chain-rule, power-laws]
+
+  # NDLA "Kjerneregelen" (oppgaver), https://ndla.no/r/matematikk-r1/kjerneregelen/cb9f144340
+  - unit: ndla-32147#oppgave-1/a
+    role: exercise
+    targets: [chain-rule]
+    uses: [power-rule]
+    misconceptions: [chain-rule-missing-inner]
+  - unit: ndla-32147#oppgave-1/b
+    role: exercise
+    targets: [chain-rule]
+    uses: [power-rule, power-laws]
+    misconceptions: [chain-rule-missing-inner]
+  - unit: ndla-32147#oppgave-1/d
+    role: exercise
+    targets: [chain-rule]
+    uses: [power-rule, power-laws]
+  - unit: ndla-32147#oppgave-4/a # 2x/(x-3)^2: the inner derivative is 1, so forgetting it leaves no trace
+    role: exercise
+    targets: [quotient-rule, chain-rule]
+    uses: [power-rule]
+  - unit: ndla-32147#oppgave-4/b # 2x^2/(3x-2)^2: forgetting the inner derivative 3 shows
+    role: exercise
+    targets: [quotient-rule, chain-rule]
+    uses: [power-rule]
+    misconceptions: [chain-rule-missing-inner]
+
+  # Eksamen R1 våren 2024, del 1 (uten hjelpemidler)
+  - unit: udir-r1-v24#del-1/oppgave-1 # f(x) = 4x^2 ln(3x)
+    role: exam
+    targets: [product-rule, derivative-of-ln]
+    uses: [chain-rule, power-rule]
+    misconceptions: [product-rule-as-product, chain-rule-missing-inner]
+  - unit: udir-r1-v24#del-1/oppgave-2 # (ln x)^2 - ln x = 6
+    role: exam
+    targets: [logarithmic-equation]
+    uses: [substitution, quadratic-equation, natural-logarithm]
+    misconceptions: [substitution-not-reversed, negative-log-rejected]
+  - unit: udir-r1-v24#del-1/oppgave-4/a # A, B, C on a line
+    role: exam
+    targets: [parallel-vectors]
+    uses: [vector-between-points, linear-equation]
+  - unit: udir-r1-v24#del-1/oppgave-4/b # angle C = 90 degrees
+    role: exam
+    targets: [perpendicular-vectors]
+    uses: [vector-between-points, dot-product, quadratic-equation]
+    misconceptions: [dot-product-as-vector]
