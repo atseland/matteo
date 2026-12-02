@@ -166,9 +166,13 @@ function prepareHtml(html: string): string {
         if (text) replacement = `<p>[Bilde: ${escapeHtml(text)}]</p>`;
         break;
       }
-      case "brightcove":
-        replacement = `<p>[Video: ${escapeHtml(caption || title || "uten tittel")}]</p>`;
+      case "brightcove": {
+        // The player URL, so the tutor can offer the video as a link: "[Video: Kjerneregelen | https://…]".
+        const player = `https://players.brightcove.net/${attr(embed, "account")}/${attr(embed, "player") || "default"}_default/index.html?videoId=${attr(embed, "videoid")}`;
+        const name = (caption || title || "uten tittel").replace(/\s+/g, " ").trim();
+        replacement = `<p>[Video: ${escapeHtml(name)} | ${escapeHtml(player)}]</p>`;
         break;
+      }
       case "h5p":
       case "iframe":
       case "external": {
@@ -271,6 +275,7 @@ function tidyMarkdown(md: string): string {
     .replace(/\\\]\\\]/g, "]]")
     .replace(/\\\[(Bilde|Video|Interaktivt innhold|Fil): /g, "[$1: ")
     .replace(/(\[(?:Bilde|Video|Interaktivt innhold|Fil): [^\n]*?)\\\]/g, "$1]")
+    .replace(/(\[Video: [^\n]*?) \\\| (https:)/g, "$1 | $2")
     .replace(/^[ \t]*\\[ \t]*$/gm, "")
     // Odd parts are math or code, even parts prose.
     .split(/(\$\$[\s\S]*?\$\$|\$[^$\n]+\$|`[^`\n]*`)/)
