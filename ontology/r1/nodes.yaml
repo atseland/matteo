@@ -3,8 +3,8 @@
 # Scope is R1 as it is taught and examined, read broadly: NDLA, a full R1 lecture series (chapters 1A–7A) and
 # the LK20 exams. Material from earlier courses (course: 10 or 1T) is here as prerequisites.
 #
-# DRAFT 2026-12-02: all topics, and the nodes that the sample annotations need (derivation rules, logarithms,
-# vectors). The rest is filled in from the content once this form is approved.
+# DRAFT 2026-12-02, for the teacher to review. `anchor`, `key_distinction` and `status` follow the teacher's framework
+# (data/pedagogy/r1/rammeverk.md): anchors and distinctions where the framework names them, status as a first guess.
 
 nodes:
   # ---------------------------------------------------------------------------------------------------------------
@@ -69,11 +69,6 @@ nodes:
     kind: topic
     label: Tangenter
     goals: [KM3110, KM3111]
-  - id: lhopital
-    kind: topic
-    label: L'Hôpitals regel
-    aliases: [L'Hopitals regel, Lopitals regel]
-    goals: [KM3117]
   - id: modelling
     kind: topic
     label: Modellering og vekst
@@ -82,7 +77,6 @@ nodes:
   - id: inverse-functions
     kind: topic
     label: Omvendte funksjoner
-    aliases: [inverse funksjoner]
     goals: [KM3116]
   - id: vectors
     kind: topic
@@ -116,6 +110,8 @@ nodes:
     aliases: [funksjonsuttrykk, funksjonsverdi]
     course: "10"
     broader: [algebra-foundations]
+    anchor: Hva som kan gå inn og ut, og hvor fortegnet skifter.
+    status: must
   - id: domain
     kind: concept
     label: Definisjonsmengde
@@ -123,6 +119,7 @@ nodes:
     course: 1T
     requires: [function]
     broader: [algebra-foundations]
+    status: must
   - id: slope
     kind: concept
     label: Stigningstall
@@ -130,18 +127,21 @@ nodes:
     course: "10"
     requires: [function]
     broader: [algebra-foundations]
+    status: must
   - id: linear-equation
     kind: method
     label: Førstegradslikninger
     aliases: [lineære likninger]
     course: "10"
     broader: [algebra-foundations]
+    status: must
   - id: quadratic-equation
     kind: method
     label: Andregradslikninger
     aliases: [abc-formelen, andregradsformelen]
     course: 1T
     broader: [algebra-foundations]
+    status: must
   - id: substitution
     kind: method
     label: Innføre ny variabel
@@ -149,13 +149,16 @@ nodes:
     summary: Et uttrykk som går igjen, for eksempel $\ln x$ eller $e^x$, byttes ut med en ny variabel $u$, så likningen blir enklere å løse.
     course: 1T
     broader: [algebra-foundations]
+    status: must
   - id: power-laws
     kind: rule
     label: Potensreglene
     aliases: [regneregler for potenser, potensregler, røtter som potenser]
     summary: $a^m \cdot a^n = a^{m+n}$, $\frac{a^m}{a^n} = a^{m-n}$, $(a^m)^n = a^{m \cdot n}$, $a^{-n} = \frac{1}{a^n}$ og $\sqrt[n]{a} = a^{\frac{1}{n}}$. Reglene gjelder for alle eksponenter når $a > 0$. Med negativt grunntall gjelder de bare for hele eksponenter, ellers kan de gi feil svar, for eksempel er $\sqrt{(-3)^2} = 3$, ikke $-3$.
     course: 1T
+    requires: [power]
     broader: [powers-and-roots]
+    status: must
   - id: average-rate-of-change
     kind: concept
     label: Gjennomsnittlig vekstfart
@@ -164,6 +167,7 @@ nodes:
     course: 1T
     requires: [slope]
     broader: [rate-of-change]
+    status: must
 
   # ---------------------------------------------------------------------------------------------------------------
   # Derivation
@@ -176,6 +180,9 @@ nodes:
     goals: [KM3110, KM3117]
     requires: [function]
     broader: [limits]
+    anchor: Det $y$ nærmer seg når $x$ nærmer seg noe.
+    key_distinction: En grenseverdi er det uttrykket nærmer seg, ikke noe det er lik.
+    status: must
   - id: derivative
     kind: concept
     label: Den deriverte
@@ -185,6 +192,8 @@ nodes:
     goals: [KM3110]
     requires: [average-rate-of-change]
     broader: [rate-of-change]
+    anchor: Stigningstallet til tangenten. $f'(x) = 0$ betyr «hvor er stigningen null?».
+    status: must
   - id: derivative-definition
     kind: rule
     label: Definisjonen av den deriverte
@@ -193,6 +202,16 @@ nodes:
     goals: [KM3110, KM3119]
     requires: [derivative, limit]
     broader: [rate-of-change]
+    status: must
+  - id: sum-and-constant-rules
+    kind: rule
+    label: Derivasjon ledd for ledd og med konstant faktor
+    aliases: [derivasjon av sum og differanse, derivasjon av konstant, konstant faktor, grunnleggende derivasjonsregler]
+    summary: En konstant har derivert $0$. En sum eller differanse deriveres ledd for ledd, $(u \pm v)' = u' \pm v'$, og en konstant faktor står urørt, $(k \cdot u)' = k \cdot u'$.
+    course: 1T
+    requires: [derivative]
+    broader: [differentiation-rules]
+    status: must
   - id: power-rule
     kind: rule
     label: Derivasjon av potensfunksjoner
@@ -201,6 +220,7 @@ nodes:
     course: 1T
     requires: [derivative]
     broader: [differentiation-rules]
+    status: must
   - id: composite-function
     kind: concept
     label: Sammensatt funksjon
@@ -208,6 +228,7 @@ nodes:
     summary: En funksjon der resultatet av én funksjon sendes inn i en annen, $f(x) = g(u(x))$. $u$ kalles kjernen.
     requires: [function]
     broader: [differentiation-rules]
+    status: must
   - id: chain-rule
     kind: rule
     label: Kjerneregelen
@@ -216,6 +237,7 @@ nodes:
     goals: [KM3111, KM3116]
     requires: [derivative, composite-function]
     broader: [differentiation-rules]
+    status: must
   - id: product-rule
     kind: rule
     label: Produktregelen
@@ -224,6 +246,7 @@ nodes:
     goals: [KM3111]
     requires: [derivative]
     broader: [differentiation-rules]
+    status: must
   - id: quotient-rule
     kind: rule
     label: Brøkregelen
@@ -233,6 +256,7 @@ nodes:
     requires: [derivative]
     broader: [differentiation-rules]
     related: [product-rule]
+    status: must
   - id: derivative-of-ln
     kind: rule
     label: Den deriverte av ln x
@@ -241,6 +265,7 @@ nodes:
     goals: [KM3111, KM3116]
     requires: [derivative, natural-logarithm]
     broader: [differentiation-rules]
+    status: must
   - id: derivative-of-exp
     kind: rule
     label: Den deriverte av e^x
@@ -250,6 +275,7 @@ nodes:
     requires: [derivative, number-e]
     broader: [differentiation-rules]
     related: [natural-logarithm]
+    status: must
 
   # ---------------------------------------------------------------------------------------------------------------
   # Logarithms
@@ -262,6 +288,8 @@ nodes:
     goals: [KM3098]
     requires: [power-laws]
     broader: [logarithms]
+    anchor: Spørsmålet «hva må jeg opphøye grunntallet i for å få tallet?».
+    status: must
   - id: common-logarithm
     kind: concept
     label: Tierlogaritmen
@@ -270,6 +298,7 @@ nodes:
     goals: [KM3098]
     requires: [logarithm]
     broader: [logarithms]
+    status: must
   - id: number-e
     kind: concept
     label: Tallet e
@@ -277,6 +306,7 @@ nodes:
     summary: Et irrasjonalt tall, $e \approx 2{,}718$, som brukes som grunntall fordi $e^x$ er sin egen deriverte. Siden $e > 0$, er $e^x > 0$ for alle $x$.
     goals: [KM3098]
     broader: [logarithms]
+    status: must
   - id: natural-logarithm
     kind: concept
     label: Den naturlige logaritmen
@@ -285,6 +315,7 @@ nodes:
     goals: [KM3098]
     requires: [logarithm, number-e]
     broader: [logarithms]
+    status: must
   - id: logarithm-laws
     kind: rule
     label: Logaritmesetningene
@@ -293,6 +324,7 @@ nodes:
     goals: [KM3098]
     requires: [logarithm, power-laws]
     broader: [logarithms]
+    status: must
   - id: exponential-equation
     kind: method
     label: Eksponentiallikninger
@@ -301,6 +333,7 @@ nodes:
     goals: [KM3098]
     requires: [power-laws]
     broader: [exp-log-equations]
+    status: must
   - id: same-base
     kind: method
     label: Skrive med samme grunntall
@@ -309,6 +342,7 @@ nodes:
     goals: [KM3098]
     requires: [power-laws]
     broader: [exponential-equation]
+    status: must
   - id: log-both-sides
     kind: method
     label: Ta logaritmen på begge sider
@@ -317,6 +351,7 @@ nodes:
     goals: [KM3098]
     requires: [logarithm-laws]
     broader: [exponential-equation]
+    status: must
   - id: logarithmic-equation
     kind: method
     label: Logaritmelikninger
@@ -324,6 +359,7 @@ nodes:
     goals: [KM3098]
     requires: [logarithm, domain]
     broader: [exp-log-equations]
+    status: must
   - id: combine-logarithms
     kind: method
     label: Samle til én logaritme
@@ -332,6 +368,7 @@ nodes:
     goals: [KM3098]
     requires: [logarithm-laws]
     broader: [logarithmic-equation]
+    status: must
 
   # ---------------------------------------------------------------------------------------------------------------
   # Vectors
@@ -343,6 +380,8 @@ nodes:
     summary: En størrelse med både lengde og retning, tegnet som en pil. To vektorer er like når de har samme lengde og samme retning.
     goals: [KM3112]
     broader: [vectors]
+    anchor: En forflytning fra start til slutt.
+    status: must
   - id: vector-coordinates
     kind: concept
     label: Vektor på koordinatform
@@ -351,6 +390,7 @@ nodes:
     goals: [KM3112]
     requires: [vector]
     broader: [vectors]
+    status: must
   - id: vector-between-points
     kind: rule
     label: Vektoren mellom to punkter
@@ -359,6 +399,7 @@ nodes:
     goals: [KM3112]
     requires: [vector-coordinates]
     broader: [vectors]
+    status: must
   - id: parallel-vectors
     kind: rule
     label: Parallelle vektorer
@@ -367,6 +408,7 @@ nodes:
     goals: [KM3112]
     requires: [vector-coordinates]
     broader: [vectors]
+    status: must
   - id: dot-product
     kind: concept
     label: Skalarprodukt
@@ -375,6 +417,8 @@ nodes:
     goals: [KM3112]
     requires: [vector-coordinates]
     broader: [vectors]
+    key_distinction: Skalarproduktet er et tall, mens et tall ganget med en vektor er en vektor.
+    status: must
   - id: perpendicular-vectors
     kind: rule
     label: Vinkelrette vektorer
@@ -383,6 +427,737 @@ nodes:
     goals: [KM3112]
     requires: [dot-product]
     broader: [vectors]
+    status: must
+
+  # ---------------------------------------------------------------------------------------------------------------
+  # Powers, roots and earlier algebra
+  # ---------------------------------------------------------------------------------------------------------------
+  - id: power
+    kind: concept
+    label: Potens
+    aliases: [potenser, grunntall, eksponent]
+    summary: $a^n$ er grunntallet $a$ ganget med seg selv $n$ ganger, så $2^3 = 2 \cdot 2 \cdot 2 = 8$. Med $a^0 = 1$ og $a^{-n} = \frac{1}{a^n}$ gir det mening også for null og negative eksponenter.
+    course: "10"
+    broader: [powers-and-roots]
+    status: must
+  - id: standard-form
+    kind: concept
+    label: Tall på standardform
+    aliases: [standardform, tierpotenser, prefikser, kilo og mega]
+    summary: Et tall skrevet som $a \cdot 10^n$ med $1 \le a < 10$ og $n$ et helt tall, for eksempel $320\,000 = 3{,}2 \cdot 10^{5}$ og $0{,}004 = 4 \cdot 10^{-3}$.
+    course: "10"
+    broader: [powers-and-roots]
+    status: nice
+  - id: nth-root
+    kind: concept
+    label: n-te rot
+    aliases: [n-te røtter, tredjerot, kvadratrot, kvadratrøtter, rotuttrykk]
+    summary: $\sqrt[n]{a}$ er tallet som opphøyd i $n$ gir $a$, så $\sqrt[3]{8} = 2$. For partall $n$ krever det $a \ge 0$. Som potens er $\sqrt[n]{a} = a^{\frac{1}{n}}$, så røtter kan regnes med potensreglene.
+    course: 1T
+    broader: [powers-and-roots]
+    related: [power-laws]
+    status: must
+  - id: factorization-equation
+    kind: method
+    label: Løse likninger ved faktorisering
+    aliases: [nullproduktregelen, faktorisere og sette hver faktor lik null]
+    summary: Et produkt er $0$ når minst én faktor er $0$. Flytt alt over på én side, faktoriser, og sett hver faktor lik $0$, så $x^2 - 3x = 0$ gir $x(x - 3) = 0$ og $x = 0$ eller $x = 3$.
+    course: 1T
+    broader: [algebra-foundations]
+    key_distinction: Vi deler aldri på et uttrykk som kan være $0$. Deler vi $x^2 = 3x$ på $x$, mister vi løsningen $x = 0$.
+    status: must
+  - id: exact-trig-values
+    kind: concept
+    label: Eksakte verdier for sinus og cosinus
+    aliases: [eksakte trigonometriske verdier, cos 60, sin 30, enhetssirkelen]
+    summary: For $30^\circ$, $45^\circ$ og $60^\circ$ har sinus og cosinus eksakte verdier, for eksempel $\cos 60^\circ = \frac{1}{2}$, $\cos 30^\circ = \frac{\sqrt{3}}{2}$ og $\cos 45^\circ = \frac{\sqrt{2}}{2}$. De trengs når vinkelen mellom vektorer skal finnes uten hjelpemidler.
+    course: 1T
+    broader: [algebra-foundations]
+    status: must
+  - id: root-laws
+    kind: rule
+    label: Regneregler for kvadratrøtter
+    aliases: [rasjonal nevner, gjøre nevneren rasjonal, forenkle rotuttrykk]
+    summary: $\sqrt{a \cdot b} = \sqrt{a} \cdot \sqrt{b}$ og $\sqrt{\frac{a}{b}} = \frac{\sqrt{a}}{\sqrt{b}}$ for $a, b \ge 0$ ($b > 0$ i brøken). Baklengs gir det $\sqrt{18} = 3\sqrt{2}$, og vi får rasjonal nevner ved å gange med roten, $\frac{6}{\sqrt{2}} = 3\sqrt{2}$.
+    course: 1T
+    requires: [nth-root]
+    broader: [powers-and-roots]
+    status: must
+  - id: pythagoras
+    kind: rule
+    label: Pytagoras' setning
+    aliases: [pytagoras, hypotenus, kateter]
+    summary: I en rettvinklet trekant er $a^2 + b^2 = c^2$, der $c$ er hypotenusen. Lengden av en vektor og avstanden mellom to punkter bygger på den.
+    course: "10"
+    broader: [algebra-foundations]
+    status: must
+  - id: point-slope-form
+    kind: rule
+    label: Ettpunktsformelen
+    aliases: [ettpunktsformel, likningen for en rett linje gjennom et punkt]
+    summary: Linja med stigningstall $a$ gjennom punktet $(x_1, y_1)$ er $y - y_1 = a(x - x_1)$.
+    course: 1T
+    requires: [slope]
+    broader: [algebra-foundations]
+    status: must
+  - id: polynomial-division
+    kind: method
+    label: Polynomdivisjon
+    aliases: [divisjon av polynomer]
+    summary: Å dele et polynom på et annet, oppstilt som divisjon med tall. Det gir en kvotient og en rest, $\frac{p(x)}{q(x)} = k(x) + \frac{r(x)}{q(x)}$.
+    course: 1T
+    broader: [algebra-foundations]
+    status: nice
+  - id: completing-the-square
+    kind: method
+    label: Fullstendige kvadrater
+    aliases: [fullstendig kvadrat, kvadratkomplettering]
+    summary: $x^2 + bx = \left(x + \frac{b}{2}\right)^2 - \left(\frac{b}{2}\right)^2$. Brukes blant annet til å finne sentrum og radius når en sirkellikning står utvidet.
+    course: 1T
+    broader: [algebra-foundations]
+    status: nice
+
+  # ---------------------------------------------------------------------------------------------------------------
+  # Exponential and logarithmic functions, inequalities
+  # ---------------------------------------------------------------------------------------------------------------
+  - id: exponential-function
+    kind: concept
+    label: Eksponentialfunksjonen
+    aliases: [eksponentialfunksjoner, eksponentialfunksjon]
+    summary: $f(x) = a \cdot b^x$ med $b > 0$ og $b \neq 1$. Den vokser når $b > 1$ og avtar når $0 < b < 1$, og har den horisontale asymptoten $y = 0$. Med grunntall $e$ skrives den ofte $a \cdot e^{kx}$.
+    course: 1T
+    goals: [KM3098, KM3109]
+    requires: [power-laws, function]
+    broader: [logarithms]
+    status: must
+  - id: logarithm-function
+    kind: concept
+    label: Logaritmefunksjonen
+    aliases: [logaritmefunksjoner, ln-funksjonen, grafen til ln x]
+    summary: $f(x) = \ln x$ er definert for $x > 0$, er voksende, har nullpunktet $x = 1$ og den vertikale asymptoten $x = 0$. Den er den omvendte funksjonen til $e^x$, så grafene er speilet om $y = x$.
+    goals: [KM3098, KM3116]
+    requires: [natural-logarithm, function]
+    broader: [logarithms]
+    related: [exponential-function]
+    status: must
+  - id: exponential-inequality
+    kind: method
+    label: Eksponentialulikheter
+    aliases: [ulikheter med eksponentialuttrykk, eksponentialulikhet]
+    summary: Løses som en eksponentiallikning, men vi følger med på ulikhetstegnet. Tar vi logaritmen og deler på en negativ logaritme, som $\ln 0{,}9 < 0$, snus tegnet.
+    goals: [KM3098]
+    requires: [exponential-equation, log-both-sides]
+    broader: [exp-log-equations]
+    key_distinction: $\ln b < 0$ når $0 < b < 1$, og å dele på et negativt tall snur ulikhetstegnet.
+    status: nice
+  - id: logarithmic-inequality
+    kind: method
+    label: Logaritmeulikheter
+    aliases: [ulikheter med logaritmeuttrykk, logaritmeulikhet]
+    summary: Løses som en logaritmelikning. Siden $\ln x$ er voksende, beholdes ulikhetstegnet når vi går fra $\ln u < c$ til $u < e^c$, men svaret må også oppfylle $u > 0$.
+    goals: [KM3098]
+    requires: [logarithmic-equation]
+    broader: [exp-log-equations]
+    status: nice
+
+  # ---------------------------------------------------------------------------------------------------------------
+  # Piecewise functions, limits, continuity, asymptotes
+  # ---------------------------------------------------------------------------------------------------------------
+  - id: piecewise-function
+    kind: concept
+    label: Funksjon med delt forskrift
+    aliases: [delt funksjonsforskrift, stykkevis definert funksjon]
+    summary: En funksjon med ulike uttrykk på ulike deler av definisjonsmengden, for eksempel $f(x) = x^2$ for $x < 1$ og $f(x) = 2x - 1$ for $x \ge 1$. Ulikhetene bestemmer hvilket uttrykk som gjelder i delingspunktet.
+    goals: [KM3118]
+    requires: [function, domain]
+    broader: [piecewise-functions]
+    status: must
+  - id: absolute-value-function
+    kind: concept
+    label: Absoluttverdifunksjonen
+    aliases: [absoluttverdi, tallverdi, "|x|"]
+    summary: $|x| = x$ for $x \ge 0$ og $|x| = -x$ for $x < 0$, altså avstanden fra $0$ på tallinja. Grafen har en knekk i $x = 0$, der funksjonen er kontinuerlig, men ikke deriverbar.
+    requires: [piecewise-function]
+    broader: [piecewise-functions]
+    status: nice
+  - id: one-sided-limit
+    kind: concept
+    label: Ensidige grenseverdier
+    aliases: [ensidig grenseverdi, venstresidig grenseverdi, høyresidig grenseverdi]
+    summary: $\lim_{x \to a^-} f(x)$ er verdien $f(x)$ nærmer seg når $x$ kommer fra venstre, og $\lim_{x \to a^+} f(x)$ fra høyre. $\lim_{x \to a} f(x)$ finnes bare når de to er like.
+    goals: [KM3117]
+    requires: [limit]
+    broader: [limits]
+    status: must
+  - id: limit-at-infinity
+    kind: concept
+    label: Grenseverdi når x går mot uendelig
+    aliases: [x går mot uendelig, grenseverdi i uendelig, grenseverdi for en brøk når x går mot uendelig]
+    summary: $\lim_{x \to \infty} f(x)$ er verdien $f(x)$ nærmer seg når $x$ blir vilkårlig stor. For en brøk av polynomer deler vi teller og nevner på den høyeste potensen av $x$ i nevneren.
+    goals: [KM3117]
+    requires: [limit]
+    broader: [limits]
+    key_distinction: Uendelig er ikke et tall. Vi setter ikke inn $\infty$, vi ser hva uttrykket nærmer seg.
+    status: must
+  - id: sequences-and-series
+    kind: concept
+    label: Tallfølger og rekker
+    aliases: [tallfølge, rekke, geometrisk rekke, sum av ledd]
+    summary: En tallfølge er en liste med tall, leddene, og en rekke er summen av dem. I en geometrisk rekke ganges hvert ledd med samme tall $k$, og når $|k| < 1$ nærmer summen seg en grenseverdi, for eksempel $1 + \frac{1}{2} + \frac{1}{4} + \ldots \to 2$.
+    goals: [KM3117]
+    requires: [limit]
+    broader: [limits]
+    status: aware
+  - id: limit-laws
+    kind: rule
+    label: Grenseverdisetningene
+    aliases: [regneregler for grenseverdier]
+    summary: Når grenseverdiene finnes, er grenseverdien av en sum, differanse, produkt eller brøk lik summen, differansen, produktet eller brøken av grenseverdiene. For brøken må nevnerens grenseverdi være forskjellig fra $0$.
+    goals: [KM3117]
+    requires: [limit]
+    broader: [limits]
+    status: nice
+  - id: zero-over-zero
+    kind: concept
+    label: Ubestemt uttrykk 0/0
+    aliases: ["0/0-uttrykk", null delt på null]
+    summary: Når både teller og nevner går mot $0$, kan grenseverdien være hva som helst. Vi faktoriserer og forkorter, for eksempel $\frac{x^2 - 4}{x - 2} = x + 2$ for $x \neq 2$, så grenseverdien når $x \to 2$ er $4$.
+    goals: [KM3117]
+    requires: [limit, factorization-equation]
+    broader: [limits]
+    status: must
+  - id: lhopital-rule
+    kind: rule
+    label: L'Hôpitals regel
+    aliases: [L'Hopitals regel, Lopitals regel, lopital]
+    summary: Er $\frac{f(x)}{g(x)}$ et $\frac{0}{0}$- eller $\frac{\infty}{\infty}$-uttrykk når $x \to a$, er $\lim_{x \to a} \frac{f(x)}{g(x)} = \lim_{x \to a} \frac{f'(x)}{g'(x)}$, så sant grenseverdien til høyre finnes.
+    goals: [KM3117]
+    requires: [zero-over-zero, derivative]
+    broader: [limits]
+    key_distinction: Teller og nevner deriveres hver for seg. Det er ikke brøkregelen.
+    status: nice
+  - id: continuity-at-point
+    kind: concept
+    label: Kontinuitet i et punkt
+    aliases: [kontinuerlig i et punkt, kontinuerlig funksjon, diskontinuerlig, diskontinuitet, bruddpunkt]
+    summary: $f$ er kontinuerlig i $x = a$ når $a$ er i definisjonsmengden og $\lim_{x \to a} f(x) = f(a)$. En funksjon er kontinuerlig når den er kontinuerlig i hvert punkt i definisjonsmengden.
+    goals: [KM3110, KM3118]
+    requires: [limit, one-sided-limit, domain]
+    broader: [continuity]
+    anchor: Funksjonsverdien er det grafen nærmer seg fra begge sider, uten hopp eller hull i punktet.
+    key_distinction: Kontinuitet avhenger av om bruddpunktet er med i definisjonsmengden. $\frac{1}{x}$ er kontinuerlig, fordi $x = 0$ ikke er med.
+    status: must
+  - id: rational-function
+    kind: concept
+    label: Rasjonal funksjon
+    aliases: [rasjonale funksjoner, brøkfunksjon]
+    summary: En brøk med polynomer i teller og nevner, $f(x) = \frac{p(x)}{q(x)}$. Den er ikke definert der $q(x) = 0$.
+    goals: [KM3111]
+    requires: [function, domain]
+    broader: [asymptotes]
+    status: must
+  - id: vertical-asymptote
+    kind: concept
+    label: Vertikal asymptote
+    aliases: [loddrett asymptote, vertikale asymptoter]
+    summary: Linja $x = a$ er en vertikal asymptote når $f(x) \to \pm\infty$ når $x \to a$ fra minst én side. For en rasjonal funksjon er det der nevneren er $0$ og telleren ikke er $0$.
+    goals: [KM3111, KM3117]
+    requires: [one-sided-limit, rational-function]
+    broader: [asymptotes]
+    key_distinction: At nevneren er null, er ikke nok. Er telleren også null der, kan det være et hull i grafen i stedet.
+    status: must
+  - id: horizontal-asymptote
+    kind: concept
+    label: Horisontal asymptote
+    aliases: [vannrett asymptote, horisontale asymptoter]
+    summary: Linja $y = b$ er en horisontal asymptote når $\lim_{x \to \infty} f(x) = b$ eller $\lim_{x \to -\infty} f(x) = b$.
+    goals: [KM3111, KM3117]
+    requires: [limit-at-infinity]
+    broader: [asymptotes]
+    status: must
+  - id: oblique-asymptote
+    kind: concept
+    label: Skrå asymptote
+    aliases: [asymptotefunksjon, skrå asymptoter]
+    summary: Linja $y = ax + b$ med $a \neq 0$ er en skrå asymptote når $f(x) - (ax + b) \to 0$ når $x \to \pm\infty$. For en rasjonal funksjon der telleren har én grad høyere enn nevneren, finner vi den med polynomdivisjon.
+    goals: [KM3111, KM3117]
+    requires: [limit-at-infinity, rational-function, polynomial-division]
+    broader: [asymptotes]
+    status: nice
+
+  # ---------------------------------------------------------------------------------------------------------------
+  # The derivative: graph, differentiability, numerical methods
+  # ---------------------------------------------------------------------------------------------------------------
+  - id: derivative-graph
+    kind: concept
+    label: Grafen til den deriverte
+    aliases: [skissere den deriverte, grafen til f']
+    summary: Grafen til $f'$ viser stigningstallet til $f$ i hvert punkt. $f'$ er positiv der $f$ vokser, negativ der $f$ avtar, og null der $f$ har vannrett tangent.
+    goals: [KM3111, KM3119]
+    requires: [derivative]
+    broader: [rate-of-change]
+    status: must
+  - id: differentiable
+    kind: concept
+    label: Deriverbar i et punkt
+    aliases: [deriverbar, ikke deriverbar, deriverbare funksjoner]
+    summary: $f$ er deriverbar i $x = a$ når $\lim_{h \to 0} \frac{f(a+h) - f(a)}{h}$ finnes. Da er $f$ kontinuerlig i $a$, og grenseverdien fra venstre og høyre er den samme.
+    goals: [KM3119]
+    requires: [derivative-definition, continuity-at-point, one-sided-limit]
+    broader: [differentiability]
+    key_distinction: Kontinuerlig er nødvendig, men ikke nok. $|x|$ er kontinuerlig i $0$, men ikke deriverbar der.
+    status: must
+  - id: kink-point
+    kind: concept
+    label: Knekkpunkt
+    aliases: [knekk, spiss på grafen]
+    summary: Et punkt der grafen skifter retning brått, så stigningen fra venstre og høyre er forskjellig. Der er funksjonen ikke deriverbar, selv om den kan være kontinuerlig.
+    goals: [KM3119]
+    requires: [differentiable]
+    broader: [differentiability]
+    related: [absolute-value-function]
+    status: must
+  - id: newton-quotient
+    kind: rule
+    label: Newtons kvotient
+    aliases: [differansekvotient, framoverdifferanse]
+    summary: $f'(a) \approx \frac{f(a+h) - f(a)}{h}$ for en liten $h$. Det er stigningstallet til en sekant som ligger nær tangenten.
+    goals: [KM3119]
+    requires: [average-rate-of-change, derivative]
+    broader: [numerical-differentiation]
+    status: must
+  - id: symmetric-newton-quotient
+    kind: rule
+    label: Newtons symmetriske kvotient
+    aliases: [symmetrisk differansekvotient, sentraldifferanse]
+    summary: $f'(a) \approx \frac{f(a+h) - f(a-h)}{2h}$. Med samme $h$ gir den som regel et bedre anslag enn Newtons kvotient.
+    goals: [KM3119]
+    requires: [newton-quotient]
+    broader: [numerical-differentiation]
+    status: must
+
+  # ---------------------------------------------------------------------------------------------------------------
+  # Function analysis and curvature
+  # ---------------------------------------------------------------------------------------------------------------
+  - id: sign-chart
+    kind: method
+    label: Fortegnslinje
+    aliases: [fortegnslinjer, fortegnsskjema]
+    summary: Faktoriser uttrykket og tegn én linje per faktor, heltrukket der faktoren er positiv og stiplet der den er negativ. Fortegnet til produktet leses av nederst. Brukt på $f'$ gir den monotoniegenskapene.
+    course: 1T
+    requires: [function]
+    broader: [function-analysis]
+    status: must
+  - id: monotonicity
+    kind: concept
+    label: Monotoniegenskaper
+    aliases: [voksende, avtakende, avtagende, strengt voksende, hvor funksjonen vokser og avtar]
+    summary: Hvor en funksjon vokser og avtar. $f$ er voksende på et intervall $I$ når $x_1 < x_2$ gir $f(x_1) < f(x_2)$. Der $f'(x) > 0$ vokser $f$, og der $f'(x) < 0$ avtar den.
+    goals: [KM3111]
+    requires: [derivative, sign-chart]
+    broader: [function-analysis]
+    key_distinction: Et terrassepunkt, der $f'(x) = 0$ uten fortegnsskifte, endrer ikke monotonien. $x^3$ er voksende på hele $\mathbb{R}$. Både å ta med punktet og å dele intervallet der er godtatt, men funksjonen slutter aldri å vokse i punktet.
+    status: must
+  - id: stationary-point
+    kind: concept
+    label: Stasjonære punkter
+    aliases: [stasjonært punkt, kritiske punkter, terrassepunkt]
+    summary: Punkter der $f'(x) = 0$, altså der tangenten er vannrett. Et stasjonært punkt er et toppunkt, et bunnpunkt eller et terrassepunkt, alt etter om og hvordan fortegnet til $f'$ skifter.
+    goals: [KM3111]
+    requires: [derivative]
+    broader: [function-analysis]
+    status: must
+  - id: extremum
+    kind: concept
+    label: Ekstremalpunkter
+    aliases: [toppunkt, bunnpunkt, ekstremalpunkt, lokalt maksimum, lokalt minimum, ekstremalverdier]
+    summary: $f$ har et toppunkt der $f'$ skifter fra positiv til negativ, og et bunnpunkt der $f'$ skifter fra negativ til positiv. Ekstremalpunkter kan også ligge i endepunktene av definisjonsmengden.
+    goals: [KM3111]
+    requires: [stationary-point, monotonicity]
+    broader: [function-analysis]
+    key_distinction: At $f'(a) = 0$, gjør ikke $a$ til et ekstremalpunkt. Fortegnet til $f'$ må skifte.
+    status: must
+  - id: global-extremum
+    kind: method
+    label: Størst og minst verdi
+    aliases: [største verdi, minste verdi, globalt maksimum, globalt minimum]
+    summary: Den største og minste funksjonsverdien på et intervall. Sammenlign funksjonsverdiene i de stasjonære punktene og i endepunktene av intervallet.
+    goals: [KM3111]
+    requires: [extremum]
+    broader: [function-analysis]
+    status: must
+  - id: graph-sketch
+    kind: method
+    label: Skissere grafen ut fra drøftingen
+    aliases: [skisse av grafen, tegne grafen på papir, skissere grafen]
+    summary: Sett sammen det drøftingen har funnet, som nullpunkter, topp- og bunnpunkter, vendepunkter, asymptoter og hvor grafen vokser og avtar, og tegn en skisse som stemmer med alt.
+    goals: [KM3111]
+    requires: [monotonicity, extremum]
+    broader: [function-analysis]
+    status: must
+  - id: second-derivative
+    kind: concept
+    label: Den andrederiverte
+    aliases: [den dobbeltderiverte, andrederivert, "f''(x)", krumningsforhold]
+    summary: $f''(x)$ er den deriverte av $f'(x)$, altså hvor fort stigningstallet endrer seg. Der $f''(x) > 0$, vender grafen den hule siden opp, og der $f''(x) < 0$, vender den hule siden ned.
+    goals: [KM3111]
+    requires: [derivative]
+    broader: [curvature]
+    status: must
+  - id: inflection-point
+    kind: concept
+    label: Vendepunkt
+    aliases: [vendepunkter]
+    summary: Et punkt der grafen skifter krumning, altså der $f''$ skifter fortegn. Der er stigningstallet lokalt størst eller minst.
+    goals: [KM3111]
+    requires: [second-derivative, sign-chart]
+    broader: [curvature]
+    key_distinction: At $f''(a) = 0$, er ikke nok. $f''$ må skifte fortegn, og det gjør den ikke for $x^4$ i $x = 0$.
+    status: must
+  - id: inflection-tangent
+    kind: concept
+    label: Vendetangent
+    aliases: [tangenten i vendepunktet]
+    summary: Tangenten i et vendepunkt. Den krysser grafen i punktet, fordi grafen skifter krumning der.
+    goals: [KM3111]
+    requires: [inflection-point, tangent-equation]
+    broader: [curvature]
+    status: nice
+  - id: second-derivative-test
+    kind: rule
+    label: Andrederiverttesten
+    aliases: [dobbeltderiverttesten]
+    summary: Er $f'(a) = 0$ og $f''(a) > 0$, har $f$ et bunnpunkt i $a$. Er $f'(a) = 0$ og $f''(a) < 0$, har $f$ et toppunkt. Er $f''(a) = 0$, sier testen ingenting.
+    goals: [KM3111]
+    requires: [second-derivative, stationary-point]
+    broader: [curvature]
+    related: [extremum]
+    status: nice
+  - id: max-min-growth
+    kind: method
+    label: Størst og minst vekst
+    aliases: [størst vekstfart, raskest vekst, når vokser den raskest, minst vekstfart]
+    summary: Vekstfarten $f'$ er størst eller minst der $f''$ skifter fortegn, altså i vendepunktene til $f$, eller i endepunktene av intervallet.
+    goals: [KM3111, KM3114]
+    requires: [inflection-point]
+    broader: [curvature]
+    status: must
+  - id: tangent-equation
+    kind: method
+    label: Tangentlikning
+    aliases: [likningen for tangenten, tangent i et punkt, finne tangenten]
+    summary: Tangenten i punktet $(a, f(a))$ har stigningstallet $f'(a)$, så likningen er $y - f(a) = f'(a)(x - a)$.
+    goals: [KM3110, KM3111]
+    requires: [derivative, slope]
+    broader: [tangents]
+    key_distinction: Lik stigning er ikke nok for en tangent. Linja må også gå gjennom punktet $(a, f(a))$, og stigningstallet er tallet $f'(a)$, ikke uttrykket $f'(x)$.
+    status: must
+
+  # ---------------------------------------------------------------------------------------------------------------
+  # Modelling
+  # ---------------------------------------------------------------------------------------------------------------
+  - id: regression
+    kind: method
+    label: Regresjon
+    aliases: [regresjonsanalyse, regresjonsmodell, kurvetilpasning]
+    summary: Å finne funksjonen av en valgt type som passer best til datapunkter, med GeoGebra eller Python. Typen (lineær, polynom, eksponentiell, logistisk) velges ut fra hvordan dataene oppfører seg og hva som er rimelig utenfor dem.
+    course: 1T
+    goals: [KM3109, KM3114]
+    requires: [function]
+    broader: [modelling]
+    status: must
+  - id: model-validity
+    kind: concept
+    label: Gyldigheten til en modell
+    aliases: [vurdere modellen, gyldighetsområde, hvor godt modellen passer]
+    summary: Hvor godt en modell beskriver virkeligheten, og for hvilke verdier. Vurder hvordan den passer med dataene, om verdiene utenfor dataene er rimelige, og hva modellen sier på lang sikt.
+    goals: [KM3109, KM3114]
+    requires: [regression]
+    broader: [modelling]
+    status: must
+  - id: exponential-growth
+    kind: concept
+    label: Eksponentiell vekst
+    aliases: [eksponentiell modell, vekstfaktor, prosentvis vekst]
+    summary: Vekst med samme prosent per tidsenhet, $f(x) = a \cdot b^x$, der $b$ er vekstfaktoren. Med $e$ som grunntall er $f(x) = a \cdot e^{kx}$, der $k = \ln b$.
+    course: 1T
+    goals: [KM3109]
+    requires: [exponential-function]
+    broader: [modelling]
+    status: must
+  - id: logistic-growth
+    kind: concept
+    label: Logistisk vekst
+    aliases: [logistisk modell, logistisk funksjon, bæreevne]
+    summary: $f(x) = \frac{C}{1 + a \cdot e^{-bx}}$ med $a, b > 0$. Veksten er nesten eksponentiell i starten og flater ut mot bæreevnen $C$. Veksten er størst når $f(x) = \frac{C}{2}$, i vendepunktet.
+    goals: [KM3109, KM3114]
+    requires: [exponential-function, horizontal-asymptote]
+    broader: [modelling]
+    related: [exponential-growth]
+    status: must
+  - id: cost-revenue-profit
+    kind: concept
+    label: Kostnad, inntekt og overskudd
+    aliases: [kostnadsfunksjon, inntektsfunksjon, overskudd, grensekostnad, grenseinntekt]
+    summary: Overskuddet er inntekt minus kostnad, $O(x) = I(x) - K(x)$. Den deriverte av kostnaden, grensekostnaden $K'(x)$, er omtrent hva én enhet til koster. Overskuddet er størst der $I'(x) = K'(x)$.
+    goals: [KM3111, KM3114]
+    requires: [derivative, function]
+    broader: [modelling]
+    status: nice
+  - id: optimization
+    kind: method
+    label: Optimering
+    aliases: [optimeringsoppgaver, størst mulig, minst mulig]
+    summary: Still opp en funksjon for størrelsen som skal bli størst eller minst, finn definisjonsmengden ut fra situasjonen, og finn største eller minste verdi med derivasjon. Tolk svaret i situasjonen.
+    goals: [KM3111, KM3114]
+    requires: [global-extremum]
+    broader: [modelling]
+    status: must
+
+  # ---------------------------------------------------------------------------------------------------------------
+  # Inverse functions
+  # ---------------------------------------------------------------------------------------------------------------
+  - id: inverse-function
+    kind: concept
+    label: Omvendt funksjon
+    aliases: [invers funksjon, "f^{-1}", f invers]
+    summary: Den omvendte funksjonen $f^{-1}$ går motsatt vei av $f$, så $f^{-1}(f(x)) = x$. Grafen til $f^{-1}$ er grafen til $f$ speilet om linja $y = x$, og verdimengden til $f$ blir definisjonsmengden til $f^{-1}$.
+    goals: [KM3116]
+    requires: [function, domain]
+    broader: [inverse-functions]
+    key_distinction: $f^{-1}(x)$ er ikke $\frac{1}{f(x)}$.
+    status: must
+  - id: one-to-one
+    kind: concept
+    label: Én-entydig funksjon
+    aliases: [en-entydig funksjon, én-entydige funksjoner, injektiv]
+    summary: En funksjon der hver funksjonsverdi kommer fra bare én $x$-verdi. Bare da finnes en omvendt funksjon. En funksjon som er strengt voksende eller strengt avtakende, er én-entydig.
+    goals: [KM3116]
+    requires: [function, monotonicity]
+    broader: [inverse-functions]
+    related: [inverse-function]
+    status: must
+  - id: inverse-derivative
+    kind: rule
+    label: Den deriverte av en omvendt funksjon
+    aliases: [derivasjon av omvendte funksjoner, den deriverte til omvendte funksjoner]
+    summary: Er $g = f^{-1}$, er $g'(x) = \frac{1}{f'(g(x))}$ der $f'(g(x)) \neq 0$. I et punkt er $g'(b) = \frac{1}{f'(a)}$ når $b = f(a)$.
+    goals: [KM3116]
+    requires: [inverse-function, chain-rule]
+    broader: [inverse-functions]
+    status: nice
+
+  # ---------------------------------------------------------------------------------------------------------------
+  # More vectors
+  # ---------------------------------------------------------------------------------------------------------------
+  - id: position-vector
+    kind: concept
+    label: Posisjonsvektor
+    aliases: [posisjonsvektoren, vektoren fra origo]
+    summary: Posisjonsvektoren til punktet $P$ er $\overrightarrow{OP}$, vektoren fra origo til $P$. Den har de samme koordinatene som punktet, så $P(7, 2)$ gir $\overrightarrow{OP} = [7, 2]$.
+    goals: [KM3112]
+    requires: [vector-coordinates]
+    broader: [vectors]
+    status: must
+  - id: vector-addition
+    kind: rule
+    label: Sum og differanse av vektorer
+    aliases: [vektorsum, addisjon av vektorer, differansen av to vektorer]
+    summary: For $\vec{u} + \vec{v}$ setter vi $\vec{v}$ der $\vec{u}$ slutter, og summen går fra start til slutt. På koordinatform legges koordinatene sammen, $[x_1, y_1] + [x_2, y_2] = [x_1 + x_2,\ y_1 + y_2]$.
+    goals: [KM3112]
+    requires: [vector]
+    broader: [vectors]
+    status: must
+  - id: scalar-multiple
+    kind: rule
+    label: Vektor ganget med et tall
+    aliases: [skalarmultiplikasjon, multiplikasjon av vektor med tall]
+    summary: $t \cdot \vec{v}$ er parallell med $\vec{v}$ og $|t|$ ganger så lang, med motsatt retning når $t < 0$. På koordinatform er $t \cdot [x, y] = [tx,\ ty]$.
+    goals: [KM3112]
+    requires: [vector]
+    broader: [vectors]
+    status: must
+  - id: vector-length
+    kind: rule
+    label: Lengden av en vektor
+    aliases: [lengden til en vektor, absoluttverdien til en vektor, avstand mellom to punkter]
+    summary: $|[x, y]| = \sqrt{x^2 + y^2}$, fra Pytagoras. Avstanden mellom $A$ og $B$ er $|\overrightarrow{AB}|$.
+    goals: [KM3112]
+    requires: [vector-coordinates]
+    broader: [vectors]
+    status: must
+  - id: unit-vectors
+    kind: concept
+    label: Enhetsvektorer
+    aliases: [enhetsvektor, basisvektorer]
+    summary: Vektorer med lengde $1$. $\vec{e}_x = [1, 0]$ og $\vec{e}_y = [0, 1]$, og $[x, y] = x \cdot \vec{e}_x + y \cdot \vec{e}_y$.
+    goals: [KM3112]
+    requires: [vector-coordinates, vector-length]
+    broader: [vectors]
+    status: nice
+  - id: decomposition
+    kind: method
+    label: Dekomponering av vektorer
+    aliases: [dekomponere, uttrykke en vektor ved to andre vektorer]
+    summary: Å skrive en vektor som $s \cdot \vec{a} + t \cdot \vec{b}$, der $\vec{a}$ og $\vec{b}$ ikke er parallelle. Tallene $s$ og $t$ er entydige, så vi kan sette koordinatene lik hverandre og løse.
+    goals: [KM3112]
+    requires: [vector-addition, scalar-multiple, parallel-vectors]
+    broader: [vectors]
+    status: must
+  - id: vector-equation
+    kind: method
+    label: Vektorlikninger
+    aliases: [vektorlikning, like vektorer]
+    summary: To vektorer er like når koordinatene er like, så én vektorlikning gir to vanlige likninger, én for hver koordinat.
+    goals: [KM3112]
+    requires: [vector-coordinates]
+    broader: [vectors]
+    status: must
+  - id: collinear-points
+    kind: method
+    label: Tre punkter på en linje
+    aliases: [punkter på samme linje, ligger på en rett linje]
+    summary: $A$, $B$ og $C$ ligger på samme linje når $\overrightarrow{AB} = t \cdot \overrightarrow{AC}$ for et tall $t$. Finnes én $t$ som passer i begge koordinatene, ligger punktene på linja.
+    goals: [KM3112]
+    requires: [parallel-vectors, vector-between-points]
+    broader: [vectors]
+    status: must
+  - id: angle-between-vectors
+    kind: rule
+    label: Vinkelen mellom to vektorer
+    aliases: [vinkel mellom vektorer]
+    summary: $\cos \alpha = \frac{\vec{u} \cdot \vec{v}}{|\vec{u}| \cdot |\vec{v}|}$, der $\alpha$ er vinkelen mellom vektorene når de settes ut fra samme punkt.
+    goals: [KM3112]
+    requires: [dot-product, vector-length]
+    broader: [vectors]
+    status: must
+  - id: midpoint
+    kind: rule
+    label: Midtpunkt
+    aliases: [midtpunktet på et linjestykke]
+    summary: Midtpunktet $M$ på linjestykket $AB$ er $\left(\frac{x_A + x_B}{2}, \frac{y_A + y_B}{2}\right)$, altså $\overrightarrow{OM} = \frac{1}{2}\left(\overrightarrow{OA} + \overrightarrow{OB}\right)$.
+    goals: [KM3112]
+    requires: [vector-addition, scalar-multiple]
+    broader: [vector-geometry]
+    status: nice
+  - id: circle-equation
+    kind: rule
+    label: Sirkellikning
+    aliases: [likningen for en sirkel, sirkelens likning, sirkel i planet]
+    summary: Sirkelen med sentrum $(x_0, y_0)$ og radius $r$ har likningen $(x - x_0)^2 + (y - y_0)^2 = r^2$, fordi alle punktene har avstand $r$ fra sentrum.
+    goals: [KM3112]
+    requires: [vector-length, completing-the-square]
+    broader: [vector-geometry]
+    status: nice
+  - id: cross-vector
+    kind: concept
+    label: Tverrvektor
+    aliases: [tverrvektoren]
+    summary: Tverrvektoren til $\vec{u} = [x, y]$ er $\hat{u} = [-y, x]$. Den er like lang som $\vec{u}$ og dreid $90^\circ$ mot klokka, så $\hat{u} \cdot \vec{u} = 0$.
+    goals: [KM3112]
+    requires: [vector-coordinates, perpendicular-vectors]
+    broader: [vector-geometry]
+    status: nice
+  - id: triangle-area
+    kind: method
+    label: Areal av trekant
+    aliases: [arealet av en trekant, areal av parallellogram]
+    summary: Arealet av trekanten $ABC$ er $\frac{1}{2} \cdot |\overrightarrow{AB}| \cdot |\overrightarrow{AC}| \cdot \sin \alpha$, der $\alpha$ er vinkelen mellom vektorene. Med tverrvektoren er det $\frac{1}{2}\left|\widehat{AB} \cdot \overrightarrow{AC}\right|$.
+    goals: [KM3112]
+    requires: [angle-between-vectors]
+    broader: [vector-geometry]
+    related: [cross-vector]
+    status: nice
+  - id: point-line-distance
+    kind: method
+    label: Avstand fra punkt til linje
+    aliases: [korteste avstand fra et punkt til en linje]
+    summary: Den korteste avstanden er lengden av vektoren fra punktet $P$ som står vinkelrett på linja. Finn punktet $Q$ på linja der $\overrightarrow{PQ}$ står vinkelrett på retningsvektoren, og regn ut $|\overrightarrow{PQ}|$.
+    goals: [KM3112, KM3115]
+    requires: [perpendicular-vectors, parametric-line, vector-length]
+    broader: [vector-geometry]
+    status: nice
+  - id: thales-theorem
+    kind: rule
+    label: Thalessetningen
+    aliases: [Thales' setning]
+    summary: Er $AB$ en diameter i en sirkel og $C$ et punkt på sirkelen, er vinkelen ved $C$ rett. Med vektorer vises det ved at $\overrightarrow{CA} \cdot \overrightarrow{CB} = 0$.
+    goals: [KM3112]
+    requires: [perpendicular-vectors, circle-equation]
+    broader: [vector-geometry]
+    status: aware
+
+  # ---------------------------------------------------------------------------------------------------------------
+  # Parametric lines
+  # ---------------------------------------------------------------------------------------------------------------
+  - id: parametric-line
+    kind: concept
+    label: Parameterframstilling for en linje
+    aliases: [parameterframstilling, parameterform, retningsvektor]
+    summary: En linje gjennom punktet $(x_0, y_0)$ med retningsvektor $[a, b]$ er gitt ved $x = x_0 + a t$ og $y = y_0 + b t$. Hver verdi av parameteren $t$ gir ett punkt på linja.
+    goals: [KM3115]
+    requires: [vector-coordinates, scalar-multiple]
+    broader: [parametric-lines]
+    anchor: Et startpunkt pluss $t$ skritt langs retningsvektoren.
+    status: must
+  - id: line-intersection
+    kind: method
+    label: Skjæring mellom linjer
+    aliases: [skjæringspunkt mellom to linjer, skjæring med koordinataksene]
+    summary: To linjer på parameterform skjærer hverandre der koordinatene er like. Gi linjene hver sin parameter, $t$ og $s$, og løs likningssettet.
+    goals: [KM3115]
+    requires: [parametric-line]
+    broader: [parametric-lines]
+    key_distinction: Skjæring er ikke det samme som kollisjon. Ved skjæring kan linjene nå punktet ved ulike verdier av parameteren.
+    status: must
+  - id: line-equation-from-parametric
+    kind: method
+    label: Fra parameterframstilling til likning
+    aliases: [linja på likningsform, eliminere parameteren]
+    summary: Løs den ene koordinatlikningen for $t$ og sett inn i den andre. Stigningstallet til linja er $\frac{b}{a}$ når retningsvektoren er $[a, b]$ og $a \neq 0$.
+    goals: [KM3115]
+    requires: [parametric-line, slope]
+    broader: [parametric-lines]
+    status: nice
+  - id: motion-and-collision
+    kind: method
+    label: Bevegelse og kollisjon
+    aliases: [kollisjon, posisjon ved tiden t, fartsvektor, fart med vektorer]
+    summary: Når $t$ er tid, gir parameterframstillingen posisjonen ved tiden $t$, retningsvektoren er fartsvektoren, og farten er lengden av den. To legemer kolliderer bare hvis de er i samme punkt ved samme $t$.
+    goals: [KM3115]
+    requires: [parametric-line, line-intersection, vector-length]
+    broader: [parametric-lines]
+    status: must
+
+  # ---------------------------------------------------------------------------------------------------------------
+  # Data and programming
+  # ---------------------------------------------------------------------------------------------------------------
+  - id: python-programming
+    kind: method
+    label: Programmering i Python
+    aliases: [Python, pythonprogram, pyplot, numpy, algoritme]
+    summary: R1 bruker Python til å regne numerisk, for eksempel den deriverte i et punkt, til å lage verditabeller og til å tegne grafer med pyplot. Algoritmen beskrives først i ord, så i kode.
+    goals: [KM3113, KM3119]
+    broader: [data-and-programming]
+    status: must
+  - id: large-datasets
+    kind: method
+    label: Store datasett
+    aliases: [datasett, pandas, dataframe, csv-fil]
+    summary: Å lese inn, rydde og framstille store datasett, for eksempel fra SSB, med Pandas i Python.
+    goals: [KM3113]
+    requires: [python-programming]
+    broader: [data-and-programming]
+    status: nice
+  - id: independent-data-work
+    kind: concept
+    label: Selvstendig arbeid med reelle datasett
+    aliases: [prosjektoppgave, reelle datasett, eget datasett]
+    summary: Et eget prosjekt der eleven formulerer en problemstilling, henter og behandler data, lager en modell og presenterer og vurderer funnene.
+    goals: [KM3113, KM3114]
+    requires: [large-datasets, regression]
+    broader: [data-and-programming]
+    status: must
 
   # ---------------------------------------------------------------------------------------------------------------
   # Misconceptions
@@ -427,64 +1202,87 @@ nodes:
     label: Tror at kvadratroten av et kvadrat gir tallet tilbake
     summary: Eleven skriver $\sqrt{x^2} = x$. Det stemmer bare for $x \ge 0$. Generelt er $\sqrt{x^2} = |x|$, for eksempel $\sqrt{(-3)^2} = 3$.
     about: [power-laws]
+  - id: limit-as-value
+    kind: misconception
+    label: Tror grenseverdien er funksjonsverdien
+    summary: Eleven setter inn $x = a$ og sier at grenseverdien er $f(a)$, eller at den ikke finnes fordi $f(a)$ ikke er definert. Grenseverdien er det $f(x)$ nærmer seg, så $\frac{x^2 - 4}{x - 2} \to 4$ når $x \to 2$, selv om uttrykket ikke er definert i $x = 2$.
+    about: [limit]
+  - id: infinity-as-number
+    kind: misconception
+    label: Regner med uendelig som et tall
+    summary: Eleven skriver $\frac{\infty}{\infty} = 1$ eller $\infty - \infty = 0$. Uendelig er ikke et tall, og slike uttrykk kan nærme seg hva som helst. Vi må omforme uttrykket først.
+    about: [limit-at-infinity]
+  - id: continuity-outside-domain
+    kind: misconception
+    label: Kaller en funksjon diskontinuerlig utenfor definisjonsmengden
+    summary: Eleven sier at $\frac{1}{x}$ er diskontinuerlig i $x = 0$. Kontinuitet gjelder bare punkter i definisjonsmengden, og $x = 0$ er ikke med, så funksjonen er kontinuerlig.
+    about: [continuity-at-point]
+  - id: zero-denominator-asymptote
+    kind: misconception
+    label: Tror nevner lik null alltid gir vertikal asymptote
+    summary: Eleven sier at alle nullpunkter i nevneren gir en vertikal asymptote. Er telleren også $0$ der, kan grafen ha et hull i stedet, som $\frac{x^2 - 1}{x - 1}$ i $x = 1$.
+    about: [vertical-asymptote]
+  - id: continuous-means-differentiable
+    kind: misconception
+    label: Tror kontinuerlig betyr deriverbar
+    summary: Eleven tror en kontinuerlig funksjon alltid er deriverbar, eller at en funksjon som ikke er deriverbar, ikke er kontinuerlig. $|x|$ er kontinuerlig i $x = 0$, men har en knekk og er ikke deriverbar der.
+    about: [differentiable]
+  - id: quotient-rule-order
+    kind: misconception
+    label: Bytter rekkefølgen i brøkregelen
+    summary: Eleven skriver $\frac{u \cdot v' - u' \cdot v}{v^2}$, så svaret får feil fortegn. Telleren er $u' \cdot v - u \cdot v'$, med den deriverte av telleren først.
+    about: [quotient-rule]
+  - id: exp-derivative-as-power
+    kind: misconception
+    label: Deriverer e^x med potensregelen
+    summary: Eleven skriver $(e^x)' = x \cdot e^{x-1}$. Potensregelen gjelder når $x$ står i grunntallet, som i $x^n$. I $e^x$ står $x$ i eksponenten, og $(e^x)' = e^x$.
+    about: [derivative-of-exp, power-rule]
+  - id: power-of-log
+    kind: misconception
+    label: Flytter eksponenten ut av en potens av logaritmen
+    summary: Eleven skriver $(\ln x)^2 = 2 \ln x$. Regelen $\ln a^n = n \ln a$ gjelder en potens inni logaritmen, ikke en potens av logaritmen. Med $u = \ln x$ er $(\ln x)^2 = u^2$.
+    about: [logarithm-laws]
+  - id: inequality-not-flipped
+    kind: misconception
+    label: Snur ikke ulikhetstegnet ved deling på en negativ logaritme
+    summary: Eleven deler på $\ln 0{,}9$ eller $\lg 0{,}5$ og beholder ulikhetstegnet. Logaritmen av et tall mellom $0$ og $1$ er negativ, så tegnet må snus.
+    about: [exponential-inequality]
+  - id: dividing-by-variable
+    kind: misconception
+    label: Deler på x og mister en løsning
+    summary: Eleven deler $x^2 = 3x$ på $x$ og får bare $x = 3$. Løsningen $x = 0$ forsvinner, fordi vi har delt på noe som kan være $0$. Faktoriser i stedet, $x(x - 3) = 0$.
+    about: [factorization-equation]
+  - id: stationary-means-extremum
+    kind: misconception
+    label: Tror f'(x) = 0 alltid gir topp- eller bunnpunkt
+    summary: Eleven setter $f'(x) = 0$ og kaller alle løsningene ekstremalpunkter. $f(x) = x^3$ har $f'(0) = 0$, men et terrassepunkt, fordi $f'$ ikke skifter fortegn.
+    about: [extremum, stationary-point]
+  - id: second-derivative-zero-inflection
+    kind: misconception
+    label: Tror f''(x) = 0 alltid gir vendepunkt
+    summary: Eleven setter $f''(x) = 0$ og kaller alle løsningene vendepunkter. $f(x) = x^4$ har $f''(0) = 0$, men ingen vendepunkt, fordi $f''$ ikke skifter fortegn.
+    about: [inflection-point]
+  - id: tangent-uses-expression
+    kind: misconception
+    label: Bruker f'(x) i stedet for f'(a) i tangentlikningen
+    summary: Eleven setter uttrykket $f'(x)$ inn som stigningstall i $y - f(a) = f'(a)(x - a)$, så «tangenten» blir en kurve. Stigningstallet er tallet $f'(a)$ i punktet.
+    about: [tangent-equation]
+  - id: inverse-as-reciprocal
+    kind: misconception
+    label: Tror den omvendte funksjonen er 1 delt på funksjonen
+    summary: Eleven leser $f^{-1}(x)$ som $\frac{1}{f(x)}$. Den omvendte funksjonen går motsatt vei av $f$, så for $f(x) = 2x$ er $f^{-1}(x) = \frac{x}{2}$, ikke $\frac{1}{2x}$.
+    about: [inverse-function]
+  - id: intersection-as-collision
+    kind: misconception
+    label: Tror at skjæring mellom banene betyr kollisjon
+    summary: Eleven finner skjæringspunktet mellom to baner og sier at legemene kolliderer der. De kolliderer bare hvis de er i punktet ved samme tid $t$, så vi må bruke samme parameter for begge.
+    about: [motion-and-collision, line-intersection]
+  - id: extrapolation-unchecked
+    kind: misconception
+    label: Bruker modellen langt utenfor dataene uten å vurdere den
+    summary: Eleven bruker en regresjonsmodell til å si noe om tider langt utenfor dataene, uten å spørre om det er rimelig. En eksponentiell modell vokser for eksempel uten grense, mens det den beskriver ofte flater ut.
+    about: [model-validity]
 
-# Concepts, rules and methods R1 teaches that have no node yet: the work list for the next step. Each becomes a node
-# under the topic given here. Taken from the topics' old aliases, NDLA's pages and the lecture series.
-planned:
-  - { label: Tall på standardform, broader: powers-and-roots, course: "10" }
-  - { label: n-te rot, broader: powers-and-roots, course: 1T }
-  - { label: Logaritmefunksjonen, broader: logarithms }
-  - { label: Eksponentialfunksjonen, broader: logarithms, course: 1T }
-  - { label: Eksponentialulikheter, broader: exp-log-equations }
-  - { label: Logaritmeulikheter, broader: exp-log-equations }
-  - { label: Funksjon med delt forskrift, broader: piecewise-functions }
-  - { label: Absoluttverdifunksjonen, broader: piecewise-functions }
-  - { label: Ensidige grenseverdier, broader: limits }
-  - { label: Grenseverdi når x går mot uendelig, broader: limits }
-  - { label: Grenseverdisetningene, broader: limits }
-  - { label: Kontinuitet i et punkt, broader: continuity }
-  - { label: Rasjonal funksjon, broader: asymptotes }
-  - { label: Vertikal asymptote, broader: asymptotes }
-  - { label: Horisontal asymptote, broader: asymptotes }
-  - { label: Skrå asymptote, broader: asymptotes }
-  - { label: Grafen til den deriverte, broader: rate-of-change }
-  - { label: Knekkpunkt, broader: differentiability }
-  - { label: Newtons kvotient, broader: numerical-differentiation }
-  - { label: Newtons symmetriske kvotient, broader: numerical-differentiation }
-  - { label: Monotoniegenskaper, broader: function-analysis }
-  - { label: Fortegnslinje, broader: function-analysis }
-  - { label: Stasjonære punkter, broader: function-analysis }
-  - { label: Ekstremalpunkter, broader: function-analysis }
-  - { label: Størst og minst verdi, broader: function-analysis }
-  - { label: Den andrederiverte, broader: curvature }
-  - { label: Vendepunkt, broader: curvature }
-  - { label: Vendetangent, broader: curvature }
-  - { label: Andrederiverttesten, broader: curvature }
-  - { label: Størst og minst vekst, broader: curvature }
-  - { label: Tangentlikning, broader: tangents }
-  - { label: "0/0-uttrykk", broader: lhopital }
-  - { label: Regresjon, broader: modelling }
-  - { label: Eksponentiell vekst, broader: modelling }
-  - { label: Logistisk vekst, broader: modelling }
-  - { label: Optimering, broader: modelling }
-  - { label: Omvendt funksjon, broader: inverse-functions }
-  - { label: Én-entydig funksjon, broader: inverse-functions }
-  - { label: Den deriverte av en omvendt funksjon, broader: inverse-functions }
-  - { label: Sum og differanse av vektorer, broader: vectors }
-  - { label: Dekomponering av vektorer, broader: vectors }
-  - { label: Enhetsvektorer, broader: vectors }
-  - { label: Tre punkter på en linje, broader: vectors }
-  - { label: Vektorlikninger, broader: vectors }
-  - { label: Midtpunkt, broader: vector-geometry }
-  - { label: Sirkellikning, broader: vector-geometry }
-  - { label: Avstand fra punkt til linje, broader: vector-geometry }
-  - { label: Areal av trekant, broader: vector-geometry }
-  - { label: Tverrvektor, broader: vector-geometry }
-  - { label: Thalessetningen, broader: vector-geometry }
-  - { label: Parameterframstilling for en linje, broader: parametric-lines }
-  - { label: Skjæring mellom linjer, broader: parametric-lines }
-  - { label: Bevegelse og kollisjon, broader: parametric-lines }
-  - { label: Python, broader: data-and-programming }
-  - { label: Store datasett, broader: data-and-programming }
-  - { label: Selvstendig arbeid med reelle datasett, broader: data-and-programming }
-  - { label: Løse likninger ved faktorisering, broader: algebra-foundations, course: 1T }
+# Concepts, rules and methods R1 teaches that have no node yet: the work list for the next round. Each becomes a node
+# under the topic given here. Empty now: every name the topics used to carry is a node.
+planned: []

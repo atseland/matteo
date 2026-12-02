@@ -53,6 +53,19 @@ export const Node = z
     related: z.array(NodeId).default([]),
     /** For misconceptions: the nodes the error is about. */
     about: z.array(NodeId).default([]),
+    /**
+     * The one meaning everything about the node is traced back to, often a picture or a question: the derivative is
+     * the slope of the tangent, a logarithm asks "what must the base be raised to". From the teacher's framework
+     * (data/pedagogy/r1/rammeverk.md, principle 2). Norwegian.
+     */
+    anchor: z.string().min(1).optional(),
+    /** The distinction a student must keep, where the meaning is easily lost (principle 6). Norwegian. */
+    key_distinction: z.string().min(1).optional(),
+    /**
+     * What it is worth (principle 8): must know, nice to know, look up when needed, or know that it exists. Tells the
+     * tutor how much weight to give it, and a weak student what to leave for later.
+     */
+    status: z.enum(["must", "nice", "lookup", "aware"]).optional(),
   })
   .strict()
   .superRefine((node, ctx) => {
@@ -89,6 +102,7 @@ export const UnitRole = z.enum([
   "exercise", // practice task with a solution
   "exam", // exam task
 ]);
+export type UnitRole = z.infer<typeof UnitRole>;
 
 export const Annotation = z
   .object({

@@ -41,6 +41,57 @@ describe("loadCorpus", () => {
     expect(errors).toEqual(["sources.yaml excludes ndla-2, which isn't in the content"]);
   });
 
+  it("files NDLA's worked solutions under the matching Udir exam tasks", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "corpus-"));
+    const [, files, exams] = contentDirs(root, "r1");
+    await mkdir(files, { recursive: true });
+    await mkdir(exams, { recursive: true });
+    await writeFile(
+      path.join(exams, "udir-r1-v22.md"),
+      md(
+        "udir-r1-v22",
+        "Eksamen R1 våren 2022",
+        "Eksamen",
+        "# Del 1\n\n## Oppgave 1\n\nDeriver funksjonene.\n\na) $f(x) = x^3 + 2x$\n\nb) $g(x) = x \\cdot e^{2x}$\n\n## Oppgave 2\n\nLøs likningen $e^x = 5$."
+      )
+    );
+    await writeFile(
+      path.join(files, "s.md"),
+      md(
+        "ndla-file-løsning-eksamen-våren-2022-1",
+        "Løsning eksamen våren 2022",
+        "Eksamensløsning",
+        [
+          "# Del 1 – uten hjelpemidler",
+          "## Oppgave 1",
+          "Deriver funksjonene.",
+          "1.  $f(x) = x^3 + 2x$",
+          "Løsning",
+          "$f'(x) = 3x^2 + 2$",
+          "2.  $g(x) = x \\cdot e^{2x}$",
+          "Løsning",
+          "$g'(x) = (1 + 2x)e^{2x}$",
+          "## Oppgave 2",
+          "Bestem grenseverdien når x går mot 3.",
+          "1.  Første del",
+          "Løsning",
+          "Svar 1.",
+          "2.  Andre del",
+          "Løsning",
+          "Svar 2.",
+        ].join("\n\n")
+      )
+    );
+    const { units, warnings } = (await loadCorpus(contentDirs(root, "r1")))!;
+    expect(units.get("udir-r1-v22#del-1/oppgave-1/a")!.solutions).toEqual(["NDLA løsningsforslag:\n\n$f'(x) = 3x^2 + 2$"]);
+    expect(units.get("udir-r1-v22#del-1/oppgave-1/b")!.solutions).toEqual(["NDLA løsningsforslag:\n\n$g'(x) = (1 + 2x)e^{2x}$"]);
+    // The exam's task 2 is something else, with no subtasks: its answers aren't filed.
+    expect(units.get("udir-r1-v22#del-1/oppgave-2")!.solutions).toEqual([]);
+    expect(warnings).toEqual([
+      "ndla-file-løsning-eksamen-våren-2022-1: 2 answers filed under udir-r1-v22; tasks not matched: del-1/oppgave-2",
+    ]);
+  });
+
   it("returns null when the content isn't here", async () => {
     expect(await loadCorpus(contentDirs("/nonexistent", "r1"))).toBeNull();
   });

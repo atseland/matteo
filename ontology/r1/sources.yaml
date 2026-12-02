@@ -17,3 +17,7 @@ exclude:
     reason: Eksamensoppgaver og -løsninger (fillenker; eksamenene er egne dokumenter)
   - doc: ndla-27386
     reason: Hva kan du om logaritmer? (bare en interaktiv quiz vi ikke har teksten til)
+  - doc: ndla-file-eksamen-høsten-2021-26718
+    reason: Eksamen høsten 2021 er etter den gamle læreplanen (LK06), med sannsynlighet og geometribevis som ikke er R1 i LK20
+  - doc: ndla-file-løsning-eksamen-høsten-2021-26718
+    reason: Løsningen til eksamen høsten 2021 (gammel læreplan)

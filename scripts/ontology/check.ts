@@ -9,21 +9,15 @@
  */
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { parse, parseDocument } from "yaml";
+import { parseDocument } from "yaml";
 import { approvalFingerprint, prerequisites, validateOntology } from "../../src/lib/ontology/graph";
-import { type Annotation, AnnotationsFile, GoalsFile, NodesFile, SourcesFile } from "../../src/lib/ontology/schema";
-import { contentDirs, loadCorpus } from "../../src/lib/ontology/corpus";
+import { loadOntology } from "../../src/lib/ontology/load";
+import type { Annotation } from "../../src/lib/ontology/schema";
 import { annotatable, withContext, type Unit } from "../../src/lib/ontology/segment";
 import { ROOT } from "../env";
 
 const SUBJECT = "r1";
-const DIR = path.join(ROOT, "ontology", SUBJECT);
-const ANNOTATIONS = path.join(DIR, "annotations.yaml");
-const CONTENT_DIRS = contentDirs(ROOT, SUBJECT);
-
-async function load<T>(file: string, schema: { parse: (data: unknown) => T }): Promise<T> {
-  return schema.parse(parse(await readFile(path.join(DIR, file), "utf8")));
-}
+const ANNOTATIONS = path.join(ROOT, "ontology", SUBJECT, "annotations.yaml");
 
 /** Record fingerprints for exactly the units the teacher has reviewed. Every other annotation keeps its fingerprint. */
 async function stamp(ids: string[], annotations: Annotation[], units: Map<string, Unit>) {
@@ -56,11 +50,7 @@ function stampIds(): string[] | null {
 async function main() {
   const errors: string[] = [];
   const warnings: string[] = [];
-  const { nodes, planned } = await load("nodes.yaml", NodesFile);
-  const { goals } = await load("goals.yaml", GoalsFile);
-  const { annotations } = await load("annotations.yaml", AnnotationsFile);
-  const { exclude } = await load("sources.yaml", SourcesFile);
-  const corpus = await loadCorpus(CONTENT_DIRS, new Map(exclude.map((e) => [e.doc, e.reason])));
+  const { nodes, planned, goals, annotations, corpus } = await loadOntology(ROOT, SUBJECT);
   const units = corpus?.units ?? null;
   errors.push(...(corpus?.errors ?? []));
   warnings.push(...(corpus?.warnings ?? []));

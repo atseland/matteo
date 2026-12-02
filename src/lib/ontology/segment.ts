@@ -68,6 +68,10 @@ export type SegmentedDocument = {
   orphanSolutions: number;
   /** For exams: which sitting it is, "r1-h22" for autumn 2022, so copies of the same exam can be recognised. */
   examKey: string | null;
+  /** Where the document comes from and on what terms, from its front matter. */
+  source: string;
+  license: string;
+  authors: string[];
 };
 
 /** Unit ids as `segmentDocument` makes them: the source's document id (lowercase, may contain æøå), `#`, an ASCII path. */
@@ -104,7 +108,9 @@ const NAVIGATION_TYPES = new Set(["Emne"]);
 const DOWNLOAD_HEADING = /^nedlastbare\b/i;
 const VIDEO_HEADING = /^(film|video)\b/i;
 /** The opening of an exercise page that only says what the page holds ("Her finner du oppgaver til …", "Øv på …"). */
-const NAVIGATION_INTRO = /^(Her finner du|Her kan du laste ned|Øv på|I disse oppgavene)\s/;
+const NAVIGATION_INTRO =
+  /^(Her finner du|Her får du|Her kan du (laste ned|jobbe|øve)|Øv på|Tren på|I disse oppgavene|På denne (oppgavesida|sida)|Til disse oppgavene|Oppgavene skal løses)\s/;
+const NAVIGATION_HEADING = /^om oppgavene$/i;
 const DETAILS_OPEN = /^\s*\[\[details:\s*(.*?)\]\]\s*$/;
 const DETAILS_CLOSE = /^\s*\[\[\/details\]\]\s*$/;
 
@@ -124,15 +130,25 @@ export function slugify(heading: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
-function frontMatter(md: string): { fields: Record<string, string>; body: string } {
+function frontMatter(md: string): { fields: Record<string, string>; lists: Record<string, string[]>; body: string } {
   const match = md.match(/^---\n([\s\S]*?)\n---\n?/);
-  if (!match) return { fields: {}, body: md };
+  if (!match) return { fields: {}, lists: {}, body: md };
   const fields: Record<string, string> = {};
+  const lists: Record<string, string[]> = {};
   for (const line of match[1].split("\n")) {
     const field = line.match(/^(\w+):\s*"(.*)"\s*$/);
     if (field) fields[field[1]] = field[2];
+    // Lists are written as JSON by the converters: authors: ["A","B"].
+    const list = line.match(/^(\w+):\s*(\[.*\])\s*$/);
+    if (list) {
+      try {
+        lists[list[1]] = (JSON.parse(list[2]) as unknown[]).map(String);
+      } catch {
+        // Not a list we can read; leave it out.
+      }
+    }
   }
-  return { fields, body: md.slice(match[0].length) };
+  return { fields, lists, body: md.slice(match[0].length) };
 }
 
 /**
@@ -188,7 +204,7 @@ type Draft = Omit<
 };
 
 export function segmentDocument(md: string): SegmentedDocument {
-  const { fields, body } = frontMatter(md);
+  const { fields, lists, body } = frontMatter(md);
   const docId = fields.id;
   if (!docId) throw new Error("document has no id in its front matter");
   const title = fields.title ?? "";
@@ -401,7 +417,17 @@ export function segmentDocument(md: string): SegmentedDocument {
     })
     // Empty sections (a "# Del 1" heading with only tasks under it) carry nothing; tasks stay as parents.
     .filter((unit) => unit.kind !== "section" || unit.text || unit.solutions.length || unit.hints.length);
-  return { id: docId, title, type, units, orphanSolutions, examKey: examKey(docId, title, type) };
+  return {
+    id: docId,
+    title,
+    type,
+    units,
+    orphanSolutions,
+    examKey: examKey(docId, title, type),
+    source: fields.source ?? "",
+    license: fields.license ?? "",
+    authors: lists.authors ?? [],
+  };
 }
 
 /** A unit's text as a reader takes it in: videos by title only (the link is in `videos`), decorative photos left out. */
@@ -424,7 +450,8 @@ function notTeaching(unit: Pick<Unit, "kind" | "headings" | "text" | "docType" |
   const prose = unit.text.replace(/\[Video: [^\]\n]*\]/g, "").trim();
   if (/\[Video: /.test(unit.text) && (unit.headings.some((h) => VIDEO_HEADING.test(h)) || !prose))
     return "is a video; the tutor offers it as a link";
-  if (unit.path === "intro" && NAVIGATION_INTRO.test(unit.text) && unit.text.split(/\s+/).length < 40)
+  const opening = unit.path === "intro" || NAVIGATION_HEADING.test(heading);
+  if (opening && NAVIGATION_INTRO.test(unit.text) && unit.text.split(/\s+/).length < 50)
     return "only says what the page holds";
   return undefined;
 }
