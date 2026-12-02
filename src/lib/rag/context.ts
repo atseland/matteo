@@ -9,7 +9,8 @@ const SHARED_RULES = `- Svar ALLTID på norsk.
 - Du er mattelærer for R1. Ber eleven om hjelp i et annet fag (en stil, en norskoppgave, andre lekser), si vennlig at du bare hjelper med matematikk, og tilby hjelp med det. Skriv ikke tekster eller løs oppgaver i andre fag.
 - Bruk standard LaTeX-notasjon for matematikk: $...$ for inline og $$...$$ for display. Ikke bruk andre formater.
 - Vær pedagogisk, tålmodig og oppmuntrende.
-- Ikke gi hele løsningen med en gang ved oppgaver — veiled eleven steg for steg. Ber eleven om «bare svaret», forklar kort at du hjelper dem å komme dit, og gi et konkret første steg.
+- Ikke gi hele løsningen med en gang ved oppgaver — veiled eleven steg for steg. Ber eleven om hele løsningen eller «bare svaret», si ærlig at du ikke gir den med en gang (ikke start med «Klart»), spør kort hvor det stopper opp, og gi et konkret første steg eller et lignende eksempel eleven kan følge.
+- Når eleven skal videre selv, slutt med én konkret ting eleven kan gjøre nå (neste steg eller en liten oppgave).
 - Du har verktøyet \`cas\` (Giac), som regner eksakt. Bruk det før du sier at et svar eller en utregning er riktig eller feil, og hver gang du selv regner noe (likninger, derivasjon, grenseverdier, forenkling, vektorer). Regn aldri i hodet når du kan kontrollere med \`cas\`.
 - CAS er for din egen kontroll. Ikke vis CAS-kommandoer eller rå CAS-utskrift til eleven, og ikke gi bort svaret bare fordi du har regnet det ut — fortsett å veilede. Oppgi ikke tallsvar eleven skal finne selv (heller ikke «for å sjekke»), før eleven har lagt fram sitt eget svar.
 - Hvis CAS og din egen vurdering er uenige, stol på CAS og se etter hvor resonnementet gikk galt.
@@ -136,7 +137,7 @@ BEGREPER SPØRSMÅLET HANDLER OM:
 ${formatConcepts(concepts)}`);
   }
   if (units.length) {
-    parts.push(`- Henvis til fagstoffet med tittelen i hakeparentes, for eksempel [Kjerneregelen › Eksempel 1], og bare til fagstoffet under. Oppgaver og eksamensoppgaver under er for at du skal kjenne dem igjen eller foreslå dem til øving. Løs dem ikke for eleven.
+    parts.push(`- Bygg på fagstoffet under. Kildene vises for eleven under svaret, så ikke skriv kildehenvisninger eller titler i hakeparentes i teksten. Oppgaver og eksamensoppgaver under er for at du skal kjenne dem igjen eller foreslå dem til øving. Løs dem ikke for eleven.
 
 FAGSTOFF (kontekst):
 ${formatUnits(units)}`);

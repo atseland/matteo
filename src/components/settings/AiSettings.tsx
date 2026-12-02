@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { AiSettingsResponse } from "@/app/api/ai/route";
 import type { StartedLogin } from "@/lib/ai/chatgpt-login";
-import { LOGIN_FAILURES, type LoginFailure } from "@/lib/ai/login-results";
+import { LOGIN_FAILURES, OPENROUTER_SUGGESTED_LIMIT_USD, type LoginFailure } from "@/lib/ai/login-results";
 
 type Provider = AiSettingsResponse["providers"][number];
 type PendingLogin = StartedLogin & { providerId: string };
@@ -472,7 +472,7 @@ function OpenRouterNote({ onContinue, onCancel }: { onContinue: () => void; onCa
         <li>Du sendes til openrouter.ai, en egen tjeneste. Siden er på engelsk.</li>
         <li>Der lager du en konto eller logger inn.</li>
         <li>
-          OpenRouter koster penger. Du betaler der, og velger selv en beløpsgrense for hvor mye Mattelæreren kan bruke.
+          OpenRouter koster penger. Du betaler der, og velger selv en beløpsgrense for hvor mye Mattelæreren kan bruke (vi foreslår {OPENROUTER_SUGGESTED_LIMIT_USD} dollar).
           Er du under 18, bør du spørre en forelder først.
         </li>
         <li>Når du er ferdig, kommer du tilbake hit av deg selv.</li>

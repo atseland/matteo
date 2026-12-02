@@ -14,3 +14,6 @@ export type LoginFailure = keyof typeof LOGIN_FAILURES;
 export function isLoginFailure(value: unknown): value is LoginFailure {
   return typeof value === "string" && Object.hasOwn(LOGIN_FAILURES, value);
 }
+
+/** Spending limit (USD) suggested on OpenRouter's page when a student signs in; they can change it there. */
+export const OPENROUTER_SUGGESTED_LIMIT_USD = 5;

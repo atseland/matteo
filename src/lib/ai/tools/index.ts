@@ -367,13 +367,13 @@ const TOOLS: { tool: Tool; run: Run }[] = [
     tool: {
       name: "pek",
       description:
-        "Highlight something the student can already see: a display formula in the conversation (give its LaTeX exactly as it was written), or a graph (by id), optionally one of its marked points. Use it to point at the step where a student's work goes wrong, or the place on a graph you are explaining, instead of describing where it is.",
+        "Highlight something the student can already see: a formula in the conversation (give its LaTeX exactly as it was written), or a graph (by id), optionally one of its marked points. Use it to point at the step where a student's work goes wrong, or the place on a graph you are explaining, instead of describing where it is.",
       parameters: {
         type: "object",
         properties: {
           formel: {
             type: "string",
-            description: "LaTeX of a display formula ($$…$$) already in the conversation. Math in the student's plain text can't be pointed at; write it as a display formula first.",
+            description: "LaTeX of a formula ($…$ or $$…$$) already in the conversation. Math in plain text can't be pointed at; write it as a formula first.",
           },
           figur: { type: "string", description: "Id of a graph, e.g. g1." },
           punkt: { type: "string", description: "Name of a marked point on that graph." },
@@ -384,12 +384,11 @@ const TOOLS: { tool: Tool; run: Run }[] = [
     async run(args, ctx) {
       if (typeof args.formel === "string" && args.formel.trim()) {
         const latex = args.formel.trim().replace(/^\$+|\$+$/g, "");
-        // Only display formulas ($$…$$) are elements on the page that can light up; inline math and the student's
-        // plain text are not.
-        const displayed = [...ctx.conversationText().matchAll(/\$\$([\s\S]+?)\$\$/g)].map((m) => formulaKey(m[1]));
-        if (!displayed.some((d) => d.includes(formulaKey(latex))))
+        // Formulas ($$…$$ and $…$) are elements on the page that can light up; plain text is not.
+        const shown = [...ctx.conversationText().matchAll(/\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g)].map((m) => formulaKey(m[1] ?? m[2]));
+        if (!shown.some((d) => d.includes(formulaKey(latex))))
           throw new ToolError(
-            "Den formelen står ikke som egen formel ($$…$$) i samtalen, så den kan ikke lyse opp. Skriv den som en egen formel først, og pek så på den."
+            "Den formelen står ikke som formel ($…$ eller $$…$$) i samtalen, så den kan ikke lyse opp. Skriv den som formel først, og pek så på den."
           );
         ctx.highlight({ target: "formula", latex });
         return "Formelen lyser opp for eleven.";

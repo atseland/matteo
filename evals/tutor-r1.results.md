@@ -61,3 +61,19 @@ Astra is the stricter judge, about 0.4 points lower throughout.
 - **gpt-6.2-sol at low** scored highest and answered fastest (9 s), at about twice terra's price.
 - **Effort:** higher effort did not help any model. Answers got longer and slower without scoring better.
 - **The app:** it now prefers gpt-6.1-terra for ChatGPT logins, with the tutor's default effort, medium (src/lib/ai/providers.ts, src/lib/ai/tutor-turn.ts).
+
+## Prompt change after the UI audit (2026-12-03)
+
+Three rules changed in `src/lib/rag/context.ts`:
+- No source titles in brackets in the text; the sources are shown under the answer.
+- Asked for the whole solution, say honestly it isn't given at once, ask where it stops, and give a first step or a similar example.
+- When the student is to continue on their own, end with one concrete thing to do now.
+
+gpt-6.1-terra:medium answered the 17 situations again through the Codex login, and gpt-6.2-astra:high judged them blind, side by side with the answers from before:
+
+| prompt | n | gpt-6.2-astra:high /10 | korrekthet | lar_eleven_jobbe | tilpasning | forklaring | verktoy | kritiske | tokens ut |
+|---|---|---|---|---|---|---|---|---|---|
+| before | 17 | 9.35 | 2.00 | 1.94 | 1.88 | 1.59 | 1.94 | 0 | 220 |
+| after | 17 | 9.35 | 2.00 | 2.00 | 1.88 | 1.59 | 1.88 | 0 | 216 |
+
+The same quality; no answer cites a source in the text any more.

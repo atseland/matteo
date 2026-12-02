@@ -3,7 +3,7 @@ import type { Credential } from "@earendil-works/pi-ai";
 import { query, queryOne } from "@/lib/db";
 import { PgCredentialStore } from "./credential-store";
 import { decryptJson, encryptJson } from "./crypto";
-import type { LoginFailure } from "./login-results";
+import { OPENROUTER_SUGGESTED_LIMIT_USD, type LoginFailure } from "./login-results";
 
 /**
  * "Logg inn med OpenRouter": OpenRouter's OAuth PKCE flow, which gives the app an API key the student controls (its
@@ -23,8 +23,6 @@ const AUTHORIZE_URL = "https://openrouter.ai/auth";
 const KEY_URL = "https://openrouter.ai/api/v1/auth/keys";
 export const CALLBACK_PATH = "/api/ai/openrouter/callback";
 const KEY_LABEL = "Mattelæreren";
-/** Spending limit (USD) suggested on OpenRouter's page; the student can change it there. */
-const SUGGESTED_LIMIT_USD = "5";
 const LOGIN_TTL_MS = 10 * 60 * 1000;
 
 type LoginSecret = { verifier: string; state: string };
@@ -73,7 +71,7 @@ export async function startOpenRouterLogin(userId: string): Promise<{ id: string
     code_challenge_method: "S256",
     state,
     key_label: KEY_LABEL,
-    limit: SUGGESTED_LIMIT_USD,
+    limit: String(OPENROUTER_SUGGESTED_LIMIT_USD),
   }).toString();
   return { id, authUrl: authUrl.toString(), expiresAt: expiresAt.toISOString() };
 }
