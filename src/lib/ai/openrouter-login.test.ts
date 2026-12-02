@@ -36,7 +36,7 @@ describe.skipIf(!hasDatabase)("OpenRouter login (Postgres)", () => {
     const params = paramsOf((await startOpenRouterLogin(alice.id)).authUrl);
     expect(params.get("callback_url")).toBe(new URL("/api/ai/openrouter/callback", process.env.BETTER_AUTH_URL).toString());
     expect(params.get("code_challenge_method")).toBe("S256");
-    expect(params.get("key_label")).toBe("Mattelæreren");
+    expect(params.get("key_label")).toBe("Matteo");
     expect(params.get("limit")).toBe("5");
     expect(params.get("state")).toBeTruthy();
   });

@@ -16,7 +16,7 @@ export async function sendMail(message: {
   text: string;
 }): Promise<void> {
   await getTransporter().sendMail({
-    from: process.env.MAIL_FROM ?? "Mattelæreren <no-reply@localhost>",
+    from: process.env.MAIL_FROM ?? "Matteo <no-reply@localhost>",
     ...message,
   });
 }

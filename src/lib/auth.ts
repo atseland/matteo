@@ -5,7 +5,7 @@ import { getPool } from "./db";
 import { sendMail } from "./mail";
 
 export const auth = betterAuth({
-  appName: "Mattelæreren",
+  appName: "Matteo",
   baseURL: process.env.BETTER_AUTH_URL,
   secret: process.env.BETTER_AUTH_SECRET,
   database: getPool(),
@@ -22,7 +22,7 @@ export const auth = betterAuth({
         text: [
           "Hei!",
           "",
-          "Noen (forhåpentligvis du) ba om å tilbakestille passordet ditt på Mattelæreren.",
+          "Noen (forhåpentligvis du) ba om å tilbakestille passordet ditt på Matteo.",
           `Åpne denne lenken for å velge et nytt passord: ${url}`,
           "",
           "Hvis det ikke var deg, kan du se bort fra denne e-posten.",

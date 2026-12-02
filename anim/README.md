@@ -78,7 +78,7 @@ per kjøring, deretter millisekunder per oppslag. Ingen egen Giac-installasjon t
   `../.claude/skills/manim-video/references/regler.md` (ADR-053).
 
 
-## I Math-RAG (Mattelæreren)
+## I Matteo
 
 Kopiert inn 2026-12-02 fra `campus/anim` (arkiv), uten de produserte videoene (de hørte til andre kurs). Skillet ligger
 i `.claude/skills/manim-video/` og paletten i `palett/` i roten av repoet, som i campus. Endret her: Giac går gjennom

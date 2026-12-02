@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AiSettings } from "@/components/settings/AiSettings";
+import { TutorNameSettings } from "@/components/settings/TutorNameSettings";
 import { getUser } from "@/lib/http";
 import { isLoginFailure } from "@/lib/ai/login-results";
 import { PROVIDERS } from "@/lib/ai/providers";
 
-export const metadata = { title: "Innstillinger · Mattelæreren" };
+export const metadata = { title: "Innstillinger · Matteo" };
 
 export default async function SettingsPage({ searchParams }: PageProps<"/settings">) {
   const user = await getUser();
@@ -29,6 +30,9 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
         Her velger du hvilken AI som svarer deg. Innlogget som {user.email}.
       </p>
       <div className="mt-8">
+        <TutorNameSettings />
+      </div>
+      <div className="mt-10">
         <AiSettings welcome={welcome === "1"} loginResult={loginResult} recommended={recommended} />
       </div>
     </main>

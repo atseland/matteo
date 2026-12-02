@@ -22,7 +22,7 @@ const PROVIDER_ID = "openrouter";
 const AUTHORIZE_URL = "https://openrouter.ai/auth";
 const KEY_URL = "https://openrouter.ai/api/v1/auth/keys";
 export const CALLBACK_PATH = "/api/ai/openrouter/callback";
-const KEY_LABEL = "Mattelæreren";
+const KEY_LABEL = "Matteo";
 const LOGIN_TTL_MS = 10 * 60 * 1000;
 
 type LoginSecret = { verifier: string; state: string };

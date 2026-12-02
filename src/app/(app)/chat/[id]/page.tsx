@@ -1,5 +1,6 @@
 "use client";
 
+import { useTutorName } from "@/lib/client/tutor-name";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import Link from "next/link";
@@ -90,6 +91,7 @@ export default function ChatConversationPage() {
 type PendingImage = { previewUrl: string; imageId: string | null; uploading: boolean };
 
 function Conversation({ conversationId, initial }: { conversationId: string; initial: Loaded }) {
+  const tutor = useTutorName();
   const transport = useMemo(
     () =>
       new DefaultChatTransport<ChatUIMessage>({
@@ -297,7 +299,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
       ? { label: tutorStatus || undefined }
       : null
     : serverAnswering && !settling
-      ? { label: "Mattelæreren skriver fortsatt på svaret" }
+      ? { label: `${tutor} skriver fortsatt på svaret` }
       : null;
   const unanswered = last?.role === "user" && !isBusy && !serverAnswering && !settling;
 

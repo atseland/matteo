@@ -1,5 +1,6 @@
 "use client";
 
+import { useTutorName } from "@/lib/client/tutor-name";
 import Link from "next/link";
 
 const EXAMPLE_PROMPTS = [
@@ -52,12 +53,13 @@ type Props = {
 };
 
 export function EmptyState({ onPromptClick, needsConnection }: Props) {
+  const tutor = useTutorName();
   if (needsConnection) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-4 px-4 text-center">
         <h2 className="text-2xl font-semibold tracking-tight">Koble til AI-kontoen din</h2>
         <p className="max-w-md text-sm leading-relaxed text-[var(--text-secondary)]">
-          Mattelæreren bruker din egen AI-konto. Logg inn med ChatGPT, eller bruk en API-nøkkel
+          {tutor} bruker din egen AI-konto. Logg inn med ChatGPT, eller bruk en API-nøkkel
           fra Gemini (gratis nivå), Anthropic eller OpenRouter.
         </p>
         <Link

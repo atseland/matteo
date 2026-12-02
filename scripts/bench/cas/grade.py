@@ -927,7 +927,7 @@ def build_report(doc: dict, corpus: list[dict], notes: str) -> str:
     pmap = {p["id"]: p for p in corpus}
     main = [e for e in engines if e != "sympy_naive"]
     L: list[str] = []
-    L.append("# CAS-benchmark: Giac vs SymPy for mattelæreren\n")
+    L.append("# CAS-benchmark: Giac vs SymPy for Matteo\n")
     L.append(f"Generert av `scripts/bench/cas/grade.py`. Korpus: **{len(corpus)} oppgaver** i {len(cats)} kategorier "
              f"(`scripts/bench/cas/corpus.json`), {sum(1 for p in corpus if p.get('source'))} av dem hentet fra eksamener "
              f"(`source`). Motorer: {', '.join(f'{e} ({doc['versions'][e]})' for e in engines)}. "

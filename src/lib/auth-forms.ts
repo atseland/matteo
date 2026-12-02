@@ -47,7 +47,7 @@ export function isAuthPage(pathname: string): boolean {
 export function safeNextPath(value: unknown): string | null {
   if (typeof value !== "string" || !value.startsWith("/") || value.length > 2000) return null;
   if (value.startsWith("//") || /[\\\u0000-\u001F\u007F]/.test(value)) return null;
-  const base = "http://mattelaereren.invalid";
+  const base = "http://matteo.invalid";
   let url: URL;
   try {
     url = new URL(value, base);

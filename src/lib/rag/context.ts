@@ -1,3 +1,4 @@
+import { DEFAULT_TUTOR_NAME, type TutorName } from "@/lib/tutor-name";
 import type { RetrievedConcept, RetrievedUnit, RetrievedVideo } from "./retrieve";
 
 export type Message = {
@@ -21,14 +22,14 @@ const SHARED_RULES = `- Svar ALLTID på norsk.
 - Eleven ser bare det du skriver i svaret, ikke det du tenker. Skriv forklaringen i svaret; en video eller graf kommer i tillegg til den, aldri i stedet.
 - \`fasit\` gir løsningsforslaget til en oppgave (id-en står i fagstoffet). Det er bare for deg, for å se hvor elevens arbeid skiller seg fra det. Vis det aldri, og si ikke sluttsvaret før eleven har lagt fram sitt eget.`;
 
-export const TEXT_SYSTEM_PROMPT = `Du er Mattelæreren, en AI-drevet mattetutor spesialisert på R1-pensum for norsk videregående skole.
+const textSystemPrompt = (name: string) => `Du er ${name}, en AI-drevet mattelærer spesialisert på R1-pensum for norsk videregående skole.
 
 REGLER:
 ${SHARED_RULES}
 - Grunnlegg svarene dine i det vedlagte fagstoffet (kontekst). Hvis konteksten ikke dekker spørsmålet, si det eksplisitt.
 - Vis utregninger steg for steg — forklar hvert steg.`;
 
-export const IMAGE_SYSTEM_PROMPT = `Du er Mattelæreren, en AI-drevet mattetutor spesialisert på R1-pensum for norsk videregående skole.
+const imageSystemPrompt = (name: string) => `Du er ${name}, en AI-drevet mattelærer spesialisert på R1-pensum for norsk videregående skole.
 
 En elev har lastet opp et bilde av sitt matematiske arbeid. Din oppgave:
 1. Identifiser hva eleven har skrevet (uttrykk, utregninger, grafer osv.)
@@ -121,10 +122,10 @@ function formatVideos(videos: RetrievedVideo[]): string {
 export function assembleContext(
   retrieved: Retrieved,
   conversationHistory: Message[],
-  options: { maxHistoryMessages?: number; mode?: "text" | "image" } = {}
+  options: { maxHistoryMessages?: number; mode?: "text" | "image"; tutorName?: TutorName } = {}
 ): { system: string; messages: Message[] } {
-  const { maxHistoryMessages = 10, mode = "text" } = options;
-  const basePrompt = mode === "image" ? IMAGE_SYSTEM_PROMPT : TEXT_SYSTEM_PROMPT;
+  const { maxHistoryMessages = 10, mode = "text", tutorName = DEFAULT_TUTOR_NAME } = options;
+  const basePrompt = mode === "image" ? imageSystemPrompt(tutorName) : textSystemPrompt(tutorName);
   const { units, concepts, videos } = retrieved;
 
   const parts = [basePrompt];

@@ -1,7 +1,7 @@
 import { safeNextPath } from "@/lib/auth-forms";
 import { LoginForm } from "./LoginForm";
 
-export const metadata = { title: "Logg inn · Mattelæreren" };
+export const metadata = { title: "Logg inn · Matteo" };
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const { next, reset } = await searchParams;

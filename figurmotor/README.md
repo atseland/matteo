@@ -26,7 +26,7 @@ cd figurmotor
 uv run pytest
 ```
 
-## I Math-RAG (Mattelæreren)
+## I Matteo
 
 Kopiert inn 2026-12-02 fra `campus/figurmotor`. Paletten ligger i `palett/palett.json` i roten av repoet,
 felles med videomotoren (`anim/`), som i campus. Motoren selv er uendret.

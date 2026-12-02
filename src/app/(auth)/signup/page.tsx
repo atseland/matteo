@@ -2,7 +2,7 @@ import { connection } from "next/server";
 import { demoEnabled } from "@/lib/ai/demo";
 import { SignupForm } from "./SignupForm";
 
-export const metadata = { title: "Registrer deg · Mattelæreren" };
+export const metadata = { title: "Registrer deg · Matteo" };
 
 export default async function SignupPage() {
   // Whether the demo tutor is on is the server's setting at request time, not at build time.

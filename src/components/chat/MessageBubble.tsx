@@ -1,5 +1,6 @@
 "use client";
 
+import { useTutorName } from "@/lib/client/tutor-name";
 import Image from "next/image";
 import { useRef } from "react";
 import type { ChatUIMessage } from "@/lib/chat-types";
@@ -56,6 +57,7 @@ export function MessageBubble({ message }: { message: ChatUIMessage }) {
 
 /** That the tutor checked its calculations with the CAS, in words a student understands, with what CAS is on demand. */
 function CasCheck({ model }: { model?: string | null }) {
+  const tutor = useTutorName();
   return (
     <details className="group mt-2 text-xs text-[var(--text-secondary)]">
       <summary
@@ -71,7 +73,7 @@ function CasCheck({ model }: { model?: string | null }) {
         </span>
       </summary>
       <p className="mt-1 max-w-prose leading-relaxed">
-        CAS er et dataprogram som regner eksakt, slik som CAS i GeoGebra. Mattelæreren brukte det til å kontrollregne
+        CAS er et dataprogram som regner eksakt, slik som CAS i GeoGebra. {tutor} brukte det til å kontrollregne
         tallene og uttrykkene i dette svaret. Forklaringen kan likevel ha feil, så si fra hvis noe virker rart.
       </p>
     </details>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useTutorName } from "@/lib/client/tutor-name";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { LoadingDots } from "@/components/ui/LoadingDots";
 import type { ChatUIMessage } from "@/lib/chat-types";
@@ -19,6 +20,7 @@ const ANSWER_MARGIN = 72;
 const hasText = (m: ChatUIMessage) => m.parts.some((p) => p.type === "text" && p.text);
 
 export function MessageList({ messages, waiting, onRetry }: Props) {
+  const tutor = useTutorName();
   const scrollRef = useRef<HTMLDivElement>(null);
   // Follow the newest answer until the student scrolls on their own.
   const follow = useRef(true);
@@ -96,7 +98,7 @@ export function MessageList({ messages, waiting, onRetry }: Props) {
         )}
         {onRetry && (
           <div className="flex flex-wrap items-center justify-end gap-3 text-sm text-[var(--text-secondary)]">
-            <span>Mattelæreren svarte ikke på denne meldingen.</span>
+            <span>{tutor} svarte ikke på denne meldingen.</span>
             <button
               type="button"
               onClick={onRetry}

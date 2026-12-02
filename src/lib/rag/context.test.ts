@@ -44,7 +44,8 @@ const found = (over: Partial<Retrieved> = {}): Retrieved => ({ units: [unit], co
 describe("assembleContext", () => {
   it("includes the system prompt with Norwegian instructions", () => {
     const { system } = assembleContext(found(), []);
-    expect(system).toContain("Mattelæreren");
+    expect(system).toContain("Du er Matteo");
+    expect(assembleContext(found(), [], { tutorName: "Mattea" }).system).toContain("Du er Mattea");
     expect(system).toContain("norsk");
     expect(system).toContain("LaTeX");
   });

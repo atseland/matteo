@@ -1,4 +1,4 @@
-# Mattelæreren
+# Matteo
 
 ## Målet for prosjektet
 

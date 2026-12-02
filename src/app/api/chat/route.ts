@@ -23,6 +23,7 @@ import {
   type MessageSource,
 } from "@/lib/repo/conversations";
 import { getImage } from "@/lib/repo/images";
+import { getTutorName } from "@/lib/repo/settings";
 import { marker, type Figure, type MessageUi, type Pointer } from "@/lib/ui-types";
 import { sanitizeText, validateMessageLength } from "@/lib/validation";
 
@@ -114,7 +115,7 @@ export async function POST(request: Request) {
   // One answer at a time per conversation, also when the student writes from the phone while the laptop waits.
   const [last] = await recentMessages(conversationId, 1);
   if (isAnswering(conversation, last)) {
-    return jsonError(409, "Mattelæreren svarer fortsatt på forrige melding. Vent til svaret er ferdig.");
+    return jsonError(409, `${await getTutorName(user.id)} svarer fortsatt på forrige melding. Vent til svaret er ferdig.`);
   }
 
   let userText: string;
@@ -234,7 +235,10 @@ export async function POST(request: Request) {
       try {
         send({ type: "data-model", data: modelLabel });
         status(image ? "Leser bildet" : "Slår opp i pensum");
-        const retrieved = userText ? await retrieveSafely(userText) : NOTHING_FOUND;
+        const [retrieved, tutorName] = await Promise.all([
+          userText ? retrieveSafely(userText) : NOTHING_FOUND,
+          getTutorName(user.id),
+        ]);
         if (!image) status("Tenker");
 
         const recent = await recentMessages(conversationId, 10);
@@ -243,7 +247,7 @@ export async function POST(request: Request) {
         const figures = new Map(
           recent.flatMap((m) => m.ui).filter((u): u is Figure => u.kind === "figure").map((f) => [f.id, f])
         );
-        const { system, messages } = assembleContext(retrieved, history, { mode: image ? "image" : "text" });
+        const { system, messages } = assembleContext(retrieved, history, { mode: image ? "image" : "text", tutorName });
         sources.push(
           ...retrieved.units.map((u) => ({ id: u.id, title: unitTitle(u), kind: ROLE_LABELS[u.role], url: u.sourceUrl }))
         );

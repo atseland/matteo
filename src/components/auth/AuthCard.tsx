@@ -25,7 +25,7 @@ export function AuthCard({
           href="/"
           className="mb-2 block text-center text-sm font-semibold tracking-tight text-[var(--text-primary)]"
         >
-          Mattelæreren
+          Matteo
         </Link>
         {intro && (
           <p className="mx-auto mb-6 max-w-xs text-center text-sm leading-relaxed text-[var(--text-secondary)]">

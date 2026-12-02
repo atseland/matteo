@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Mattelæreren",
+  title: "Matteo",
   description: "AI-drevet R1-mattetutor for videregående elever",
 };
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { useTutorName } from "@/lib/client/tutor-name";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ChatTitleContext } from "@/components/chat/chat-title";
@@ -11,6 +12,7 @@ export default function ChatLayout({
 }: {
   children: React.ReactNode;
 }) {
+  const tutor = useTutorName();
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [title, setTitle] = useState<string | null>(null);
@@ -56,7 +58,7 @@ export default function ChatLayout({
             </svg>
           </button>
           <h1 className="min-w-0 flex-1 truncate text-sm font-medium text-[var(--text-primary)]">
-            {title ?? "Mattelæreren"}
+            {title ?? tutor}
           </h1>
 
           <button

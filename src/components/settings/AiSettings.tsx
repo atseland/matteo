@@ -140,7 +140,7 @@ export function AiSettings({
       kind: "notice",
       text:
         provider.id === "openrouter" && provider.connection === "oauth"
-          ? "OpenRouter er koblet fra. Nøkkelen Mattelæreren fikk, kan du slette under Keys på openrouter.ai."
+          ? "OpenRouter er koblet fra. Nøkkelen Matteo fikk, kan du slette under Keys på openrouter.ai."
           : `${provider.name} er koblet fra.`,
     });
     await load();
@@ -472,7 +472,7 @@ function OpenRouterNote({ onContinue, onCancel }: { onContinue: () => void; onCa
         <li>Du sendes til openrouter.ai, en egen tjeneste. Siden er på engelsk.</li>
         <li>Der lager du en konto eller logger inn.</li>
         <li>
-          OpenRouter koster penger. Du betaler der, og velger selv en beløpsgrense for hvor mye Mattelæreren kan bruke (vi foreslår {OPENROUTER_SUGGESTED_LIMIT_USD} dollar).
+          OpenRouter koster penger. Du betaler der, og velger selv en beløpsgrense for hvor mye Matteo kan bruke (vi foreslår {OPENROUTER_SUGGESTED_LIMIT_USD} dollar).
           Er du under 18, bør du spørre en forelder først.
         </li>
         <li>Når du er ferdig, kommer du tilbake hit av deg selv.</li>

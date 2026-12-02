@@ -43,7 +43,7 @@ const DIRECT_TOKEN_SCOPE = "chatgpt.tokens.use.direct";
 const SCOPE = `openid profile email offline_access resource.invoke ${DIRECT_TOKEN_SCOPE}`;
 // Same margin as pi: refresh well before the real expiry.
 const EXPIRY_MARGIN_MS = 3 * 60 * 1000;
-const AGENT_NAME = "Mattelæreren";
+const AGENT_NAME = "Matteo";
 
 export const LOGIN_TTL_MS = 10 * 60 * 1000;
 

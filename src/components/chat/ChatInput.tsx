@@ -1,5 +1,6 @@
 "use client";
 
+import { useTutorName } from "@/lib/client/tutor-name";
 import Image from "next/image";
 import {
   useEffect,
@@ -77,6 +78,7 @@ export function ChatInput({
   onPointerClear,
   ref,
 }: Props) {
+  const tutor = useTutorName();
   const [input, setInput] = useState("");
   const [focused, setFocused] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -261,7 +263,7 @@ export function ChatInput({
 
       {/* Disclaimer */}
       <p className="mt-2 text-center text-[11px]" style={{ color: "var(--text-tertiary)" }}>
-        Mattelæreren kan gjøre feil. Dobbeltsjekk viktige svar.
+        {tutor} kan gjøre feil. Dobbeltsjekk viktige svar.
       </p>
     </div>
   );
