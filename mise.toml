@@ -1,0 +1,4 @@
+# Tools only this repo needs, pinned per project with mise. Machine-wide tools come from ~/ATSeland/maskin.
+[tools]
+pandoc = "3.14"    # scripts/ndla/convert.ts: NDLA HTML and Word files to Markdown with LaTeX
+poppler = "26.11"  # pdftoppm and pdfimages for the exam PDFs in data/exams
