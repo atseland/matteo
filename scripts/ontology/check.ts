@@ -50,7 +50,9 @@ function stampIds(): string[] | null {
 async function main() {
   const errors: string[] = [];
   const warnings: string[] = [];
-  const { nodes, planned, goals, annotations, corpus } = await loadOntology(ROOT, SUBJECT);
+  const { nodes, planned, goals, annotations, corpus, skippedExamAnnotations } = await loadOntology(ROOT, SUBJECT);
+  if (skippedExamAnnotations)
+    console.log(`${skippedExamAnnotations} annotations of exam tasks left out: the transcribed exams (data/exams) aren't here.`);
   const units = corpus?.units ?? null;
   errors.push(...(corpus?.errors ?? []));
   warnings.push(...(corpus?.warnings ?? []));
