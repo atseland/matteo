@@ -1,0 +1,256 @@
+{
+  "om": "Ordlisten over enheter (kort 042), den ene listen. Leses av motorer/regnemotor/enheter.py (dimensjon og skala i kontrollen, samme_enhet), motorer/regelmotor/formel.py (enhetene som kan stå i \\text{} i en formel) og harness/src/port2/ordliste.ts (kodeporten). Hver enhet har: «enhet», skrivemåten alle skrivemåtene sammenlignes som; «dimensjon», grunnenhetene med eksponent (tom er uten dimensjon); «skala», hvor mye én enhet er i grunnenheten (m, s, kg, kr, m³ for volum) som brøk, eller null når den ikke er fast (måned, år, °C) eller enheten er uten dimensjon; «tellende», sann for et antall av noe (15 besøk), som kan gi ukjent_positiv; og «skrivemaater», alle skrivemåtene, uten mellomrom. En skrivemåte står under nøyaktig én enhet. Sammensatte enheter med én «/» eller «per» bygges av to enheter her, unntatt %. Ingen omregning i samme_enhet: cm og m er ulike enheter med samme dimensjon. Et ord som ikke er her, kan være en tellende enhet når det står i elevteksten (kort 042, i kodeporten).",
+  "fortegn": {
+    "om": "Kort 042, runde 2 (eieren): ord i elevteksten som sier at en størrelse kan ha fortegn. Står ett av dem i situasjonen eller deloppgaven, eller ber teksten (instruksen, situasjonen eller deloppgaven) om alle løsninger, muligheter eller verdier, gjelder ikke ukjent_positiv. «ord» er hele ord, «stammer» er begynnelsen av et ord, og «alle» er ordene som etter «alle» eller «begge» i samme setning ber om alle løsningene (ADR-193). Leses av harness/src/port2/ordliste.ts.",
+    "ord": [
+      "over",
+      "under",
+      "før",
+      "etter",
+      "akse",
+      "aksen",
+      "aksene",
+      "gjeld",
+      "gjelda",
+      "gjelden",
+      "minus"
+    ],
+    "stammer": [
+      "positiv",
+      "negativ",
+      "forskyv",
+      "koordinat",
+      "origo",
+      "tallinj",
+      "retning",
+      "temperatur",
+      "saldo"
+    ],
+    "alle": ["løsning", "mulig", "verdi"]
+  },
+  "grunnenheter": ["lengde", "tid", "masse", "penger", "antall", "temperatur"],
+  "enheter": [
+    {
+      "enhet": "mm",
+      "dimensjon": { "lengde": 1 },
+      "skala": "1/1000",
+      "skrivemaater": ["mm", "millimeter"]
+    },
+    {
+      "enhet": "cm",
+      "dimensjon": { "lengde": 1 },
+      "skala": "1/100",
+      "skrivemaater": ["cm", "centimeter"]
+    },
+    {
+      "enhet": "dm",
+      "dimensjon": { "lengde": 1 },
+      "skala": "1/10",
+      "skrivemaater": ["dm", "desimeter"]
+    },
+    { "enhet": "m", "dimensjon": { "lengde": 1 }, "skala": "1", "skrivemaater": ["m", "meter"] },
+    {
+      "enhet": "km",
+      "dimensjon": { "lengde": 1 },
+      "skala": "1000",
+      "skrivemaater": ["km", "kilometer"]
+    },
+    {
+      "enhet": "mm²",
+      "dimensjon": { "lengde": 2 },
+      "skala": "1/1000000",
+      "skrivemaater": ["mm^2", "mm²", "kvadratmillimeter"]
+    },
+    {
+      "enhet": "cm²",
+      "dimensjon": { "lengde": 2 },
+      "skala": "1/10000",
+      "skrivemaater": ["cm^2", "cm²", "kvadratcentimeter"]
+    },
+    {
+      "enhet": "dm²",
+      "dimensjon": { "lengde": 2 },
+      "skala": "1/100",
+      "skrivemaater": ["dm^2", "dm²", "kvadratdesimeter"]
+    },
+    {
+      "enhet": "m²",
+      "dimensjon": { "lengde": 2 },
+      "skala": "1",
+      "skrivemaater": ["m^2", "m²", "kvadratmeter"]
+    },
+    {
+      "enhet": "km²",
+      "dimensjon": { "lengde": 2 },
+      "skala": "1000000",
+      "skrivemaater": ["km^2", "km²", "kvadratkilometer"]
+    },
+    {
+      "enhet": "mm³",
+      "dimensjon": { "lengde": 3 },
+      "skala": "1/1000000000",
+      "skrivemaater": ["mm^3", "mm³", "kubikkmillimeter"]
+    },
+    {
+      "enhet": "cm³",
+      "dimensjon": { "lengde": 3 },
+      "skala": "1/1000000",
+      "skrivemaater": ["cm^3", "cm³", "kubikkcentimeter"]
+    },
+    {
+      "enhet": "dm³",
+      "dimensjon": { "lengde": 3 },
+      "skala": "1/1000",
+      "skrivemaater": ["dm^3", "dm³", "kubikkdesimeter"]
+    },
+    {
+      "enhet": "m³",
+      "dimensjon": { "lengde": 3 },
+      "skala": "1",
+      "skrivemaater": ["m^3", "m³", "kubikkmeter"]
+    },
+    {
+      "enhet": "km³",
+      "dimensjon": { "lengde": 3 },
+      "skala": "1000000000",
+      "skrivemaater": ["km^3", "km³"]
+    },
+    {
+      "enhet": "L",
+      "dimensjon": { "lengde": 3 },
+      "skala": "1/1000",
+      "skrivemaater": ["L", "l", "liter"]
+    },
+    {
+      "enhet": "dL",
+      "dimensjon": { "lengde": 3 },
+      "skala": "1/10000",
+      "skrivemaater": ["dL", "dl", "desiliter"]
+    },
+    {
+      "enhet": "cL",
+      "dimensjon": { "lengde": 3 },
+      "skala": "1/100000",
+      "skrivemaater": ["cL", "cl", "centiliter"]
+    },
+    {
+      "enhet": "mL",
+      "dimensjon": { "lengde": 3 },
+      "skala": "1/1000000",
+      "skrivemaater": ["mL", "ml", "milliliter"]
+    },
+    {
+      "enhet": "s",
+      "dimensjon": { "tid": 1 },
+      "skala": "1",
+      "skrivemaater": ["s", "sek", "sekund", "sekunder", "sekunders"]
+    },
+    {
+      "enhet": "min",
+      "dimensjon": { "tid": 1 },
+      "skala": "60",
+      "skrivemaater": ["min", "minutt", "minutter", "minutters"]
+    },
+    {
+      "enhet": "h",
+      "dimensjon": { "tid": 1 },
+      "skala": "3600",
+      "skrivemaater": ["h", "time", "timer", "t", "timers"]
+    },
+    {
+      "enhet": "døgn",
+      "dimensjon": { "tid": 1 },
+      "skala": "86400",
+      "skrivemaater": ["døgn", "dag", "dager", "døgns", "dagers"]
+    },
+    { "enhet": "år", "dimensjon": { "tid": 1 }, "skala": null, "skrivemaater": ["år", "års"] },
+    { "enhet": "g", "dimensjon": { "masse": 1 }, "skala": "1/1000", "skrivemaater": ["g", "gram"] },
+    {
+      "enhet": "kg",
+      "dimensjon": { "masse": 1 },
+      "skala": "1",
+      "skrivemaater": ["kg", "kilogram"]
+    },
+    { "enhet": "tonn", "dimensjon": { "masse": 1 }, "skala": "1000", "skrivemaater": ["tonn"] },
+    {
+      "enhet": "kr",
+      "dimensjon": { "penger": 1 },
+      "skala": "1",
+      "skrivemaater": ["kr", "kroner", "krone"]
+    },
+    { "enhet": "øre", "dimensjon": { "penger": 1 }, "skala": "1/100", "skrivemaater": ["øre"] },
+    { "enhet": "%", "dimensjon": {}, "skala": null, "skrivemaater": ["%", "prosent"] },
+    { "enhet": "mil", "dimensjon": { "lengde": 1 }, "skala": "10000", "skrivemaater": ["mil"] },
+    {
+      "enhet": "uke",
+      "dimensjon": { "tid": 1 },
+      "skala": "604800",
+      "skrivemaater": ["uke", "uker", "ukers"]
+    },
+    {
+      "enhet": "måned",
+      "dimensjon": { "tid": 1 },
+      "skala": null,
+      "skrivemaater": ["måned", "måneder", "måneders"]
+    },
+    { "enhet": "hg", "dimensjon": { "masse": 1 }, "skala": "1/10", "skrivemaater": ["hg"] },
+    { "enhet": "°C", "dimensjon": { "temperatur": 1 }, "skala": null, "skrivemaater": ["°C"] },
+    {
+      "enhet": "stk",
+      "dimensjon": {},
+      "skala": null,
+      "tellende": true,
+      "skrivemaater": ["stk", "stykk", "stykker"]
+    },
+    {
+      "enhet": "besøk",
+      "dimensjon": {},
+      "skala": null,
+      "tellende": true,
+      "skrivemaater": ["besøk"]
+    },
+    {
+      "enhet": "plakat",
+      "dimensjon": {},
+      "skala": null,
+      "tellende": true,
+      "skrivemaater": ["plakat", "plakater"]
+    },
+    {
+      "enhet": "elev",
+      "dimensjon": {},
+      "skala": null,
+      "tellende": true,
+      "skrivemaater": ["elev", "elever"]
+    },
+    {
+      "enhet": "person",
+      "dimensjon": {},
+      "skala": null,
+      "tellende": true,
+      "skrivemaater": ["person", "personer"]
+    },
+    {
+      "enhet": "billett",
+      "dimensjon": {},
+      "skala": null,
+      "tellende": true,
+      "skrivemaater": ["billett", "billetter"]
+    },
+    {
+      "enhet": "deltaker",
+      "dimensjon": {},
+      "skala": null,
+      "tellende": true,
+      "skrivemaater": ["deltaker", "deltakere"]
+    },
+    {
+      "enhet": "gang",
+      "dimensjon": {},
+      "skala": null,
+      "tellende": true,
+      "skrivemaater": ["gang", "ganger"]
+    },
+    { "enhet": "°", "dimensjon": {}, "skala": null, "skrivemaater": ["°", "grader"] }
+  ]
+}

@@ -1,0 +1,1 @@
+"""Regnemotoren. Bygger på SymPy."""

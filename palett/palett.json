@@ -1,0 +1,14 @@
+{
+  "_om": "Felles palett for videoene (anim), figurmotoren og demoene. Hvit bakgrunn (brukerens beslutning 25.11.2026). Fargene er foreslått av Claude, sjekket med palett/sjekk.py og godkjent av brukeren 25.11.2026.",
+  "BG": "#ffffff",
+  "TEXT": "#182a45",
+  "MUTED": "#667085",
+  "PRIMARY": "#1b5cab",
+  "SECONDARY": "#7b5cc0",
+  "RESULT": "#2f7a3a",
+  "FOCUS": "#b35c00",
+  "OPERATION": "#c2186b",
+  "MONEY": "#7a5c00",
+  "NEGATIVE": "#c8102e",
+  "POSITIVE": "#2a77a3"
+}
