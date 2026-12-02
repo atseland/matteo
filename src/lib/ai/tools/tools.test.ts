@@ -99,6 +99,16 @@ describe.skipIf(!existsSync(giacPath()))("buildFigure (real Giac)", () => {
     expect(answer).toContain("Her snur grafen.");
   });
 
+  it("puts a hole at the limit where the function isn't defined", async () => {
+    const figure = await buildFigure("g1", {
+      functions: [{ expression: "(x^2-4)/(x-2)" }],
+      x: [0, 4],
+      points: [{ label: "hull", x: 2, open: true }],
+    });
+    if (typeof figure === "string") throw new Error(figure);
+    expect(figure.points).toEqual([{ label: "hull", x: 2, y: 4, open: true }]);
+  });
+
   it("tells the model when an expression can't be drawn or a point isn't defined", async () => {
     expect(await buildFigure("g1", { functions: [{ expression: "x:=2" }], x: [0, 1] })).toMatch(/kan ikke tegnes/);
     expect(await buildFigure("g1", { functions: [{ expression: "ln(x)" }], x: [0.1, 3], points: [{ label: "P", x: -1 }] })).toMatch(

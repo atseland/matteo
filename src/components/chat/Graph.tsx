@@ -51,7 +51,7 @@ export function Graph({ figure }: { figure: Figure }) {
           <line x1={PAD.left} x2={W - PAD.right} y1={axisX} y2={axisX} />
           <line y1={PAD.top} y2={H - PAD.bottom} x1={axisY} x2={axisY} />
         </g>
-        <g className="fill-[var(--text-tertiary)]" fontSize={11}>
+        <g className="fill-[var(--text-tertiary)]" fontSize={13}>
           {ticks(x0, x1).map((t) => <text key={`tx${t}`} x={sx(t)} y={Math.min(axisX + 14, H - 6)} textAnchor="middle">{fmt(t)}</text>)}
           {ticks(y0, y1)
             .filter((t) => Math.abs(t) > 1e-9)
@@ -112,7 +112,11 @@ export function Graph({ figure }: { figure: Figure }) {
               aria-label={ask ? `Pek på ${p.label} (${fmt(p.x)}, ${fmt(p.y)})` : undefined}
             >
               <circle cx={sx(p.x)} cy={sy(p.y)} r={12} fill="transparent" />
-              <circle cx={sx(p.x)} cy={sy(p.y)} r={5} className="fill-[var(--text-primary)]" stroke="var(--surface)" strokeWidth={2} />
+              {p.open ? (
+                <circle cx={sx(p.x)} cy={sy(p.y)} r={5} fill="var(--surface)" stroke={COLORS[0]} strokeWidth={2.2} />
+              ) : (
+                <circle cx={sx(p.x)} cy={sy(p.y)} r={5} className="fill-[var(--text-primary)]" stroke="var(--surface)" strokeWidth={2} />
+              )}
               <text x={sx(p.x) + 8} y={sy(p.y) - 8} fontSize={12} className="fill-[var(--text-primary)]">
                 {p.label} ({fmt(p.x)}, {fmt(p.y)})
               </text>

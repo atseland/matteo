@@ -34,6 +34,13 @@ describe("MarkdownRenderer", () => {
     expect(container.querySelector("img")).toBeNull();
   });
 
+  it("shows a figure once and drops double-bracket tokens the model made up", () => {
+    expect(splitMarkers("[[figur:g1]] Se grafen [[g1]] igjen: [[figur:g1]]")).toEqual([
+      { kind: "figur", id: "g1" },
+      { text: " Se grafen  igjen: " },
+    ]);
+  });
+
   it("places graphs where their markers are, and leaves unknown markers out", () => {
     expect(splitMarkers("Se her:\n\n[[figur:g1]]\n\nog [[video:v1]]")).toEqual([
       { text: "Se her:\n\n" },

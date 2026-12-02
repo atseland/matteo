@@ -81,7 +81,7 @@ export type GraphRequest = {
   functions: { expression: string; label?: string }[];
   x: [number, number];
   y?: [number, number];
-  points?: { label: string; x: number; y?: number; on?: string }[];
+  points?: { label: string; x: number; y?: number; on?: string; open?: boolean }[];
   lines?: { label?: string; axis: "x" | "y"; value: number }[];
   title?: string;
 };
@@ -102,6 +102,13 @@ export async function buildFigure(id: string, req: GraphRequest): Promise<Figure
   const points: Figure["points"] = [];
   for (const p of req.points ?? []) {
     let y = p.y;
+    if (y === undefined && p.open) {
+      // A hole: the function isn't defined there, so the point is where the curve is heading (its limit).
+      const result = await casEval(`evalf(limit(${req.functions[p.on ? labels.indexOf(p.on) : 0]?.expression},x,${p.x}),10)`, TIMEOUT_MS);
+      const v = result.ok ? parseValue(result.output) : null;
+      if (v === null) return `Fant ikke grenseverdien i x = ${p.x} for hullet «${p.label}». Oppgi y.`;
+      y = v;
+    }
     if (y === undefined) {
       const index = p.on ? labels.indexOf(p.on) : 0;
       const fn = req.functions[index];
@@ -110,7 +117,7 @@ export async function buildFigure(id: string, req: GraphRequest): Promise<Figure
       if (v === null) return `«${labels[index]}» er ikke definert i x = ${p.x}, så punktet «${p.label}» kan ikke tegnes der.`;
       y = v;
     }
-    points.push({ label: p.label, x: round(p.x), y: round(y) });
+    points.push({ label: p.label, x: round(p.x), y: round(y), ...(p.open ? { open: true } : {}) });
   }
 
   const finite = sampled.flat().filter((v): v is number => v !== null);

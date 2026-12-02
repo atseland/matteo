@@ -14,8 +14,8 @@ export type Figure = {
   y: [number, number];
   /** One curve per function; a curve is broken where the function is undefined or leaves the view. */
   curves: { label: string; expression: string; segments: [number, number][][] }[];
-  /** Marked points, with a label the student can point at. */
-  points: { label: string; x: number; y: number }[];
+  /** Marked points, with a label the student can point at. `open`: a hole in the graph, drawn as a ring. */
+  points: { label: string; x: number; y: number; open?: boolean }[];
   /** Vertical or horizontal lines, e.g. asymptotes. */
   lines: { label: string; axis: "x" | "y"; value: number }[];
 };

@@ -256,6 +256,10 @@ const TOOLS: { tool: Tool; run: Run }[] = [
                 x: { type: "number" },
                 y: { type: "number", description: "Leave out to put the point on the curve given by pa." },
                 pa: { type: "string", description: "Name of the function the point lies on; default the first." },
+                apen: {
+                  type: "boolean",
+                  description: "A hole: drawn as an open ring where the function isn't defined. Without y, the ring goes at the limit.",
+                },
               },
               required: ["navn", "x"],
               additionalProperties: false,
@@ -297,6 +301,7 @@ const TOOLS: { tool: Tool; run: Run }[] = [
           x: num(p, "x"),
           y: typeof p.y === "number" ? p.y : undefined,
           on: typeof p.pa === "string" ? p.pa : undefined,
+          open: p.apen === true,
         })),
         lines: (Array.isArray(args.linjer) ? (args.linjer as Args[]) : []).slice(0, 4).map((l) => ({
           axis: l.akse === "y" ? "y" : "x",
@@ -310,7 +315,7 @@ const TOOLS: { tool: Tool; run: Run }[] = [
       ctx.drawn++;
       ctx.place(figure);
       const points = figure.points.map((p) => `${p.label} (${p.x}, ${p.y})`).join(", ");
-      return `Grafen ${id} vises nå for eleven (x fra ${figure.x[0]} til ${figure.x[1]}, y fra ${figure.y[0]} til ${figure.y[1]})${points ? `, med punktene ${points}` : ""}. Skriv videre om den; du kan peke på den med pek.`;
+      return `Grafen ${id} vises nå for eleven (x fra ${figure.x[0]} til ${figure.x[1]}, y fra ${figure.y[0]} til ${figure.y[1]})${points ? `, med punktene ${points}` : ""}. Den står allerede i svaret ditt der du kalte verktøyet, så ikke skriv noen markør, lenke eller plassholder for den. Skriv videre om den; du kan peke på den med pek.`;
     },
   },
   {
@@ -363,7 +368,7 @@ const TOOLS: { tool: Tool; run: Run }[] = [
       const video = ctx.videos.get(url);
       if (!video) throw new ToolError("Den videoen står ikke på listen over videoer du kan vise.");
       ctx.place({ kind: "video", id: `v${[...ctx.videos.keys()].indexOf(url) + 1}`, title: video.title, url, page: video.page });
-      return `Videoen «${video.title}» vises nå for eleven.`;
+      return `Videoen «${video.title}» står nå i svaret ditt der du kalte verktøyet. Ikke skriv lenken eller noen markør for den.`;
     },
   },
 ];

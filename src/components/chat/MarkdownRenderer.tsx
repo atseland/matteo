@@ -24,16 +24,29 @@ function normalizeLatex(text: string): string {
   return result;
 }
 
-/** Text and the figures and videos placed in it ([[figur:g1]], [[video:v1]]), in order. */
+/** Anything in double brackets that isn't a marker the server placed: models sometimes imitate one ("[[g1]]"). */
+const STRAY_MARKER = /\[\[[\w:.-]{1,40}\]\]/g;
+
+/**
+ * Text and the figures and videos placed in it ([[figur:g1]], [[video:v1]]), in order. Each figure or video is shown
+ * once, where it was first placed, and other double-bracket tokens are dropped.
+ */
 export function splitMarkers(content: string): ({ text: string } | { kind: "figur" | "video"; id: string })[] {
   const out: ({ text: string } | { kind: "figur" | "video"; id: string })[] = [];
+  const seen = new Set<string>();
+  const text = (t: string) => {
+    const clean = t.replace(STRAY_MARKER, "");
+    if (clean) out.push({ text: clean });
+  };
   let last = 0;
   for (const m of content.matchAll(MARKER)) {
-    if (m.index > last) out.push({ text: content.slice(last, m.index) });
-    out.push({ kind: m[1] as "figur" | "video", id: m[2] });
+    text(content.slice(last, m.index));
+    const key = `${m[1]}:${m[2]}`;
+    if (!seen.has(key)) out.push({ kind: m[1] as "figur" | "video", id: m[2] });
+    seen.add(key);
     last = m.index + m[0].length;
   }
-  if (last < content.length) out.push({ text: content.slice(last) });
+  text(content.slice(last));
   return out;
 }
 
