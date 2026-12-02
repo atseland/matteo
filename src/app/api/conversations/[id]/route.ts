@@ -1,5 +1,38 @@
-import { getUser, isUuid, jsonError } from "@/lib/http";
-import { deleteConversation } from "@/lib/repo/conversations";
+import { z } from "zod";
+import { getUser, isUuid, jsonError, readJsonWithLimit } from "@/lib/http";
+import { deleteConversation, MAX_TITLE_LENGTH, renameConversation } from "@/lib/repo/conversations";
+import { sanitizeText } from "@/lib/validation";
+
+const renameSchema = z.object({
+  title: z
+    .string()
+    .transform((t) => sanitizeText(t).replace(/\s+/g, " ").trim())
+    .pipe(z.string().min(1, "Navnet kan ikke være tomt.").max(MAX_TITLE_LENGTH, `Navnet kan ha maks ${MAX_TITLE_LENGTH} tegn.`)),
+});
+
+/** Rename a conversation. */
+export async function PATCH(request: Request, ctx: RouteContext<"/api/conversations/[id]">) {
+  const user = await getUser(request.headers);
+  if (!user) return jsonError(401, "Unauthorized");
+
+  const { id } = await ctx.params;
+  if (!isUuid(id)) return jsonError(404, "Conversation not found");
+
+  const body = await readJsonWithLimit(request, 4096);
+  if (body === "too_large") return jsonError(413, "For stor forespørsel.");
+  const parsed = renameSchema.safeParse(body);
+  if (!parsed.success) {
+    // Only the length messages are ours (and Norwegian); a malformed body gets a generic one.
+    const issue = parsed.error.issues[0];
+    const lengthIssue = issue?.code === "too_small" || issue?.code === "too_big";
+    return jsonError(400, lengthIssue ? issue.message : "Ugyldig navn.");
+  }
+
+  if (!(await renameConversation(user.id, id, parsed.data.title))) {
+    return jsonError(404, "Conversation not found");
+  }
+  return Response.json({ ok: true, title: parsed.data.title });
+}
 
 export async function DELETE(request: Request, ctx: RouteContext<"/api/conversations/[id]">) {
   const user = await getUser(request.headers);

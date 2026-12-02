@@ -8,7 +8,9 @@ import {
   insertMessage,
   listConversations,
   listMessages,
+  renameConversation,
   setTitleIfDefault,
+  startConversation,
 } from "./conversations";
 
 // Access control lives in these queries (there is no row-level security),
@@ -52,6 +54,37 @@ describe.skipIf(!hasDatabase)("conversation repository (Postgres)", () => {
     expect(await deleteConversation(bob.id, conv.id)).toBe(false);
     expect(await deleteConversation(alice.id, conv.id)).toBe(true);
     expect(await getConversation(alice.id, conv.id)).toBeNull();
+  });
+
+  it("does not let another user rename a conversation", async () => {
+    const conv = await createConversation(alice.id);
+    expect(await renameConversation(bob.id, conv.id, "Bob var her")).toBe(false);
+    expect((await getConversation(alice.id, conv.id))?.title).toBe(DEFAULT_TITLE);
+    expect(await renameConversation(alice.id, conv.id, "Derivasjon")).toBe(true);
+    expect((await getConversation(alice.id, conv.id))?.title).toBe("Derivasjon");
+  });
+
+  it("reuses the user's own empty conversation, never another user's", async () => {
+    const carol = await createTestUser();
+    const dave = await createTestUser();
+    try {
+      const empty = await startConversation(carol.id);
+      expect((await startConversation(carol.id)).id).toBe(empty.id);
+
+      // Dave gets a conversation of his own, not Carol's empty one.
+      const davesOwn = await startConversation(dave.id);
+      expect(davesOwn.id).not.toBe(empty.id);
+      expect(await getConversation(dave.id, empty.id)).toBeNull();
+
+      // Once it has a message, starting again makes a new one.
+      await insertMessage({ conversationId: empty.id, role: "user", content: "Hei" });
+      const next = await startConversation(carol.id);
+      expect(next.id).not.toBe(empty.id);
+      expect((await listConversations(carol.id)).map((c) => c.id)).toEqual([next.id, empty.id]);
+    } finally {
+      await carol.cleanup();
+      await dave.cleanup();
+    }
   });
 
   it("sets the title from the first message only", async () => {
