@@ -6,8 +6,8 @@ import {
   fauxText,
   fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
-import { afterAll, describe, expect, it } from "vitest";
-import { getGiac, giacPath } from "@/lib/cas/giac";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { casEval, getGiac, giacPath } from "@/lib/cas/giac";
 import { CAS_TOOL_NAME, MAX_CAS_CALLS, MAX_RESULT_CHARS, runCasTool } from "./cas-tool";
 import { MAX_TOOL_ROUNDS, runTutorTurn } from "./tutor-turn";
 
@@ -31,6 +31,8 @@ function lastToolResult(messages: readonly Message[]) {
 }
 
 describe.skipIf(!existsSync(giacPath()))("tutor turn with the CAS tool (faux model, real Giac)", () => {
+  // The first call loads the WebAssembly engine, which can take seconds on a CI runner; keep it out of the tests.
+  beforeAll(() => casEval("1+1"), 60_000);
   afterAll(() => getGiac().close());
 
   it("lets the model check with the CAS before answering", async () => {

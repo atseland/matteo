@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { casEval, getGiac, giacPath, unbalanced } from "./giac";
 
 describe("unbalanced", () => {
@@ -17,6 +17,8 @@ describe("unbalanced", () => {
 
 // Needs Giac (scripts/fetch-giac.sh). Starting it takes a couple of seconds.
 describe.skipIf(!existsSync(giacPath()))("Giac", () => {
+  // The first call loads the WebAssembly engine, which can take seconds on a CI runner; keep it out of the tests.
+  beforeAll(() => casEval("1+1"), 60_000);
   afterAll(() => getGiac().close());
 
   it("solves, differentiates and finds limits exactly", async () => {

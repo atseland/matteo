@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { createModels, type ToolCall } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getGiac, giacPath } from "@/lib/cas/giac";
+import { casEval, getGiac, giacPath } from "@/lib/cas/giac";
 import { query } from "@/lib/db";
 import { hasDatabase } from "@/test/db";
 import type { Figure, Highlight, Video } from "@/lib/ui-types";
@@ -67,6 +67,8 @@ describe("graph values", () => {
 });
 
 describe.skipIf(!existsSync(giacPath()))("buildFigure (real Giac)", () => {
+  // The first call loads the WebAssembly engine, which can take seconds on a CI runner; keep it out of the tests.
+  beforeAll(() => casEval("1+1"), 60_000);
   afterAll(() => getGiac().close());
 
   it("draws 1/(x-1) as two pieces and puts a point on the curve", async () => {
