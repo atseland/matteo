@@ -4,13 +4,14 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { ChatInput } from "@/components/chat/ChatInput";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { ChatInput, type ChatInputHandle } from "@/components/chat/ChatInput";
+import { ChatTitleContext } from "@/components/chat/chat-title";
 import { highlightOnPage, PointingContext } from "@/components/chat/pointing";
 import { EmptyState } from "@/components/chat/EmptyState";
 import { MessageList } from "@/components/chat/MessageList";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
-import { AI_NOT_CONNECTED, type ChatUIMessage } from "@/lib/chat-types";
+import { AI_NOT_CONNECTED, type ChatUIMessage, type LoadedConversation } from "@/lib/chat-types";
 import {
   notifyConversationsChanged,
   parseChatError,
@@ -19,21 +20,46 @@ import {
 import type { StoredMessage } from "@/lib/repo/conversations";
 import type { Pointer } from "@/lib/ui-types";
 
+/** How often an open conversation looks for messages from the student's other device (the phone's photo). */
+const SYNC_MS = 10_000;
+/** How often it looks while an answer is written elsewhere (after a reload), or a stopped answer is being saved. */
+const WAIT_MS = 2_500;
+/** Give up waiting for a stopped answer to be saved after this. */
+const SETTLE_MS = 20_000;
+
+type Loaded = LoadedConversation<ChatUIMessage>;
+
+async function loadConversation(id: string): Promise<Loaded | "not_found" | null> {
+  const res = await fetch(`/api/conversations/${id}/messages`, { cache: "no-store" }).catch(() => null);
+  if (!res) return null;
+  if (!res.ok) return res.status === 404 ? "not_found" : null;
+  const body: LoadedConversation<StoredMessage> = await res.json();
+  return { ...body, messages: body.messages.map(toUIMessage) };
+}
+
+/** What the student sees of a list of messages, to tell whether a fetched copy differs from the one on screen. */
+const shownKey = (messages: ChatUIMessage[]) =>
+  messages
+    .map((m) => `${m.role}:${m.parts.map((p) => (p.type === "text" ? p.text : p.type)).join("|")}`)
+    .join("\n");
+
+const hasText = (m: ChatUIMessage | undefined) => Boolean(m?.parts.some((p) => p.type === "text" && p.text));
+
+/** The server turned the request down (an HTTP error), so the message was not saved. Stream errors come later. */
+const isRejection = (error: Error) => typeof (error as { statusCode?: unknown }).statusCode === "number";
+
 export default function ChatConversationPage() {
   const { id } = useParams<{ id: string }>();
-  const [initial, setInitial] = useState<{ id: string; messages: ChatUIMessage[] } | null>(null);
+  const [initial, setInitial] = useState<(Loaded & { id: string }) | null>(null);
   const [notFound, setNotFound] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`/api/conversations/${id}/messages`)
-      .then(async (res) => {
-        if (cancelled) return;
-        if (!res.ok) return setNotFound(true);
-        const rows: StoredMessage[] = await res.json();
-        setInitial({ id, messages: rows.map(toUIMessage) });
-      })
-      .catch(() => !cancelled && setNotFound(true));
+    void loadConversation(id).then((loaded) => {
+      if (cancelled) return;
+      if (!loaded || loaded === "not_found") return setNotFound(true);
+      setInitial({ ...loaded, id });
+    });
     return () => {
       cancelled = true;
     };
@@ -58,46 +84,72 @@ export default function ChatConversationPage() {
     );
   }
 
-  return <Conversation key={id} conversationId={id} initialMessages={initial.messages} />;
+  return <Conversation key={id} conversationId={id} initial={initial} />;
 }
 
 type PendingImage = { previewUrl: string; imageId: string | null; uploading: boolean };
 
-function Conversation({
-  conversationId,
-  initialMessages,
-}: {
-  conversationId: string;
-  initialMessages: ChatUIMessage[];
-}) {
+function Conversation({ conversationId, initial }: { conversationId: string; initial: Loaded }) {
   const transport = useMemo(
     () =>
       new DefaultChatTransport<ChatUIMessage>({
         api: "/api/chat",
-        // History lives in the database, so only the newest message is sent.
-        prepareSendMessagesRequest: ({ messages }) => ({
-          body: { conversationId, message: messages.at(-1) },
+        // History lives in the database, so only the newest message is sent. "Send på nytt" sends none: the server
+        // answers the student's last stored message.
+        prepareSendMessagesRequest: ({ messages, trigger }) => ({
+          body:
+            trigger === "regenerate-message"
+              ? { conversationId, retry: true }
+              : { conversationId, message: messages.at(-1) },
         }),
       }),
     [conversationId]
   );
 
-  const { messages, sendMessage, status, error, clearError } = useChat<ChatUIMessage>({
-    id: conversationId,
-    messages: initialMessages,
-    transport,
-    onFinish: () => notifyConversationsChanged(),
-    // The tutor's pek: light up what it points at. Transient, so it isn't kept in the message.
-    onData: (part) => {
-      if (part.type === "data-pek") highlightOnPage(part.data);
-    },
-  });
+  const inputRef = useRef<ChatInputHandle>(null);
+  // What the last send held, to give it back to the student if the server turns it down.
+  const lastSend = useRef<{ text: string; imageId: string | null; pointer: Pointer | null } | null>(null);
+  const [tutorStatus, setTutorStatus] = useState("");
   // What the student points at in an answer (a formula, a point on a graph), sent with the next question.
   const [pointer, setPointer] = useState<Pointer | null>(null);
-
   const [image, setImage] = useState<PendingImage | null>(null);
+
+  const { messages, setMessages, sendMessage, regenerate, stop, status, error, clearError } = useChat<ChatUIMessage>({
+    id: conversationId,
+    messages: initial.messages,
+    transport,
+    onFinish: () => {
+      lastSend.current = null;
+      notifyConversationsChanged();
+    },
+    onData: (part) => {
+      // The tutor's pek: light up what it points at. Transient, so it isn't kept in the message.
+      if (part.type === "data-pek") highlightOnPage(part.data);
+      if (part.type === "data-status") setTutorStatus(part.data);
+    },
+    onError: (err) => {
+      const sent = lastSend.current;
+      lastSend.current = null;
+      if (!sent || !isRejection(err)) return;
+      // Not saved: take the message out of the conversation and put it back in the input, to shorten or send later.
+      setMessages((current) => (current.at(-1)?.role === "user" ? current.slice(0, -1) : current));
+      inputRef.current?.restore(sent.text);
+      if (sent.imageId) setImage({ previewUrl: `/api/images/${sent.imageId}`, imageId: sent.imageId, uploading: false });
+      if (sent.pointer) setPointer(sent.pointer);
+    },
+  });
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [aiConnected, setAiConnected] = useState<boolean | null>(null);
+
+  // The answer is written on the server even when this page wasn't there to receive it (a reload, the other device).
+  const [serverAnswering, setServerAnswering] = useState(initial.answering);
+  // The student stopped an answer, and the server is saving what was written.
+  const [settling, setSettling] = useState(false);
+
+  const setHeaderTitle = useContext(ChatTitleContext);
+  const [title, setTitle] = useState(initial.title);
+  useEffect(() => setHeaderTitle(title), [title, setHeaderTitle]);
+  useEffect(() => () => setHeaderTitle(null), [setHeaderTitle]);
 
   useEffect(() => {
     // Only a successful answer can say "not connected"; on errors, let the chat request decide.
@@ -108,8 +160,70 @@ function Conversation({
   }, []);
 
   const chatError = error ? parseChatError(error) : null;
+  const rejected = error ? isRejection(error) : false;
   const needsConnection = aiConnected === false || chatError?.code === AI_NOT_CONNECTED;
   const isBusy = status === "streaming" || status === "submitted";
+
+  // Read by the sync, which must never overwrite an answer that is streaming in.
+  const busyRef = useRef(isBusy);
+  const messagesRef = useRef(messages);
+  useEffect(() => {
+    busyRef.current = isBusy;
+    messagesRef.current = messages;
+  });
+
+  /** Fetch the conversation and show what changed elsewhere: the other device, or an answer saved on the server. */
+  const sync = useCallback(async () => {
+    if (busyRef.current) return;
+    const loaded = await loadConversation(conversationId);
+    if (!loaded || loaded === "not_found" || busyRef.current) return;
+    setServerAnswering(loaded.answering);
+    if (!loaded.answering) setSettling(false);
+    setTitle(loaded.title);
+    // A stopped answer is on screen before it is saved; keep it until the saved copy is there.
+    const aheadOfServer = loaded.answering && loaded.messages.length < messagesRef.current.length;
+    if (!aheadOfServer && shownKey(loaded.messages) !== shownKey(messagesRef.current)) {
+      setMessages(loaded.messages);
+      notifyConversationsChanged();
+    }
+  }, [conversationId, setMessages]);
+
+  // When an answer ends here (finished, stopped or failed), take the saved copy: its title, and a stop's mark.
+  const wasBusy = useRef(isBusy);
+  useEffect(() => {
+    if (wasBusy.current && !isBusy) {
+      setTutorStatus("");
+      void sync();
+    }
+    wasBusy.current = isBusy;
+  }, [isBusy, sync]);
+
+  // Look again when the student comes back to the tab, and now and then while it is open.
+  useEffect(() => {
+    const visible = () => document.visibilityState === "visible";
+    const onReturn = () => {
+      if (!visible()) return;
+      void sync();
+      notifyConversationsChanged();
+    };
+    const timer = window.setInterval(
+      () => visible() && void sync(),
+      serverAnswering || settling ? WAIT_MS : SYNC_MS
+    );
+    document.addEventListener("visibilitychange", onReturn);
+    window.addEventListener("focus", onReturn);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onReturn);
+      window.removeEventListener("focus", onReturn);
+    };
+  }, [sync, serverAnswering, settling]);
+
+  useEffect(() => {
+    if (!settling) return;
+    const timer = window.setTimeout(() => setSettling(false), SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [settling]);
 
   const clearImage = useCallback(() => {
     setImage((current) => {
@@ -147,6 +261,8 @@ function Conversation({
       if (image?.imageId) parts.push({ type: "data-image", data: image.imageId });
       if (pointer) parts.push({ type: "data-pointer", data: pointer });
       parts.push({ type: "text", text });
+      lastSend.current = { text, imageId: image?.imageId ?? null, pointer };
+      busyRef.current = true;
       void sendMessage({ parts });
       if (messages.length === 0) notifyConversationsChanged();
       clearImage();
@@ -155,13 +271,47 @@ function Conversation({
     [image, pointer, messages.length, sendMessage, clearError, clearImage]
   );
 
+  const handleRetry = useCallback(() => {
+    clearError();
+    busyRef.current = true;
+    void regenerate();
+  }, [clearError, regenerate]);
+
+  /**
+   * Stop the answer. Closing the request alone doesn't stop it (answers outlive a reload), so the server is told to,
+   * and saves what was written, marked as stopped. Until it has, sending waits and the conversation is fetched again.
+   */
+  const handleStop = useCallback(() => {
+    setSettling(true);
+    void fetch("/api/chat/stop", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ conversationId }),
+    }).catch(() => {});
+    void stop();
+  }, [conversationId, stop]);
+
+  const last = messages.at(-1);
+  const waiting = isBusy
+    ? last?.role === "user" || !hasText(last) || tutorStatus
+      ? { label: tutorStatus || undefined }
+      : null
+    : serverAnswering && !settling
+      ? { label: "Mattelæreren skriver fortsatt på svaret" }
+      : null;
+  const unanswered = last?.role === "user" && !isBusy && !serverAnswering && !settling;
+
   return (
-    <PointingContext.Provider value={isBusy ? null : setPointer}>
-      <div className="flex flex-1 flex-col overflow-hidden">
+    <PointingContext.Provider value={needsConnection ? null : setPointer}>
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {messages.length === 0 ? (
           <EmptyState onPromptClick={handleSend} needsConnection={needsConnection} />
         ) : (
-          <MessageList messages={messages} isStreaming={isBusy} />
+          <MessageList
+            messages={messages}
+            waiting={waiting}
+            onRetry={unanswered && !chatError && !needsConnection ? handleRetry : undefined}
+          />
         )}
 
         {chatError && (
@@ -171,21 +321,27 @@ function Conversation({
               action={
                 chatError.code === AI_NOT_CONNECTED
                   ? { label: "Koble til", href: "/settings" }
-                  : { label: "Lukk", onClick: clearError }
+                  : unanswered && !rejected
+                    ? { label: "Send på nytt", onClick: handleRetry }
+                    : { label: "Lukk", onClick: clearError }
               }
             />
           </div>
         )}
 
         <ChatInput
+          ref={inputRef}
           onSend={handleSend}
+          onStop={handleStop}
           onImageSelect={handleImageSelect}
           onImageClear={clearImage}
           onImageError={setUploadError}
           imagePreviewUrl={image?.previewUrl ?? null}
           uploading={image?.uploading ?? false}
           uploadError={uploadError}
-          disabled={isBusy || needsConnection}
+          disabled={needsConnection}
+          answering={(isBusy || serverAnswering) && !settling}
+          sendBlocked={settling}
           pointer={pointer}
           onPointerClear={() => setPointer(null)}
         />

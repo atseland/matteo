@@ -109,6 +109,37 @@ describe.skipIf(!existsSync(giacPath()))("tutor turn with the CAS tool (faux mod
   }, 60_000);
 });
 
+describe("stopping an answer", () => {
+  it("ends without a failure and without another model turn when stopped while a tool runs", async () => {
+    const { faux, models, model } = setup();
+    faux.setResponses([
+      fauxAssistantMessage([fauxText("Jeg tegner en graf."), fauxToolCall("vis_graf", { f: "x^2" })], {
+        stopReason: "toolUse",
+      }),
+      fauxAssistantMessage("Dette skal eleven ikke se."),
+    ]);
+    const controller = new AbortController();
+
+    let text = "";
+    const result = await runTutorTurn({
+      models,
+      model,
+      systemPrompt: "test",
+      messages: question,
+      signal: controller.signal,
+      onText: (d) => (text += d),
+      runTool: async (call) => {
+        controller.abort();
+        return { role: "toolResult", toolCallId: call.id, toolName: call.name, content: [], isError: false, timestamp: 0 };
+      },
+    });
+
+    expect(result.failure).toBeUndefined();
+    expect(faux.state.callCount).toBe(1);
+    expect(text).toBe("Jeg tegner en graf.");
+  });
+});
+
 describe("runCasTool guards", () => {
   const call = (name: string, args: Record<string, unknown>) => fauxToolCall(name, args as never);
 

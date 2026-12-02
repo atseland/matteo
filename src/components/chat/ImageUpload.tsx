@@ -42,7 +42,7 @@ export function ImageUpload({ onFileSelect, onError, disabled }: Props) {
         type="button"
         onClick={() => inputRef.current?.click()}
         disabled={disabled}
-        className="mb-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors disabled:opacity-40"
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors disabled:opacity-40 pointer-coarse:h-11 pointer-coarse:w-11 sm:mb-0.5"
         style={{ color: "var(--text-tertiary)" }}
         onMouseEnter={(e) => {
           if (!disabled) {
