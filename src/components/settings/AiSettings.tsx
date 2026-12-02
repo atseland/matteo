@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { AiSettingsResponse } from "@/app/api/ai/route";
 import type { StartedLogin } from "@/lib/ai/chatgpt-login";
+import { LOGIN_FAILURES, type LoginFailure } from "@/lib/ai/login-results";
 
 type Provider = AiSettingsResponse["providers"][number];
 type PendingLogin = StartedLogin & { providerId: string };
@@ -12,10 +13,14 @@ async function readError(res: Response): Promise<string> {
   return body?.error ?? "Noe gikk galt. Prøv igjen.";
 }
 
-export function AiSettings({ welcome }: { welcome: boolean }) {
+export function AiSettings({ welcome, loginResult }: { welcome: boolean; loginResult?: "ok" | LoginFailure }) {
   const [data, setData] = useState<AiSettingsResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(
+    loginResult && loginResult !== "ok" ? LOGIN_FAILURES[loginResult] : null
+  );
+  const [notice, setNotice] = useState<string | null>(
+    loginResult === "ok" ? "Tilkoblet! Du kan begynne å chatte." : null
+  );
   const [keyFormFor, setKeyFormFor] = useState<string | null>(null);
   const [login, setLogin] = useState<PendingLogin | null>(null);
 
@@ -30,12 +35,20 @@ export function AiSettings({ welcome }: { welcome: boolean }) {
     void load();
   }, [load]);
 
+  // A sign-in result is shown once: drop it from the address so a reload doesn't show it again.
+  useEffect(() => {
+    if (loginResult) window.history.replaceState(null, "", "/settings");
+  }, [loginResult]);
+
   async function startLogin(provider: Provider) {
     setError(null);
     setNotice(null);
     const res = await fetch(`/api/ai/${provider.id}/login`, { method: "POST" });
     if (!res.ok) return setError(await readError(res));
-    setLogin({ ...(await res.json()), providerId: provider.id });
+    const started: StartedLogin = await res.json();
+    // OpenRouter returns to the app by itself; ChatGPT needs the address pasted back.
+    if (provider.loginKind === "redirect") return window.location.assign(started.authUrl);
+    setLogin({ ...started, providerId: provider.id });
   }
 
   async function cancelLogin() {
@@ -80,7 +93,12 @@ export function AiSettings({ welcome }: { welcome: boolean }) {
   async function disconnect(provider: Provider) {
     setError(null);
     await fetch(`/api/ai/${provider.id}`, { method: "DELETE" });
-    setNotice(`${provider.name} er koblet fra.`);
+    // The key OpenRouter issued lives on until the student deletes it there.
+    setNotice(
+      provider.id === "openrouter" && provider.connection === "oauth"
+        ? "OpenRouter er koblet fra. Nøkkelen Mattelæreren fikk, kan du slette under Keys på openrouter.ai."
+        : `${provider.name} er koblet fra.`
+    );
     await load();
   }
 
@@ -107,8 +125,8 @@ export function AiSettings({ welcome }: { welcome: boolean }) {
         <div className="rounded-2xl bg-[var(--accent-light)] px-5 py-4 text-sm leading-relaxed text-[var(--accent-hover)]">
           <strong>Velkommen!</strong> Mattelæreren bruker din egen AI-konto, så du har full
           kontroll over hvilken modell som brukes og hva det koster. Koble til én av leverandørene
-          under for å komme i gang. Har du ChatGPT Plus/Pro, kan du logge inn direkte. Gemini har et
-          gratis nivå.
+          under for å komme i gang. Har du ChatGPT Plus/Pro, kan du logge inn direkte. Med
+          OpenRouter logger du inn én gang og får Claude, Gemini og GPT. Gemini har et gratis nivå.
         </div>
       )}
 

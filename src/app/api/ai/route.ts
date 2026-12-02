@@ -16,6 +16,7 @@ export type AiSettingsResponse = {
     name: string;
     description: string;
     oauthLabel?: string;
+    loginKind?: "paste" | "redirect";
     apiKeyUrl: string;
     apiKeyPlaceholder: string;
     connection: "api_key" | "oauth" | null;
@@ -41,6 +42,7 @@ export async function GET(request: Request) {
         name: provider.name,
         description: provider.description,
         oauthLabel: provider.oauthLabel,
+        loginKind: provider.loginKind,
         apiKeyUrl: provider.apiKeyUrl,
         apiKeyPlaceholder: provider.apiKeyPlaceholder,
         connection,

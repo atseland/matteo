@@ -26,6 +26,11 @@ export type ProviderOption = {
   description: string;
   /** Label for the OAuth sign-in button, when the provider supports it. */
   oauthLabel?: string;
+  /**
+   * How the sign-in returns: "paste" (Sign in with ChatGPT's public client may only return to 127.0.0.1, so the user
+   * pastes the address) or "redirect" (back to the app by itself).
+   */
+  loginKind?: "paste" | "redirect";
   apiKeyUrl: string;
   apiKeyPlaceholder: string;
   /** Model ids tried in order when the user hasn't picked one. */
@@ -38,6 +43,7 @@ export const PROVIDERS: readonly ProviderOption[] = [
     name: "ChatGPT / OpenAI",
     description: "Logg inn med ChatGPT-abonnementet ditt (Plus/Pro), eller bruk en API-nøkkel.",
     oauthLabel: "Logg inn med ChatGPT",
+    loginKind: "paste",
     apiKeyUrl: "https://platform.openai.com/api-keys",
     apiKeyPlaceholder: "sk-...",
     // Chosen with the tutor eval (evals/tutor-r1.results.md): gpt-6.1-terra at medium effort tutored as well as the
@@ -65,10 +71,14 @@ export const PROVIDERS: readonly ProviderOption[] = [
   {
     id: "openrouter",
     name: "OpenRouter",
-    description: "Én API-nøkkel for modeller fra mange leverandører.",
+    description:
+      "Logg inn, eller bruk en API-nøkkel. Én konto gir Claude, Gemini, GPT og mange andre modeller. Du bestemmer selv beløpsgrensen.",
+    oauthLabel: "Logg inn med OpenRouter",
+    loginKind: "redirect",
     apiKeyUrl: "https://openrouter.ai/settings/keys",
     apiKeyPlaceholder: "sk-or-...",
-    preferredModels: ["~google/gemini-flash-latest", "~openai/gpt-mini-latest"],
+    // The tutor evals' choices (evals/tutor-r1*.results.md): gpt-6.1-terra, then claude-sonnet-5.5.
+    preferredModels: ["openai/gpt-6.1-terra", "anthropic/claude-sonnet-5.5", "~google/gemini-flash-latest", "~openai/gpt-mini-latest"],
   },
 ];
 

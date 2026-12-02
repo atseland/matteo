@@ -1,11 +1,12 @@
 import { startChatGPTLogin } from "@/lib/ai/chatgpt-login";
+import { startOpenRouterLogin } from "@/lib/ai/openrouter-login";
 import { getProviderOption } from "@/lib/ai/providers";
 import { getUser, jsonError, rateLimited } from "@/lib/http";
 import { checkRateLimit } from "@/lib/rate-limit";
 
 /**
- * Start "Sign in with ChatGPT". Returns the authorization URL and a login id;
- * the user finishes by posting the redirect URL to /api/ai/login/[id].
+ * Start a provider sign-in. Returns the authorization URL and a login id. For ChatGPT the user finishes by posting
+ * the redirect URL to /api/ai/login/[id]; OpenRouter returns to /api/ai/openrouter/callback by itself.
  */
 export async function POST(request: Request, ctx: RouteContext<"/api/ai/[provider]/login">) {
   const user = await getUser(request.headers);
@@ -20,5 +21,5 @@ export async function POST(request: Request, ctx: RouteContext<"/api/ai/[provide
     return rateLimited(limit.retryAfterSeconds, "For mange innloggingsforsøk. Prøv igjen senere.");
   }
 
-  return Response.json(await startChatGPTLogin(user.id));
+  return Response.json(provider.id === "openrouter" ? await startOpenRouterLogin(user.id) : await startChatGPTLogin(user.id));
 }

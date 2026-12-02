@@ -199,8 +199,8 @@ export async function completeChatGPTLogin(
 ): Promise<void> {
   const row = await queryOne<{ ciphertext: string; expired: boolean }>(
     `SELECT ciphertext, expires_at < now() AS expired
-     FROM ai_oauth_logins WHERE id = $1 AND user_id = $2`,
-    [loginId, userId]
+     FROM ai_oauth_logins WHERE id = $1 AND user_id = $2 AND provider_id = $3`,
+    [loginId, userId, PROVIDER_ID]
   );
   if (!row) throw new LoginError(NOT_FOUND, 404);
   if (row.expired) {
