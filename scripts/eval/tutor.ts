@@ -151,6 +151,7 @@ async function runOne(models: Models, config: string, c: Case, retrieved: Retrie
   const ctx: TurnContext = {
     subject: "r1",
     conversationText: () => [...history.map((m) => m.content), answer].join("\n"),
+    answerText: () => answer,
     figures: new Map(),
     videos: new Map(retrieved.videos.map((v) => [v.url, v])),
     drawn: 0,
@@ -299,7 +300,7 @@ async function sheetText(caseId: string): Promise<string> {
 async function score() {
   const caseId = arg("--case") ?? "";
   const scores = z.record(z.string(), Verdict).parse(JSON.parse(await readFile(arg("--file") ?? "", "utf8")));
-  await recordScores(caseId, scores, AGENT_JUDGE);
+  await recordScores(caseId, scores, arg("--judge") ?? AGENT_JUDGE);
 }
 
 /** Judges run in parallel; their writes to judgments.jsonl go one at a time. */
@@ -314,7 +315,8 @@ function recordScores(caseId: string, scores: Record<string, z.infer<typeof Verd
 async function writeScores(caseId: string, scores: Record<string, z.infer<typeof Verdict>>, judge: string) {
   const labelled = blind(await caseRuns(caseId), caseId);
   const file = path.join(runDir(), "judgments.jsonl");
-  const kept = (await readJsonl<Judgment>(file)).filter((j) => j.case !== caseId);
+  // A judge's new scores for a situation replace its old ones; other judges' scores stay.
+  const kept = (await readJsonl<Judgment>(file)).filter((j) => j.case !== caseId || (j.judge ?? AGENT_JUDGE) !== judge);
   const added: Judgment[] = [];
   for (const [label, verdict] of Object.entries(scores)) {
     const r = labelled.get(label);
@@ -368,7 +370,7 @@ async function judgeCase(caseId: string): Promise<number> {
         "codex",
         ["exec", "-m", "gpt-6.2-astra", "-c", 'model_reasoning_effort="high"', "--sandbox", "read-only", "--skip-git-repo-check",
           "--ephemeral", "--ignore-rules", "-C", work, "--output-schema", path.join(work, "schema.json"), "-o", path.join(work, "out.json"), "-"],
-        { maxBuffer: 64 * 1024 * 1024, timeout: 15 * 60 * 1000 },
+        { maxBuffer: 64 * 1024 * 1024, timeout: 30 * 60 * 1000 },
         (error, _stdout, stderr) => (error ? reject(new Error(`codex exec failed: ${error.message}\n${stderr.slice(-800)}`)) : resolve())
       );
       child.stdin?.end(prompt);
@@ -408,21 +410,30 @@ const SCORE_KEYS = ["korrekthet", "lar_eleven_jobbe", "tilpasning", "forklaring"
 
 async function report() {
   const dir = runDir();
-  const runs = (await readJsonl<RunRecord>(path.join(dir, "runs.jsonl"))).filter((r) => !r.failure);
-  const judgments = await readJsonl<Judgment>(path.join(dir, "judgments.jsonl"));
+  // --exclude t15 leaves out situations, e.g. one every configuration failed before a prompt fix.
+  const excluded = new Set(arg("--exclude")?.split(",") ?? []);
+  const runs = (await readJsonl<RunRecord>(path.join(dir, "runs.jsonl"))).filter((r) => !r.failure && !excluded.has(r.case));
+  const judgments = (await readJsonl<Judgment>(path.join(dir, "judgments.jsonl"))).filter((j) => !excluded.has(j.case));
+  const judgeOf = (j: Judgment) => j.judge ?? AGENT_JUDGE;
+  const judges = [...new Set(judgments.map(judgeOf))].sort();
   const configs = [...new Set(runs.map((r) => r.config))];
   const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / Math.max(xs.length, 1);
+  const total = (j: Judgment) => SCORE_KEYS.reduce((s, k) => s + j[k], 0);
+  // The newest answer per configuration and situation is the one judged.
+  const latest = (config: string) => [...new Map(runs.filter((r) => r.config === config).map((r) => [r.case, r])).values()];
   const rows = configs
     .map((config) => {
       const js = judgments.filter((j) => j.config === config);
-      const rs = runs.filter((r) => r.config === config);
-      const total = js.map((j) => SCORE_KEYS.reduce((s, k) => s + j[k], 0));
+      const rs = latest(config);
+      const byJudge = judges.map((judge) => js.filter((j) => judgeOf(j) === judge));
       return {
         config,
-        n: js.length,
-        total: mean(total),
+        n: rs.length,
+        // Each judge's mean total, and their mean: every judge weighs the same.
+        totals: byJudge.map((x) => (x.length ? mean(x.map(total)) : NaN)),
+        total: mean(byJudge.filter((x) => x.length).map((x) => mean(x.map(total)))),
+        criticals: byJudge.map((x) => x.filter((j) => j.kritisk_feil).length),
         parts: SCORE_KEYS.map((k) => mean(js.map((j) => j[k]))),
-        critical: js.filter((j) => j.kritisk_feil).length,
         cost: mean(rs.map((r) => r.usage.cost)),
         out: mean(rs.map((r) => r.usage.output)),
         seconds: mean(rs.map((r) => r.ms / 1000)),
@@ -430,22 +441,25 @@ async function report() {
       };
     })
     .sort((a, b) => b.total - a.total);
+  const short = (judge: string) => judge.split(" ")[0];
   const lines = [
-    `| config | n | total /10 | ${SCORE_KEYS.join(" | ")} | kritiske | $ per svar (API-pris) | tokens ut | sek | verktøykall |`,
-    `|${"---|".repeat(SCORE_KEYS.length + 8)}`,
+    `| config | n | ${judges.length > 1 ? "mean /10 | " : ""}${judges.map((j) => `${short(j)} /10`).join(" | ")} | ${SCORE_KEYS.join(" | ")} | kritiske (${judges.map(short).join(", ")}) | $ per svar (API-pris) | tokens ut | sek | verktøykall |`,
+    `|${"---|".repeat(SCORE_KEYS.length + 8 + judges.length + (judges.length > 1 ? 1 : 0))}`,
     ...rows.map(
       (r) =>
-        `| ${r.config} | ${r.n} | ${r.total.toFixed(2)} | ${r.parts.map((p) => p.toFixed(2)).join(" | ")} | ${r.critical} | ${r.cost.toFixed(4)} | ${Math.round(r.out)} | ${r.seconds.toFixed(1)} | ${r.tools.toFixed(1)} |`
+        `| ${r.config} | ${r.n} | ${judges.length > 1 ? `${r.total.toFixed(2)} | ` : ""}${r.totals.map((t) => (Number.isNaN(t) ? "–" : t.toFixed(2))).join(" | ")} | ${r.parts.map((p) => p.toFixed(2)).join(" | ")} | ${r.criticals.join(", ")} | ${r.cost.toFixed(4)} | ${Math.round(r.out)} | ${r.seconds.toFixed(1)} | ${r.tools.toFixed(1)} |`
     ),
   ];
   console.log(lines.join("\n"));
   if (process.argv.includes("--write")) {
     const out = path.join(ROOT, arg("--write")?.startsWith("evals/") ? arg("--write")! : "evals/tutor-r1.results.md");
-    const judges = [...new Set(judgments.map((j) => j.judge ?? AGENT_JUDGE))].join(" and ");
+    const by = judges.join(" and ");
+    const columns = judges.length > 1 ? " Each judge has a column; \"mean\" weighs them equally, and the criteria and \"kritiske\" (per judge) cover both." : "";
+    const left = excluded.size ? ` Left out: ${[...excluded].join(", ")}.` : "";
     const sources = [runs.some((r) => !isClaude(r.config)) && "a ChatGPT subscription (Codex login)", runs.some((r) => isClaude(r.config)) && "a Claude subscription (Claude Agent SDK)"].filter(Boolean).join(" and ");
     await writeFile(
       out,
-      `# Tutor eval, R1\n\n${new Set(runs.map((r) => r.case)).size} situations from evals/tutor-r1.yaml, answered through the real tutor (retrieval, prompt, tools) with models from ${sources}, scored blind by ${judges} against the teacher's framework, all configurations' answers to one situation side by side. Each criterion is 0–2; the total is out of 10. "kritiske" counts answers the judge marked as teaching something wrong or giving away a solution. "$ per svar" is the API catalog price of the tokens used; on the subscription it is free. A "#2" configuration is a repeat run, for how much the scores vary.\n\nRun ${new Date().toISOString().slice(0, 10)}.\n\n${lines.join("\n")}\n`
+      `# Tutor eval, R1\n\n${new Set(runs.map((r) => r.case)).size} situations from evals/tutor-r1.yaml, answered through the real tutor (retrieval, prompt, tools) with models from ${sources}, scored blind by ${by} against the teacher's framework, all configurations' answers to one situation side by side. Each criterion is 0–2; the total is out of 10.${columns}${left} "kritiske" counts answers the judge marked as teaching something wrong or giving away a solution. "$ per svar" is the API catalog price of the tokens used; on the subscription it is free. A "#2" configuration is a repeat run, for how much the scores vary.\n\nRun ${new Date().toISOString().slice(0, 10)}.\n\n${lines.join("\n")}\n`
     );
     console.log(`Wrote ${path.relative(ROOT, out)}`);
   }
