@@ -36,7 +36,9 @@ import { openaiCodexProvider } from "@earendil-works/pi-ai/providers/openai-code
 import { parse } from "yaml";
 import { z } from "zod";
 import { ROOT } from "../env";
+import { openrouterProvider } from "@earendil-works/pi-ai/providers/openrouter";
 import { claudeAgentProvider, subscriptionUse } from "./claude-agent";
+import { opperChatProvider } from "./opper-chat";
 import { PgCredentialStore } from "../../src/lib/ai/credential-store";
 import { toPiMessages } from "../../src/lib/ai/messages";
 import { createUserModels } from "../../src/lib/ai/providers";
@@ -136,12 +138,27 @@ async function subscriptionModels(): Promise<Models> {
 }
 
 const isClaude = (config: string) => config.startsWith("claude-");
+const RATE_LIMITED = /\b429\b|rate.?limit|capacity/i;
+
+/**
+ * A configuration is `<model>[:<effort>]`. The model says where it runs: `or/<id>` through OpenRouter, `op/<id>`
+ * through Opper (both with a key for the process: OPENROUTER_API_KEY, OPPER_API_KEY), `claude-…` through the Claude
+ * subscription, anything else through the ChatGPT subscription. OpenRouter ids may contain a colon (`…:free`), so the
+ * effort is only the last part when it names one.
+ */
+function parseConfig(config: string): { provider: string; modelId: string; effort?: ThinkingLevel } {
+  const match = /^(.*):(minimal|low|medium|high|xhigh)$/.exec(config);
+  const model = match ? match[1] : config;
+  const effort = match ? (match[2] as ThinkingLevel) : undefined;
+  if (model.startsWith("or/")) return { provider: "openrouter", modelId: model.slice(3), effort };
+  if (model.startsWith("op/")) return { provider: "opper", modelId: model.slice(3), effort };
+  return { provider: isClaude(model) ? "claude-agent" : "openai-codex", modelId: model, effort };
+}
 
 async function runOne(models: Models, config: string, c: Case, retrieved: Retrieved): Promise<RunRecord> {
-  const [modelId, effort] = config.split(":");
-  const provider = isClaude(modelId) ? "claude-agent" : "openai-codex";
+  const { provider, modelId, effort } = parseConfig(config);
   const model = (await models.getAvailable(provider)).find((m) => m.id === modelId);
-  if (!model) throw new Error(`no model ${modelId} in the subscription`);
+  if (!model) throw new Error(`no model ${modelId} at ${provider}`);
   const history = [...c.history, { role: "user" as const, content: c.student }];
   const { system, messages } = assembleContext(retrieved, history);
   const figures: Figure[] = [];
@@ -171,7 +188,7 @@ async function runOne(models: Models, config: string, c: Case, retrieved: Retrie
     onText: (d) => (answer += d),
     tools: TUTOR_TOOLS,
     runTool: (call, n) => runTutorTool(call, ctx, n),
-    reasoning: effort as ThinkingLevel,
+    ...(effort ? { reasoning: effort } : {}),
     onToolCall: (t) => tools.push({ name: t.name, arguments: t.arguments, result: t.result.slice(0, 600), isError: t.isError }),
   });
   return { case: c.id, config, answer, figures, videos, tools, usage: result.usage, ms: Date.now() - started, ...(result.failure ? { failure: result.failure } : {}) };
@@ -182,6 +199,7 @@ async function run() {
   const repeat = Number(arg("--repeat") ?? 1);
   const concurrency = Number(arg("--concurrency") ?? 4);
   const maxUse = Number(arg("--max-use") ?? 0.85);
+  const retries = Number(arg("--retries") ?? 0);
   const only = arg("--cases")?.split(",");
   const cases = (await loadCases()).filter((c) => !only || only.includes(c.id));
   const retrieved = await retrievals(cases);
@@ -200,8 +218,12 @@ async function run() {
     )
   );
   console.log(`${jobs.length} answers to get (${configs.join(", ")}, ${cases.length} cases)`);
-  const models = configs.some((c) => !isClaude(c)) ? await subscriptionModels() : createModels();
-  if (configs.some(isClaude)) (models as Models & { setProvider: (p: unknown) => void }).setProvider(claudeAgentProvider());
+  const providers = new Set(configs.map((c) => parseConfig(c).provider));
+  const models = providers.has("openai-codex") ? await subscriptionModels() : createModels();
+  const set = (p: unknown) => (models as Models & { setProvider: (p: unknown) => void }).setProvider(p);
+  if (providers.has("claude-agent")) set(claudeAgentProvider());
+  if (providers.has("openrouter")) set(openrouterProvider());
+  if (providers.has("opper")) set(opperChatProvider());
   try {
     let finished = 0;
     const worker = async () => {
@@ -211,9 +233,16 @@ async function run() {
           jobs.length = 0;
           return;
         }
-        const record = await runOne(models, job.label.split("#")[0], job.c, retrieved.get(job.c.id)!)
-          .then((r) => ({ ...r, config: job.label }))
-          .catch((e) => ({ case: job.c.id, config: job.label, failure: String(e) }) as RunRecord);
+        // Free models answer 429 when their per-minute limit or the provider's capacity runs out: wait and try again,
+        // longer each time (--retries, default 0). Only the final attempt is recorded.
+        let record: RunRecord;
+        for (let attempt = 0; ; attempt++) {
+          record = await runOne(models, job.label.split("#")[0], job.c, retrieved.get(job.c.id)!)
+            .then((r) => ({ ...r, config: job.label }))
+            .catch((e) => ({ case: job.c.id, config: job.label, failure: String(e) }) as RunRecord);
+          if (!record.failure || attempt >= retries || !RATE_LIMITED.test(record.failure)) break;
+          await new Promise((r) => setTimeout(r, 20_000 * 2 ** attempt));
+        }
         await appendFile(file, `${JSON.stringify(record)}\n`);
         finished++;
         console.log(`  ${finished} ${job.label} ${job.c.id} ${record.failure ? `FAILED ${record.failure.slice(0, 120)}` : `${(record.ms / 1000).toFixed(1)} s, ${record.usage.output} out`}${subscriptionUse.sevenDay ? `, Claude week ${Math.round(subscriptionUse.sevenDay * 100)} %` : ""}`);
@@ -456,7 +485,14 @@ async function report() {
     const by = judges.join(" and ");
     const columns = judges.length > 1 ? " Each judge has a column; \"mean\" weighs them equally, and the criteria and \"kritiske\" (per judge) cover both." : "";
     const left = excluded.size ? ` Left out: ${[...excluded].join(", ")}.` : "";
-    const sources = [runs.some((r) => !isClaude(r.config)) && "a ChatGPT subscription (Codex login)", runs.some((r) => isClaude(r.config)) && "a Claude subscription (Claude Agent SDK)"].filter(Boolean).join(" and ");
+    const used = new Set(runs.map((r) => parseConfig(r.config.split("#")[0]).provider));
+    const names: Record<string, string> = {
+      "openai-codex": "a ChatGPT subscription (Codex login)",
+      "claude-agent": "a Claude subscription (Claude Agent SDK)",
+      openrouter: "OpenRouter",
+      opper: "Opper",
+    };
+    const sources = [...used].map((p) => names[p]).join(", ");
     await writeFile(
       out,
       `# Tutor eval, R1\n\n${new Set(runs.map((r) => r.case)).size} situations from evals/tutor-r1.yaml, answered through the real tutor (retrieval, prompt, tools) with models from ${sources}, scored blind by ${by} against the teacher's framework, all configurations' answers to one situation side by side. Each criterion is 0–2; the total is out of 10.${columns}${left} "kritiske" counts answers the judge marked as teaching something wrong or giving away a solution. "$ per svar" is the API catalog price of the tokens used; on the subscription it is free. A "#2" configuration is a repeat run, for how much the scores vary.\n\nRun ${new Date().toISOString().slice(0, 10)}.\n\n${lines.join("\n")}\n`
