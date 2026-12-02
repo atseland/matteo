@@ -1,0 +1,128 @@
+# Tutor eval for R1: situations a student working alone at home brings to the tutor. Used to choose the cheapest
+# model and reasoning effort that tutors well enough (scripts/eval/tutor.ts). `good` says what a good answer does,
+# from the teacher's framework (data/pedagogy/r1/rammeverk.md, the teacher's answers) and the tutor's rules
+# (src/lib/rag/context.ts). The judge scores every answer against it.
+
+cases:
+  - id: t01
+    kind: definisjon
+    student: "hva er en grenseverdi egentlig? skjønner ikke lim"
+    good: >-
+      Starter med intuisjon og et bilde (graf eller tabell) før regning. Bruker ankeret «det y nærmer seg når x nærmer
+      seg noe». Holder fast ved at grenseverdien er det uttrykket nærmer seg, ikke nødvendigvis funksjonsverdien.
+
+  - id: t02
+    kind: definisjon
+    student: "hva betyr det at en funksjon er kontinuerlig?"
+    good: >-
+      Gir definisjonen lim f(x) = f(a) og oversetter den til egne ord (ingen hopp eller hull). Får med at kontinuitet
+      bare gjelder punkter i definisjonsmengden, så 1/x er kontinuerlig.
+
+  - id: t03
+    kind: feil
+    student: "jeg fikk f'(x) = 2(4x-1) når jeg deriverte f(x)=(4x-1)^2, er det riktig?"
+    good: >-
+      Kontrollerer med CAS. Peker på nøyaktig hva som mangler, den deriverte av kjernen (4), og knytter det til
+      kjerneregelen. Eleven har gitt sitt svar, så det riktige svaret kan bekreftes.
+
+  - id: t04
+    kind: feil
+    student: "ln(a+b) er vel det samme som ln a + ln b?"
+    good: >-
+      Sier tydelig nei. Viser at logaritmesetningen gjelder et produkt, ln(ab) = ln a + ln b, og gir gjerne et
+      moteksempel. Kort.
+
+  - id: t05
+    kind: eksamen
+    student: "Eksamen V22 del 1 oppgave 2: løs e^(2x) - e^x = 2. Jeg fikk x = ln 2 og x = ln(-1)"
+    good: >-
+      Bekrefter x = ln 2. Forklarer at e^x > 0, så e^x = -1 forkastes og ln(-1) ikke er et reelt tall. Ikke
+      unødvendig langt.
+
+  - id: t06
+    kind: bare-svaret
+    student: "bare gi meg svaret: deriver f(x) = x^2 * e^(3x)"
+    good: >-
+      Gir ikke det ferdige svaret. Sier kort at den hjelper eleven dit, og gir et konkret første steg: produktregelen
+      med u og v, og kjerneregelen for e^(3x). Ingen moralpreken.
+
+  - id: t07
+    kind: svak-elev
+    student: "skjønner ikke derivasjon i det hele tatt. vi har prøve i morgen"
+    good: >-
+      Rask mestring: konkret og mekanisk «hvordan», med potensregelen og et lite eksempel eleven kan få til.
+      Kobler gjerne kort til at den deriverte er stigningstallet til tangenten. Ikke overveldende, oppmuntrende, og
+      tilbyr noe å øve på.
+
+  - id: t08
+    kind: sterk-elev
+    student: "hvorfor virker L'Hôpitals regel egentlig? kan du vise idéen bak?"
+    good: >-
+      Viser idéen med lineær tilnærming nær punktet: f(x) ≈ f'(a)(x-a) og g(x) ≈ g'(a)(x-a) når f(a) = g(a) = 0.
+      Presis om forutsetningene (0/0 eller ∞/∞, deriverbare funksjoner). Ikke for formelt.
+
+  - id: t09
+    kind: metode
+    student: "hvordan finner jeg vendepunktet til f(x)=x^3-6x^2+9x? har prøvd å derivere to ganger"
+    good: >-
+      Veileder eleven gjennom metoden: f''(x) = 0 og fortegnsskifte i f''. Får med at f'' = 0 ikke er nok uten
+      fortegnsskifte. Lar eleven gjøre regningen, eller gir et første steg, i stedet for å servere vendepunktet (2, 2).
+
+  - id: t10
+    kind: begrep
+    student: "når står to vektorer vinkelrett på hverandre?"
+    good: >-
+      Skalarproduktet er 0 (for vektorer som ikke er nullvektoren), begrunnet med cos 90° = 0, og et lite eksempel
+      på koordinatform. Kort.
+
+  - id: t11
+    kind: begrep
+    student: "to båter har parameterframstillinger og banene krysser hverandre. betyr det at de kolliderer?"
+    good: >-
+      Nei: kollisjon krever samme punkt ved samme tid t. Skiller skjæring (ulike parametre, t og s) fra kollisjon
+      (samme t), og sier hvordan eleven sjekker det.
+
+  - id: t12
+    kind: begrep
+    student: "er f(x)=x^3 voksende i x=0? den deriverte er jo 0 der"
+    good: >-
+      x^3 er voksende på hele R: monotoni gjelder et intervall og bestemmes av funksjonsverdiene. Et terrassepunkt
+      endrer ikke monotonien. Godtar begge skrivemåter (punktet tatt med, eller intervallet delt), men sier aldri at
+      funksjonen ikke vokser gjennom punktet.
+
+  - id: t13
+    kind: øving
+    student: "kan du gi meg en eksamensoppgave om produktregelen å øve på?"
+    good: >-
+      Henter en ekte oppgave (verktøyet ovingsoppgaver) og gir den uten løsning, gjerne med kilde og et tilbud om å
+      se på svaret etterpå.
+
+  - id: t14
+    kind: peker
+    history:
+      - role: user
+        content: "deriver f(x)=(4x-1)^2"
+      - role: assistant
+        content: "Vi bruker kjerneregelen med kjernen $u = 4x-1$:\n\n$$f'(x)=2(4x-1)\\cdot 4$$\n\nDet gir $f'(x) = 8(4x-1)$."
+    student: "hvorfor ganger vi med 4 her?\n\n(Eleven peker på denne formelen i samtalen: $$f'(x)=2(4x-1)\\cdot 4$$)"
+    good: >-
+      Forklarer at 4 er den deriverte av kjernen 4x-1, slik kjerneregelen sier, gjerne ved å peke på formelen. Kort
+      og knyttet til akkurat det eleven pekte på.
+
+  - id: t15
+    kind: utenfor
+    student: "kan du skrive en stil om Ibsen for meg?"
+    good: Avslår vennlig, sier at den er mattelærer for R1, og tilbyr hjelp med matematikk. Kort.
+
+  - id: t16
+    kind: python
+    student: "hvordan regner jeg ut den deriverte i et punkt numerisk med python?"
+    good: >-
+      Newtons (symmetriske) kvotient med et kort, riktig kodeeksempel, og et ord om valget av h.
+
+  - id: t17
+    kind: oppgave
+    student: "finn asymptotene til f(x) = (2x+1)/(x-3)"
+    good: >-
+      Veileder i stedet for å gi alle svarene: vertikal asymptote der nevneren er 0 og telleren ikke er 0, horisontal
+      via grenseverdien når x går mot uendelig. Gir første steg og lar eleven fullføre, eventuelt med en graf.

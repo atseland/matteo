@@ -1,4 +1,14 @@
-import type { Api, AssistantMessage, Message, Model, Models, Tool, ToolCall, ToolResultMessage } from "@earendil-works/pi-ai";
+import type {
+  Api,
+  AssistantMessage,
+  Message,
+  Model,
+  Models,
+  ThinkingLevel,
+  Tool,
+  ToolCall,
+  ToolResultMessage,
+} from "@earendil-works/pi-ai";
 import { CAS_TOOL, CAS_TOOL_NAME, runCasTool } from "./cas-tool";
 
 /** Model turns per answer: the model may call tools, read the results and call again. */
@@ -9,7 +19,12 @@ export type TutorTurnResult = {
   failure?: string;
   /** CAS calls the model made. */
   casCalls: number;
+  /** Tokens over all the model turns, and what they cost at the catalog price (USD; 0 for subscriptions). */
+  usage: { input: number; output: number; cacheRead: number; reasoning: number; cost: number; turns: number };
 };
+
+/** The tutor's reasoning effort when the caller doesn't choose one. */
+export const DEFAULT_REASONING: ThinkingLevel = "medium";
 
 /**
  * One tutor answer. The model may answer directly, or call tools (the CAS by default; the chat passes the full set
@@ -28,6 +43,7 @@ export async function runTutorTurn({
   onToolCall,
   tools = [CAS_TOOL],
   runTool = (call, casCallsSoFar) => runCasTool(call, casCallsSoFar),
+  reasoning = DEFAULT_REASONING,
 }: {
   models: Models;
   model: Model<Api>;
@@ -40,9 +56,21 @@ export async function runTutorTurn({
   onToolCall?: (call: { name: string; arguments: unknown; result: string; isError: boolean; ms: number }) => void;
   tools?: Tool[];
   runTool?: (call: ToolCall, casCallsSoFar: number) => Promise<ToolResultMessage>;
+  /** Reasoning effort, for models that reason. */
+  reasoning?: ThinkingLevel;
 }): Promise<TutorTurnResult> {
   const conversation = [...messages];
   let casCalls = 0;
+  const usage: TutorTurnResult["usage"] = { input: 0, output: 0, cacheRead: 0, reasoning: 0, cost: 0, turns: 0 };
+  const count = (message: AssistantMessage | undefined) => {
+    if (!message?.usage) return;
+    usage.input += message.usage.input;
+    usage.output += message.usage.output;
+    usage.cacheRead += message.usage.cacheRead;
+    usage.reasoning += message.usage.reasoning ?? 0;
+    usage.cost += message.usage.cost.total;
+    usage.turns++;
+  };
   let sentText = "";
   const emit = (delta: string) => {
     // Models often start with blank lines, especially after a tool call.
@@ -57,7 +85,7 @@ export async function runTutorTurn({
       const events = models.streamSimple(
         model,
         { systemPrompt, messages: conversation, tools },
-        { reasoning: model.reasoning ? "medium" : undefined, signal }
+        { reasoning: model.reasoning ? reasoning : undefined, signal }
       );
 
       let lastContentIndex: number | undefined;
@@ -72,9 +100,11 @@ export async function runTutorTurn({
           emit(event.delta);
         } else if (event.type === "done") {
           final = event.message;
+          count(final);
         } else if (event.type === "error") {
-          if (event.reason === "aborted") return { casCalls };
-          return { failure: event.error.errorMessage ?? "Unknown error", casCalls };
+          count(event.error);
+          if (event.reason === "aborted") return { casCalls, usage };
+          return { failure: event.error.errorMessage ?? "Unknown error", casCalls, usage };
         }
       }
 
@@ -97,7 +127,7 @@ export async function runTutorTurn({
       onCasCalls?.(casCalls);
     }
   } catch (error) {
-    return { failure: error instanceof Error ? error.message : String(error), casCalls };
+    return { failure: error instanceof Error ? error.message : String(error), casCalls, usage };
   }
-  return { casCalls };
+  return { casCalls, usage };
 }

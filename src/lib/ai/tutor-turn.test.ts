@@ -58,7 +58,8 @@ describe.skipIf(!existsSync(giacPath()))("tutor turn with the CAS tool (faux mod
       onCasCalls: (n) => counts.push(n),
     });
 
-    expect(result).toEqual({ casCalls: 1 });
+    expect(result).toMatchObject({ casCalls: 1, usage: { turns: 2 } });
+    expect(result.failure).toBeUndefined();
     expect(seen).toEqual({ text: "[2,3]", isError: false });
     expect(counts).toEqual([1]);
     expect(text).toBe("La meg sjekke.\n\nPrøv å faktorisere: hvilke to tall har sum 5 og produkt 6?");
