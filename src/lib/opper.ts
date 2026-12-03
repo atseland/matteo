@@ -54,12 +54,21 @@ function base(): string {
   return session ? `${OPPER_API}/v3/session/${session}` : `${OPPER_API}/v3/compat`;
 }
 
-async function post<T>(url: string, body: unknown, timeoutMs: number): Promise<T> {
+/**
+ * Asked before every HTTP attempt, retries included, since each one is billed. Returning false stops the call with
+ * the code "budget_exhausted" (see support-budget.ts, which the app's searches pass in).
+ */
+export type BeforeAttempt = () => Promise<boolean>;
+
+async function post<T>(url: string, body: unknown, timeoutMs: number, beforeAttempt?: BeforeAttempt): Promise<T> {
   const key = process.env.OPPER_API_KEY;
   if (!key) throw new OpperError("OPPER_API_KEY is not set");
   let lastError: unknown;
   for (let attempt = 0; attempt < RETRIES; attempt++) {
     if (attempt > 0) await new Promise((r) => setTimeout(r, 500 * 2 ** attempt + Math.random() * 250));
+    if (beforeAttempt && !(await beforeAttempt())) {
+      throw new OpperError("Opper call not made: the paid-call budget is used up", undefined, "budget_exhausted");
+    }
     try {
       const response = await fetch(url, {
         method: "POST",
@@ -88,14 +97,20 @@ async function post<T>(url: string, body: unknown, timeoutMs: number): Promise<T
 const EMBED_BATCH = 64;
 
 /** Embed texts with `model`, in batches. Vectors come back in the order of `texts`. */
-export async function embed(model: string, texts: string[], timeoutMs = 60_000): Promise<number[][]> {
+export async function embed(
+  model: string,
+  texts: string[],
+  timeoutMs = 60_000,
+  beforeAttempt?: BeforeAttempt
+): Promise<number[][]> {
   const out: number[][] = [];
   for (let i = 0; i < texts.length; i += EMBED_BATCH) {
     const batch = texts.slice(i, i + EMBED_BATCH);
     const { data } = await post<{ data: { index: number; embedding: number[] }[] }>(
       `${base()}/embeddings`,
       { model, input: batch },
-      timeoutMs
+      timeoutMs,
+      beforeAttempt
     );
     if (data.length !== batch.length) throw new OpperError(`expected ${batch.length} embeddings, got ${data.length}`);
     for (const item of [...data].sort((a, b) => a.index - b.index)) out.push(item.embedding);
@@ -109,13 +124,15 @@ export async function rerank(
   query: string,
   documents: string[],
   topN = documents.length,
-  timeoutMs = 15_000
+  timeoutMs = 15_000,
+  beforeAttempt?: BeforeAttempt
 ): Promise<{ index: number; score: number }[]> {
   if (documents.length === 0) return [];
   const { results } = await post<{ results: { index: number; relevance_score: number }[] }>(
     `${OPPER_API}/v3/rerank`,
     { model, query, documents, top_n: topN },
-    timeoutMs
+    timeoutMs,
+    beforeAttempt
   );
   return results.map((r) => ({ index: r.index, score: r.relevance_score }));
 }

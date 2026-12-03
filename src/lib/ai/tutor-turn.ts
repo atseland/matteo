@@ -31,8 +31,8 @@ export type TurnLimits = {
  * environment, and a typo stops the server.
  *
  * TUTOR_MAX_OUTPUT_TOKENS (16000) and TUTOR_MAX_ROUNDS (8) for everyone; for the demo TUTOR_DEMO_MAX_OUTPUT_TOKENS
- * (6000), TUTOR_DEMO_MAX_ROUNDS (4) and TUTOR_DEMO_MAX_COST_MICRO_USD (25000, which is USD 0.025: ten times what an
- * answer costs on average).
+ * (6000), TUTOR_DEMO_MAX_ROUNDS (4) and TUTOR_DEMO_MAX_COST_MICRO_USD (60000, which is USD 0.06: much more than an
+ * answer costs on average; each turn reserves its input and all its output tokens at the catalog price first).
  */
 export function turnLimits(model: Pick<Model<Api>, "provider" | "maxTokens">): TurnLimits {
   const demo = model.provider === DEMO_PROVIDER_ID;
@@ -44,7 +44,7 @@ export function turnLimits(model: Pick<Model<Api>, "provider" | "maxTokens">): T
       ? envInt("TUTOR_DEMO_MAX_ROUNDS", 4, { min: 1 })
       : Math.min(MAX_TOOL_ROUNDS, envInt("TUTOR_MAX_ROUNDS", MAX_TOOL_ROUNDS, { min: 1 })),
     maxOutputTokens: model.maxTokens > 0 ? Math.min(maxOutputTokens, model.maxTokens) : maxOutputTokens,
-    maxCostUsd: demo ? envInt("TUTOR_DEMO_MAX_COST_MICRO_USD", 25_000) / 1_000_000 : 0,
+    maxCostUsd: demo ? envInt("TUTOR_DEMO_MAX_COST_MICRO_USD", 60_000) / 1_000_000 : 0,
   };
 }
 
@@ -53,9 +53,24 @@ export type TutorTurnResult = {
   failure?: string;
   /** CAS calls the model made. */
   casCalls: number;
+  /** The last model turn stopped on its output token limit, so the answer may end mid-sentence. */
+  truncated?: boolean;
+  /** The answer was cut short, or got no model turn, because the next turn wouldn't fit in the cost limit. */
+  costLimited?: boolean;
   /** Tokens over all the model turns, and what they cost at the catalog price (USD; 0 for subscriptions). */
   usage: { input: number; output: number; cacheRead: number; reasoning: number; cost: number; turns: number };
 };
+
+/** The fewest output tokens a turn is worth starting with; below that the cost limit stops the answer instead. */
+const MIN_TURN_TOKENS = 400;
+
+/** A deliberately high guess at the input tokens of a turn: three characters a token, images counted at a fixed size. */
+function estimateInputTokens(systemPrompt: string, conversation: Message[], tools: Tool[]): number {
+  const text = JSON.stringify({ systemPrompt, conversation, tools }, (key, value) =>
+    key === "data" && typeof value === "string" ? value.slice(0, 4000) : value
+  );
+  return Math.ceil(text.length / 3);
+}
 
 /** The tutor's reasoning effort when the caller doesn't choose one. */
 export const DEFAULT_REASONING: ThinkingLevel = "medium";
@@ -119,20 +134,36 @@ export async function runTutorTurn({
   };
 
   try {
-    // Set once the answer has cost more than the limit: the next turn must answer, not call tools.
-    let overBudget = false;
+    let truncated = false;
+    let costLimited = false;
     for (let round = 0; round < limits.maxRounds; round++) {
       // Stopped (by the student) while a tool ran: don't start another model turn.
       if (signal?.aborted) break;
       // The last turn allowed answers with what it has instead of ending on a tool call and no text.
-      const mustAnswer = overBudget || round === limits.maxRounds - 1;
+      let mustAnswer = round === limits.maxRounds - 1;
+      let maxTokens = limits.maxOutputTokens;
+      if (limits.maxCostUsd > 0 && model.cost.output > 0) {
+        // Reserve what the turn can cost before it starts: the input it will send and every output token it may use.
+        const inputCost = (estimateInputTokens(systemPrompt, conversation, tools) * model.cost.input) / 1_000_000;
+        const affordable = Math.floor(((limits.maxCostUsd - usage.cost - inputCost) / model.cost.output) * 1_000_000);
+        if (affordable < MIN_TURN_TOKENS && round > 0) {
+          costLimited = true;
+          break;
+        }
+        if (affordable < maxTokens) {
+          // Only a short answer fits: it answers now, without tools.
+          maxTokens = Math.max(affordable, MIN_TURN_TOKENS);
+          mustAnswer = true;
+          costLimited = true;
+        }
+      }
       const events = models.streamSimple(
         model,
         { systemPrompt, messages: conversation, tools },
         {
           reasoning: model.reasoning ? reasoning : undefined,
           signal,
-          maxTokens: limits.maxOutputTokens,
+          maxTokens,
           ...(mustAnswer && tools.length > 0 ? { toolChoice: "none" as const } : {}),
         }
       );
@@ -157,6 +188,7 @@ export async function runTutorTurn({
         }
       }
 
+      if (final?.stopReason === "length") truncated = true;
       const toolCalls = final?.content.filter((c) => c.type === "toolCall") ?? [];
       if (!final || final.stopReason !== "toolUse" || toolCalls.length === 0 || mustAnswer) break;
 
@@ -174,12 +206,11 @@ export async function runTutorTurn({
         });
       }
       onCasCalls?.(casCalls);
-      if (limits.maxCostUsd > 0 && usage.cost >= limits.maxCostUsd) overBudget = true;
     }
+    return { casCalls, usage, ...(truncated ? { truncated } : {}), ...(costLimited ? { costLimited } : {}) };
   } catch (error) {
     // A stop is not a failure, whichever way the provider reports the abort.
     if (signal?.aborted) return { casCalls, usage };
     return { failure: error instanceof Error ? error.message : String(error), casCalls, usage };
   }
-  return { casCalls, usage };
 }

@@ -174,29 +174,57 @@ describe("limits per answer", () => {
     expect(() => turnLimits({ provider: DEMO_PROVIDER_ID, maxTokens: 1000 })).toThrow("TUTOR_DEMO_MAX_ROUNDS");
   });
 
-  it("makes the next turn answer once an answer has cost more than its limit", async () => {
-    const { faux, models: plain, model } = setup();
-    // The faux provider doesn't price its turns, so every finished turn is given a cost above the limit below.
+  /** A model priced at USD 1000 per million output tokens (the faux provider doesn't price its turns itself). */
+  function pricedSetup(costPerTurn = 0) {
+    const faux = fauxProvider({
+      tokensPerSecond: 0,
+      models: [{ id: "priced", cost: { input: 1, output: 1000, cacheRead: 0, cacheWrite: 0 } }],
+    });
+    const plain = createModels();
+    plain.setProvider(faux.provider);
     const models = Object.create(plain) as typeof plain;
     models.streamSimple = ((...args: Parameters<typeof plain.streamSimple>) => {
       const inner = plain.streamSimple(...args);
       return (async function* () {
         for await (const event of inner) {
-          if (event.type === "done") event.message.usage.cost.total = 0.5;
+          if (event.type === "done") event.message.usage.cost.total = costPerTurn;
           yield event;
         }
       })();
     }) as unknown as typeof plain.streamSimple;
-    const choices: (string | undefined)[] = [];
+    return { faux, models, model: faux.getModel() };
+  }
+
+  it("reserves a turn's cost before it starts: only the tokens that fit are allowed, and the turn answers without tools", async () => {
+    const { faux, models, model } = pricedSetup();
+    const seen: { maxTokens?: number; toolChoice?: string }[] = [];
     faux.setResponses([
       (_c, options) => {
-        choices.push(options?.toolChoice);
-        return fauxAssistantMessage(fauxToolCall("vis_graf", { f: "x" }), { stopReason: "toolUse" });
-      },
-      (_c, options) => {
-        choices.push(options?.toolChoice);
+        seen.push({ maxTokens: options?.maxTokens, toolChoice: options?.toolChoice });
         return fauxAssistantMessage("Svar.");
       },
+    ]);
+    // USD 1 at USD 1000 per million output tokens is about 1000 tokens, less the estimated input.
+    const result = await runTutorTurn({
+      models,
+      model,
+      systemPrompt: "test",
+      messages: question,
+      onText: () => {},
+      limits: { maxRounds: 6, maxCostUsd: 1, maxOutputTokens: 5000 },
+    });
+    expect(seen).toHaveLength(1);
+    expect(seen[0].maxTokens).toBeGreaterThan(900);
+    expect(seen[0].maxTokens).toBeLessThanOrEqual(1000);
+    expect(seen[0].toolChoice).toBe("none");
+    expect(result.costLimited).toBe(true);
+  });
+
+  it("doesn't start a turn that wouldn't fit after the cost so far", async () => {
+    const { faux, models, model } = pricedSetup(9.9);
+    faux.setResponses([
+      fauxAssistantMessage(fauxToolCall("vis_graf", { f: "x" }), { stopReason: "toolUse" }),
+      fauxAssistantMessage("Skal ikke vises."),
     ]);
     const result = await runTutorTurn({
       models,
@@ -205,10 +233,19 @@ describe("limits per answer", () => {
       messages: question,
       onText: () => {},
       runTool: noResult,
-      limits: { maxRounds: 6, maxCostUsd: 0.1 },
+      limits: { maxRounds: 6, maxCostUsd: 10, maxOutputTokens: 5000 },
     });
-    expect(choices).toEqual([undefined, "none"]);
-    expect(result.usage.turns).toBe(2);
+    expect(faux.state.callCount).toBe(1);
+    expect(result.costLimited).toBe(true);
+  });
+
+  it("says so when a turn stops on the output token limit", async () => {
+    const { faux, models, model } = setup();
+    faux.setResponses([fauxAssistantMessage("Halvveis", { stopReason: "length" })]);
+    const result = await runTutorTurn({ models, model, systemPrompt: "test", messages: question, onText: () => {} });
+    expect(result.truncated).toBe(true);
+    faux.setResponses([fauxAssistantMessage("Ferdig.")]);
+    expect((await runTutorTurn({ models, model, systemPrompt: "test", messages: question, onText: () => {} })).truncated).toBeUndefined();
   });
 });
 

@@ -282,9 +282,9 @@ export async function retrieve(
   if (!question) return { units: [], concepts: [], videos: [] };
 
   let embedding = options.queryEmbedding ?? null;
-  if (!embedding && (vector || graph) && opperConfigured() && (!budget || (await takeSupportCall()))) {
+  if (!embedding && (vector || graph) && opperConfigured()) {
     try {
-      [embedding] = await embed(model.id, [model.query(question)], 10_000);
+      [embedding] = await embed(model.id, [model.query(question)], 10_000, budget ? takeSupportCall : undefined);
     } catch (error) {
       console.error("[retrieve] embedding failed, searching without it:", describeOpperError(error));
     }
@@ -307,10 +307,10 @@ export async function retrieve(
   const rows = await loadUnits(candidates);
   let ranked = candidates.map((id, i) => ({ id, score: fused[i].score }));
 
-  if (rerank && opperConfigured() && ranked.length > 1 && (!budget || (await takeSupportCall()))) {
+  if (rerank && opperConfigured() && ranked.length > 1) {
     try {
       const docs = ranked.map((r) => rerankText(rows.get(r.id)!));
-      const scores = await rerankWith(options.rerankModel ?? RERANK_MODEL, question, docs);
+      const scores = await rerankWith(options.rerankModel ?? RERANK_MODEL, question, docs, docs.length, 15_000, budget ? takeSupportCall : undefined);
       ranked = scores.map((s) => ({ id: ranked[s.index].id, score: s.score }));
     } catch (error) {
       console.error("[retrieve] reranking failed, keeping the fused order:", describeOpperError(error));

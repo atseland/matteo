@@ -26,6 +26,25 @@ describe("Opper errors", () => {
     expect(describeOpperError(error)).toBe("OpperError status=422");
   });
 
+  it("asks the budget before every HTTP attempt, retries included, and stops when it says no", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubEnv("OPPER_API_KEY", "op-secret");
+      const fetchMock = vi.fn(async () => new Response("{}", { status: 503 }));
+      vi.stubGlobal("fetch", fetchMock);
+      let asked = 0;
+      // Two attempts are paid for; the third is refused.
+      const outcome = embed("m", ["x"], 1000, async () => ++asked <= 2).catch((e) => e);
+      await vi.advanceTimersByTimeAsync(60_000);
+      const error = await outcome;
+      expect(asked).toBe(3);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(describeOpperError(error)).toBe("OpperError status=none code=budget_exhausted");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("describes other errors by their type only", () => {
     expect(describeOpperError(new TypeError("fetch failed: https://api.opper.ai?key=op-secret"))).toBe("TypeError");
     expect(describeOpperError("text")).toBe("string");

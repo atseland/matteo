@@ -2,12 +2,22 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { query } from "@/lib/db";
 import { hasDatabase } from "@/test/db";
 
-const embed = vi.fn();
-const rerank = vi.fn();
+// Stand-ins for Opper's calls that ask the budget before each attempt, as the real ones do.
+const attempts = { embed: 0, rerank: 0 };
+const embed = vi.fn(async (_model: string, _texts: string[], _timeout?: number, beforeAttempt?: () => Promise<boolean>) => {
+  if (beforeAttempt && !(await beforeAttempt())) throw new Error("budget_exhausted");
+  attempts.embed++;
+  throw new Error("no vectors in this test");
+});
+const rerank = vi.fn(async (_m: string, _q: string, _d: string[], _n?: number, _t?: number, beforeAttempt?: () => Promise<boolean>) => {
+  if (beforeAttempt && !(await beforeAttempt())) throw new Error("budget_exhausted");
+  attempts.rerank++;
+  return [] as { index: number; score: number }[];
+});
 vi.mock("@/lib/opper", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/opper")>()),
-  embed: (...args: unknown[]) => embed(...args),
-  rerank: (...args: unknown[]) => rerank(...args),
+  embed: (...args: Parameters<typeof embed>) => embed(...args),
+  rerank: (...args: Parameters<typeof rerank>) => rerank(...args),
 }));
 
 const { retrieve } = await import("./retrieve");
@@ -43,9 +53,10 @@ describe.skipIf(!hasDatabase)("support budget (Postgres)", () => {
   });
 
   beforeEach(async () => {
-    embed.mockReset();
-    rerank.mockReset();
-    embed.mockRejectedValue(new Error("no vectors in this test"));
+    embed.mockClear();
+    rerank.mockClear();
+    attempts.embed = 0;
+    attempts.rerank = 0;
     vi.stubEnv("OPPER_API_KEY", "op-test");
     await query("DELETE FROM rate_limits WHERE key = $1", [KEY]);
   });
@@ -75,21 +86,20 @@ describe.skipIf(!hasDatabase)("support budget (Postgres)", () => {
       const { units } = await retrieve("hva er en vektor med lengde og retning", { subject: SUBJECT });
       expect(units.map((u) => u.id)).toContain("test-budget-u");
     }
-    expect(embed).toHaveBeenCalledTimes(2);
+    expect(attempts.embed).toBe(2);
   });
 
   it("counts reranking against the same budget, and skips it when the budget is gone", async () => {
     vi.stubEnv("OPPER_SUPPORT_DAILY_LIMIT", "1");
-    rerank.mockResolvedValue([]);
-    // The one call goes to the embedding, so the reranker is not reached.
+    // The one call goes to the embedding, so the reranker isn't allowed to make its request.
     await retrieve("vektor lengde", { subject: SUBJECT, rerank: true });
-    expect(embed).toHaveBeenCalledTimes(1);
-    expect(rerank).not.toHaveBeenCalled();
+    expect(rerank).toHaveBeenCalled();
+    expect(attempts).toEqual({ embed: 1, rerank: 0 });
   });
 
   it("does not count calls when the caller turns the budget off", async () => {
     vi.stubEnv("OPPER_SUPPORT_DAILY_LIMIT", "0");
     await retrieve("vektor", { subject: SUBJECT, budget: false });
-    expect(embed).toHaveBeenCalledTimes(1);
+    expect(attempts.embed).toBe(1);
   });
 });
