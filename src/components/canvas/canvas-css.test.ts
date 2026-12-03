@@ -1,0 +1,64 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { boardCssVariables, chroma, hue, ROLE_STYLES, type Theme } from "@/lib/board/palette";
+import { ROLE_SLOTS } from "@/lib/board/roles";
+
+const css = readFileSync(path.join(import.meta.dirname, "canvas.css"), "utf8");
+
+/** The declarations of every rule whose selector is exactly `selector`. */
+function declarations(selector: string): Record<string, string>[] {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return [...css.matchAll(new RegExp(`(?:^|\\n)\\s*${escaped} \\{([^}]*)\\}`, "g"))].map((m) =>
+    Object.fromEntries([...m[1].matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((d) => [d[1], d[2].trim()])),
+  );
+}
+
+describe("the canvas's styles", () => {
+  const themes: [Theme, string][] = [
+    ["light", ".lerret"],
+    ["dark", ':root[data-theme="dark"] .lerret'],
+    ["dark", ':root:not([data-theme="light"], [data-theme="dark"], [data-theme="contrast"]) .lerret'],
+  ];
+
+  it.each(themes)("has the palette's tested colours in the %s theme", (theme, selector) => {
+    const rules = declarations(selector);
+    expect(rules.length).toBeGreaterThan(0);
+    expect(rules[0]).toMatchObject(boardCssVariables(theme));
+  });
+
+  it("colours every role slot from data-r, and draws a sign for those that need one", () => {
+    for (const slot of ROLE_SLOTS) {
+      expect(css, slot).toContain(`.lerret [data-r="${slot}"]`);
+      const style = ROLE_STYLES[slot];
+      if (style.lines.length && slot !== "hjelp") expect(css, slot).toMatch(new RegExp(`lerret-rolletegn:is\\([^)]*\\[data-slot="${slot}"\\]`));
+    }
+  });
+
+  it("writes no red", () => {
+    expect(css).not.toContain("--error");
+    for (const [colour] of css.matchAll(/#[0-9a-f]{6}\b/gi)) {
+      const red = chroma(colour) > 30 && (hue(colour) < 45 || hue(colour) > 350);
+      expect(red, colour).toBe(false);
+    }
+  });
+
+  it("animates only when motion is welcome, and never hides a mark otherwise", () => {
+    const start = css.indexOf("@media (prefers-reduced-motion: no-preference)");
+    expect(start).toBeGreaterThan(0);
+    const end = css.indexOf("@keyframes");
+    for (const m of css.matchAll(/\banimation:|stroke-dashoffset|opacity: 0\b/g)) {
+      if (m.index > end) continue;
+      expect(m.index > start, css.slice(m.index - 80, m.index + 20)).toBe(true);
+    }
+    // Each animated rule is switched off by the student's own setting too.
+    for (const rule of css.slice(start, end).matchAll(/\n\s{2}(\S[^\n{]*)\{/g)) expect(rule[1]).toContain(':root:not([data-motion="reduce"])');
+  });
+
+  it("gives the gap's input 16 px text and a 44 px target", () => {
+    const input = css.slice(css.indexOf(".lerret-luke-felt {"));
+    const rule = input.slice(0, input.indexOf("}"));
+    expect(rule).toContain("font-size: max(16px, 1rem)");
+    expect(rule).toContain("min-height: 44px");
+  });
+});
