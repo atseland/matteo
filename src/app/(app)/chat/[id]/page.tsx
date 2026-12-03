@@ -195,6 +195,9 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
   const [pageSteps] = useState(initial.steps);
   const player = usePlayer(conversationId, boardV2, boardHistory, pageSteps);
   const [chosen, setChosen] = useState<{ version: number; option: string } | null>(null);
+  // The board version the student had seen when they last wrote or answered on the board: buttons up to it are
+  // answered (the tutor's next answer may write no step, and they would stand there still).
+  const [answeredAt, setAnsweredAt] = useState(0);
   const [gapNotice, setGapNotice] = useState<string | null>(null);
   // Free pointing on the board v2: what the student points at, sent with the next question.
   const [boardPoint, setBoardPoint] = useState<PointSelection | null>(null);
@@ -487,6 +490,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
       setProgress(null);
       player.hurry();
       setChosen(null);
+      setAnsweredAt(player.snap.played);
       setGapNotice(null);
       const parts: ChatUIMessage["parts"] = [];
       if (image?.imageId) parts.push({ type: "data-image", data: image.imageId });
@@ -519,6 +523,8 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
       setGapNotice(null);
       player.hurry();
       lastSend.current = { text, imageId: null, pointer: null, board: true, canvasGap: gap };
+      // A pressed answer button stays shown (pressed) until the answer comes; anything else answers the buttons.
+      if (gap) setAnsweredAt(player.snap.played);
       resend.sendOther();
       busyRef.current = true;
       void sendMessage({ parts });
@@ -561,10 +567,25 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
     (choice: PracticeChoice) => {
       if (!offer) return;
       const label = PRACTICE_LABELS[choice];
+      setAnsweredAt(player.snap.played);
       sendFromCanvas([{ type: "data-oving", data: { choice, offer: offer.id } }, { type: "text", text: label }], label, false);
     },
-    [offer, sendFromCanvas]
+    [offer, sendFromCanvas, player.snap.played]
   );
+  // The answer buttons on the board are open while nothing has answered them: not after the student wrote or answered
+  // past them, and (after a reload) only when they belong to the latest answer.
+  const valgOpen = useMemo(() => {
+    const valg = player.snap.valg;
+    if (!valg) return false;
+    if (chosen?.version === valg.version) return true;
+    if (valg.version <= answeredAt) return false;
+    const latest = messages.at(-1);
+    if (latest?.role === "user") return false;
+    // The answer the buttons belong to, when it is known among the messages (a live answer's id is the client's).
+    const owner = player.snap.steps.get(valg.version)?.messageId;
+    const at = owner ? messages.findIndex((m) => m.id === owner) : -1;
+    return at < 0 || at === messages.length - 1;
+  }, [player.snap.valg, player.snap.steps, chosen, answeredAt, messages]);
   const handlePracticeDone = useCallback(() => {
     if (!offer) return;
     setPracticeDone(offer.id);
@@ -747,6 +768,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
                 busy={isBusy || serverAnswering || settling}
                 onGapAnswer={closed ? null : handleGapAnswer}
                 onChoose={closed ? null : handleChoose}
+                valgOpen={valgOpen}
                 chosen={chosen}
                 notice={gapNotice}
                 conversationId={conversationId}

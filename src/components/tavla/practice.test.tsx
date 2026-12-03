@@ -75,3 +75,18 @@ describe("practice after a finished task", () => {
     expect(screen.queryByRole("group", { name: "Øv mer" })).toBeNull();
   });
 });
+
+describe("the answer buttons", () => {
+  it("are hidden once something answered them (valgOpen false), and shown while they wait", () => {
+    const valg = { version: 3, options: ["Ja", "Nei"] };
+    render(
+      <TavlaBoard player={player({ valg, played: 3 })} busy={false} onGapAnswer={null} onChoose={noop} chosen={null} notice={null} conversationId="c" onPoint={null} pointReset={0} onReadingConfirm={null} valgOpen={false} />
+    );
+    expect(screen.queryByRole("group", { name: "Svarvalg" })).toBeNull();
+    cleanup();
+    render(
+      <TavlaBoard player={player({ valg, played: 3 })} busy={false} onGapAnswer={null} onChoose={noop} chosen={null} notice={null} conversationId="c" onPoint={null} pointReset={0} onReadingConfirm={null} />
+    );
+    expect(screen.getByRole("group", { name: "Svarvalg" })).toBeInTheDocument();
+  });
+});

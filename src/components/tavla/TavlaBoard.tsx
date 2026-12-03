@@ -38,6 +38,7 @@ export function TavlaBoard({
   pointReset,
   onReadingConfirm,
   practice = null,
+  valgOpen = true,
 }: {
   player: Player;
   /** An answer is being written: gaps and buttons wait. */
@@ -58,6 +59,8 @@ export function TavlaBoard({
   onReadingConfirm: ((field: string, reading: string, lines: string[], changed: boolean) => void) | null;
   /** «Prøv en lignende» after the task was finished; null when it isn't offered (or the board is still playing). */
   practice?: PracticeControls | null;
+  /** Whether the last step's answer buttons still wait for an answer (false once the student answered past them). */
+  valgOpen?: boolean;
 }) {
   const { snap, stage, next } = player;
   const dock = useContext(BoardDockContext);
@@ -122,7 +125,8 @@ export function TavlaBoard({
     toHeading.current = false;
     (heading.current ?? stage.current)?.focus({ preventScroll: false });
   }, [snap.played, snap.paused, stage]);
-  const controls = (snap.paused || snap.valg || notice || practice) && (
+  const valg = valgOpen ? snap.valg : null;
+  const controls = (snap.paused || valg || notice || practice) && (
 
         <div className="tavla2-styring">
           {notice && (
@@ -130,16 +134,16 @@ export function TavlaBoard({
               {notice}
             </p>
           )}
-          {snap.valg && onChoose && (
+          {valg && onChoose && (
             <div role="group" aria-label="Svarvalg" className="tavla2-valg">
-              {snap.valg.options.map((option) => (
+              {valg.options.map((option) => (
                 <button
                   key={option}
                   type="button"
                   className="tavla2-knapp"
                   aria-pressed={picked === option}
                   disabled={busy || picked !== null}
-                  onClick={() => onChoose(option, snap.valg!.version)}
+                  onClick={() => onChoose(option, valg.version)}
                 >
                   {/* As the tutor writes it: words, and maths in $…$ typeset. */}
                   <BoardSentence text={option} />
