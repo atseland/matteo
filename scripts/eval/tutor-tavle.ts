@@ -61,6 +61,7 @@ import { onlyActiveTools, tutorTools } from "../../src/lib/board/server/flag";
 import { giacCas } from "../../src/lib/board/server/giac";
 import { boardView, isLineField, type BoardSecrets, type BoardState } from "../../src/lib/board/server/state";
 import type { GapAnswerUi } from "../../src/lib/ui-types";
+import { messageWorkStep } from "../../src/lib/board/server/message-work";
 import { memoryBoardStore } from "../../src/lib/board/server/store";
 import { casEval, getGiac } from "../../src/lib/cas/giac";
 import { getPool } from "../../src/lib/db";
@@ -141,6 +142,17 @@ async function runOne(models: Models, userId: string, config: string, c: TavleCa
   // As the route: the answer's clock starts before retrieval (there, when the request comes in).
   const clock = new AnswerClock();
   const startedAt = clock.t0;
+  const store = memoryBoardStore();
+  const seen = observer();
+  const budget = casBudget();
+  const answerId = randomUUID();
+  // As the route: the student's own lines in the message go on the board as a code step while the search runs.
+  const work = (async () => {
+    const w = await messageWorkStep(store.current.board, store.current.secrets, c.student, budgetedCas(giacCas(), budget));
+    if (!w || !(await store.saveStep({ fromVersion: store.current.board.version, state: w.state, secrets: w.secrets, answerId, step: w.step }))) return null;
+    seen.observe(w.state, w.secrets);
+    return { ...w, ms: Math.round(performance.now() - startedAt) };
+  })();
   const found = await retrieveForTurn(options.retrieval ? { kind: "search", text: c.student } : { kind: "skip" }, {
     scope,
     ...(options.embedBudgetMs !== undefined ? { embedBudgetMs: options.embedBudgetMs } : {}),
@@ -151,16 +163,17 @@ async function runOne(models: Models, userId: string, config: string, c: TavleCa
   const history = [...c.history, { role: "user" as const, content: c.student }];
   const { system, messages } = assembleContext(retrieved, history, { mode: "text", board: true });
 
-  const store = memoryBoardStore();
-  const seen = observer();
-  const budget = casBudget();
-  // The operations of each step the extension emitted, in order (one event per committed step).
+  const codeStep = await work;
+  // The operations of each step the extension emitted, in order: the parts of a step shown in parts add up.
   const emitted: number[] = [];
   const board = openBoardSession({
     userId,
     conversationId: `eval-${c.id}`,
     board: structuredClone(store.current),
-    emit: (event) => emitted.push(event.step.ops.length),
+    emit: (event) => {
+      if ((event.step.part ?? 1) > 1 && emitted.length) emitted[emitted.length - 1] += event.step.ops.length;
+      else emitted.push(event.step.ops.length);
+    },
     deps: {
       cas: budgetedCas(giacCas(), budget),
       budget,
@@ -171,8 +184,9 @@ async function runOne(models: Models, userId: string, config: string, c: TavleCa
           return ok;
         },
       },
-      answerId: randomUUID(),
+      answerId,
       startedAt,
+      ...(codeStep ? { shownVersion: codeStep.step.version, notes: [codeStep.note] } : {}),
     },
   });
   // The model's raw text, message by message, and when its first token came.
@@ -256,7 +270,10 @@ async function runOne(models: Models, userId: string, config: string, c: TavleCa
       ...(firstToken !== undefined ? { firstToken: Math.round(firstToken) } : {}),
       ...(stats.firstTextMs !== undefined ? { firstText: stats.firstTextMs } : {}),
       ...(stats.firstStepLineMs !== undefined ? { firstStepLine: stats.firstStepLineMs } : {}),
-      ...(stats.firstStepMs !== undefined ? { firstStep: stats.firstStepMs } : {}),
+      // The first board content: code's step with the student's lines, or the model's first step (or its first part).
+      ...(codeStep || stats.firstStepMs !== undefined ? { firstStep: Math.min(codeStep?.ms ?? Infinity, stats.firstStepMs ?? Infinity) } : {}),
+      ...(stats.firstFullStepMs !== undefined ? { firstFullStep: stats.firstFullStepMs } : {}),
+      ...(codeStep ? { codeStep: codeStep.ms } : {}),
       done: Math.round(done),
     },
     search: { mode: found.parts.mode, ...(found.parts.embedding ? { embedding: found.parts.embedding } : {}) },
@@ -558,7 +575,7 @@ async function report() {
   // Each stage, from the answer's start: median / p90 over the answers, the search's mode and the prompt cache.
   const both = (xs: number[]) => `${Math.round(median(xs))} / ${Math.round(quantile(xs, 0.9))}`;
   const stages = markdownTable(
-    ["config", "n", "søk", "embedding", "database", "modellkall sendt", "første token", "første setning", "første steglinje skrevet", "første tavlesteg", "ferdig", "steg ≤ 4 s", "søket (full / leksikalsk / annet)", "svar med cachetreff", "cachede tokens (median)", "input-tokens u. cache (median)", "per-svar-kontekst (tegn)"],
+    ["config", "n", "søk", "embedding", "database", "modellkall sendt", "første token", "første setning", "første steglinje skrevet", "første tavleinnhold", "første hele steg", "ferdig", "innhold ≤ 3 s", "steg ≤ 4 s", "kodesteg", "søket (full / leksikalsk / annet)", "svar med cachetreff", "cachede tokens (median)", "input-tokens u. cache (median)", "per-svar-kontekst (tegn)"],
     configs.map((config) => {
       const rs = runs.filter((r) => r.config === config && !r.failure);
       const of = (f: (r: RunRecord) => number | undefined) => rs.map((r) => f(r) ?? NaN);
@@ -575,8 +592,11 @@ async function report() {
         both(of((r) => r.ms.firstText)),
         both(of((r) => r.ms.firstStepLine)),
         both(of((r) => r.ms.firstStep)),
+        both(of((r) => r.ms.firstFullStep ?? r.ms.firstStep)),
         both(of((r) => r.ms.done)),
+        `${steps.filter((x) => x <= 3000).length}/${steps.length}`,
         `${steps.filter((x) => x <= 4000).length}/${steps.length}`,
+        String(rs.filter((r) => r.ms.codeStep !== undefined).length),
         `${modes("full")} / ${modes("lexical")} / ${rs.length - modes("full") - modes("lexical")}`,
         `${rs.filter((r) => r.usage.cacheRead > 0).length}/${rs.length}`,
         String(Math.round(median(of((r) => r.usage.cacheRead)))),
