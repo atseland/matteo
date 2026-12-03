@@ -109,21 +109,19 @@ describe.skipIf(!hasDatabase)("demo tutor's daily answers (Postgres)", () => {
     await query("DELETE FROM rate_limits WHERE key = $1", [`demo:${alice.id}-guest`]);
   });
 
-  it("gives an answer back when nothing came of it, to the student, the guests and everyone", async () => {
-    await query("DELETE FROM rate_limits WHERE key = ANY($1)", [[`demo:${bob.id}`, "demo:everyone", "demo:guests"]]);
-    const taken = await takeDemoAnswer(bob.id, { guestDailyLimit: 15 });
-    expect(taken.allowed).toBe(true);
-    expect(await demoAnswersLeft(bob.id, 15)).toBe(14);
-    await giveBackDemoAnswer(taken.allowed ? taken.taken : null);
-    expect(await demoAnswersLeft(bob.id, 15)).toBe(15);
-    const counts = await query<{ key: string; count: number }>("SELECT key, count FROM rate_limits WHERE key = ANY($1) ORDER BY key", [["demo:everyone", "demo:guests"]]);
-    expect(counts.map((r) => r.count)).toEqual([0, 0]);
-    // Never below nothing.
-    await giveBackDemoAnswer(taken.allowed ? taken.taken : null);
-    expect(await demoAnswersLeft(bob.id, 15)).toBe(15);
-    // Only the student's own count: Alice's stays as it is.
-    const before = await demoAnswersLeft(alice.id);
-    await giveBackDemoAnswer(taken.allowed ? taken.taken : null);
-    expect(await demoAnswersLeft(alice.id)).toBe(before);
+  it("gives an answer back when nothing came of it, to the student and to everyone", async () => {
+    // Bob's own count and everyone's: the guests' shared row is left alone (other test files use it at the same time).
+    await query("DELETE FROM rate_limits WHERE key = $1", [`demo:${bob.id}`]);
+    const taken = await takeDemoAnswer(bob.id);
+    if (!taken.allowed) throw new Error("refused");
+    expect(taken.taken.keys).toEqual([`demo:${bob.id}`, "demo:everyone"]);
+    expect(await demoAnswersLeft(bob.id)).toBe(DEMO_DAILY_LIMIT - 1);
+    await giveBackDemoAnswer(taken.taken);
+    expect(await demoAnswersLeft(bob.id)).toBe(DEMO_DAILY_LIMIT);
+    // Never below nothing, and only the student's own count: Alice's stays as it is.
+    const alices = await demoAnswersLeft(alice.id);
+    await giveBackDemoAnswer({ keys: [`demo:${bob.id}`], day: taken.taken.day });
+    expect(await demoAnswersLeft(bob.id)).toBe(DEMO_DAILY_LIMIT);
+    expect(await demoAnswersLeft(alice.id)).toBe(alices);
   });
 });
