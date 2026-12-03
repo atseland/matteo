@@ -2,7 +2,9 @@ import { existsSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { casEval, getGiac, giacPath } from "@/lib/cas/giac";
 import { checkAnswer, checkHole, checkStep, definitions } from "./check";
-import { parseExpr } from "./expr";
+import { evaluate, parseExpr, toCas } from "./expr";
+import { giac } from "./cas";
+import { parseRoles } from "./roles";
 import { casSyntaxProblem, latexToGiac, numbersInTex, revealsAnswer, texProblem } from "./guard";
 import type { CasText } from "./cas";
 import { giacCas } from "./server/giac";
@@ -176,4 +178,70 @@ describe.skipIf(!existsSync(giacPath()))("soundness of the step checks", () => {
     expect((await checkStep(null, `f(x)=${chain}`, counting, { defs: definitions(["f(x)=x"]) })).status).toBe("ok");
     expect(peak).toBe(1);
   }, 30_000);
+});
+
+// Re-check findings: proof or uavklart, never ok on an incomplete proof.
+describe.skipIf(!existsSync(giacPath()))("soundness, second round", () => {
+  beforeAll(() => casEval("1+1"), 60_000);
+  afterAll(() => getGiac().close());
+  const cas = giacCas();
+
+  it("1: solves for the variable left after the roles are expanded", async () => {
+    const roles = parseRoles({ u: "x" }).roles;
+    expect((await checkStep("u=0", "u=1", cas, { roles, names: new Set(["u"]) })).status).toBe("feil");
+  }, 30_000);
+
+  it("2: an exclusion list must be provably complete, and a constant restriction must hold", async () => {
+    expect((await checkStep("sin(x)/sin(x)", "1", cas)).status).toBe("uavklart");
+    const f0 = await checkStep(null, "f(0)=1", cas, { defs: definitions(["f(x)=x/x"]) });
+    expect(f0.status).toBe("feil");
+    expect(f0.detail).toMatch(/ikke definert/);
+  }, 30_000);
+
+  it("3: a derivative is only ok for functions whose derivative's domain the expression shows", async () => {
+    expect((await checkStep(null, "f'(x)=0", cas, { defs: definitions(["f(x)=floor(x)"]) })).status).toBe("uavklart");
+    expect((await checkStep(null, "f'(x)=sign(x)", cas, { defs: definitions(["f(x)=abs(x)"]) })).status).toBe("uavklart");
+    expect((await checkStep(null, "f'(x)=1/(2*sqrt(x))", cas, { defs: definitions(["f(x)=sqrt(x)"]) })).status).toBe("ok");
+  }, 30_000);
+
+  it("6: an odd root of a negative number is real in the CAS too, as on the plot", async () => {
+    const n = parseExpr("(-8)^(2/3)");
+    if (!n.ok) throw new Error(n.message);
+    const text = toCas(n.node);
+    expect(text.ok && text.text).toContain("surd");
+    const value = text.ok ? await cas(giac`evalf(${text.text},15)`) : null;
+    expect(value?.ok && Number(value.output)).toBeCloseTo(4);
+    expect(evaluate(n.node, {})).toBeCloseTo(4);
+  }, 30_000);
+
+  it("8: vectors are compared component by component", async () => {
+    expect((await checkStep("[1,2]", "[1,2]", cas)).status).toBe("ok");
+    expect((await checkStep("[1,2]", "[1,3]", cas)).status).toBe("feil");
+    expect((await checkStep("[1,2]", "[1,2,0]", cas)).status).toBe("feil");
+  }, 30_000);
+
+  it("5: the answer guard reads equation sides and bounds precision", async () => {
+    expect(await revealsAnswer(["Er $x=\\frac12$?"], "1/2", cas)).toMatch(/viser svaret/);
+    await expect(revealsAnswer([`0,${"1".repeat(101)}`], "1/9", cas)).resolves.not.toThrow();
+  }, 30_000);
+});
+
+describe("4: function expansion has a budget", () => {
+  it("refuses definitions that blow up, quickly", () => {
+    const start = Date.now();
+    const defs = definitions(["f(x)=x*x*x*x*x*x*x*x", "g(x)=f(f(f(x)))", "h(x)=g(g(g(x)))", "k(x)=h(h(h(x)))", "m(x)=k(k(k(x)))", "n(x)=m(m(m(x)))"]);
+    const m = parseExpr("n(x)+n(x)");
+    if (!m.ok) throw new Error(m.message);
+    const r = toCas(m.node, { defs });
+    expect(r.ok).toBe(false);
+    expect(Date.now() - start).toBeLessThan(500);
+  });
+});
+
+describe("5: the tex guard groups digits as KaTeX draws them", () => {
+  it("reads 1{2} and 1 2 as 12, and a script as its own number", () => {
+    expect(texProblem("1{2}", ["1", "2"])).toMatch(/tallet 12/);
+    expect([...numbersInTex("x^{2}3")].sort()).toEqual([2, 3]);
+    expect([...numbersInTex("2{,}5")]).toEqual([2.5]);
+  });
 });

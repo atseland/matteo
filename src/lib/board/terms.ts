@@ -171,15 +171,15 @@ export function addressLine(id: string, source: string, options: AddressOptions 
         if (run) {
           const inner = run.t === "mul" ? run.factors : run.terms.map((t) => t.x);
           const runTerm = visit(run, `${path}.${letter}${k}-${k + inner.length - 1}`, path);
-          if (runTerm) {
-            // The run's own children keep the parent's numbering.
-            runTerm.children = [];
-            inner.forEach((c, j) => {
-              const child = visit(c, `${path}.${letter}${k + j}`, runTerm.path);
-              if (child) runTerm.children.push(child.path);
-            });
-          }
-          add(runTerm);
+          // The run's children keep the parent's numbering, under the run, or under the parent when the run's own
+          // path is too long to address (its children's paths are shorter, and must not be lost).
+          const owner = runTerm ?? term;
+          if (runTerm) runTerm.children = [];
+          inner.forEach((c, j) => {
+            const child = visit(c, `${path}.${letter}${k + j}`, owner.path);
+            if (child) owner.children.push(child.path);
+          });
+          if (runTerm) add(runTerm);
           k += inner.length;
         } else {
           add(visit(item, `${path}.${letter}${k}`, path));
