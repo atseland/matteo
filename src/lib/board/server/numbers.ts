@@ -195,6 +195,11 @@ async function realZeros(node: CasNode, cas: Cas): Promise<SignPoint[] | null> {
  * inequality's number line are drawn from. Signs are read with the closed evaluator at the test points.
  */
 export async function analyseSigns(node: CasNode, scope: Scope, cas: Cas): Promise<SignAnalysis | { error: string }> {
+  // The domain comes from the expression as written, its functions written out.
+  const written = expandNames(node, { defs: scope.defs, params: scope.params });
+  if (!written.ok) return { error: written.message };
+  const domain = domainProblem(written.node);
+  if (domain) return { error: domain };
   const text = scopedCas(node, scope);
   if (typeof text !== "string") return text;
   const res = await cas(giac`factor(${text})`);
@@ -215,10 +220,8 @@ export async function analyseSigns(node: CasNode, scope: Scope, cas: Cas): Promi
   }
   // The CAS cancels (x²−4)/(x−2) to x+2; the expression as written is still undefined at 2. Every denominator of
   // the original (its functions written out) keeps its zeros as excluded points.
-  const expanded = expandNames(node, { defs: scope.defs, params: scope.params });
-  if (!expanded.ok) return { error: expanded.message };
   const denominators: CasNode[] = [];
-  for (const m of walk(expanded.node)) {
+  for (const m of walk(written.node)) {
     if (m.t === "div" && freeNames(m.d).has(VARIABLE)) denominators.push(m.d);
     if (m.t === "pow" && freeNames(m.b).has(VARIABLE) && evaluate(m.e, {}) < 0) denominators.push(m.b);
   }
@@ -241,4 +244,30 @@ export async function analyseSigns(node: CasNode, scope: Scope, cas: Cas): Promi
   return { factored, constant: parts.constant, factors, points, tests };
 }
 
-export const signAt = (node: CasNode, x: number): "+" | "-" => (evaluate(node, { [VARIABLE]: x }) < 0 ? "-" : "+");
+/** The sign of an expression at x: zero is its own sign («x − x» is 0 everywhere, not positive). */
+export function signAt(node: CasNode, x: number): "+" | "-" | "0" {
+  const v = evaluate(node, { [VARIABLE]: x });
+  return Math.abs(v) < 1e-12 ? "0" : v < 0 ? "-" : "+";
+}
+
+/** Functions defined on all of ℝ: an expression of these, rational functions and e^… has its domain from its denominators. */
+const EVERYWHERE: ReadonlySet<string> = new Set(["exp", "sin", "cos", "abs"]);
+
+/**
+ * Why code can't establish where the expression is defined, or null. Only rational functions, integer powers, e^…
+ * and functions defined everywhere qualify: the CAS's factoring drops a root's or a logarithm's domain
+ * (sqrt(x)^2 becomes x), so those are refused rather than drawn wrong.
+ */
+function domainProblem(n: CasNode): string | null {
+  for (const m of walk(n)) {
+    if (m.t === "call" && !EVERYWHERE.has(m.name)) return `koden kan ikke avgjøre definisjonsmengden til ${m.name}(…) her`;
+    if (m.t === "pow" && !(m.b.t === "sym" && m.b.name === "e")) {
+      const e = freeNames(m.e).size ? NaN : evaluate(m.e, {});
+      if (!Number.isInteger(e)) return "koden kan ikke avgjøre definisjonsmengden til en potens som ikke har et heltall som eksponent";
+    }
+    if (m.t === "prime" || m.t === "fact" || m.t === "rel" || m.t === "logic" || m.t === "list" || m.t === "range") {
+      return "koden kan ikke avgjøre definisjonsmengden til uttrykket";
+    }
+  }
+  return null;
+}

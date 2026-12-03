@@ -403,4 +403,61 @@ describe.skipIf(!existsSync(giacPath()))("the board extension (faux model, real 
     expect(fl?.kind === "fortegnslinje" && fl.points).toEqual(["-2", "2"]);
     expect(fl?.kind === "fortegnslinje" && fl.rows.at(-1)?.at).toEqual(["0", "×"]);
   }, 60_000);
+
+  it("guards every label the board shows, a table's header included", async () => {
+    const gap = `{"si":"Hva blir den deriverte?","gjør":[{"type":"utregning","id":"r","linjer":["f(x)=x^2"]},{"type":"luke","id":"l","i":"r","uttrykk":"f'(x)=□","fasit":"2*x"}]}`;
+    const table = `{"si":"En tabell.","gjør":[{"type":"tabell","id":"t","variabel":"x","verdier":[1],"kolonner":[{"navn":"2*x","uttrykk":"x"}]}]}`;
+    const t = setup([fauxAssistantMessage(`${gap}\n${table}`), fauxAssistantMessage("Ok.")]);
+    await t.run();
+    expect(t.extension.stats().refused).toEqual(["lekk"]);
+    expect(t.steps).toHaveLength(1);
+  }, 60_000);
+
+  it("withholds text when the check against an open gap can't run", async () => {
+    const first = setup([
+      fauxAssistantMessage(`{"si":"Hva blir den deriverte?","gjør":[{"type":"utregning","id":"r","linjer":["f(x)=x^2"]},{"type":"luke","id":"l","i":"r","uttrykk":"f'(x)=□","fasit":"2*x"}]}`),
+    ]);
+    await first.run();
+    const later = setup(
+      [fauxAssistantMessage(`Svaret er $2x$.\n{"si":"Her er oppgaven.","gjør":[{"type":"oppgave","id":"o","tekst":"Svaret er $2x$."}]}`)],
+      first.store.current,
+      { save: memoryBoardStore(first.store.current).saveStep, casCalls: 0 }
+    );
+    await later.run();
+    expect(later.text()).toBe("");
+    expect(later.steps).toEqual([]);
+    expect(later.extension.stats().refused).toEqual(["budsjett"]);
+  }, 60_000);
+
+  it("checks a «rule» that uses a function the calculation defined", async () => {
+    const t = setup([
+      fauxAssistantMessage(`{"si":"Regel.","gjør":[{"type":"utregning","id":"r","linjer":["f(x)=(x+1)^2",{"uttrykk":"f(x)=x^2+1","rolle":"regel"}]}]}`),
+      fauxAssistantMessage("Ok."),
+    ]);
+    await t.run();
+    expect(t.extension.stats().refused).toEqual(["handling"]);
+  }, 60_000);
+
+  it("reads zero as zero on a number line, and refuses a domain it can't establish", async () => {
+    const t = setup([
+      fauxAssistantMessage(
+        [
+          `{"si":"Løsningene.","gjør":[{"type":"tallinje","id":"a","ulikhet":"x!=x"},{"type":"tallinje","id":"b","ulikhet":"x^2<=0"},{"type":"tallinje","id":"c","ulikhet":"x^2>=0"}]}`,
+          `{"si":"Mer.","gjør":[{"type":"tallinje","id":"d","ulikhet":"sqrt(x)^2<0"}]}`,
+        ].join("\n")
+      ),
+      fauxAssistantMessage("Ok."),
+    ]);
+    await t.run();
+    const v = boardView(t.state.board);
+    const line = (id: string) => {
+      const f = v.fields.find((x) => x.id === id);
+      return f?.kind === "tallinje" ? { points: f.points.map((p) => [p.x, p.open]), intervals: f.intervals } : null;
+    };
+    expect(line("a")).toEqual({ points: [], intervals: [] });
+    expect(line("b")).toEqual({ points: [[0, false]], intervals: [] });
+    expect(line("c")).toEqual({ points: [], intervals: [{ from: null, to: null, openFrom: true, openTo: true }] });
+    expect(t.extension.stats().refused).toEqual(["handling"]);
+    expect(t.extension.stats().reasons[0]).toMatch(/definisjonsmengden/);
+  }, 60_000);
 });

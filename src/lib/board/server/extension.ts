@@ -119,7 +119,7 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     if (seen.has(key)) return;
     const { board, secrets } = io!.state;
     const leak = await leakProblem([text], board, secrets, deps.cas);
-    if (leak) return refuse("lekk", `Setningen «${text.slice(0, 80)}»`, leak);
+    if (leak) return refuse(leak.code, `Setningen «${text.slice(0, 80)}»`, leak.message);
     const claim = claimProblem([text], board);
     if (claim) return refuse("påstand", `Setningen «${text.slice(0, 80)}»`, claim);
     seen.add(key);

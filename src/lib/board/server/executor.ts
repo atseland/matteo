@@ -22,7 +22,7 @@ import { answerProblem, limitProblem, parseAddress, type Action, type Step } fro
 import { completeRoles, parseRoles, roleSlot, slotForMath, type Role, type RoleSlot } from "../roles";
 import { applyOps, diffViews, type BoardOp, type BoardStep } from "../stream";
 import { addressLine, findDel, lineId, nodeAt, plainLatex } from "../terms";
-import type { CasBudget } from "./budget";
+import { OVER_BUDGET, type CasBudget } from "./budget";
 import { claimProblem } from "./claims";
 import {
   analyseSigns,
@@ -168,32 +168,37 @@ export function exposedTexts(ops: readonly BoardOp[], state: Pick<BoardState, "r
           break;
         case "graf":
           for (const o of f.objects) {
-            if (o.kind === "verdi") out.push(math(o.value));
+            if (o.kind === "kurve") out.push(math(o.label), o.giac);
+            if (o.kind === "verdi") out.push(math(o.name), math(o.value));
             if (o.kind === "intervall" && o.text) out.push(o.text);
           }
           break;
         case "tabell":
-          out.push(...f.rows.flatMap((r) => r.cells.map(math)));
+          out.push(...f.header.map(math), ...f.rows.flatMap((r) => [math(r.x), ...r.cells.map(math)]));
           break;
         case "fortegnslinje":
-          out.push(...f.points.map(math));
+          out.push(...f.points.map(math), ...f.rows.map((r) => math(r.label)));
           break;
         case "tallinje":
           out.push(...f.points.map((p) => math(p.label)));
           break;
       }
     } else if (op.op === "merke" && "text" in op.mark && op.mark.text) out.push(op.mark.text);
-    else if (op.op === "forklaring") out.push(...state.roles.map((r) => r.expr));
+    else if (op.op === "forklaring") out.push(...state.roles.map((r) => r.expr), ...op.legend.map((e) => math(e.latex)));
     else if (op.op === "uthev" && op.text) out.push(op.text);
   }
   return out.filter(Boolean);
 }
 
-/** Whether a line is a rule template: it holds a symbol other than x (u, v′, a) or a function the board doesn't know (f(x)). */
-function isTemplate(n: CasNode): boolean {
+/**
+ * Whether a line is a rule template: it holds a symbol other than x (u, v′, a) or a function nothing defines (f(x)
+ * in a rule). A function the calculation defined earlier (f(x) = (x+1)²) is not a symbol: a line with it is a claim
+ * about x, and is checked.
+ */
+function isTemplate(n: CasNode, defined: ReadonlySet<string>): boolean {
   for (const m of walk(n)) {
     if (m.t === "sym" && m.name !== VARIABLE && !CONSTANTS.has(m.name)) return true;
-    if (m.t === "call" && !MATH_FUNCTIONS.has(m.name) && !NOTATION_COMMANDS.has(m.name)) return true;
+    if (m.t === "call" && !MATH_FUNCTIONS.has(m.name) && !NOTATION_COMMANDS.has(m.name) && !defined.has(m.name)) return true;
   }
   return false;
 }
@@ -374,7 +379,8 @@ class StepRun {
       // «Given» is the first line only: every later line of a calculation is checked, whatever role it claims.
       const claimed = l.rolle ?? (i === 0 ? "gitt" : "steg");
       const role = student ? "elev" : claimed === "gitt" && i > 0 ? "steg" : claimed;
-      if (role === "regel" && !isTemplate(addressed.line.node)) {
+      const earlier = lines.filter((x) => x.source !== null && x.role !== "regel").map((x) => x.source!);
+      if (role === "regel" && !isTemplate(addressed.line.node, new Set(definitions(earlier, this.names).keys()))) {
         // A «rule» without symbols is a claim about x: it is checked as an identity.
         const n = addressed.line.node;
         if (n.t !== "rel" || n.xs.length !== 2 || !(n.ops[0] === "=" || n.ops[0] === "==")) {
@@ -392,8 +398,9 @@ class StepRun {
         if (l.source !== null && l.role === "regel") {
           const parsed = parseLine(l.source, { names });
           const n = parsed.ok ? parsed.line.node : null;
-          if (!n || isTemplate(n) || n.t !== "rel") return null;
-          return checkStep(toGiac(n.xs[0]), toGiac(n.xs[1]), this.cas, { names, roles });
+          const defs = definitions(sources.slice(0, i).filter((x): x is string => x !== null), names);
+          if (!n || isTemplate(n, new Set(defs.keys())) || n.t !== "rel") return null;
+          return checkStep(toGiac(n.xs[0]), toGiac(n.xs[1]), this.cas, { names, roles, defs });
         }
         if (l.source === null || !(l.role === "steg" || (l.role === "elev" && i > 0))) return null;
         const before = sources.slice(0, i).filter((s): s is string => s !== null);
@@ -962,7 +969,8 @@ class StepRun {
     if ("error" in s) return s.error;
     const atFor = (f: { zeros: number[]; denominator: boolean }) =>
       s.points.map((p) => (f.zeros.some((z) => Math.abs(z - p.x) < 1e-9) ? (f.denominator ? "×" : "0") : "") as "0" | "×" | "");
-    const rows: { label: string; signs: ("+" | "-")[]; at: ("0" | "×" | "")[] }[] = [];
+    type Row = { label: string; signs: ("+" | "-")[]; at: ("0" | "×" | "")[] };
+    const rows: (Omit<Row, "signs"> & { signs: ("+" | "-" | "0")[] })[] = [];
     const nonConstant = s.factors.length;
     if (nonConstant > 1 || s.constant < 0) {
       if (s.constant < 0) rows.push({ label: decimalLatex(s.constant), signs: s.tests.map(() => "-"), at: s.points.map(() => "") });
@@ -974,10 +982,12 @@ class StepRun {
     });
     const label = a.navn ? (casToLatex(a.navn) ?? a.navn) : (casToLatex(a.uttrykk) ?? toGiac(parsed.node));
     rows.push({ label, signs: s.tests.map((t) => signAt(s.factored, t)), at: productAt });
+    // A sign chart shows + or − between the points; an expression that is 0 on a whole interval has no chart.
+    if (rows.some((r) => r.signs.includes("0"))) return "uttrykket er null på et helt intervall, så det har ingen fortegnslinje";
     this.place({
       kind: "ferdig",
       id: a.id,
-      view: { kind: "fortegnslinje", id: a.id, column: COLUMN[a.plass ?? ""] ?? "høyre", points: s.points.map((p) => p.latex), rows },
+      view: { kind: "fortegnslinje", id: a.id, column: COLUMN[a.plass ?? ""] ?? "høyre", points: s.points.map((p) => p.latex), rows: rows as Row[] },
     });
     this.dropOn(a.id);
     this.enter(a.id, a.inn);
@@ -1024,7 +1034,7 @@ class StepRun {
       };
       const relation = RELATIONS[op];
       if (!relation) return `relasjonen ${op} kan ikke vises på en tallinje`;
-      const want = (sign: "+" | "-") => relation.signs.includes(sign);
+      const want = (sign: "+" | "-" | "0") => (sign === "0" ? relation.zero : relation.signs.includes(sign));
       const closed = relation.zero;
       const inSet = s.tests.map((t) => want(signAt(s.factored, t)));
       const pointIn = s.points.map((p) => closed && zero(p.x) && !pole(p.x));
@@ -1085,23 +1095,44 @@ class StepRun {
     }
     const all = [step.si, step.overskrift ?? "", ...(step.valg ?? []), ...this.texts, ...shown].filter(Boolean);
     const leak = await this.leak(all);
-    if (leak) return { code: "lekk", message: leak };
+    if (leak) return leak;
     const claim = claimProblem([step.si, step.overskrift ?? ""], this.state);
     return claim ? { code: "påstand", message: claim } : null;
   }
 
-  async leak(texts: readonly string[]): Promise<string | null> {
-    for (const [id, gap] of Object.entries(this.secrets.gaps)) {
-      if (!gap.fasit || gap.answered) continue;
-      const reason = await revealsAnswer(texts, gap.fasit, this.cas);
-      if (reason) return `teksten røper svaret i luka ${id}: ${reason}`;
+  /**
+   * Whether the texts give away an open gap's answer. Fails closed: when a check can't run (the CAS budget is used up,
+   * or Giac fails), the texts are not shown.
+   */
+  async leak(texts: readonly string[]): Promise<{ code: RefusalCode; message: string } | null> {
+    const open = Object.entries(this.secrets.gaps).filter(([, gap]) => gap.fasit && !gap.answered);
+    if (!open.length || !texts.length) return null;
+    const failures: string[] = [];
+    const cas: Cas = async (expr) => {
+      const res = await this.cas(expr);
+      if (!res.ok) failures.push(res.message);
+      return res;
+    };
+    for (const [id, gap] of open) {
+      const reason = await revealsAnswer(texts, gap.fasit!, cas);
+      if (reason) return { code: "lekk", message: `teksten røper svaret i luka ${id}: ${reason}` };
+    }
+    if (failures.length) {
+      return failures.includes(OVER_BUDGET)
+        ? { code: "budsjett", message: OVER_BUDGET }
+        : { code: "lekk", message: "koden kunne ikke sjekke at teksten ikke røper svaret i en luke" };
     }
     return null;
   }
 }
 
 /** Whether any text gives away the answer of a gap that is open on the board (for text outside a step). */
-export async function leakProblem(texts: readonly string[], state: BoardState, secrets: BoardSecrets, cas: Cas): Promise<string | null> {
+export async function leakProblem(
+  texts: readonly string[],
+  state: BoardState,
+  secrets: BoardSecrets,
+  cas: Cas
+): Promise<{ code: RefusalCode; message: string } | null> {
   return new StepRun(state, secrets, cas).leak(texts);
 }
 
