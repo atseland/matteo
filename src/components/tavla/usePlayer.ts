@@ -188,6 +188,8 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
    * step waits for it, but a later part of the same step (shown action by action as the model wrote it) comes at once.
    */
   const owed = useRef<Promise<void>>(Promise.resolve());
+  /** Whether what the steps shown hold the board for is over (so the next step starts without a wait). */
+  const paid = useRef(true);
   /**
    * The id of each step shown, by version. A version is used again when the steps of a dropped answer are taken back
    * on the server, so a step at a version shown before, with another id, means the board shown is not the stored one.
@@ -292,6 +294,13 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
     [update]
   );
 
+  /** A stored board fetched while steps were shown, taken once they are done (and nothing waits in the queue). */
+  const settleDeferred = useCallback(() => {
+    const later = deferred.current;
+    deferred.current = null;
+    if (later && differs(later) && !queue.current.length) take(later);
+  }, [take]);
+
   const run = useCallback(async () => {
     if (running.current) return;
     running.current = true;
@@ -320,7 +329,7 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
           continue;
         }
         // A new step waits until the one before has been read; a later part of the same step comes as it is written.
-        if (!isContinuation(step)) {
+        if (!isContinuation(step) && !paid.current) {
           await owed.current;
           if (queue.current[0] !== step || step.version !== current.current.played + 1) continue;
         }
@@ -332,17 +341,20 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
         }
         queue.current.shift();
         const { rest } = await play(step);
-        const before = owed.current;
-        owed.current = Promise.all([before, rest]).then(() => undefined);
+        const debt = Promise.all([owed.current, rest]).then(() => {
+          if (owed.current !== debt) return;
+          paid.current = true;
+          if (!running.current) settleDeferred();
+        });
+        owed.current = debt;
+        paid.current = false;
       }
     } finally {
       running.current = false;
-      const later = deferred.current;
-      deferred.current = null;
-      if (later && differs(later) && !queue.current.length) take(later);
+      if (paid.current) settleDeferred();
       update({ pending: pendingNow() });
     }
-  }, [fetchNewest, play, take, update]);
+  }, [fetchNewest, play, settleDeferred, take, update]);
 
   /** A step from the stream: validated, queued in version order, and played when its turn comes. */
   const receive = useCallback(
@@ -406,7 +418,8 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
     if (!history) return update({ loaded: true });
     const known = new Map(current.current.steps);
     for (const s of history.steps) known.set(s.version, s);
-    if (running.current) {
+    // While steps are shown (or still being read), the stored board waits until they are done.
+    if (running.current || !paid.current) {
       deferred.current = history;
       return update({ steps: known, loaded: true });
     }
@@ -416,9 +429,12 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
   }, [enabled, fetchNewest, run, take, update]);
 
   // Restored with the conversation when the page had it; otherwise fetched now. At a stop, the rest waits in the queue.
+  // The stop's steps are queued once: played, they are not queued again when the effect runs again.
+  const resumed = useRef(false);
   useEffect(() => {
     if (!initial) void refresh();
-    else if (stop && !queue.current.length) {
+    else if (stop && !resumed.current && !queue.current.length) {
+      resumed.current = true;
       queue.current = [...stop.steps];
       void run();
     }
