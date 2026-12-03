@@ -1,20 +1,39 @@
-.git
-.github
-.next
-node_modules
-vendor
-.cache
-.env*
-!.env.example
-data
-docs
-evals
-anim
-figurmotor
-palett
-scripts/bench
-deploy/.env
-deploy/*.sql.gz
-*.log
-.DS_Store
-.claude
+# The Dockerfile does `COPY . .`. This is an allowlist: everything is excluded unless it is let back in below, so a
+# new dump, key, .env file or local data directory can never reach the build context or the image by accident.
+*
+
+# What `npm run build` and `next start` need
+!package.json
+!package-lock.json
+!next.config.ts
+!tsconfig.json
+!postcss.config.mjs
+!src
+!src/**
+
+# Migrations, run from the image by scripts/db/migrate.ts (which needs scripts/env.ts and src/lib/db.ts)
+!db
+db/*
+!db/migrations
+!db/migrations/*.sql
+!scripts
+scripts/*
+!scripts/env.ts
+!scripts/fetch-giac.sh
+!scripts/db
+!scripts/db/*.ts
+
+# Belt and braces: even inside the allowed directories, never these
+**/.env*
+**/auth.json
+**/*.pem
+**/*.key
+**/*.dump
+**/*.dump.*
+**/*.pgdump
+**/*.partial
+**/*.sql.gz
+**/*.bak
+**/node_modules
+**/.cache
+**/.DS_Store

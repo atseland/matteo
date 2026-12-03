@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { getUser, jsonError } from "@/lib/http";
+import { getUser, jsonError, readJsonWithLimit } from "@/lib/http";
 import { getTutorName, setTutorName } from "@/lib/repo/settings";
 import { TUTOR_NAMES } from "@/lib/tutor-name";
 
@@ -17,7 +17,9 @@ const settingsSchema = z.object({ tutorName: z.enum(TUTOR_NAMES) });
 export async function PUT(request: Request) {
   const user = await getUser(request.headers);
   if (!user) return jsonError(401, "Unauthorized");
-  const parsed = settingsSchema.safeParse(await request.json().catch(() => null));
+  const body = await readJsonWithLimit(request, 1024);
+  if (body === "too_large") return jsonError(413, "Forespørselen er for stor.");
+  const parsed = settingsSchema.safeParse(body);
   if (!parsed.success) return jsonError(400, "Ugyldig navn.");
   await setTutorName(user.id, parsed.data.tutorName);
   return Response.json({ tutorName: parsed.data.tutorName } satisfies SettingsResponse);
