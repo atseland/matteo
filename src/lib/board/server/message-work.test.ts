@@ -14,7 +14,10 @@ describe("the student's own lines in a message", () => {
       "f(x) = e^(3x^2)",
       "f'(x) = e^(3x^2)",
     ]);
-    expect(workInMessage("Jeg løste x² − 5x + 6 = 0 og fikk x = 2 og x = 3.")).toEqual(["x^2 - 5x + 6 = 0", "x = 2", "x = 3"]);
+    // Roots stay one solution set, as the student means them.
+    expect(workInMessage("Jeg løste x² − 5x + 6 = 0 og fikk x = 2 og x = 3.")).toEqual(["x^2 - 5x + 6 = 0", "x = 2 or x = 3"]);
+    expect(workInMessage("Jeg fikk x = 2 eller x = 3 da jeg løste x^2-5x+6=0.")).toEqual(["x = 2 or x = 3", "x^2-5x+6=0"]);
+    expect(workInMessage("Jeg deriverte f(x) = x^3 og fikk f'(x) = 3x^2, så f'(2) = 12.")).toEqual(["f(x) = x^3", "f'(x) = 3x^2", "f'(2) = 12"]);
   });
 
   it("reads nothing when the student doesn't say it is their work, or there is only one equation", () => {
@@ -44,6 +47,32 @@ describe.skipIf(!existsSync(giacPath()))("the code step for the student's lines 
     expect(e?.kind === "elevarbeid" && e.lines.map((l) => l.check)).toEqual([null, "feil"]);
     expect(describeBoard(work!.state, work!.secrets)).toContain("e: elevarbeid (venstre, fra teksten)");
     expect(work!.note).toMatch(/står alt på tavla som e/);
+  }, 60_000);
+
+  /** The checks code puts on the lines of a message, and the line it rings (0 for none). */
+  async function verdicts(text: string) {
+    const work = await messageWorkStep(emptyBoard(), emptySecrets(), text, giacCas());
+    const e = work!.state.fields.find((f) => f.id === "e");
+    const ring = work!.state.marks.find((m) => m.id === "kode-e");
+    return { checks: e?.kind === "elevarbeid" ? e.lines.map((l) => l.check) : null, ring: ring && "target" in ring ? ring.target : null };
+  }
+
+  it("never marks a right line wrong: roots, an incomplete set of roots and a new equation get no wrong verdict", async () => {
+    // Both roots, said with «og» or «eller»: one solution set, which holds.
+    expect(await verdicts("Jeg løste x² − 5x + 6 = 0 og fikk x = 2 og x = 3.")).toEqual({ checks: [null, "ok"], ring: null });
+    expect(await verdicts("Jeg løste x^2-5x+6=0 og fikk x = 2 eller x = 3")).toEqual({ checks: [null, "ok"], ring: null });
+    // One root of two is a root: not wrong, only not settled.
+    expect(await verdicts("Jeg løste x^2-5x+6=0 og fikk x = 2")).toEqual({ checks: [null, "uavklart"], ring: null });
+    // Two tasks in one message: the second equation is no step from the first one's answer.
+    expect(await verdicts("Jeg løste x+1=3 og fikk x=2, og 2x=8 ga x=4.")).toEqual({ checks: [null, "ok", "uavklart", "ok"], ring: null });
+    // A derivative and a value.
+    expect(await verdicts("Jeg deriverte f(x) = x^3 og fikk f'(x) = 3x^2, så f'(2) = 12.")).toEqual({ checks: [null, "ok", "ok"], ring: null });
+  }, 60_000);
+
+  it("keeps the verdict where a line is plainly wrong", async () => {
+    expect(await verdicts("Jeg løste x^2-5x+6=0 og fikk x = 4")).toEqual({ checks: [null, "feil"], ring: "e.2" });
+    expect(await verdicts("Jeg deriverte f(x) = x^3 og fikk f'(x) = 3x^2, så f'(2) = 6.")).toEqual({ checks: [null, "ok", "feil"], ring: "e.3" });
+    expect(await verdicts("Jeg deriverte f(x) = x^2 · e^x og fikk f'(x) = 2x · e^x.")).toEqual({ checks: [null, "feil"], ring: "e.2" });
   }, 60_000);
 
   it("uses a field id the board doesn't have yet, and does nothing without work", async () => {
