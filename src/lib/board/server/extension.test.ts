@@ -160,6 +160,8 @@ describe.skipIf(!existsSync(giacPath()))("the board extension (faux model, real 
     expect(t.text()).toBe("Vi ganger ut parentesen.\n\nFørst står uttrykket.\n\nSå ganger vi ut.");
     expect(t.text()).not.toContain("aldri");
     expect(t.extension.stats()).toMatchObject({ steps: 2, corrections: 1 });
+    // The committed steps: the corrected line, not the refused one with the same sentence.
+    expect(t.extension.shown().map((s) => (s.gjør[0] as { linjer: { uttrykk: string }[] }).linjer.at(-1)?.uttrykk)).toEqual(["(x+1)^2", "x^2+2*x+1"]);
     const r = t.state.board.fields[0];
     expect(r.kind === "utregning" && r.lines.map((l) => l.check)).toEqual([null, "ok"]);
   }, 60_000);

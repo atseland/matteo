@@ -8,7 +8,7 @@ export default defineConfig({
   test: {
     environment: "node",
     setupFiles: ["./src/test/setup.ts"],
-    include: ["src/**/*.test.{ts,tsx}"],
+    include: ["src/**/*.test.{ts,tsx}", "scripts/**/*.test.ts"],
     // Loads .env / .env.local, so database tests find DATABASE_URL.
     env: loadEnv("test", process.cwd(), ""),
   },

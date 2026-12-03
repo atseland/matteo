@@ -619,7 +619,12 @@ export async function POST(request: Request) {
         const figures = new Map(
           recent.flatMap((m) => m.ui).filter((u): u is Figure => u.kind === "figure").map((f) => [f.id, f])
         );
-        const { system, messages } = assembleContext(retrieved, history, { mode: image ? "image" : "text", tutorName });
+        const { system, messages } = assembleContext(retrieved, history, {
+          mode: image ? "image" : "text",
+          tutorName,
+          // The board v2 brings its own rules for how maths is shown (the extension adds its section).
+          ...(boardV2Enabled() ? { board: true } : {}),
+        });
         if (sources.length > 0) send({ type: "data-sources", data: sources });
 
         const turn: TurnContext = {

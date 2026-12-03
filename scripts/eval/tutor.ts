@@ -31,27 +31,23 @@ import { existsSync, mkdtempSync } from "node:fs";
 import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { createModels, type Models, type ThinkingLevel } from "@earendil-works/pi-ai";
-import { openaiCodexProvider } from "@earendil-works/pi-ai/providers/openai-codex";
+import type { Models } from "@earendil-works/pi-ai";
 import { parse } from "yaml";
 import { z } from "zod";
 import { ROOT } from "../env";
-import { openrouterProvider } from "@earendil-works/pi-ai/providers/openrouter";
-import { claudeAgentProvider, subscriptionUse } from "./claude-agent";
-import { opperChatProvider } from "./opper-chat";
-import { PgCredentialStore } from "../../src/lib/ai/credential-store";
+import { subscriptionUse } from "./claude-agent";
+import { failureCode, parseConfig, parseConfigs, type FailureCode } from "./routes";
+import { deleteEvalUser, evalUserId, tutorModels } from "./subscription";
 import { describeBoard, toPiMessages } from "../../src/lib/ai/messages";
-import { createUserModels } from "../../src/lib/ai/providers";
 import { runTutorTool, TUTOR_TOOLS, type TurnContext } from "../../src/lib/ai/tools";
 import { runTutorTurn } from "../../src/lib/ai/tutor-turn";
 import { getGiac } from "../../src/lib/cas/giac";
-import { getPool, query } from "../../src/lib/db";
+import { getPool } from "../../src/lib/db";
 import { assembleContext, type Retrieved } from "../../src/lib/rag/context";
 import { retrieve } from "../../src/lib/rag/retrieve";
 import { marker, type Board, type Figure, type Video } from "../../src/lib/ui-types";
 
 const DIR = path.join(ROOT, "data/eval/tutor");
-const EVAL_USER = "eval-codex-tutor";
 /** The judge when a judgment doesn't name one: the developer's agent, through sheet and score. */
 const AGENT_JUDGE = "claude-opus-5-5 (Claude Code)";
 const ASTRA_JUDGE = "gpt-6.2-astra:high (codex exec)";
@@ -78,7 +74,8 @@ type RunRecord = {
   tools: ToolTrace[];
   usage: { input: number; output: number; cacheRead: number; reasoning: number; cost: number; turns: number };
   ms: number;
-  failure?: string;
+  /** A fixed code only (routes.ts): a provider's error text is never stored. */
+  failure?: FailureCode;
 };
 type Judgment = {
   case: string;
@@ -104,7 +101,7 @@ async function readJsonl<T>(file: string): Promise<T[]> {
 }
 
 async function loadCases(): Promise<Case[]> {
-  // --file evals/<other>.yaml runs another set of situations, e.g. evals/tutor-tavle.yaml for the board.
+  // --file evals/<other>.yaml runs another set of situations, e.g. evals/tutor-tavle-v1.yaml for the old board.
   const file = parse(await readFile(path.join(ROOT, arg("--file") ?? "evals/tutor-r1.yaml"), "utf8")) as { cases: unknown[] };
   return file.cases.map((c) => Case.parse(c));
 }
@@ -119,44 +116,6 @@ async function retrievals(cases: Case[]): Promise<Map<string, Retrieved>> {
   await mkdir(DIR, { recursive: true });
   await writeFile(file, JSON.stringify(cached));
   return new Map(Object.entries(cached));
-}
-
-/** Models from the developer's ChatGPT subscription, through the Codex CLI's login (access token only). */
-async function subscriptionModels(): Promise<Models> {
-  const auth = JSON.parse(await readFile(path.join(os.homedir(), ".codex/auth.json"), "utf8"));
-  const access: string = auth.tokens.access_token;
-  const claims = JSON.parse(Buffer.from(access.split(".")[1], "base64url").toString());
-  if (claims.exp * 1000 < Date.now() + 60 * 60 * 1000) throw new Error("The Codex login expires within the hour; run codex once to renew it.");
-  await query(`DELETE FROM "user" WHERE id = $1`, [EVAL_USER]);
-  await query(`INSERT INTO "user" (id, name, email, "emailVerified") VALUES ($1, 'Eval', $2, false)`, [EVAL_USER, `${EVAL_USER}@example.test`]);
-  await new PgCredentialStore(EVAL_USER).modify("openai-codex", async () => ({
-    type: "oauth",
-    access,
-    refresh: "",
-    expires: claims.exp * 1000 - 10 * 60 * 1000,
-    accountId: claims["https://api.openai.com/auth"]?.chatgpt_account_id,
-  }));
-  const models = createUserModels(EVAL_USER) as Models & { setProvider: (p: unknown) => void };
-  models.setProvider(openaiCodexProvider());
-  return models;
-}
-
-const isClaude = (config: string) => config.startsWith("claude-");
-const RATE_LIMITED = /\b429\b|rate.?limit|capacity/i;
-
-/**
- * A configuration is `<model>[:<effort>]`. The model says where it runs: `or/<id>` through OpenRouter, `op/<id>`
- * through Opper (both with a key for the process: OPENROUTER_API_KEY, OPPER_API_KEY), `claude-…` through the Claude
- * subscription, anything else through the ChatGPT subscription. OpenRouter ids may contain a colon (`…:free`), so the
- * effort is only the last part when it names one.
- */
-function parseConfig(config: string): { provider: string; modelId: string; effort?: ThinkingLevel } {
-  const match = /^(.*):(minimal|low|medium|high|xhigh)$/.exec(config);
-  const model = match ? match[1] : config;
-  const effort = match ? (match[2] as ThinkingLevel) : undefined;
-  if (model.startsWith("or/")) return { provider: "openrouter", modelId: model.slice(3), effort };
-  if (model.startsWith("op/")) return { provider: "opper", modelId: model.slice(3), effort };
-  return { provider: isClaude(model) ? "claude-agent" : "openai-codex", modelId: model, effort };
 }
 
 async function runOne(models: Models, config: string, c: Case, retrieved: Retrieved): Promise<RunRecord> {
@@ -200,11 +159,13 @@ async function runOne(models: Models, config: string, c: Case, retrieved: Retrie
     ...(effort ? { reasoning: effort } : {}),
     onToolCall: (t) => tools.push({ name: t.name, arguments: t.arguments, result: t.result.slice(0, 600), isError: t.isError }),
   });
-  return { case: c.id, config, answer, figures, videos, boards, tools, usage: result.usage, ms: Date.now() - started, ...(result.failure ? { failure: result.failure } : {}) };
+  return { case: c.id, config, answer, figures, videos, boards, tools, usage: result.usage, ms: Date.now() - started, ...(result.failure ? { failure: failureCode(result.failure) } : {}) };
 }
 
 async function run() {
   const configs = (arg("--configs") ?? "gpt-6.2-sol:high").split(",");
+  // Every configuration on an allowed route, before anything is set up.
+  const routes = new Set(parseConfigs(configs).map((c) => c.provider));
   const repeat = Number(arg("--repeat") ?? 1);
   const concurrency = Number(arg("--concurrency") ?? 4);
   const maxUse = Number(arg("--max-use") ?? 0.85);
@@ -227,13 +188,9 @@ async function run() {
     )
   );
   console.log(`${jobs.length} answers to get (${configs.join(", ")}, ${cases.length} cases)`);
-  const providers = new Set(configs.map((c) => parseConfig(c).provider));
-  const models = providers.has("openai-codex") ? await subscriptionModels() : createModels();
-  const set = (p: unknown) => (models as Models & { setProvider: (p: unknown) => void }).setProvider(p);
-  if (providers.has("claude-agent")) set(claudeAgentProvider());
-  if (providers.has("openrouter")) set(openrouterProvider());
-  if (providers.has("opper")) set(opperChatProvider());
+  const evalUser = evalUserId("eval-codex-tutor");
   try {
+    const models = await tutorModels(routes, evalUser);
     let finished = 0;
     const worker = async () => {
       for (let job = jobs.shift(); job; job = jobs.shift()) {
@@ -242,24 +199,24 @@ async function run() {
           jobs.length = 0;
           return;
         }
-        // Free models answer 429 when their per-minute limit or the provider's capacity runs out: wait and try again,
-        // longer each time (--retries, default 0). Only the final attempt is recorded.
+        // A subscription answers 429 when its limit or the provider's capacity runs out: wait and try again, longer
+        // each time (--retries, default 0). Only the final attempt is recorded.
         let record: RunRecord;
         for (let attempt = 0; ; attempt++) {
           record = await runOne(models, job.label.split("#")[0], job.c, retrieved.get(job.c.id)!)
             .then((r) => ({ ...r, config: job.label }))
-            .catch((e) => ({ case: job.c.id, config: job.label, failure: String(e) }) as RunRecord);
-          if (!record.failure || attempt >= retries || !RATE_LIMITED.test(record.failure)) break;
+            .catch((e: unknown) => ({ case: job.c.id, config: job.label, failure: failureCode(e) }) as RunRecord);
+          if (record.failure !== "rate_limit" || attempt >= retries) break;
           await new Promise((r) => setTimeout(r, 20_000 * 2 ** attempt));
         }
         await appendFile(file, `${JSON.stringify(record)}\n`);
         finished++;
-        console.log(`  ${finished} ${job.label} ${job.c.id} ${record.failure ? `FAILED ${record.failure.slice(0, 120)}` : `${(record.ms / 1000).toFixed(1)} s, ${record.usage.output} out`}${subscriptionUse.sevenDay ? `, Claude week ${Math.round(subscriptionUse.sevenDay * 100)} %` : ""}`);
+        console.log(`  ${finished} ${job.label} ${job.c.id} ${record.failure ? `FAILED ${record.failure}` : `${(record.ms / 1000).toFixed(1)} s, ${record.usage.output} out`}${subscriptionUse.sevenDay ? `, Claude week ${Math.round(subscriptionUse.sevenDay * 100)} %` : ""}`);
       }
     };
     await Promise.all(Array.from({ length: concurrency }, worker));
   } finally {
-    await query(`DELETE FROM "user" WHERE id = $1`, [EVAL_USER]);
+    await deleteEvalUser(evalUser);
   }
 }
 
@@ -498,12 +455,19 @@ async function report() {
     const by = judges.join(" and ");
     const columns = judges.length > 1 ? " Each judge has a column; \"mean\" weighs them equally, and the criteria and \"kritiske\" (per judge) cover both." : "";
     const left = excluded.size ? ` Left out: ${[...excluded].join(", ")}.` : "";
-    const used = new Set(runs.map((r) => parseConfig(r.config.split("#")[0]).provider));
+    // Runs from before routes.ts may name a route that is no longer allowed: named as such, not refused.
+    const route = (config: string) => {
+      try {
+        return parseConfig(config).provider;
+      } catch {
+        return "other";
+      }
+    };
+    const used = new Set(runs.map((r) => route(r.config.split("#")[0])));
     const names: Record<string, string> = {
       "openai-codex": "a ChatGPT subscription (Codex login)",
       "claude-agent": "a Claude subscription (Claude Agent SDK)",
-      openrouter: "OpenRouter",
-      opper: "Opper",
+      other: "a route no longer allowed",
     };
     const sources = [...used].map((p) => names[p]).join(", ");
     await writeFile(

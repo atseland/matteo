@@ -11,12 +11,12 @@ describe("TAVLE_V2", () => {
     expect(boardV2Enabled({ TAVLE_V2: "1" })).toBe(true);
   });
 
-  it("leaves the tutor's tools as they are when off, and takes away the old board tools when on", () => {
+  it("leaves the tutor's tools as they are when off, and takes away the old board tools and the CAS tool when on", () => {
     expect(tutorTools(TUTOR_TOOLS, false)).toBe(TUTOR_TOOLS);
     const names = (tools: Tool[]) => tools.map((t) => t.name);
-    expect(names(TUTOR_TOOLS)).toEqual(expect.arrayContaining(["tavle", "vis_graf", "pek"]));
+    expect(names(TUTOR_TOOLS)).toEqual(expect.arrayContaining(["tavle", "vis_graf", "pek", "cas"]));
     expect(names(tutorTools(TUTOR_TOOLS, true))).not.toEqual(expect.arrayContaining(["tavle"]));
-    expect(names(tutorTools(TUTOR_TOOLS, true))).toEqual(names(TUTOR_TOOLS).filter((n) => !["tavle", "vis_graf", "pek"].includes(n)));
+    expect(names(tutorTools(TUTOR_TOOLS, true))).toEqual(names(TUTOR_TOOLS).filter((n) => !["tavle", "vis_graf", "pek", "cas"].includes(n)));
   });
 
   it("runs only the tools the model was offered", async () => {
@@ -25,7 +25,9 @@ describe("TAVLE_V2", () => {
     const refused = await guarded({ type: "toolCall", id: "1", name: "vis_graf", arguments: {} }, 0);
     expect(refused).toMatchObject({ isError: true, toolName: "vis_graf" });
     expect(run).not.toHaveBeenCalled();
-    await guarded({ type: "toolCall", id: "2", name: "cas", arguments: {} }, 0);
+    expect(await guarded({ type: "toolCall", id: "3", name: "cas", arguments: {} }, 0)).toMatchObject({ isError: true });
+    expect(run).not.toHaveBeenCalled();
+    await guarded({ type: "toolCall", id: "2", name: "fagstoff", arguments: {} }, 0);
     expect(run).toHaveBeenCalledOnce();
   });
 });

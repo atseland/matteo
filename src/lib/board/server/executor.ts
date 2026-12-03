@@ -27,6 +27,7 @@ import { isPendingSheet } from "../sheet";
 import { addressLine, findDel, lineId, nodeAt, plainLatex } from "../terms";
 import { OVER_BUDGET, type CasBudget } from "./budget";
 import { claimProblem } from "./claims";
+import { heldNames, holdBackRoles } from "./held";
 import {
   analyseSigns,
   cellValue,
@@ -93,6 +94,15 @@ export async function executeStep(state: BoardState, secrets: BoardSecrets, step
     }
   }
 
+  // A derivative code added that is now a gap's answer leaves the legend; one the student has already seen there
+  // can't be asked for.
+  await holdBackRoles(run.state, run.secrets, cas);
+  const shownBefore = new Set(state.roles.filter((r) => !r.held).map((r) => r.name));
+  const seen = run.state.roles.find((r) => r.held && shownBefore.has(r.name));
+  if (seen) {
+    return { ok: false, code: "lekk", message: `luka spør etter ${seen.name}, som alt står i forklaringen under tavla; la luka spørre etter hele linja` };
+  }
+
   run.state.version = state.version + 1;
   const view = boardView(run.state);
   const valid = boardViewSchema.safeParse(view);
@@ -116,7 +126,8 @@ export async function executeStep(state: BoardState, secrets: BoardSecrets, step
   const shown = newGap ? diffViews({ fields: [], marks: [], legend: [] }, view) : ops;
   const textProblem = await run.guardTexts(step, exposedTexts(shown, run.state));
   if (textProblem) return { ok: false, ...textProblem };
-  const roles = rolesOf(run.state);
+  const held = heldNames(run.state);
+  const roles = rolesOf(run.state).filter((r) => !held.has(r.name));
   const part: BoardStep = {
     version: run.state.version,
     n: options.n,
@@ -198,7 +209,7 @@ export function exposedTexts(ops: readonly BoardOp[], state: Pick<BoardState, "r
           break;
       }
     } else if (op.op === "merke" && "text" in op.mark && op.mark.text) out.push(op.mark.text);
-    else if (op.op === "forklaring") out.push(...state.roles.map((r) => r.expr), ...op.legend.map((e) => math(e.latex)));
+    else if (op.op === "forklaring") out.push(...state.roles.filter((r) => !r.held).map((r) => r.expr), ...op.legend.map((e) => math(e.latex)));
     else if (op.op === "uthev" && op.text) out.push(op.text);
   }
   return out.filter(Boolean);

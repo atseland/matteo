@@ -24,7 +24,6 @@ import { claimProblem, claimsCorrect } from "./claims";
 import { describeBoard } from "./describe";
 import { executeStep, leakProblem, type RefusalCode } from "./executor";
 import { BOARD_INSTRUCTIONS } from "./instructions";
-import { PHOTO_INSTRUCTIONS } from "./instructions-photo";
 import { LineReader, type ReadItem } from "./reader";
 import type { BoardSecrets, BoardState } from "./state";
 import type { BoardStore } from "./store";
@@ -79,6 +78,8 @@ export type BoardExtension = TutorExtension<BoardTurnState, BoardEvent> & {
   /** Resolves when every line read so far is handled (the route awaits it before saving the answer). */
   settled(): Promise<void>;
   stats(): BoardStats;
+  /** The steps this answer committed (stored and shown), in order: what the evals count as accepted. */
+  shown(): Step[];
 };
 
 export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
@@ -206,7 +207,7 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
   return {
     name: "tavla",
     ownsText: true,
-    systemSection: () => `${BOARD_INSTRUCTIONS}\n\n${PHOTO_INSTRUCTIONS}`,
+    systemSection: () => BOARD_INSTRUCTIONS,
     turnContext: (state) => describeBoard(state.board, state.secrets),
     onTextDelta(delta, host) {
       io = host;
@@ -245,6 +246,7 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
       } while (last !== queue);
     },
     stats: () => ({ ...stats, refused: [...stats.refused], reasons: [...stats.reasons] }),
+    shown: () => structuredClone(accepted),
   };
 }
 
