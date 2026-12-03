@@ -42,6 +42,16 @@ describe("paths", () => {
     expect(plainLatex(marked.latex)).toBe(casToLatex("a-b+c"));
   });
 
+  it("9: keep every addressable child when a run's own path is too long", () => {
+    // y = f(f(…f(−(a+b+c+d))…)) with the terms at exactly 64 characters, the run «b+c» at 66.
+    const source = `y=${"f(".repeat(18)}-(a+b+c+d)${")".repeat(18)}`;
+    const plain = line("a.1", source);
+    const marked = line("a.1", source, { dels: ["b+c"] });
+    const deep = plain.terms.filter((t) => t.path.length === 64).map((t) => t.path);
+    expect(deep.length).toBeGreaterThan(0);
+    for (const p of deep) expect(marked.terms.some((t) => t.path === p), p).toBe(true);
+  });
+
   it("hang a node the printer folds into its own notation on the nearest ancestor", () => {
     const l = line("a.1", "y=sin(x)^2");
     expect(byPath(l)["a.1.h.b"]).toBeUndefined();

@@ -56,6 +56,19 @@ function number(text: string): string {
 /** Whether a node is read as one word or number, so it needs no «parentes» round it. */
 const atomic = (n: CasNode): boolean => n.t === "num" || n.t === "sym" || (n.t === "pow" && atomic(n.b) && atomic(n.e)) || n.t === "call";
 
+/**
+ * Whether a node is heard as one closed unit, so it needs no spoken boundary as a function's argument or an exponent:
+ * a number, a letter, or a function of such (sinus til x). sin(x+1) is «sinus til parentes x pluss 1 slutt
+ * parentes», so it can't be heard as sin(x) + 1; 2^(3^x) ends its exponent aloud, so it can't be (2^3)^x.
+ */
+const tight = (n: CasNode): boolean => n.t === "num" || n.t === "sym" || (n.t === "call" && n.args.every(tight));
+
+/** An argument, with its boundary spoken when it is compound. */
+const argument = (n: CasNode, roles: ReadonlySet<string>) => (tight(n) ? say(n, roles) : `parentes ${say(n, roles)} slutt parentes`);
+
+/** An exponent, with its end spoken when it is compound. */
+const exponent = (n: CasNode, roles: ReadonlySet<string>) => (tight(n) ? say(n, roles) : `${say(n, roles)}, slutt eksponent`);
+
 function bracketed(n: CasNode, roles: ReadonlySet<string>): string {
   return n.t === "add" || n.t === "neg" ? `parentes ${say(n, roles)} slutt parentes` : say(n, roles);
 }
@@ -103,10 +116,9 @@ function say(n: CasNode, roles: ReadonlySet<string>): string {
       return `brøken med teller ${say(n.n, roles)} og nevner ${say(n.d, roles)}`;
     }
     case "pow": {
-      const base = n.b.t === "sym" && n.b.name === "e" ? "e" : atomic(n.b) ? say(n.b, roles) : `parentes ${say(n.b, roles)} slutt parentes`;
+      const base = n.b.t === "sym" && n.b.name === "e" ? "e" : argument(n.b, roles);
       if (n.e.t === "num" && Object.hasOwn(POWERS, n.e.text)) return `${base} ${POWERS[n.e.text]}`;
-      const e = say(n.e, roles);
-      return atomic(n.e) ? `${base} opphøyd i ${e}` : `${base} opphøyd i ${e}, slutt eksponent`;
+      return `${base} opphøyd i ${exponent(n.e, roles)}`;
     }
     case "call":
       return call(n, roles);
@@ -130,12 +142,10 @@ function unreadable(what: string): never {
 }
 
 function call(n: Extract<CasNode, { t: "call" }>, roles: ReadonlySet<string>): string {
-  const args = n.args.map((a) => say(a, roles));
-  if (n.name === "exp" && n.primes === 0 && args.length === 1) {
-    return atomic(n.args[0]) ? `e opphøyd i ${args[0]}` : `e opphøyd i ${args[0]}, slutt eksponent`;
-  }
+  const args = n.args.map((a) => argument(a, roles));
+  if (n.name === "exp" && n.primes === 0 && args.length === 1) return `e opphøyd i ${exponent(n.args[0], roles)}`;
   if (Object.hasOwn(FUNCTIONS, n.name) && n.primes === 0 && args.length === 1) return `${FUNCTIONS[n.name]} ${args[0]}`;
-  if (n.name === "nthroot" && args.length === 2) return `roten av grad ${args[1]} av ${args[0]}`;
+  if ((n.name === "nthroot" || n.name === "surd") && args.length === 2) return `roten av grad ${args[1]} av ${args[0]}`;
   if (n.name === "diff" && args.length >= 1 && args.length <= 2) return `den deriverte av ${args[0]}`;
   if (n.name === "limit" && args.length === 3) return `grenseverdien av ${args[0]} når ${args[1]} går mot ${args[2]}`;
   // f(x), g'(x), and a role used as a function: ytre(indre(x)).

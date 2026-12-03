@@ -11,7 +11,7 @@
  *   off), never the string form alone.
  */
 import { casList, giac, parseList, toFloat, type Cas, type CasText } from "./cas";
-import { freeNames, parseExpr, toCas } from "./expr";
+import { freeNames, parseExpr, toCas, type CasNode } from "./expr";
 import { plainLatex } from "./terms";
 
 /**
@@ -55,15 +55,74 @@ export function normaliseTex(tex: string): string {
 
 const NUMBER = /\d+(?:\.\d+)?/g;
 
-/** The numbers a LaTeX string shows: 2{,}5 and 2,5 are 2.5, 250\,000 is 250000, x² has a 2, \frac12 has 1 and 2. */
-export function numbersInTex(tex: string): Set<number> {
+/**
+ * The numbers a LaTeX string shows, grouped as KaTeX draws them: digits run on across braces and spaces (1{2} and 1 2
+ * are both drawn 12), a script (^, _) and a command's arguments (\frac{1}{2}) are numbers of their own, and 2{,}5,
+ * 2,5 and 250\,000 are one number each. Returned as written, so callers can see the decimals.
+ */
+export function numberTokens(tex: string): string[] {
   const s = normaliseTex(tex)
     .replace(/\{,\}/g, ".")
     .replace(/(?<=\d),(?=\d)/g, ".")
-    .replace(/(?<=\d)\\[,;: ](?=\d)/g, "")
-    .replace(/\\[a-zA-Z]+/g, " ")
-    .replace(/[{}^_]/g, " ");
-  return new Set((s.match(NUMBER) ?? []).map(Number));
+    .replace(/(?<=\d)\\[,;: ](?=\d)/g, "");
+  const found: string[] = [];
+  let buf = "";
+  const flush = () => {
+    if (/\d/.test(buf)) found.push(buf.replace(/\.$/, ""));
+    buf = "";
+  };
+  /** A braced (or bracketed) group starting at i: its content and the index after it. */
+  const group = (i: number): [string, number] => {
+    const open = s[i];
+    const close = open === "{" ? "}" : "]";
+    let depth = 0;
+    let j = i;
+    do {
+      if (s[j] === open) depth++;
+      else if (s[j] === close) depth--;
+      j++;
+    } while (depth > 0 && j < s.length);
+    return [s.slice(i + 1, j - 1), j];
+  };
+  for (let i = 0; i < s.length; ) {
+    const c = s[i];
+    if (/\d/.test(c) || (c === "." && /\d/.test(buf) && /\d/.test(s[i + 1] ?? ""))) {
+      buf += c;
+      i++;
+    } else if (c === "{" || c === "}" || /\s/.test(c)) {
+      i++;
+    } else if (c === "^" || c === "_" || c === "\\") {
+      flush();
+      if (c === "\\") {
+        const m = /^\\([a-zA-Z]+|.)/.exec(s.slice(i));
+        i += m ? m[0].length : 1;
+        if (!m || !/^[a-zA-Z]/.test(m[1])) continue;
+      } else i++;
+      while (s[i] === " ") i++;
+      // A script, or a command's arguments: each a number of its own.
+      if (c !== "\\" && s[i] !== "{") {
+        if (/\d/.test(s[i] ?? "")) found.push(s[i]);
+        i++;
+        continue;
+      }
+      while (s[i] === "{" || (c === "\\" && s[i] === "[")) {
+        const [inner, next] = group(i);
+        found.push(...numberTokens(inner));
+        i = next;
+        if (c !== "\\") break;
+      }
+    } else {
+      flush();
+      i++;
+    }
+  }
+  flush();
+  return found;
+}
+
+/** The numbers a LaTeX string shows (numberTokens as numbers). */
+export function numbersInTex(tex: string): Set<number> {
+  return new Set(numberTokens(tex).map(Number));
 }
 
 /** The numbers a Giac string holds; digits in a name (x1, a_2) don't count. */
@@ -163,22 +222,30 @@ export async function revealsAnswer(texts: readonly string[], fasit: string, cas
   const candidates: { text: string; giac: CasText }[] = [];
   for (const text of texts) {
     if (value !== null) {
-      const plain = normaliseTex(plainLatex(text)).replace(/\{,\}/g, ",");
-      for (const m of plain.matchAll(/-?\d+(?:[.,]\d+)?/g)) {
-        const written = m[0].replace(",", ".");
-        const decimals = written.includes(".") ? written.split(".")[1].length : 0;
-        // A whole number gives the answer away only when it is the answer; a decimal when it is at its precision.
-        const same = decimals ? Number(written) === Number(value.toFixed(decimals)) : Math.abs(Number(written) - value) < 1e-9;
-        if (same) return `«${text}» viser svaret (${m[0]})`;
+      // Numbers in $…$ as KaTeX draws them; in the prose around, with a decimal comma.
+      const tokens = [
+        ...[...text.matchAll(/\$([^$]+)\$/g)].flatMap((m) => numberTokens(plainLatex(m[1]))),
+        ...[...text.replace(/\$[^$]*\$/g, " ").matchAll(/\d+(?:[.,]\d+)?/g)].map((m) => m[0].replace(",", ".")),
+      ];
+      for (const written of tokens) {
+        // A whole number gives the answer away only when it is the answer; a decimal when it is at its precision
+        // (at most 12 decimals: a float holds no more, and toFixed refuses over 100).
+        const decimals = Math.min(written.includes(".") ? written.split(".")[1].length : 0, 12);
+        const same = decimals ? Number(Number(written).toFixed(decimals)) === Number(value.toFixed(decimals)) : Math.abs(Number(written) - value) < 1e-9;
+        if (same) return `«${text}» viser svaret (${written.replace(".", ",")})`;
       }
     }
     for (const piece of mathPieces(text)) {
       const parsed = parseExpr(piece);
-      const P = parsed.ok ? toCas(parsed.node) : null;
-      if (!parsed.ok || !P?.ok) continue;
-      // A piece with letters the answer doesn't have can't equal it.
-      if (![...freeNames(parsed.node)].every((n) => answerNames.has(n))) continue;
-      candidates.push({ text, giac: P.text });
+      if (!parsed.ok) continue;
+      // An equation or a chain shows each of its sides: x = 1/2 shows 1/2.
+      const sides = (n: CasNode): CasNode[] => (n.t === "rel" || n.t === "logic" ? n.xs.flatMap(sides) : [n]);
+      for (const side of sides(parsed.node)) {
+        const P = toCas(side);
+        // A piece with letters the answer doesn't have can't equal it.
+        if (!P.ok || ![...freeNames(side)].every((n) => answerNames.has(n))) continue;
+        candidates.push({ text, giac: P.text });
+      }
     }
   }
   if (!candidates.length) return null;

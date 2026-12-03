@@ -9,13 +9,18 @@
  *   (correction round); the student's line is ringed in the focus colour.
  * - `uavklart`: anything else. Agreement at sample points is never proof. Shown without ✓.
  *
+ * Roles and the board's functions are written out first, so the checks see what the CAS sees (u = x makes u = 0 an
+ * equation in x). A derivative is the CAS's, and only of elementary functions (not abs or floor), whose derivative is
+ * defined where its formula is.
+ *
  * Giac simplifies before it substitutes (x²/x is x), so where a line is defined is read from the line as written
- * (`restrictions`): a denominator is nonzero, a logarithm's argument positive, a square root's nonnegative. Two lines
- * with the same value are `ok` on the same domain; where only the zeros of denominators differ, with a note
- * ((x²−4)/(x−2) = x + 2 for x ≠ 2); otherwise `uavklart`.
+ * (`restrictions`): a denominator is nonzero, a logarithm's argument positive, a square root's nonnegative; a constant
+ * condition that fails (0 ≠ 0) makes the line undefined (`feil`). Two lines with the same value are `ok` on the same
+ * domain; where only zeros of polynomial denominators differ (a complete list), with a note ((x²−4)/(x−2) = x + 2 for
+ * x ≠ 2); otherwise `uavklart`. Vectors are compared component by component.
  */
 import { casList, giac, parseList, toFloat, type Cas, type CasText } from "./cas";
-import { GAP_NAME, VARIABLE, freeNames, keyOf, parseExpr, parseLine, toCas, walk, type CasEnv, type CasNode, type Definitions } from "./expr";
+import { GAP_NAME, VARIABLE, expandNames, freeNames, keyOf, mapChildren, parseExpr, parseLine, rationalExponent, replaceVariable, toCas, toGiac, walk, type CasEnv, type CasNode, type Definitions } from "./expr";
 import { parseCas } from "@/lib/math/cas-latex";
 import type { Role } from "./roles";
 
@@ -61,7 +66,7 @@ function fromGiac(output: string): CasNode | null {
 /** Whether Giac's text is an exact number: no decimal point, no letters but the constants, not complex. */
 function exactConstant(output: string): CasNode | null {
   const n = fromGiac(output);
-  if (!n || output.includes(".") || freeNames(n).size) return null;
+  if (!n || output.includes(".") || freeNames(n).size || n.t === "list" || n.t === "rel" || n.t === "logic") return null;
   for (const node of walk(n)) if (node.t === "sym" && node.name === "i") return null;
   return n;
 }
@@ -72,113 +77,63 @@ type Restriction = { kind: "≠0" | ">0" | "≥0"; node: CasNode; key: string };
 
 const hasVariable = (n: CasNode) => freeNames(n).size > 0;
 
-/** An exponent as a reduced fraction of whole numbers (2, 0.5, -1/3), or null. */
-function rationalExponent(n: CasNode): { p: number; q: number } | null {
-  if (n.t === "neg") {
-    const r = rationalExponent(n.x);
-    return r && { p: -r.p, q: r.q };
-  }
-  const whole = (m: CasNode) => (m.t === "num" && /^\d+(\.\d+)?$/.test(m.text) ? m.text : null);
-  let p: number;
-  let q: number;
-  if (n.t === "num" && whole(n)) {
-    const [a, b = ""] = n.text.split(".");
-    p = Number(a + b);
-    q = 10 ** b.length;
-  } else if (n.t === "div" && n.n.t === "num" && n.d.t === "num" && /^\d+$/.test(n.n.text) && /^\d+$/.test(n.d.text)) {
-    p = Number(n.n.text);
-    q = Number(n.d.text);
-  } else return null;
-  if (!q) return null;
-  const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
-  const g = gcd(p, q) || 1;
-  return { p: p / g, q: q / g };
-}
-
-function substitute(n: CasNode, name: string, by: CasNode): CasNode {
-  if (n.t === "sym" && n.name === name && !n.primes) return by;
-  switch (n.t) {
-    case "rel":
-    case "logic":
-      return { ...n, xs: n.xs.map((x) => substitute(x, name, by)) };
-    case "add":
-      return { ...n, terms: n.terms.map((t) => ({ minus: t.minus, x: substitute(t.x, name, by) })) };
-    case "mul":
-      return { ...n, factors: n.factors.map((x) => substitute(x, name, by)) };
-    case "div":
-      return { ...n, n: substitute(n.n, name, by), d: substitute(n.d, name, by) };
-    case "pow":
-      return { ...n, b: substitute(n.b, name, by), e: substitute(n.e, name, by) };
-    case "call":
-      return { ...n, args: n.args.map((x) => substitute(x, name, by)) };
-    case "neg":
-    case "fact":
-    case "prime":
-      return { ...n, x: substitute(n.x, name, by) };
-    case "list":
-      return { ...n, items: n.items.map((x) => substitute(x, name, by)) };
-    default:
-      return n;
-  }
-}
-
 const DEFINED_EVERYWHERE = new Set(["sin", "cos", "exp", "atan", "arctan", "sinh", "cosh", "tanh", "abs", "floor", "ceil", "norm", "dot"]);
 const POSITIVE_ARGUMENT = new Set(["ln", "log", "lg", "log10"]);
 
 /**
- * Where a tree is defined, read from the tree as written: the conditions on its subexpressions. Null when the tree
- * holds something whose domain this doesn't know (tan, arcsin, a limit with a variable in it).
+ * Where a tree is defined, read from the tree as written (after roles and functions are written out): the conditions
+ * on its subexpressions, constant ones included (0 ≠ 0 means the line is not defined at all). A product is nonzero
+ * when each factor is, so (x−2)·2 ≠ 0 is x − 2 ≠ 0. Null when the tree holds something whose domain this doesn't know
+ * (tan, arcsin, a limit with a variable in it, a derivative left unresolved).
  */
-function restrictions(n: CasNode, env: CasEnv): Restriction[] | null {
+function restrictions(n: CasNode): Restriction[] | null {
   const out = new Map<string, Restriction>();
-  const add = (kind: Restriction["kind"], node: CasNode) => {
-    if (hasVariable(node)) out.set(`${kind}${keyOf(node)}`, { kind, node, key: `${kind}${keyOf(node)}` });
+  const put = (kind: Restriction["kind"], node: CasNode) => out.set(`${kind}${keyOf(node)}`, { kind, node, key: `${kind}${keyOf(node)}` });
+  const nonzero = (m: CasNode): void => {
+    if (m.t === "mul") m.factors.forEach(nonzero);
+    else if (m.t === "neg") nonzero(m.x);
+    else if (m.t === "pow" && m.e.t === "num" && /^[1-9]\d*$/.test(m.e.text)) nonzero(m.b);
+    else if (hasVariable(m) || m.t !== "num" || Number(m.text) === 0) put("≠0", m);
   };
-  const visit = (m: CasNode, depth: number): boolean => {
-    if (depth > 8) return false;
-    const all = (...xs: CasNode[]) => xs.every((x) => visit(x, depth));
+  const visit = (m: CasNode): boolean => {
+    const all = (...xs: CasNode[]) => xs.every(visit);
     switch (m.t) {
       case "num":
         return true;
-      case "sym": {
-        const role = env.roles?.get(m.name + "'".repeat(m.primes));
-        return role ? visit(role, depth + 1) : true;
-      }
+      case "sym":
+        return m.primes === 0;
       case "div":
-        add("≠0", m.d);
+        nonzero(m.d);
         return all(m.n, m.d);
       case "pow": {
         if (m.b.t === "sym" && m.b.name === "e") return all(m.e);
         const r = rationalExponent(m.e);
         if (r) {
-          if (r.p < 0) add("≠0", m.b);
-          if (r.q % 2 === 0) add("≥0", m.b);
+          if (r.p < 0) nonzero(m.b);
+          if (r.q % 2 === 0) put("≥0", m.b);
           return all(m.b);
         }
         if (!hasVariable(m.e)) {
-          add("≥0", m.b);
+          put("≥0", m.b);
           return all(m.b, m.e);
         }
         // A variable exponent: the base must be positive.
-        if (hasVariable(m.b)) add(">0", m.b);
+        if (hasVariable(m.b)) put(">0", m.b);
         else if (!(m.b.t === "num" || (m.b.t === "sym" && m.b.name === "pi"))) return false;
         return all(m.b, m.e);
       }
       case "call": {
-        const body = env.defs?.get(m.name);
-        if (body && m.args.length === 1) return all(...m.args) && visit(substitute(body, VARIABLE, m.args[0]), depth + 1);
-        if (POSITIVE_ARGUMENT.has(m.name) && m.args.length === 1) add(">0", m.args[0]);
-        else if (m.name === "sqrt" && m.args.length === 1) add("≥0", m.args[0]);
-        else if (m.name === "nthroot" && m.args.length === 2) {
+        if (m.primes) return false;
+        if (POSITIVE_ARGUMENT.has(m.name) && m.args.length === 1) put(">0", m.args[0]);
+        else if (m.name === "sqrt" && m.args.length === 1) put("≥0", m.args[0]);
+        else if ((m.name === "nthroot" || m.name === "surd") && m.args.length === 2) {
           const k = m.args[1];
-          if (!(k.t === "num" && /^\d+$/.test(k.text) && Number(k.text) % 2 === 1)) add("≥0", m.args[0]);
+          if (!(k.t === "num" && /^\d+$/.test(k.text) && Number(k.text) % 2 === 1)) put("≥0", m.args[0]);
         } else if (!DEFINED_EVERYWHERE.has(m.name) && hasVariable(m)) return false;
         return all(...m.args);
       }
       case "fact":
         return !hasVariable(m.x) && all(m.x);
-      case "prime":
-        return all(m.x);
       case "rel":
       case "logic":
         return all(...m.xs);
@@ -194,7 +149,7 @@ function restrictions(n: CasNode, env: CasEnv): Restriction[] | null {
         return false;
     }
   };
-  return visit(n, 0) ? [...out.values()] : null;
+  return visit(n) ? [...out.values()] : null;
 }
 
 /**
@@ -203,11 +158,10 @@ function restrictions(n: CasNode, env: CasEnv): Restriction[] | null {
  */
 async function definedAt(rs: Restriction[], v: string, z: CasText, ctx: Context): Promise<boolean | null> {
   if (!rs.length) return true;
-  const exprs = rs.map((r) => toCas(r.node, ctx.env));
-  if (exprs.some((e) => !e.ok)) return null;
-  const texts = exprs.map((e) => (e as { text: CasText }).text);
+  const exprs = rs.map((r) => toCas(r.node));
   const V = toCas({ t: "sym", name: v, primes: 0 });
-  if (!V.ok) return null;
+  if (exprs.some((e) => !e.ok) || !V.ok) return null;
+  const texts = exprs.map((e) => (e as { text: CasText }).text);
   const items = texts.flatMap((t) => [giac`simplify(subst(${t},${V.text}=${z}))`, giac`evalf(subst(${t},${V.text}=${z}),15)`]);
   const values = await callList(ctx, items);
   if (!values) return null;
@@ -229,19 +183,26 @@ async function definedAt(rs: Restriction[], v: string, z: CasText, ctx: Context)
   return unknown ? null : true;
 }
 
+/** The restrictions that hold no variable, checked once: false when the tree is not defined at all (0 ≠ 0). */
+async function constantsHold(rs: Restriction[], ctx: Context): Promise<boolean | null> {
+  const constant = rs.filter((r) => !hasVariable(r.node));
+  return constant.length ? definedAt(constant, VARIABLE, giac`0`, ctx) : true;
+}
+
 /**
  * Where two lines with the same value differ in being defined: the zeros of denominators only one of them has. The
- * values where exactly one is defined are returned (the note «for x ≠ 2»); null when it can't be established.
+ * values where exactly one is defined are returned (the note «for x ≠ 2»); null when the list can't be shown to be
+ * complete (only polynomial denominators have all their real zeros found by solve; sin x = 0 has infinitely many).
  */
 async function domainDifference(ra: Restriction[], rb: Restriction[], vars: string[], ctx: Context): Promise<string[] | null> {
   const keysA = new Set(ra.map((r) => r.key));
   const keysB = new Set(rb.map((r) => r.key));
   const differing = [...ra.filter((r) => !keysB.has(r.key)), ...rb.filter((r) => !keysA.has(r.key))];
   if (!differing.length) return [];
-  if (vars.length !== 1 || differing.some((r) => r.kind !== "≠0")) return null;
+  if (vars.length !== 1 || differing.some((r) => r.kind !== "≠0" || !isPolynomial(r.node))) return null;
   const v = vars[0];
   const V = toCas({ t: "sym", name: v, primes: 0 });
-  const exprs = differing.map((r) => toCas(r.node, ctx.env));
+  const exprs = differing.map((r) => toCas(r.node));
   if (!V.ok || exprs.some((e) => !e.ok)) return null;
   const solved = await callList(ctx, exprs.map((e) => giac`solve(${(e as { text: CasText }).text}=0,${V.text})`));
   if (!solved) return null;
@@ -265,6 +226,94 @@ async function domainDifference(ra: Restriction[], rb: Restriction[], vars: stri
   return excluded;
 }
 
+// --- writing out roles, functions and derivatives -----------------------------------------------------------------
+
+/** Functions whose derivative's natural domain is the derivative's true domain (not abs at 0, not floor). */
+const DIFFERENTIABLE = new Set(["exp", "ln", "log", "lg", "log10", "sin", "cos", "sqrt", "nthroot", "surd"]);
+
+function differentiable(n: CasNode): boolean {
+  for (const m of walk(n)) {
+    if (m.t === "call" && (m.primes || !DIFFERENTIABLE.has(m.name))) return false;
+    if (m.t === "sym" && m.primes) return false;
+    if (!["num", "sym", "add", "neg", "mul", "div", "pow", "call"].includes(m.t)) return false;
+  }
+  return true;
+}
+
+class Undecided extends Error {}
+
+/** A line made ready for the CAS: roles and functions written out, derivatives computed, with their domains. */
+type Prepared = { node: CasNode; extra: Restriction[] };
+
+const restricted = (r: Restriction, arg: CasNode): Restriction => {
+  const node = replaceVariable(r.node, arg);
+  return { kind: r.kind, node, key: `${r.kind}${keyOf(node)}` };
+};
+
+/**
+ * Writes out roles and the board's functions (expandNames), then replaces each derivative ((E)′, f′(a)) by the CAS's
+ * derivative. A derivative is only taken of an elementary function (DIFFERENTIABLE), and where the function is
+ * defined is kept (`extra`), since the derivative exists only there.
+ */
+async function prepare(n: CasNode, ctx: Context): Promise<{ ok: true; p: Prepared } | { ok: false; message: string }> {
+  const expanded = expandNames(n, ctx.env);
+  if (!expanded.ok) return expanded;
+  const extra: Restriction[] = [];
+  const derivative = async (e: CasNode, times: number): Promise<{ node: CasNode; rs: Restriction[] }> => {
+    if (!differentiable(e)) throw new Undecided(`den deriverte av ${toGiac(e)} kan ikke sjekkes`);
+    const rs = restrictions(e);
+    if (!rs) throw new Undecided(`koden vet ikke hvor ${toGiac(e)} er definert`);
+    let node = e;
+    for (let i = 0; i < times; i++) {
+      const text = toCas(node);
+      if (!text.ok) throw new Undecided(text.message);
+      const res = await call(ctx, giac`diff(${text.text},${VARIABLE as CasText})`);
+      const parsed = res === null ? null : fromGiac(res);
+      if (!parsed || !toCas(parsed).ok) throw new Undecided("Giac kunne ikke derivere");
+      node = parsed;
+    }
+    return { node, rs };
+  };
+  const resolve = async (m: CasNode): Promise<CasNode> => {
+    if (m.t === "prime") {
+      const d = await derivative(await resolve(m.x), m.n);
+      extra.push(...d.rs);
+      return d.node;
+    }
+    if (m.t === "call" && m.primes > 0) {
+      const body = ctx.env.defs?.get(m.name);
+      if (!body || m.args.length !== 1) throw new Undecided(`${m.name}' er ikke definert`);
+      const expandedBody = expandNames(body, { defs: ctx.env.defs });
+      if (!expandedBody.ok) throw new Undecided(expandedBody.message);
+      const arg = await resolve(m.args[0]);
+      const d = await derivative(expandedBody.node, m.primes);
+      // The function's domain at the argument, not at x.
+      extra.push(...d.rs.map((r) => restricted(r, arg)));
+      return replaceVariable(d.node, arg);
+    }
+    // mapChildren's own order, which also reaches nodes children() leaves out (the e of eˣ).
+    const kids: CasNode[] = [];
+    mapChildren(m, (c) => (kids.push(c), c));
+    const parts: CasNode[] = [];
+    for (const c of kids) parts.push(await resolve(c));
+    let i = 0;
+    return mapChildren(m, () => parts[i++]);
+  };
+  try {
+    return { ok: true, p: { node: await resolve(expanded.node), extra } };
+  } catch (error) {
+    if (error instanceof Undecided) return { ok: false, message: error.message };
+    throw error;
+  }
+}
+
+/** A line's restrictions after preparing: its own and its derivatives' functions', or null when unknown. */
+function domainOf(p: Prepared): Restriction[] | null {
+  const own = restrictions(p.node);
+  if (!own) return null;
+  return [...new Map([...own, ...p.extra].map((r) => [r.key, r])).values()];
+}
+
 // --- equal value ---------------------------------------------------------------------------------------------------
 
 /**
@@ -273,7 +322,8 @@ async function domainDifference(ra: Restriction[], rb: Restriction[], vars: stri
  */
 async function counterexample(a: CasText, b: CasText, conditions: Restriction[], vars: string[], ctx: Context): Promise<StepCheck | null> {
   const points = vars.length ? SAMPLES.map((_, k) => vars.map((__, j) => SAMPLES[(k + j * 2) % SAMPLES.length])) : [[]];
-  const conds = conditions.map((r) => toCas(r.node, ctx.env)).filter((c): c is { ok: true; text: CasText } => c.ok).map((c) => c.text);
+  const conds = conditions.map((r) => toCas(r.node)).filter((c): c is { ok: true; text: CasText } => c.ok).map((c) => c.text);
+  if (conds.length !== conditions.length) return null;
   const names = vars.map((v) => toCas({ t: "sym", name: v, primes: 0 })).filter((c): c is { ok: true; text: CasText } => c.ok).map((c) => c.text);
   if (names.length !== vars.length) return null;
   const at = (e: CasText, p: number[]) => (vars.length ? giac`evalf(subst(${e},${casList(names)},${casList(p.map((x) => giac`${x}`))}),15)` : giac`evalf(${e},15)`);
@@ -295,19 +345,43 @@ async function counterexample(a: CasText, b: CasText, conditions: Restriction[],
   return null;
 }
 
-/** Whether two expressions have the same value, proved by the CAS on the domain both are defined on. */
-async function sameValue(a: CasNode, b: CasNode, ctx: Context): Promise<StepCheck> {
-  const A = toCas(a, ctx.env);
+/** Whether two prepared expressions have the same value, proved by the CAS on the domain both are defined on. */
+async function samePrepared(pa: Prepared, pb: Prepared, labels: [string, string], ctx: Context): Promise<StepCheck> {
+  const [a, b] = [pa.node, pb.node];
+  // Vectors: component by component.
+  if (a.t === "list" || b.t === "list") {
+    if (a.t !== "list" || b.t !== "list") return unclear("en vektor og et tall sammenlignes ikke");
+    if (a.items.length !== b.items.length) return wrong(`ulikt antall komponenter (${a.items.length} mot ${b.items.length})`);
+    const checks: StepCheck[] = [];
+    for (const [i, item] of a.items.entries()) {
+      const check = await samePrepared({ node: item, extra: pa.extra }, { node: b.items[i], extra: pb.extra }, labels, ctx);
+      if (check.status === "feil") return wrong(`komponent ${i + 1}: ${check.detail}`);
+      checks.push(check);
+    }
+    return checks.find((c) => c.status === "uavklart") ?? okay("like komponent for komponent");
+  }
+  const ra = domainOf(pa);
+  const rb = domainOf(pb);
+  for (const [rs, label] of [
+    [ra, labels[0]],
+    [rb, labels[1]],
+  ] as const) {
+    if (!rs) continue;
+    const holds = await constantsHold(rs, ctx);
+    if (holds === false) return wrong(`${label} er ikke definert`);
+    if (holds === null) return unclear(`koden kan ikke avgjøre om ${label} er definert`);
+  }
+  const A = toCas(a);
   if (!A.ok) return unclear(A.message);
-  const B = toCas(b, ctx.env);
+  const B = toCas(b);
   if (!B.ok) return unclear(B.message);
-  const ra = restrictions(a, ctx.env);
-  const rb = restrictions(b, ctx.env);
-  const vars = [...new Set([...freeNames(a), ...freeNames(b), ...(ctx.env.defs?.size ? [VARIABLE] : [])])].filter((v) => !ctx.env.roles?.has(v));
+  const vars = [...new Set([...freeNames(a), ...freeNames(b)])];
+  const variable = (rs: Restriction[] | null) => rs && rs.filter((r) => hasVariable(r.node));
+  const [va, vb] = [variable(ra), variable(rb)];
   const [simplified, normalised] = (await callList(ctx, [giac`simplify(${A.text}-(${B.text}))`, giac`normal(${A.text}-(${B.text}))`])) ?? [];
   if (simplified === "0" || normalised === "0") {
-    if (!ra || !rb) return unclear("Giac forenkler differansen til 0, men det er uklart hvor linjene er definert");
-    const excluded = await domainDifference(ra, rb, vars, ctx);
+    if (!va || !vb) return unclear("Giac forenkler differansen til 0, men det er uklart hvor linjene er definert");
+    const excluded = await domainDifference(va, vb, vars, ctx);
     if (excluded === null) return unclear("Giac forenkler differansen til 0, men linjene kan være definert for ulike verdier");
     return excluded.length
       ? okay(`Giac forenkler differansen til 0, for ${vars[0]} ≠ ${excluded.join(", ")}`, { variable: vars[0], excluded })
@@ -315,9 +389,18 @@ async function sameValue(a: CasNode, b: CasNode, ctx: Context): Promise<StepChec
   }
   // An exact nonzero constant difference is a counterexample everywhere both are defined.
   const constant = simplified !== undefined ? exactConstant(simplified) : null;
-  if (constant && ra && rb && !ra.length && !rb.length) return wrong(`differansen er ${simplified}, ikke 0`);
-  const found = await counterexample(A.text, B.text, [...(ra ?? []), ...(rb ?? [])], vars, ctx);
+  if (constant && va && vb && !va.length && !vb.length) return wrong(`differansen er ${simplified}, ikke 0`);
+  const found = await counterexample(A.text, B.text, [...(va ?? []), ...(vb ?? [])], vars, ctx);
   return found ?? unclear("like i prøvepunktene, men Giac kan ikke vise at de er like");
+}
+
+/** Whether two expressions have the same value (roles, functions and derivatives written out first). */
+async function sameValue(a: CasNode, b: CasNode, ctx: Context): Promise<StepCheck> {
+  const pa = await prepare(a, ctx);
+  if (!pa.ok) return unclear(pa.message);
+  const pb = await prepare(b, ctx);
+  if (!pb.ok) return unclear(pb.message);
+  return samePrepared(pa.p, pb.p, [toGiac(a), toGiac(b)], ctx);
 }
 
 /** Each pair of neighbouring sides has the same value; checked one pair at a time, stopping at a counterexample. */
@@ -386,15 +469,28 @@ async function satisfies(form: CasText, v: CasText, r: CasText, ctx: Context): P
 }
 
 /** Whether the next equation has the same solutions as the one before it. */
-async function sameEquation(prev: CasNode, next: CasNode, ctx: Context): Promise<StepCheck> {
-  const a = zeroForm(prev, ctx.env);
-  const b = zeroForm(next, ctx.env);
+async function sameEquation(prevLine: CasNode, nextLine: CasNode, ctx: Context): Promise<StepCheck> {
+  // Roles and functions are written out first, so the unknown is the one the CAS sees (u = x makes u = 0 an equation in x).
+  const pp = await prepare(prevLine, ctx);
+  if (!pp.ok) return unclear(pp.message);
+  const pn = await prepare(nextLine, ctx);
+  if (!pn.ok) return unclear(pn.message);
+  const [prev, next] = [pp.p.node, pn.p.node];
+  const domains = [domainOf(pp.p), domainOf(pn.p)];
+  for (const [i, rs] of domains.entries()) {
+    if (!rs) continue;
+    const holds = await constantsHold(rs, ctx);
+    const label = toGiac(i === 0 ? prevLine : nextLine);
+    if (holds === false) return wrong(`${label} er ikke definert`);
+    if (holds === null) return unclear(`koden kan ikke avgjøre om ${label} er definert`);
+  }
+  const [ra, rb] = domains.map((rs) => rs && rs.filter((r) => hasVariable(r.node)));
+  const a = zeroForm(prev, {});
+  const b = zeroForm(next, {});
   if (!a || !b) {
-    const why = [prev, next].map((n) => (n.t === "rel" ? n.xs.map((x) => toCas(x, ctx.env)) : [])).flat().find((r) => !r.ok);
+    const why = [prev, next].map((n) => (n.t === "rel" ? n.xs.map((x) => toCas(x)) : [])).flat().find((r) => !r.ok);
     return unclear(why && !why.ok ? why.message : "ulikheter og blandede utsagn sjekkes ikke ennå");
   }
-  const ra = restrictions(prev, ctx.env);
-  const rb = restrictions(next, ctx.env);
   const sameDomain = !!ra && !!rb && ra.length === rb.length && ra.every((r) => rb.some((s) => s.key === r.key));
   const [diff, ratio, ratioValue] = (await callList(ctx, [giac`simplify(${a}-${b})`, giac`simplify(${a}/${b})`, giac`evalf(simplify(${a}/${b}),15)`])) ?? [];
   if (sameDomain && diff === "0") return okay("samme likning");
@@ -557,7 +653,7 @@ export async function checkHole(curve: CasNode, x: string, cas: Cas): Promise<{ 
   const X = toCas(at.node);
   if (!f.ok) return { ok: false, message: f.message };
   if (!X.ok) return { ok: false, message: X.message };
-  const rs = restrictions(curve, {});
+  const rs = restrictions(curve);
   if (!rs) return { ok: false, message: "koden kan ikke avgjøre hvor kurven er definert" };
   const defined = await definedAt(rs, VARIABLE, X.text, ctx);
   if (defined === null) return { ok: false, message: `koden kan ikke avgjøre om kurven er definert i x = ${x}` };
