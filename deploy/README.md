@@ -73,6 +73,10 @@ sees, and only Caddy can reach the app. Don't add `trusted_proxies` to the [`Cad
 is ever put in front of Caddy, revisit this. The address is stored only as a keyed hash in the counter (Better Auth
 also keeps it on the session, as for everyone).
 
+The 7 days (`GUEST_MAX_AGE_DAYS`), which the guest banner mentions, applies to the app: the nightly
+[backups](#backups) keep copies for up to their retention period (14 days locally; off-site on [hermes](hermes/) up to
+12 months, as 14 daily, 8 weekly and 12 monthly snapshots).
+
 Creating a guest deletes some expired ones. To delete them also on days without new guests, add to root's crontab:
 
 ```sh
