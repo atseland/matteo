@@ -6,8 +6,12 @@ import type { Tool, ToolCall, ToolResultMessage } from "@earendil-works/pi-ai";
 
 export const boardV2Enabled = (env: Readonly<Record<string, string | undefined>> = process.env) => env.TAVLE_V2 === "1";
 
-/** Tools the board v2 replaces: the old board, graphs in the chat and pointing on the page are steps on the board now. */
-export const REPLACED_TOOLS: ReadonlySet<string> = new Set(["tavle", "vis_graf", "pek"]);
+/**
+ * Tools the board v2 replaces: the old board, graphs in the chat and pointing on the page are steps on the board now,
+ * and the CAS tool is the board's own CAS (code computes every number and checks every step). A tool call costs a
+ * whole model round before the first step: in the eval (evals/tutor-tavle.yaml) 7 of 9 answers called `cas` first.
+ */
+export const REPLACED_TOOLS: ReadonlySet<string> = new Set(["tavle", "vis_graf", "pek", "cas"]);
 
 /** The tutor's tools for this answer: unchanged (the same array) without the board v2. */
 export function tutorTools(tools: Tool[], enabled: boolean): Tool[] {
