@@ -166,6 +166,10 @@ describe("a video in the captions", () => {
     Object.defineProperty(box, "clientHeight", { configurable: true, value: 84 });
     fireEvent.scroll(box);
     expect(box).toHaveAttribute("data-mer");
+    // The cue is its own layer beside the caption, hidden from screen readers.
+    const cue = box.parentElement?.querySelector(".tavla2-mer");
+    expect(cue).not.toBeNull();
+    expect(cue).toHaveAttribute("aria-hidden", "true");
     box.scrollTop = 116;
     fireEvent.scroll(box);
     expect(box).not.toHaveAttribute("data-mer");

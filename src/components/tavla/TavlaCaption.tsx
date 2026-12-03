@@ -107,21 +107,25 @@ export function TavlaCaption({ messages, waiting, writing, held, heldStored, onR
           )}
         </div>
       )}
-      {/* Always in the page, so each new sentence is read out. Focusable while it says something: it can scroll. */}
-      <div
-        ref={box}
-        className="tavla2-teksting rollefarger"
-        role="region"
-        aria-label={`${tutor} sier`}
-        aria-live="polite"
-        tabIndex={said ? 0 : -1}
-        data-fri={caption.free || undefined}
-        data-innledning={caption.lead || undefined}
-        data-mer={more || undefined}
-      >
-        {ready && answer && content && tavla && (
-          <BoardSentences message={answer} chunks={caption.current} tavla={tavla} figures={content.figures} videos={content.videos} />
-        )}
+      {/* Always in the page, so each new sentence is read out. Focusable while it says something: it can scroll. The
+          cue that it goes on lies over it on a layer of its own: a mask on the caption would cut its focus ring. */}
+      <div className="tavla2-tekstramme">
+        <div
+          ref={box}
+          className="tavla2-teksting rollefarger"
+          role="region"
+          aria-label={`${tutor} sier`}
+          aria-live="polite"
+          tabIndex={said ? 0 : -1}
+          data-fri={caption.free || undefined}
+          data-innledning={caption.lead || undefined}
+          data-mer={more || undefined}
+        >
+          {ready && answer && content && tavla && (
+            <BoardSentences message={answer} chunks={caption.current} tavla={tavla} figures={content.figures} videos={content.videos} />
+          )}
+        </div>
+        <div className="tavla2-mer" aria-hidden="true" />
       </div>
       {/* Each keyed by its own id and only ever added after the others: a player is never moved or made anew. */}
       {content && (
