@@ -35,13 +35,22 @@
     --on-tusj: #17211c; /* text on --tusj, in every theme */
     --board-grid: #e3e9f0; /* the board's squared paper */
     --tusj-blend: multiply; /* the marker over a graph */
+    --gap-bg: var(--tusj-soft); /* the gap in a «din tur» line */
+    --gap-placeholder: var(--tusj-edge);
+    --board-bg: var(--surface); /* the board's paper under the squares */
 
     --border: #dcdfd8; /* dividers and card edges */
     --border-hover: #7f8983; /* controls: 3:1 or better against the paper */
     --focus: #1d4ed8;
+    --focus-on-dark: #ffe08a; /* on the dark panels (sidebar, login), where blue doesn't show */
+    --surface-raised: #ffffff; /* small windows over a graph or the board */
+    --header-bg: var(--surface); /* the chat's top bar */
 
     --error: #b42318;
     --error-bg: #fef3f2;
+    --error-strong: #b91c1c; /* error text on the login card and the sign-up page's grey */
+    --on-error: #ffffff;
+    --error-hover: var(--color-red-600);
 
     /* Graph curves are told apart by colour and stroke: f solid, g dashed, h dotted; guides dashed. */
     --curve-1: #1d4ed8;
@@ -49,6 +58,15 @@
     --curve-3: #7e22ce;
     --guide: #4a5650;
     --grid: #d5dee8;
+    --axis: var(--text-secondary);
+    --graph-bg: transparent; /* behind the drawing */
+    --graph-surface: var(--surface); /* open points and the halo behind labels */
+    --ring-faint-opacity: 0.18; /* the ring round a point that can be pointed at */
+    --tabs-bg: var(--surface-secondary); /* «Graf · Tabell · Beskrivelse» */
+    --tabs-edge: transparent;
+    --tab-selected: var(--surface);
+    --tab-selected-edge: var(--border-hover);
+    --scroll-shadow: rgba(0, 0, 0, 0.14); /* a wide formula's edge */
 
     --sidebar-bg: #13231d;
     --sidebar-hover: #1d3028;
@@ -58,6 +76,7 @@
     --sidebar-border: #34493f;
     --sidebar-control: #7c9186;
     --sidebar-grid: #1d3028;
+    --sidebar-edge: transparent; /* between the sidebar and the page, when both are dark */
     --mark-ring: #7fd1ae; /* the ring in the logo, on dark */
     --mark-ring-light: #1f5f4a; /* the ring in the logo, on paper */
 
@@ -72,39 +91,58 @@
     --font-math: var(--font-stix), "STIX Two Text", "Times New Roman", serif;
   }
 
-  /* Dark: the same identity at night. */
+  /* Dark (the design's «Mørkt tema»): grid paper and marker are the same, only the paper is dark. The values are
+     repeated for «Følg enheten» further down; keep the two in step. */
   :root[data-theme="dark"] {
     color-scheme: dark;
-    --paper: #0f1a16;
-    --surface: #18261f;
-    --surface-secondary: #1c2b24;
-    --surface-tertiary: #26362e;
-    --user-bubble: #26362e;
-    --text-primary: #eef3ef;
-    --text-secondary: #b5c2ba;
-    --text-tertiary: #9daba3;
-    --accent: #7fd1ae;
-    --accent-light: #1e3a2e;
+    --paper: #171816; /* Bakgrunn */
+    --surface: #1f211f; /* Flate */
+    --surface-secondary: #2a2c2a;
+    --surface-tertiary: #3a3d3a;
+    --surface-raised: #2a2c2a;
+    --header-bg: #171816;
+    --user-bubble: #2a2c2a;
+    --text-primary: #f2f3ef; /* 16.0:1 on the background */
+    --text-secondary: #b9bdb7; /* 5.8:1 or better on every surface */
+    --text-tertiary: #a3a8a2; /* 4.5:1 or better on every surface */
+    --accent: #7fd1ae; /* 9.9:1 */
+    --accent-light: #21302a;
     --accent-hover: #a6e3c8;
-    --on-accent: #0f1a16;
-    --accent-text: #a6e3c8;
-    --tusj: #ffe08a;
+    --on-accent: #171816;
+    --accent-text: #a6e3c8; /* 9.5:1 on --accent-light */
+    --tusj: #ffe08a; /* the same marker, with dark ink inside (12.8:1) */
     --tusj-edge: #ffe08a;
     --tusj-soft: #362f17;
-    --board-grid: #21302a;
+    --gap-bg: #2a2c2a;
+    --gap-placeholder: #b9bdb7;
+    --board-bg: #1b1d1b;
+    --board-grid: #262c33; /* the same squared paper, only darker */
     --tusj-blend: screen;
-    --border: #34493f;
-    --border-hover: #62786c;
-    --focus: #ffe08a;
+    --border: #383b38; /* dividers */
+    --border-hover: #8a8f8a; /* Kant: controls, 4.3:1 or better */
+    --focus: #8ab4ff; /* light blue, 3 px: 8.5:1 */
+    --focus-on-dark: #8ab4ff;
     --error: #ff9c8f;
     --error-bg: #2a1715;
+    --error-strong: #ff9c8f;
+    --on-error: #171816;
+    --error-hover: #ffb4a8;
+    /* The same strokes as on paper, in lighter colours. */
     --curve-1: #8ab4ff;
-    --curve-2: #f5a65b;
-    --curve-3: #d8a6ff;
-    --guide: #b5c2ba;
-    --grid: #26362e;
-    --sidebar-bg: #13231d;
-    --sidebar-border: #34493f;
+    --curve-2: #ffb86b;
+    --curve-3: #d8b4fe;
+    --guide: #b9bdb7;
+    --grid: #2a3038;
+    --axis: #f2f3ef;
+    --graph-bg: #1b1d1b;
+    --graph-surface: #1b1d1b;
+    --ring-faint-opacity: 0.25;
+    --tabs-bg: #171816;
+    --tabs-edge: #8a8f8a;
+    --tab-selected: #3a3d3a;
+    --tab-selected-edge: var(--border-hover);
+    --scroll-shadow: rgba(0, 0, 0, 0.5);
+    --sidebar-edge: #383b38;
     --mark-ring-light: #7fd1ae;
     --shadow-input: 0 4px 16px rgba(0, 0, 0, 0.3);
     --shadow-input-focus: 0 4px 20px rgba(0, 0, 0, 0.4);
@@ -153,33 +191,54 @@
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"], [data-theme="dark"], [data-theme="contrast"]) {
       color-scheme: dark;
-      --paper: #0f1a16;
-      --surface: #18261f;
-      --surface-secondary: #1c2b24;
-      --surface-tertiary: #26362e;
-      --user-bubble: #26362e;
-      --text-primary: #eef3ef;
-      --text-secondary: #b5c2ba;
-      --text-tertiary: #9daba3;
-      --accent: #7fd1ae;
-      --accent-light: #1e3a2e;
+      --paper: #171816; /* Bakgrunn */
+      --surface: #1f211f; /* Flate */
+      --surface-secondary: #2a2c2a;
+      --surface-tertiary: #3a3d3a;
+      --surface-raised: #2a2c2a;
+      --header-bg: #171816;
+      --user-bubble: #2a2c2a;
+      --text-primary: #f2f3ef; /* 16.0:1 on the background */
+      --text-secondary: #b9bdb7; /* 5.8:1 or better on every surface */
+      --text-tertiary: #a3a8a2; /* 4.5:1 or better on every surface */
+      --accent: #7fd1ae; /* 9.9:1 */
+      --accent-light: #21302a;
       --accent-hover: #a6e3c8;
-      --on-accent: #0f1a16;
-      --accent-text: #a6e3c8;
+      --on-accent: #171816;
+      --accent-text: #a6e3c8; /* 9.5:1 on --accent-light */
+      --tusj: #ffe08a; /* the same marker, with dark ink inside (12.8:1) */
       --tusj-edge: #ffe08a;
       --tusj-soft: #362f17;
-      --board-grid: #21302a;
+      --gap-bg: #2a2c2a;
+      --gap-placeholder: #b9bdb7;
+      --board-bg: #1b1d1b;
+      --board-grid: #262c33; /* the same squared paper, only darker */
       --tusj-blend: screen;
-      --border: #34493f;
-      --border-hover: #62786c;
-      --focus: #ffe08a;
+      --border: #383b38; /* dividers */
+      --border-hover: #8a8f8a; /* Kant: controls, 4.3:1 or better */
+      --focus: #8ab4ff; /* light blue, 3 px: 8.5:1 */
+      --focus-on-dark: #8ab4ff;
       --error: #ff9c8f;
       --error-bg: #2a1715;
+      --error-strong: #ff9c8f;
+      --on-error: #171816;
+      --error-hover: #ffb4a8;
+      /* The same strokes as on paper, in lighter colours. */
       --curve-1: #8ab4ff;
-      --curve-2: #f5a65b;
-      --curve-3: #d8a6ff;
-      --guide: #b5c2ba;
-      --grid: #26362e;
+      --curve-2: #ffb86b;
+      --curve-3: #d8b4fe;
+      --guide: #b9bdb7;
+      --grid: #2a3038;
+      --axis: #f2f3ef;
+      --graph-bg: #1b1d1b;
+      --graph-surface: #1b1d1b;
+      --ring-faint-opacity: 0.25;
+      --tabs-bg: #171816;
+      --tabs-edge: #8a8f8a;
+      --tab-selected: #3a3d3a;
+      --tab-selected-edge: var(--border-hover);
+      --scroll-shadow: rgba(0, 0, 0, 0.5);
+      --sidebar-edge: #383b38;
       --mark-ring-light: #7fd1ae;
       --shadow-input: 0 4px 16px rgba(0, 0, 0, 0.3);
       --shadow-input-focus: 0 4px 20px rgba(0, 0, 0, 0.4);
@@ -214,7 +273,7 @@
     color: inherit;
   }
 
-  /* One focus ring for everything a keyboard can reach: blue, 3 px (yellow in the dark). */
+  /* One focus ring for everything a keyboard can reach: blue, 3 px (light blue in the dark theme). */
   :focus-visible {
     outline: 3px solid var(--focus);
     outline-offset: 2px;
@@ -339,11 +398,11 @@
 }
 .formel-scroll-wrap::before {
   left: 0;
-  background: linear-gradient(to right, rgba(0, 0, 0, 0.14), transparent);
+  background: linear-gradient(to right, var(--scroll-shadow), transparent);
 }
 .formel-scroll-wrap::after {
   right: 0;
-  background: linear-gradient(to left, rgba(0, 0, 0, 0.14), transparent);
+  background: linear-gradient(to left, var(--scroll-shadow), transparent);
 }
 .formel-scroll-wrap[data-more-left]::before,
 .formel-scroll-wrap[data-more-right]::after {
@@ -709,9 +768,10 @@ g.se-her .graf-se-her {
   transform: translate(-50%, -50%);
 }
 
-/* On the dark panels (sidebar, the login page's panel), the focus ring is the marker yellow: blue doesn't show there. */
+/* On the dark panels (sidebar, the login page's panel), the focus ring is the marker yellow: blue doesn't show there.
+   In the dark theme it is the same light blue as everywhere else. */
 .on-dark {
-  --focus: #ffe08a;
+  --focus: var(--focus-on-dark);
 }
 
 /* ── The board (src/components/board/) ─────────────────────
@@ -758,7 +818,7 @@ g.se-her .graf-se-her {
 
 .tavle-flate {
   min-height: 100%;
-  background-color: var(--surface);
+  background-color: var(--board-bg);
   background-image: linear-gradient(var(--board-grid) 1px, transparent 1px),
     linear-gradient(90deg, var(--board-grid) 1px, transparent 1px);
   background-size: 24px 24px;
@@ -823,11 +883,11 @@ g.se-her .graf-se-her {
 /* The gap in a «din tur» line. */
 .tavle-hull {
   border: 2px dashed var(--tusj-edge);
-  background-color: var(--tusj-soft);
+  background-color: var(--gap-bg);
   font-family: KaTeX_Math, "Times New Roman", serif;
 }
 .tavle-hull::placeholder {
-  color: var(--tusj-edge);
+  color: var(--gap-placeholder);
   opacity: 1;
 }
 .tavle-liste-uttrykk {

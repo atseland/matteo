@@ -223,7 +223,7 @@ export function GraphDrawing({
         ref={svg}
         // No width/height: a fixed size would make the figure as wide as the last measurement and never let it shrink.
         viewBox={`0 0 ${W} ${H}`}
-        className={`block h-auto w-full rounded-lg${point && hover ? " cursor-pointer" : ""}`}
+        className={`block h-auto w-full rounded-lg bg-[var(--graph-bg)]${point && hover ? " cursor-pointer" : ""}`}
         // With something to do in it, it is a group; an img would hide the board's buttons from screen readers.
         role={focusable || (board && point && figure.points.length > 0) ? "group" : "img"}
         aria-label={`Graf: ${name}${help}`}
@@ -259,7 +259,7 @@ export function GraphDrawing({
           {xTicks.map((t) => <line key={`gx${t}`} x1={sx(t)} x2={sx(t)} y1={PAD.top} y2={H - PAD.bottom} />)}
           {yTicks.map((t) => <line key={`gy${t}`} y1={sy(t)} y2={sy(t)} x1={PAD.left} x2={W - PAD.right} />)}
         </g>
-        <g className="text-[var(--text-secondary)]" stroke="currentColor" strokeWidth={1.2}>
+        <g className="text-[var(--axis)]" stroke="currentColor" strokeWidth={1.2}>
           <line x1={PAD.left} x2={W - PAD.right} y1={axisX} y2={axisX} />
           <line y1={PAD.top} y2={H - PAD.bottom} x1={axisY} x2={axisY} />
         </g>
@@ -315,7 +315,7 @@ export function GraphDrawing({
               fontWeight={600}
               fontFamily="KaTeX_Math, 'Times New Roman', serif"
               fill={COLORS[i % COLORS.length]}
-              stroke="var(--surface)"
+              stroke="var(--graph-surface)"
               strokeWidth={3}
               paintOrder="stroke"
             >
@@ -351,7 +351,7 @@ export function GraphDrawing({
         {hover && (
           <g pointerEvents="none">
             <circle cx={hover.px} cy={hover.py} r={5} fill="none" stroke="var(--text-primary)" strokeWidth={1.5} />
-            <text x={hover.px + 8} y={hover.py - 8} fontSize={12} className="fill-[var(--text-primary)]" stroke="var(--surface)" strokeWidth={3} paintOrder="stroke">
+            <text x={hover.px + 8} y={hover.py - 8} fontSize={12} className="fill-[var(--text-primary)]" stroke="var(--graph-surface)" strokeWidth={3} paintOrder="stroke">
               ({fmtNumber(hover.x)}, {fmtNumber(hover.y)})
             </text>
           </g>
@@ -404,7 +404,7 @@ export function GraphDrawing({
                 (isMarkedPoint(p) ? (
                   <circle data-ring="valgt" cx={sx(p.x)} cy={sy(p.y)} r={15} fill="var(--accent-light)" stroke="var(--accent)" strokeWidth={3} />
                 ) : (
-                  <circle data-ring="svak" cx={sx(p.x)} cy={sy(p.y)} r={13} fill="var(--accent)" fillOpacity={0.18} />
+                  <circle data-ring="svak" cx={sx(p.x)} cy={sy(p.y)} r={13} fill="var(--accent)" stroke="var(--accent)" strokeWidth={1.5} style={{ fillOpacity: "var(--ring-faint-opacity)" }} />
                 ))}
               {/* The tutor's «se her»: the yellow marker, with its edge and the words. */}
               <g className="graf-se-her" pointerEvents="none">
@@ -415,9 +415,9 @@ export function GraphDrawing({
                 </text>
               </g>
               {p.open ? (
-                <circle cx={sx(p.x)} cy={sy(p.y)} r={5} fill="var(--surface)" stroke={COLORS[0]} strokeWidth={2.2} />
+                <circle cx={sx(p.x)} cy={sy(p.y)} r={5} fill="var(--graph-surface)" stroke={COLORS[0]} strokeWidth={2.2} />
               ) : (
-                <circle cx={sx(p.x)} cy={sy(p.y)} r={5} className="fill-[var(--text-primary)]" stroke="var(--surface)" strokeWidth={2} />
+                <circle cx={sx(p.x)} cy={sy(p.y)} r={5} className="fill-[var(--text-primary)]" stroke="var(--graph-surface)" strokeWidth={2} />
               )}
               <text
                 x={leftSide ? sx(p.x) - offset : sx(p.x) + offset}
@@ -425,7 +425,7 @@ export function GraphDrawing({
                 textAnchor={leftSide ? "end" : "start"}
                 fontSize={12}
                 className="fill-[var(--text-primary)]"
-                stroke="var(--surface)"
+                stroke="var(--graph-surface)"
                 strokeWidth={3}
                 paintOrder="stroke"
               >
@@ -503,7 +503,7 @@ function SpotWindow({
       ref={box}
       role="dialog"
       aria-label="Valgt sted på grafen"
-      className="absolute z-20 flex flex-col gap-2 rounded-2xl border border-[var(--border-hover)] bg-[var(--surface)] p-3 text-[0.9375rem] leading-snug shadow-[0_8px_24px_rgba(0,0,0,0.18)]"
+      className="absolute z-20 flex flex-col gap-2 rounded-2xl border border-[var(--border-hover)] bg-[var(--surface-raised)] p-3 text-[0.9375rem] leading-snug shadow-[0_8px_24px_rgba(0,0,0,0.18)]"
       style={{ left, width: POPOVER_WIDTH, ...vertical }}
     >
       <span>

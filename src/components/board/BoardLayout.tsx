@@ -109,7 +109,7 @@ export function BoardLayout({
       onClick={() => (which === "board" ? showBoardTab() : setTab("chat"))}
       className={`relative min-h-11 rounded-[10px] text-[15px] transition-colors ${
         tab === which
-          ? "bg-[var(--surface)] font-semibold text-[var(--text-primary)] shadow-[0_1px_2px_rgba(0,0,0,0.2)]"
+          ? "bg-[var(--tab-selected)] font-semibold text-[var(--text-primary)] shadow-[0_1px_2px_rgba(0,0,0,0.2)]"
           : "text-[var(--text-primary)] hover:bg-[var(--surface-tertiary)]"
       }`}
     >
@@ -134,7 +134,7 @@ export function BoardLayout({
         <div
           role="group"
           aria-label="Bytt mellom samtale og tavle"
-          className="tavle-bytt mx-3 mb-2 grid grid-cols-2 gap-1 rounded-[14px] bg-[var(--surface-secondary)] p-1"
+          className="tavle-bytt mx-3 mb-2 grid grid-cols-2 gap-1 rounded-[14px] bg-[var(--tabs-bg)] p-1 ring-1 ring-inset ring-[var(--tabs-edge)]"
         >
           {board && tabButton("chat", "Samtale")}
           {board && tabButton("board", "Tavle")}

@@ -44,7 +44,7 @@ function PointDot({ className = "" }: { className?: string }) {
   return (
     <span
       aria-hidden="true"
-      className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-sm font-semibold text-white ${className}`}
+      className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-sm font-semibold text-[var(--on-accent)] ${className}`}
     >
       1
     </span>
@@ -85,7 +85,7 @@ function Status({ line }: { line: BoardLine }) {
     );
   }
   if (status === "din_tur")
-    return <span className="rounded-lg bg-[var(--accent-light)] px-2.5 py-1 text-sm font-semibold text-[var(--accent-hover)]">Din tur</span>;
+    return <span className="rounded-lg bg-[var(--accent-light)] px-2.5 py-1 text-sm font-semibold text-[var(--accent-text)]">Din tur</span>;
   return null;
 }
 
@@ -118,7 +118,7 @@ function Gap({ board, line, onSubmit }: { board: string; line: number; onSubmit:
         <button
           type="button"
           onClick={send}
-          className="min-h-11 rounded-full bg-[var(--accent)] px-3.5 text-sm font-medium text-white hover:bg-[var(--accent-hover)]"
+          className="min-h-11 rounded-full bg-[var(--accent)] px-3.5 text-sm font-medium text-[var(--on-accent)] hover:bg-[var(--accent-hover)]"
         >
           Send
         </button>
@@ -284,8 +284,8 @@ export function BoardView({
         {dot && (
           <g>
             <circle cx={plot.sx(dot.x)} cy={plot.sy(dot.y)} r={17} fill="none" stroke="var(--accent)" strokeWidth={3} />
-            <circle cx={plot.sx(dot.x)} cy={plot.sy(dot.y)} r={13} fill="var(--accent)" stroke="var(--surface)" strokeWidth={3} />
-            <text x={plot.sx(dot.x)} y={plot.sy(dot.y) + 5} textAnchor="middle" fontSize={14} fontWeight={600} fill="#fff">
+            <circle cx={plot.sx(dot.x)} cy={plot.sy(dot.y)} r={13} fill="var(--accent)" stroke="var(--board-bg)" strokeWidth={3} />
+            <text x={plot.sx(dot.x)} y={plot.sy(dot.y) + 5} textAnchor="middle" fontSize={14} fontWeight={600} fill="var(--on-accent)">
               1
             </text>
           </g>
@@ -372,7 +372,7 @@ export function BoardView({
                   onClick={(e) => pointAt(whole, e.currentTarget)}
                   className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border text-[15px] transition-colors ${
                     here && !pieceHit
-                      ? "border-[var(--accent)] bg-[var(--accent)] font-semibold text-white shadow-[0_0_0_3px_var(--surface),0_0_0_6px_var(--accent)]"
+                      ? "border-[var(--accent)] bg-[var(--accent)] font-semibold text-[var(--on-accent)] shadow-[0_0_0_3px_var(--board-bg),0_0_0_6px_var(--accent)]"
                       : "border-[var(--border-hover)] bg-[var(--surface)] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
                   }`}
                 >
@@ -431,7 +431,7 @@ export function BoardView({
           role="dialog"
           aria-label="Hva lurer du på her?"
           {...{ [KEEPS_FOCUS]: "" }}
-          className="absolute z-20 flex flex-col gap-2 rounded-2xl border border-[var(--border-hover)] bg-[var(--surface)] p-3 text-[15px] leading-snug shadow-[0_8px_24px_rgba(0,0,0,0.16)]"
+          className="absolute z-20 flex flex-col gap-2 rounded-2xl border border-[var(--border-hover)] bg-[var(--surface-raised)] p-3 text-[15px] leading-snug shadow-[0_8px_24px_rgba(0,0,0,0.16)]"
           style={{ left: open.left, top: open.top, width: POPOVER_WIDTH }}
           onClick={(e) => e.stopPropagation()}
         >
