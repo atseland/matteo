@@ -136,7 +136,6 @@
   align-items: center;
   gap: 0.5rem;
   padding: 0.5rem 0;
-  background: var(--background, var(--surface));
 }
 .tavla2-valg { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .tavla2-knapp {

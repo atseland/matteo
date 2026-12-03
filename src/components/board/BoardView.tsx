@@ -394,7 +394,7 @@ export function BoardView({
                 <span className="tavle-uttrykk inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-1 gap-y-1">
                   {pieces.map((piece, j) => {
                     if (piece.kind === "gap") {
-                      if (readOnly) return <BoardMath key={j} latex="\\square" />;
+                      if (readOnly) return <BoardMath key={j} latex={"\\square"} />;
                       return (
                         <Gap
                           key={j}

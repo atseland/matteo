@@ -359,7 +359,8 @@ describe("an old board read under the board v2", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.queryByText("Din tur")).toBeNull();
     expect(screen.queryByRole("button", { name: /Pek på linje/ })).toBeNull();
-    // The lines are all there, the gap as a box.
+    // The lines are all there, the gap as a box (drawn, not spelt out).
     expect(document.querySelectorAll(".katex").length).toBeGreaterThanOrEqual(board.lines.length);
+    expect([...document.querySelectorAll(".katex-html")].map((e) => e.textContent).join(" ")).not.toContain("square");
   });
 });

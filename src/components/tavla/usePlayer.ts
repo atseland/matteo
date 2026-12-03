@@ -313,7 +313,7 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
           continue;
         }
         if (stopsBefore(step) && !fast.current.signal.aborted) {
-          update({ paused: true, announce: `Tavla venter. Trykk «Neste» for neste delmål: ${step.overskrift}.` });
+          update({ paused: true, pending: pendingNow(), announce: `Tavla venter. Trykk «Neste» for neste delmål: ${step.overskrift}.` });
           await new Promise<void>((resolve) => (proceed.current = resolve));
           proceed.current = null;
           update({ paused: false, announce: "" });

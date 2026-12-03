@@ -3,7 +3,7 @@
 import { useTutorName } from "@/lib/client/tutor-name";
 import Image from "next/image";
 import { useContext, useId, useMemo, useRef, useState } from "react";
-import { BoardTex } from "@/components/canvas/BoardTex";
+import { BoardSentence, BoardTex } from "@/components/canvas/BoardTex";
 import { PhraseText } from "@/components/canvas/pointing";
 import { gapPreview } from "@/components/canvas/gap-preview";
 import { stepsOf, TavlaChatContext, type TavlaChat } from "@/components/tavla/chat";
@@ -51,7 +51,8 @@ export function MessageBubble({ message }: { message: ChatUIMessage }) {
           ) : text && (
             <p className="whitespace-pre-wrap text-[var(--text-primary)]">
               <span className="sr-only">Du: </span>
-              {text}
+              {/* Beside the board v2 an answer button's $…$ (what the student pressed) is typeset, as it was shown. */}
+              {tavla ? <BoardSentence text={text} /> : text}
             </p>
           )}
         </div>

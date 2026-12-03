@@ -3,6 +3,7 @@
 import { useCallback, useContext, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Canvas, type GraphField } from "@/components/canvas";
+import { BoardSentence } from "@/components/canvas/BoardTex";
 import { useReadingReview } from "./useReadingReview";
 import { gapPreview } from "@/components/canvas/gap-preview";
 import { Pointing, type PointSelection } from "@/components/canvas/pointing";
@@ -133,7 +134,8 @@ export function TavlaBoard({
                   disabled={busy || picked !== null}
                   onClick={() => onChoose(option, snap.valg!.version)}
                 >
-                  {option}
+                  {/* As the tutor writes it: words, and maths in $…$ typeset. */}
+                  <BoardSentence text={option} />
                 </button>
               ))}
             </div>
