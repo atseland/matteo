@@ -41,6 +41,11 @@ export const TavleCase = z.strictObject({
   history: z.array(z.strictObject({ role: z.enum(["user", "assistant"]), content: z.string() })).default([]),
   forventer: Expectation.default({ tavle: true }),
   good: z.string().min(1),
+  /**
+   * After the answer, the student answers every open gap right (with the fasit) and presses «Prøv en lignende»: the
+   * tutor's closing turn, code's offer, the time to the new board and the tutor's turn on the new task are measured.
+   */
+  øving: z.boolean().default(false),
 });
 export type TavleCase = z.infer<typeof TavleCase>;
 
@@ -169,7 +174,45 @@ export type RunRecord = {
   checks: Record<string, boolean>;
   /** A fixed code only (routes.ts): a provider's error text is never stored. */
   failure?: FailureCode;
+  /** A case with `øving`: the turns after the answer (see PracticeRecord). */
+  practice?: PracticeRecord;
 };
+
+/** One tutor turn after the first answer: what the chat said, the steps, and its times (ms from the turn's start). */
+export type FollowUpTurn = { chat: string[]; steps: StepRecord[]; refused: string[]; ms: { firstText?: number; done: number } };
+
+/**
+ * The practice flow after a case's answer: the student answers the open gaps right, the tutor closes the task (one
+ * short sentence, no steps, no buttons), code offers a task like it, the student presses «Prøv en lignende», code puts
+ * the new task on the board (`msToBoard`), and the tutor says a sentence or two about it (no steps, no solving).
+ */
+export type PracticeRecord = {
+  /** How many gaps the student answered right; `closed`: the last open gap closed the task. */
+  gapsAnswered: number;
+  closed: boolean;
+  closing?: FollowUpTurn;
+  /** The template code found on the board, or null (no offer). */
+  offer: string | null;
+  /** The new task as the board shows it, or why code couldn't make one. */
+  task?: string;
+  refusal?: string;
+  /** From the press until the new board was ready (code and the CAS, no model). */
+  msToBoard?: number;
+  /** The tutor's turn on the new task, and whether its chat gave the gap's answer away (the CAS's leak check). */
+  after?: FollowUpTurn & { leaks: boolean };
+};
+
+/** The checks of the practice flow: what code can decide about each turn. */
+export function practiceChecks(p: PracticeRecord): Record<string, boolean> {
+  const quiet = (t?: FollowUpTurn) => Boolean(t) && !t!.steps.some((s) => s.accepted) && !t!.steps.some((s) => s.valg);
+  return {
+    øving_lukket: p.closed,
+    øving_avslutning: quiet(p.closing) && (p.closing?.chat.length ?? 0) <= 2,
+    øving_tilbud: p.offer !== null,
+    øving_ny_tavle: Boolean(p.task),
+    øving_etter: quiet(p.after) && p.after?.leaks === false,
+  };
+}
 
 /**
  * The newest run per configuration and case (the last in the file), failed or not: the judge and the report both use
@@ -361,5 +404,13 @@ export function transcript(r: RunRecord, options: { raw?: boolean } = {}): strin
   if (r.refused.length) lines.push("", `Avvist av koden (${r.refused.join(", ")}): ${r.reasons.join(" | ")}`);
   lines.push("", "Tavla etter svaret (koden har sjekket ✓ med CAS):", r.board);
   if (options.raw) lines.push("", "Modellens råtekst:", ...r.raw.map((m, i) => `--- melding ${i + 1}\n${m}`));
+  const p = r.practice;
+  if (p) {
+    lines.push("", `Øving: ${p.gapsAnswered} luke(r) besvart riktig${p.closed ? ", oppgaven lukket" : ""}; tilbud: ${p.offer ?? "ingen"}`);
+    if (p.closing) lines.push("Avslutningen:", ...p.closing.chat.map((s) => `> ${s}`), ...(p.closing.steps.some((s) => s.accepted) ? ["(skrev tavlesteg)"] : []));
+    if (p.task) lines.push(`«Prøv en lignende» → ny tavle etter ${p.msToBoard} ms: ${p.task}`);
+    if (p.refusal) lines.push(`«Prøv en lignende» → ingen ny oppgave: ${p.refusal}`);
+    if (p.after) lines.push("Etter den nye oppgaven:", ...p.after.chat.map((s) => `> ${s}`), ...(p.after.steps.some((s) => s.accepted) ? ["(skrev tavlesteg)"] : []), ...(p.after.leaks ? ["(røpet svaret)"] : []));
+  }
   return lines.join("\n");
 }

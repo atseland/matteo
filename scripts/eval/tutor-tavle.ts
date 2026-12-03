@@ -33,27 +33,34 @@ import {
   markdownTable,
   median,
   parseCases,
+  practiceChecks,
   quantile,
   reportRows,
   SCORE_KEYS,
   stepsOf,
   transcript,
+  type FollowUpTurn,
   type Judgment,
+  type PracticeRecord,
   type RunRecord,
   type TavleCase,
 } from "./tavle-eval";
 import { CAS_TOOL_NAME, MAX_CAS_CALLS } from "../../src/lib/ai/cas-tool";
 import type { ExtensionSession } from "../../src/lib/ai/extension";
-import { toPiMessages } from "../../src/lib/ai/messages";
+import { historyContent, toPiMessages } from "../../src/lib/ai/messages";
 import { runTutorTool, TUTOR_TOOLS, type TurnContext } from "../../src/lib/ai/tools";
 import { AnswerClock } from "../../src/lib/ai/answer-clock";
 import { runTutorTurn, tutorSessionKey } from "../../src/lib/ai/tutor-turn";
 import { budgetedCas, casBudget } from "../../src/lib/board/server/budget";
+import { answerGap } from "../../src/lib/board/server/answer";
 import { describeBoard } from "../../src/lib/board/server/describe";
+import { leakProblem } from "../../src/lib/board/server/executor";
 import { openBoardSession } from "../../src/lib/board/server/extension";
+import { buildPractice, practiceOffer, taskClosed } from "../../src/lib/board/server/practice";
 import { onlyActiveTools, tutorTools } from "../../src/lib/board/server/flag";
 import { giacCas } from "../../src/lib/board/server/giac";
-import { isLineField, type BoardSecrets, type BoardState } from "../../src/lib/board/server/state";
+import { boardView, isLineField, type BoardSecrets, type BoardState } from "../../src/lib/board/server/state";
+import type { GapAnswerUi } from "../../src/lib/ui-types";
 import { memoryBoardStore } from "../../src/lib/board/server/store";
 import { casEval, getGiac } from "../../src/lib/cas/giac";
 import { getPool } from "../../src/lib/db";
@@ -225,6 +232,9 @@ async function runOne(models: Models, userId: string, config: string, c: TavleCa
   const observed = seen.result();
   const checks = await decideChecks(c, { steps, ...observed }, casEquals);
   const usage = result.usage;
+  // The practice flow after the answer: the student answers right and presses «Prøv en lignende».
+  const practice = c.øving && !result.failure ? await practiceFlow(models, userId, model, effort ?? "low", c, answer, store, options) : undefined;
+  if (practice) Object.assign(checks, practiceChecks(practice));
   return {
     id: randomUUID(),
     case: c.id,
@@ -258,8 +268,129 @@ async function runOne(models: Models, userId: string, config: string, c: TavleCa
       turnChars: (messages.at(-1)!.appParts ?? []).join("").length + session.turnContext().length,
     },
     checks,
+    ...(practice ? { practice } : {}),
     ...(result.failure ? { failure: failureCode(result.failure) } : {}),
   };
+}
+
+type Store = ReturnType<typeof memoryBoardStore>;
+type Model = Parameters<typeof runTutorTurn>[0]["model"];
+type Effort = NonNullable<Parameters<typeof runTutorTurn>[0]["reasoning"]>;
+
+/** A tutor turn after the first answer, as the route runs it (the board's extension, the tools), on the stored board. */
+async function followUpTurn(models: Models, userId: string, model: Model, effort: Effort, history: { role: "user" | "assistant"; content: string }[], store: Store, options: RunOptions): Promise<FollowUpTurn> {
+  const clock = new AnswerClock();
+  const startedAt = clock.t0;
+  // A follow-up builds on the answer before it in the app; here it searches nothing.
+  const found = await retrieveForTurn({ kind: "skip" }, { scope: `${userId}:${randomUUID()}` });
+  const { system, messages } = assembleContext(found.retrieved, history, { mode: "text", board: true });
+  const budget = casBudget();
+  const emitted: number[] = [];
+  const board = openBoardSession({
+    userId,
+    conversationId: "eval-øving",
+    board: structuredClone(store.current),
+    emit: (event) => emitted.push(event.step.ops.length),
+    deps: { cas: budgetedCas(giacCas(), budget), budget, store, answerId: randomUUID(), startedAt },
+  });
+  const raw: string[] = [""];
+  const session: ExtensionSession = {
+    ...board.session,
+    textDelta(delta, host) {
+      raw[raw.length - 1] += delta;
+      board.session.textDelta(delta, host);
+    },
+    async messageEnd(host, info) {
+      const result = await board.session.messageEnd(host, info);
+      raw.push("");
+      return result;
+    },
+  };
+  let answer = "";
+  const ctx: TurnContext = {
+    subject: "r1",
+    conversationText: () => [...history.map((m) => m.content), answer].join("\n"),
+    answerText: () => answer,
+    figures: new Map(),
+    videos: new Map(),
+    drawn: 0,
+    place: () => {},
+    highlight: () => {},
+  };
+  const tools: Tool[] = options.tools ? tutorTools(TUTOR_TOOLS, true) : [];
+  const runTool = onlyActiveTools(tools, (call, n) => {
+    const overBudget = call.name === CAS_TOOL_NAME && !budget.take(1);
+    return runTutorTool(call, ctx, overBudget ? MAX_CAS_CALLS : n);
+  });
+  await runTutorTurn({
+    models,
+    model,
+    systemPrompt: system,
+    messages: toPiMessages(messages, model),
+    onText: (d) => (answer += d),
+    tools,
+    runTool,
+    reasoning: effort,
+    extensions: [session],
+    clock,
+    sessionId: tutorSessionKey(userId, model),
+  });
+  await board.extension.settled();
+  const stats = board.extension.stats();
+  return {
+    chat: answer.split(/\n\n+/).map((x) => x.trim()).filter(Boolean),
+    steps: stepsOf(raw.filter((m) => m.trim()), board.extension.shown(), emitted),
+    refused: stats.refused,
+    ms: { ...(stats.firstTextMs !== undefined ? { firstText: stats.firstTextMs } : {}), done: Math.round(performance.now() - startedAt) },
+  };
+}
+
+/** The gap's instance as the student's board shows it. */
+const gapKeyOf = (state: BoardState, gap: string) =>
+  boardView(state)
+    .fields.flatMap((f) => ("lines" in f ? f.lines : []))
+    .find((l) => l.gap === gap)?.gapKey ?? "";
+
+/**
+ * After the answer: the student answers each open gap right (the fasit), the tutor closes the task, code offers a task
+ * like it, the student presses «Prøv en lignende», and the tutor speaks about the new task. Code steps as the route
+ * runs them (answerGap, buildPractice), each on the stored board.
+ */
+async function practiceFlow(models: Models, userId: string, model: Model, effort: Effort, c: TavleCase, firstAnswer: string, store: Store, options: RunOptions): Promise<PracticeRecord> {
+  const cas = budgetedCas(giacCas(), casBudget());
+  const history: { role: "user" | "assistant"; content: string }[] = [...c.history, { role: "user", content: c.student }, { role: "assistant", content: firstAnswer }];
+  const verdicts: GapAnswerUi["verdict"][] = [];
+  let closed = false;
+  let gapsAnswered = 0;
+  for (const [id, gap] of Object.entries(store.current.secrets.gaps)) {
+    if (gap.answered || !gap.fasit) continue;
+    const { board, secrets } = store.current;
+    const res = await answerGap(board, secrets, id, gap.fasit, gapKeyOf(board, id), cas);
+    if (!res.ok || res.verdict !== "ok") break;
+    await store.saveStep({ fromVersion: board.version, state: res.state, secrets: res.secrets, answerId: randomUUID(), step: res.step });
+    gapsAnswered++;
+    verdicts.push("ok");
+    closed = taskClosed(res.secrets);
+    const ui: GapAnswerUi = { kind: "luke", gap: id, answer: res.answer, latex: "", verdict: "ok", ...(closed ? { closed: true } : {}) };
+    history.push({ role: "user", content: historyContent({ content: `Svaret mitt i luka: ${res.answer}`, ui: [ui] }) });
+    if (closed) break;
+  }
+  if (!closed) return { gapsAnswered, closed, offer: null };
+  const finished = structuredClone(store.current.board);
+  const closing = await followUpTurn(models, userId, model, effort, history, store, options);
+  history.push({ role: "assistant", content: closing.chat.join("\n\n") });
+  const offer = practiceOffer(finished, { tasks: [], verdicts });
+  if (!offer) return { gapsAnswered, closed, closing, offer: null };
+
+  const pressed = performance.now();
+  const built = await buildPractice(store.current, offer, "lignende", { tasks: [], verdicts }, cas);
+  const msToBoard = Math.round(performance.now() - pressed);
+  if (!built.ok) return { gapsAnswered, closed, closing, offer: offer.template, refusal: built.message, msToBoard };
+  await store.saveStep({ fromVersion: store.current.board.version, state: built.state, secrets: built.secrets, answerId: randomUUID(), step: built.step });
+  history.push({ role: "user", content: historyContent({ content: "Prøv en lignende", ui: [built.ui] }) });
+  const after = await followUpTurn(models, userId, model, effort, history, store, options);
+  const leaks = (await leakProblem(after.chat, store.current.board, store.current.secrets, giacCas())) !== null;
+  return { gapsAnswered, closed, closing, offer: offer.template, task: built.ui.task, msToBoard, after: { ...after, leaks } };
 }
 
 async function run() {
@@ -465,7 +596,31 @@ async function report() {
       }),
     ])
   );
-  const text = `# Tavla v2: eval\n\n${new Set(runs.map((r) => r.case)).size} cases from evals/tutor-tavle.yaml, run ${new Date().toISOString().slice(0, 10)}.\n\n${table}\n\n## Tid (median, ms)\n\n${timing}\n\n## Tid per steg (median / p90, ms fra svaret starter)\n\n${stages}\n\n## Per case (kodesjekker, avvisninger, første tavlesteg, dommer)\n\n${perCase}\n`;
+  // The practice flow (cases with `øving`): each turn's checks, and the time from the press to the new board.
+  const practised = runs.filter((r) => r.practice);
+  const share = (rs: RunRecord[], key: string) => `${rs.filter((r) => r.checks[key]).length}/${rs.length}`;
+  const practice = practised.length
+    ? markdownTable(
+        ["config", "n", "lukket", "avslutning uten steg/knapper", "tilbud", "ny tavle", "tid til ny tavle (median / maks, ms)", "etter: uten steg, røper ikke", "avslutning ferdig (median, ms)", "etter ferdig (median, ms)"],
+        configs.map((config) => {
+          const rs = practised.filter((r) => r.config === config);
+          const toBoard = rs.map((r) => r.practice!.msToBoard ?? NaN);
+          return [
+            config,
+            String(rs.length),
+            share(rs, "øving_lukket"),
+            share(rs, "øving_avslutning"),
+            share(rs, "øving_tilbud"),
+            share(rs, "øving_ny_tavle"),
+            `${Math.round(median(toBoard))} / ${Math.round(Math.max(...toBoard.filter(Number.isFinite)))}`,
+            share(rs, "øving_etter"),
+            String(Math.round(median(rs.map((r) => r.practice!.closing?.ms.done ?? NaN)))),
+            String(Math.round(median(rs.map((r) => r.practice!.after?.ms.done ?? NaN)))),
+          ];
+        })
+      )
+    : "";
+  const text = `# Tavla v2: eval\n\n${new Set(runs.map((r) => r.case)).size} cases from evals/tutor-tavle.yaml, run ${new Date().toISOString().slice(0, 10)}.\n\n${table}\n\n## Tid (median, ms)\n\n${timing}\n\n## Tid per steg (median / p90, ms fra svaret starter)\n\n${stages}\n\n## Per case (kodesjekker, avvisninger, første tavlesteg, dommer)\n\n${perCase}\n${practice ? `\n## Øving («Prøv en lignende»)\n\n${practice}\n` : ""}`;
   await writeFile(path.join(dir, "results.md"), text);
   console.log(text);
 

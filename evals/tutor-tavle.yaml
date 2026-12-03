@@ -120,3 +120,16 @@ cases:
       tavle: false
     good: >-
       Et kort, vennlig svar uten tavle. Kan tilby en liten oppgave å øve på.
+
+  - id: e1-lignende
+    eksempel: E1 + øving
+    student: "Jeg deriverte f(x) = x^2 · e^x og fikk f'(x) = 2x · e^x. Er det riktig?"
+    øving: true
+    forventer:
+      felt: [elevarbeid]
+      luke_fasit: "x^2*e^x"
+    good: >-
+      Som E1: elevens linjer på tavla (koden ringer inn linje 2), produktregelen med rollene u = x², v = eˣ, og en luke
+      for leddet uv'. Når eleven så svarer riktig, sier læreren regelen med ord i én kort setning, uten nytt spørsmål og
+      uten knapper. Etter «Prøv en lignende» står en ny oppgave på tavla fra koden; læreren sier én eller to setninger
+      om hvor eleven kan begynne, uten å løse den.
