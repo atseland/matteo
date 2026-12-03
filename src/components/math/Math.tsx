@@ -5,14 +5,20 @@ import { curveEquation, curveName } from "@/lib/graph-data";
 import { casToLatex } from "@/lib/math/cas-latex";
 import { renderMath } from "@/lib/math/katex";
 import { splitMath } from "@/lib/math/math-text";
+import { ScrollEdges } from "./ScrollEdges";
 
 /**
  * A formula drawn by KaTeX with the shared configuration (src/lib/math/katex.ts), while React renders. KaTeX escapes
- * the LaTeX it renders; the HTML is markup KaTeX produced, and its MathML is what a screen reader reads.
+ * the LaTeX it renders; the HTML is markup KaTeX produced, and its MathML is what a screen reader reads. The formula
+ * is never wider than its place: a wider one scrolls (so don't put it in a button).
  */
 export function InlineMath({ latex, display = false, className }: { latex: string; display?: boolean; className?: string }) {
   const html = useMemo(() => renderMath(latex, { displayMode: display }), [latex, display]);
-  return <span className={className} dangerouslySetInnerHTML={{ __html: html }} />;
+  return (
+    <span className={`matte${display ? " matte-display" : ""}${className ? ` ${className}` : ""}`}>
+      <ScrollEdges html={html} label="Bred formel, rull sidelengs" />
+    </span>
+  );
 }
 
 /** Text with `$…$` formulas in it, the formulas typeset and the rest left as it is. */

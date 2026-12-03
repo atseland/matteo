@@ -2,13 +2,9 @@
 
 import {
   createContext,
-  useCallback,
   useContext,
-  useEffect,
   useId,
   useMemo,
-  useRef,
-  useState,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
@@ -16,6 +12,7 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import "katex/dist/katex.min.css";
+import { ScrollEdges } from "@/components/math/ScrollEdges";
 import { renderMath } from "@/lib/math/katex";
 import { isAllowedVideoUrl } from "@/lib/video-hosts";
 import { formulaKey, MARKER, type Figure, type Video } from "@/lib/ui-types";
@@ -189,31 +186,6 @@ function Formula({ latex, display }: { latex: string; display: boolean }) {
           <span className="formel-hint-text">Spør om denne</span>
         </span>
       )}
-    </span>
-  );
-}
-
-/** A wide formula scrolls sideways; a soft shadow at an edge says there is more that way. */
-function ScrollEdges({ html }: { html: string }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const [edges, setEdges] = useState({ left: false, right: false });
-  const measure = useCallback(() => {
-    const el = ref.current;
-    if (!el) return;
-    const left = el.scrollLeft > 1;
-    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
-    setEdges((e) => (e.left === left && e.right === right ? e : { left, right }));
-  }, []);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [measure, html]);
-  return (
-    <span className="formel-scroll-wrap" data-more-left={edges.left || undefined} data-more-right={edges.right || undefined}>
-      <span ref={ref} className="formel-scroll" onScroll={measure} dangerouslySetInnerHTML={{ __html: html }} />
     </span>
   );
 }

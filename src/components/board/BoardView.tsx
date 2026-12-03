@@ -319,8 +319,8 @@ export function BoardView({
         <div className="tavle-graf w-full self-center">
           <ul className="m-0 mb-1 flex list-none flex-wrap gap-x-5 gap-y-1 p-0 text-[17px]">
             {board.graph.curves.map((c, i) => (
-              <li key={c.label} className="flex items-center gap-2">
-                <svg aria-hidden="true" width="28" height="6" viewBox="0 0 28 6">
+              <li key={c.label} className="flex min-w-0 max-w-full items-center gap-2">
+                <svg aria-hidden="true" width="28" height="6" viewBox="0 0 28 6" className="shrink-0">
                   <path d="M0 3h28" stroke={COLORS[i % COLORS.length]} strokeDasharray={DASHES[i % DASHES.length]} strokeWidth="3" />
                 </svg>
                 <CurveEquation label={c.label} expression={c.expression} />

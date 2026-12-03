@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, type KeyboardEvent } from "react";
-import { MathText } from "@/components/math/Math";
+import { CurveEquation, MathText } from "@/components/math/Math";
 import { curveName, describeGraph, fmtNumber, valueTable } from "@/lib/graph-data";
 import type { Figure } from "@/lib/ui-types";
 import { COLORS } from "./GraphDrawing";
@@ -131,7 +131,9 @@ export function GraphDescription({ figure, more }: { figure: Figure; more?: stri
     <div className="flex max-w-[64ch] flex-col gap-2 px-1 py-1 leading-relaxed">
       {[...describeGraph(figure), ...(more ? [more] : [])].map((sentence, i) => (
         <p key={i} className="m-0">
-          <MathText text={sentence} />
+          {[sentence].flat().map((part, j) =>
+            typeof part === "string" ? <MathText key={j} text={part} /> : <CurveEquation key={j} {...part} />
+          )}
         </p>
       ))}
     </div>

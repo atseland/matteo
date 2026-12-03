@@ -48,12 +48,6 @@ export function curveEquation(label: string, expression: string): string | null 
   return name && body ? `${name} = ${body}` : null;
 }
 
-/** «f(x) = …» in a sentence: `$…$` math when it can be printed, otherwise readable text. */
-export function curveEquationText(label: string, expression: string): string {
-  const latex = curveEquation(label, expression);
-  return latex ? `$${latex}$` : `${curveName(label)} = ${prettyExpression(expression)}`;
-}
-
 type Shape = Pick<Figure, "x" | "points" | "lines">;
 
 /**
@@ -244,16 +238,24 @@ function shapeSentence(figure: Figure, name: string, segments: [number, number][
   return `${name} ${list(stretches.map((r) => `${verb(r.direction)} fra ${at(r.from)} til ${at(r.to)}`))}.`;
 }
 
+/** A piece of a sentence about a graph: text, or a curve to be written as its equation, as in the legend. */
+export type DescriptionPart = string | { label: string; expression: string };
+export type Sentence = string | DescriptionPart[];
+
 /** The graph in words, one sentence or short group of sentences per item. */
-export function describeGraph(figure: Figure): string[] {
-  // The equations as `$…$` math (src/lib/math/math-text.ts), drawn by KaTeX where the sentences are shown.
-  const names = figure.curves.map((c) => curveEquationText(c.label, c.expression));
-  const many = figure.curves.length > 1;
-  const out = [
-    `Grafen viser ${many ? list(names) : (names[0] ?? "ingen funksjon")}, for x fra ${fmtNumber(figure.x[0])} til ${fmtNumber(figure.x[1])}. ` +
-      // The y-range is usually chosen from the curve, with odd ends nobody needs to hear exactly.
-      `y-aksen går fra ${about(figure.y[0])} til ${about(figure.y[1])}.`,
+export function describeGraph(figure: Figure): Sentence[] {
+  const curves: DescriptionPart[] = figure.curves.map(({ label, expression }) => ({ label, expression }));
+  const named = curves.flatMap((c, i) => (i === 0 ? [c] : [i === curves.length - 1 ? " og " : ", ", c]));
+  const out: Sentence[] = [
+    [
+      "Grafen viser ",
+      ...(named.length ? named : ["ingen funksjon"]),
+      `, for x fra ${fmtNumber(figure.x[0])} til ${fmtNumber(figure.x[1])}. ` +
+        // The y-range is usually chosen from the curve, with odd ends nobody needs to hear exactly.
+        `y-aksen går fra ${about(figure.y[0])} til ${about(figure.y[1])}.`,
+    ],
   ];
+  const many = figure.curves.length > 1;
   figure.curves.forEach((c, i) => {
     const name = `Kurven ${c.label}${many ? ` (${STROKES[i % STROKES.length]})` : ""}`;
     out.push(shapeSentence(figure, name, c.segments));

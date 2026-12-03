@@ -366,7 +366,7 @@
 /* Fractions are full size in running text too (\dfrac, src/lib/math/katex.ts). A line with one gets room above and
    below, so it doesn't touch the lines around it; the room goes on KaTeX's unbreakable groups, which are inline
    blocks, so the line box grows and a long formula still wraps between them. */
-.katex:not(.katex-display .katex) .base:has(.mfrac) {
+.katex:not(.katex-display .katex) .katex-base:has(.mfrac) {
   margin-block: 0.3em;
 }
 
@@ -414,6 +414,25 @@
 .formel-scroll-wrap[data-more-left]::before,
 .formel-scroll-wrap[data-more-right]::after {
   opacity: 1;
+}
+/* A formula in a legend, a title or a sentence (src/components/math/Math.tsx): as wide as itself, never wider than its
+   place. The column's zero minimum keeps a wide one from widening the page; it scrolls instead. */
+.matte {
+  display: inline-grid;
+  grid-template-columns: minmax(0, max-content);
+  max-width: 100%;
+  min-width: 0;
+}
+.matte-display {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.matte .formel-scroll {
+  position: relative;
+  padding-block: 0.15em;
+}
+.matte .formel-scroll:focus-visible {
+  outline-offset: -2px;
 }
 
 /* ── Prose Refinements ──────────────────────────────────── */
