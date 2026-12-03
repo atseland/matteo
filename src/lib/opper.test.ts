@@ -1,0 +1,33 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { describeOpperError, embed, OpperError } from "./opper";
+
+describe("Opper errors", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps the status and a short code, not the response text, which can echo what a student wrote", async () => {
+    vi.stubEnv("OPPER_API_KEY", "op-secret");
+    const body = JSON.stringify({ error: { code: "invalid_input", message: "Input 'Hjelp meg med oppgave 3, passord hunter2' is bad" } });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(body, { status: 400 })));
+    const error = await embed("m", ["hemmelig elevtekst"]).catch((e) => e);
+    expect(error).toBeInstanceOf(OpperError);
+    expect(error.status).toBe(400);
+    expect(error.message).toBe("Opper request failed with status 400 (invalid_input)");
+    expect(describeOpperError(error)).toBe("OpperError status=400 code=invalid_input");
+    expect(JSON.stringify([error.message, describeOpperError(error)])).not.toMatch(/hunter2|elevtekst|op-secret/);
+  });
+
+  it("drops an error code that isn't a short identifier", async () => {
+    vi.stubEnv("OPPER_API_KEY", "op-secret");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ code: "a long sentence with a student's text" }), { status: 422 })));
+    const error = await embed("m", ["x"]).catch((e) => e);
+    expect(describeOpperError(error)).toBe("OpperError status=422");
+  });
+
+  it("describes other errors by their type only", () => {
+    expect(describeOpperError(new TypeError("fetch failed: https://api.opper.ai?key=op-secret"))).toBe("TypeError");
+    expect(describeOpperError("text")).toBe("string");
+  });
+});

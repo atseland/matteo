@@ -12,9 +12,32 @@ const RETRIES = 4;
 export class OpperError extends Error {
   constructor(
     message: string,
-    readonly status?: number
+    readonly status?: number,
+    readonly code?: string
   ) {
     super(message);
+  }
+}
+
+/**
+ * A short, safe description of a failed call for the log: what kind of error, the HTTP status, Opper's error code.
+ * Never the response text or the request, which can hold what a student wrote or a key.
+ */
+export function describeOpperError(error: unknown): string {
+  if (error instanceof OpperError) {
+    return `OpperError status=${error.status ?? "none"}${error.code ? ` code=${error.code}` : ""}`;
+  }
+  return error instanceof Error ? error.name : typeof error;
+}
+
+/** The error code from a JSON error body, if it is a short identifier; anything else is dropped. */
+function errorCode(text: string): string | undefined {
+  try {
+    const body = JSON.parse(text) as { error?: { code?: unknown; type?: unknown }; code?: unknown };
+    const code = body.error?.code ?? body.error?.type ?? body.code;
+    return typeof code === "string" && /^[\w.:-]{1,40}$/.test(code) ? code : undefined;
+  } catch {
+    return undefined;
   }
 }
 
@@ -45,8 +68,13 @@ async function post<T>(url: string, body: unknown, timeoutMs: number): Promise<T
         signal: AbortSignal.timeout(timeoutMs),
       });
       if (response.ok) return (await response.json()) as T;
-      const text = (await response.text()).slice(0, 300);
-      lastError = new OpperError(`Opper ${response.status}: ${text}`, response.status);
+      // The body isn't kept: it can echo the request. Only the status and a short error code are.
+      const code = errorCode((await response.text()).slice(0, 2000));
+      lastError = new OpperError(
+        `Opper request failed with status ${response.status}${code ? ` (${code})` : ""}`,
+        response.status,
+        code
+      );
       // Rate limits and server errors are worth another try; a bad request is not.
       if (response.status !== 429 && response.status < 500) throw lastError;
     } catch (error) {

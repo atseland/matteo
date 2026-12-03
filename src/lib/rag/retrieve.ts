@@ -12,7 +12,7 @@
  * about them, so the tutor can check the layer underneath when a student is stuck.
  */
 import { query } from "@/lib/db";
-import { embed, opperConfigured, rerank as rerankWith } from "@/lib/opper";
+import { describeOpperError, embed, opperConfigured, rerank as rerankWith } from "@/lib/opper";
 import { embeddingModel, RERANK_MODEL, type EmbeddingModel } from "./models";
 import { reciprocalRankFusion } from "./rerank";
 import { takeSupportCall } from "./support-budget";
@@ -286,7 +286,7 @@ export async function retrieve(
     try {
       [embedding] = await embed(model.id, [model.query(question)], 10_000);
     } catch (error) {
-      console.error("[retrieve] embedding failed, searching without it:", error);
+      console.error("[retrieve] embedding failed, searching without it:", describeOpperError(error));
     }
   }
 
@@ -313,7 +313,7 @@ export async function retrieve(
       const scores = await rerankWith(options.rerankModel ?? RERANK_MODEL, question, docs);
       ranked = scores.map((s) => ({ id: ranked[s.index].id, score: s.score }));
     } catch (error) {
-      console.error("[retrieve] reranking failed, keeping the fused order:", error);
+      console.error("[retrieve] reranking failed, keeping the fused order:", describeOpperError(error));
     }
   }
 
