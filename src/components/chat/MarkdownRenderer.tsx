@@ -12,11 +12,11 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import katex from "katex";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import "katex/dist/katex.min.css";
+import { renderMath } from "@/lib/math/katex";
 import { isAllowedVideoUrl } from "@/lib/video-hosts";
 import { formulaKey, MARKER, type Figure, type Video } from "@/lib/ui-types";
 import { BoardMention } from "@/components/board/BoardMention";
@@ -81,8 +81,6 @@ export function joinLines(latex: string): string {
   if (/\\begin\{/.test(latex) || !topLevel(latex, "\\\\")) return latex;
   return latex.replace(/(\\\\\s*)+$/, "").replace(/\\\\/g, "\\qquad ").replace(/&/g, "");
 }
-
-const KATEX_OPTIONS = { throwOnError: false, strict: "ignore" } as const;
 
 /** Anything in double brackets that isn't a marker the server placed: models sometimes imitate one ("[[g1]]"). */
 const STRAY_MARKER = /\[\[[\w:.-]{1,40}\]\]/g;
@@ -162,7 +160,7 @@ const asButton = (latex: string, ask: (latex: string) => void) => ({
 function Formula({ latex, display }: { latex: string; display: boolean }) {
   const ask = useContext(AskContext);
   const html = useMemo(
-    () => katex.renderToString(display ? stackLines(latex) : latex, { ...KATEX_OPTIONS, displayMode: display }),
+    () => renderMath(display ? stackLines(latex) : latex, { displayMode: display }),
     [latex, display]
   );
   // A lone number or letter ("$4$", "$x$") is not worth a stop in the tab order; anything more can be asked about.

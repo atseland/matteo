@@ -363,6 +363,13 @@
   font-size: 1.05em !important;
 }
 
+/* Fractions are full size in running text too (\dfrac, src/lib/math/katex.ts). A line with one gets room above and
+   below, so it doesn't touch the lines around it; the room goes on KaTeX's unbreakable groups, which are inline
+   blocks, so the line box grows and a long formula still wraps between them. */
+.katex:not(.katex-display .katex) .base:has(.mfrac) {
+  margin-block: 0.3em;
+}
+
 /* ── Formulas (src/components/chat/MarkdownRenderer.tsx) ──
    A display formula is a block with its own sideways scroll; a shadow at an edge says there is more that way. */
 .formel {

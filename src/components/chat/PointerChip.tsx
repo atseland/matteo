@@ -1,8 +1,8 @@
 "use client";
 
-import katex from "katex";
 import type { Pointer } from "@/lib/ui-types";
 import { lineText } from "@/lib/board";
+import { renderMath } from "@/lib/math/katex";
 import { boardGraphLabel } from "@/components/board/labels";
 import { pointLabel } from "./Graph";
 import { joinLines } from "./MarkdownRenderer";
@@ -14,7 +14,7 @@ export function PointerChip({ pointer, onClear }: { pointer: Pointer; onClear?: 
     <span
       className="overflow-x-auto"
       // KaTeX escapes the LaTeX it renders; the result is markup KaTeX produced, not model or user HTML.
-      dangerouslySetInnerHTML={{ __html: katex.renderToString(joinLines(latex), { throwOnError: false, strict: "ignore" }) }}
+      dangerouslySetInnerHTML={{ __html: renderMath(joinLines(latex)) }}
     />
   );
   const label =

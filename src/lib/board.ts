@@ -5,6 +5,7 @@
  * separately at its top-level arrows («u = x^2 \to u' = 2x»); a «din tur» line has its gap at \square.
  */
 import katex from "katex";
+import { katexOptions } from "@/lib/math/katex";
 import type { Board, BoardLine, BoardMark, Pointer } from "@/lib/ui-types";
 
 /** The class KaTeX gives the tutor's marker; styled in globals.css. */
@@ -39,7 +40,7 @@ export const BOARD_KATEX = {
 /** Whether KaTeX can draw this LaTeX without an error. */
 export function renders(latex: string): boolean {
   try {
-    katex.renderToString(latex, { ...BOARD_KATEX, throwOnError: true });
+    katex.renderToString(latex, katexOptions({ ...BOARD_KATEX, throwOnError: true }));
     return true;
   } catch {
     return false;
