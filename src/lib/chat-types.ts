@@ -52,6 +52,9 @@ export type ChatUIMessage = UIMessage<
 /** Longest message a student can send, checked in the input and on the server. */
 export const MAX_MESSAGE_LENGTH = 5000;
 
+/** A draft at least this long is sent ahead while the student types (board v2, /api/chat/prefetch). */
+export const MIN_DRAFT_LENGTH = 6;
+
 /**
  * A conversation as the chat page loads it (GET /api/conversations/[id]/messages): the newest messages, oldest first.
  * `?before=<message id>` returns the page of older ones.
