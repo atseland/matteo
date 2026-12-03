@@ -255,8 +255,7 @@ describe("practice after a finished task (board v2)", () => {
     done.focus();
     fireEvent.click(done);
     await waitFor(() => expect(screen.queryByRole("button", { name: "Ferdig" })).toBeNull());
-    expect(document.activeElement).not.toBe(document.body);
-    expect(document.activeElement?.closest(".tavla2-flate")).toBeTruthy();
+    await waitFor(() => expect(document.activeElement?.closest(".tavla2-flate")).toBeTruthy());
   });
 
   it("shows the answer buttons again when the server turns the student's message down", async () => {

@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EMPTY_VIEW } from "@/lib/board/stream";
 import { TavlaBoard, type PracticeControls } from "./TavlaBoard";
+import { TavlaLayout } from "./TavlaLayout";
 import type { Player, PlayerSnapshot } from "./usePlayer";
 
 afterEach(cleanup);
@@ -88,5 +89,53 @@ describe("the answer buttons", () => {
       <TavlaBoard player={player({ valg, played: 3 })} busy={false} onGapAnswer={null} onChoose={noop} chosen={null} notice={null} conversationId="c" onPoint={null} pointReset={0} onReadingConfirm={null} />
     );
     expect(screen.getByRole("group", { name: "Svarvalg" })).toBeInTheDocument();
+  });
+});
+
+describe("«Ferdig» on a phone", () => {
+  /** A phone: one column, the board with a caption under it. */
+  function phone() {
+    window.matchMedia = (() => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} })) as never;
+    const board = (
+      <TavlaBoard
+        player={player({ played: 2, stepId: "s" })}
+        busy={false}
+        onGapAnswer={null}
+        onChoose={null}
+        chosen={null}
+        notice={null}
+        conversationId="c"
+        onPoint={null}
+        pointReset={0}
+        onReadingConfirm={null}
+        practice={{ options: ["lignende"], onChoose: noop, onDone: noop }}
+      />
+    );
+    return render(
+      <TavlaLayout empty={false} board={board} caption={<p>Riktig!</p>} count={4}>
+        <p>samtalen</p>
+        <p>inndata</p>
+      </TavlaLayout>
+    );
+  }
+  afterEach(() => Reflect.deleteProperty(window, "matchMedia"));
+
+  it("leaves the focus on «Vis tavla» when the board is folded away", () => {
+    phone();
+    fireEvent.click(screen.getByRole("button", { name: "Skjul tavla" }));
+    const done = screen.getByRole("button", { name: "Ferdig" });
+    done.focus();
+    fireEvent.click(done);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Vis tavla" }));
+  });
+
+  it("brings the board back from the conversation, with the focus on it", async () => {
+    phone();
+    fireEvent.click(screen.getByRole("button", { name: /Samtalen/ }));
+    const done = screen.getByRole("button", { name: "Ferdig" });
+    done.focus();
+    fireEvent.click(done);
+    await waitFor(() => expect(document.activeElement?.className).toBe("tavla2-scene"));
+    expect(document.querySelector(".tavla2")?.hasAttribute("data-historikk")).toBe(false);
   });
 });
