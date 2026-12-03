@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from "vitest";
-import { clearAllHeld, clearHeld, readHeld, saveHeld, withRestored, type HeldQuestion } from "@/lib/client/held-question";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { clearAllHeld, clearHeld, followResend, readHeld, saveHeld, withRestored, type HeldQuestion } from "@/lib/client/held-question";
 import { demoLimitText, demoStillUsedUp } from "./demo-limit";
 
 describe("what a used-up demo says", () => {
@@ -14,6 +14,7 @@ describe("what a used-up demo says", () => {
       title: "Dagens 15 svar som gjest er brukt opp",
       body: "Du får 15 nye i morgen.",
       action: { label: "Lag en konto", href: "/signup" },
+      note: expect.stringContaining("En ny konto starter tom"),
     });
     expect(demoLimitText({ scope: "guests", limit: 15, guest: true }, { held: false }).title).toBe("Gjestedemoen er brukt opp for i dag");
     const everyone = demoLimitText({ scope: "everyone", limit: 40, guest: false }, { held: false });
@@ -31,7 +32,72 @@ describe("what a used-up demo says", () => {
 
 describe("a question kept for later", () => {
   const held: HeldQuestion = { text: "Hva gjør jeg nå?", limit: { scope: "student", limit: 40, guest: false } };
-  afterEach(() => window.localStorage.clear());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    window.localStorage.clear();
+  });
+  const DAY = 24 * 60 * 60 * 1000;
+
+  it("expires after a week, a guest's no later than guest data is kept", () => {
+    vi.useFakeTimers({ now: new Date("2026-01-01T12:00:00Z") });
+    saveHeld("a", held);
+    saveHeld("b", held, { guestDays: 2 });
+    saveHeld("c", held, { guestDays: 30 });
+    vi.advanceTimersByTime(2 * DAY - 1000);
+    expect(readHeld("b")).toEqual(held);
+    vi.advanceTimersByTime(2000);
+    // Reading any of them also removes those whose time is up.
+    expect(readHeld("a")).toEqual(held);
+    expect(window.localStorage.getItem("matteo:usendt:b")).toBeNull();
+    vi.advanceTimersByTime(5 * DAY);
+    expect(readHeld("c")).toBeNull();
+    expect(window.localStorage.length).toBe(0);
+  });
+
+  it("stays stored until the server has taken a message made from it", () => {
+    const resend = followResend("a");
+    saveHeld("a", held);
+    // Sent before it is back in the input: that was something else.
+    resend.send({ text: "Noe annet" });
+    resend.taken();
+    expect(readHeld("a")).toEqual(held);
+
+    resend.givenBack();
+    resend.send({ text: "Hva gjør jeg nå, da?" });
+    expect(readHeld("a")?.text).toBe("Hva gjør jeg nå, da?");
+    resend.turnedDown();
+    resend.taken();
+    expect(readHeld("a")).not.toBeNull();
+
+    // A question from the board takes nothing with it.
+    resend.sendOther();
+    resend.taken();
+    expect(readHeld("a")).not.toBeNull();
+
+    // No answer from the server: it stays, also past what is written next.
+    resend.send({ text: "Hva gjør jeg nå, da?" });
+    resend.unanswered();
+    resend.send({ text: "Hei" });
+    resend.taken();
+    expect(readHeld("a")?.text).toBe("Hva gjør jeg nå, da?");
+
+    resend.givenBack();
+    resend.send({ text: "Hva gjør jeg nå, da?" });
+    resend.taken();
+    expect(readHeld("a")).toBeNull();
+  });
+
+  it("says so, without failing, when the browser can't store it", () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    expect(saveHeld("a", held)).toBe(false);
+    const resend = followResend("a");
+    resend.givenBack();
+    expect(() => resend.send({ text: "x" })).not.toThrow();
+    expect(demoLimitText(held.limit, { held: true, stored: false }).body).toContain("fikk ikke lagret");
+  });
 
   it("is kept per conversation, and gone once cleared or at logout", () => {
     saveHeld("a", held);

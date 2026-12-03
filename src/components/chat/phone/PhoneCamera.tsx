@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Wordmark } from "@/components/brand/Logo";
+import { clearAllHeld } from "@/lib/client/held-question";
 import { authClient } from "@/lib/auth-client";
 import { MAX_MESSAGE_LENGTH } from "@/lib/chat-types";
 import { saveDraft, sendPhoto, takeDraft, uploadImage } from "@/lib/client/phone-photo";
@@ -144,6 +145,8 @@ export function PhoneCamera({ conversationId }: { conversationId: string }) {
 
   async function switchAccount() {
     await authClient.signOut();
+    // Questions kept for later belong to the one who logs out.
+    clearAllHeld();
     logIn();
   }
 

@@ -1,7 +1,7 @@
 /** What a student is told when the demo has no answer left today, for the limit that turned them down. Client-safe. */
 import type { DemoLimitInfo } from "@/lib/chat-types";
 
-export function demoLimitText({ scope, limit, guest }: DemoLimitInfo, { held }: { held: boolean }) {
+export function demoLimitText({ scope, limit, guest }: DemoLimitInfo, { held, stored = true }: { held: boolean; stored?: boolean }) {
   const title =
     scope === "everyone"
       ? "Demoen har brukt opp dagens svar for alle"
@@ -12,13 +12,19 @@ export function demoLimitText({ scope, limit, guest }: DemoLimitInfo, { held }: 
     scope === "student"
       ? `Du får ${limit} nye i morgen.`
       : `${scope === "guests" ? "Alle gjester" : "Alle som bruker demoen"} deler på et visst antall svar om dagen. Prøv igjen i morgen.`;
-  const kept = held ? " Spørsmålet ditt er lagret i denne nettleseren, så du slipper å skrive det på nytt." : "";
+  const kept = !held
+    ? ""
+    : !stored
+      ? " Nettleseren fikk ikke lagret spørsmålet ditt, så det står her bare så lenge siden er åpen."
+      : guest
+        ? " Spørsmålet ditt er lagret i denne nettleseren, så du slipper å skrive det på nytt hvis du fortsetter som gjest."
+        : " Spørsmålet ditt er lagret i denne nettleseren, så du slipper å skrive det på nytt.";
   return {
     title,
     body: when + kept,
     action: guest ? { label: "Lag en konto", href: "/signup" } : { label: "Koble til din egen AI-konto", href: "/settings#tilkoblinger" },
     note: guest
-      ? "Med en egen konto kan du koble til din egen AI-konto, for eksempel ChatGPT. Da gjelder ikke grensen."
+      ? "En ny konto starter tom: samtalene herfra blir ikke med. Der kan du koble til din egen AI-konto, for eksempel ChatGPT. Da gjelder ikke grensen."
       : "Med egen konto, for eksempel ChatGPT, gjelder ikke grensen.",
   };
 }

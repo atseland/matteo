@@ -16,8 +16,9 @@ import { DemoLimitNotice } from "@/components/chat/DemoLimit";
 import { EmptyState } from "@/components/chat/EmptyState";
 import { MessageList } from "@/components/chat/MessageList";
 import { SendFromPhoneButton, SendFromPhoneDialog } from "@/components/chat/phone/SendFromPhone";
+import { useGuestDays } from "@/components/guest/GuestContext";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
-import { AI_NOT_CONNECTED, DEMO_USED_UP, type ChatUIMessage, type LoadedConversation } from "@/lib/chat-types";
+import { AI_NOT_CONNECTED, ALREADY_SENT, DEMO_USED_UP, type ChatUIMessage, type LoadedConversation } from "@/lib/chat-types";
 import {
   loadOlderMessages,
   mergeNewest,
@@ -25,7 +26,7 @@ import {
   parseChatError,
   toUIMessage,
 } from "@/lib/client/conversations";
-import { clearHeld, saveHeld, type HeldQuestion } from "@/lib/client/held-question";
+import { followResend, saveHeld, type HeldQuestion } from "@/lib/client/held-question";
 import { createSerial } from "@/lib/client/serial";
 import { useDemoLimit } from "@/lib/client/use-demo-limit";
 import type { StoredMessage } from "@/lib/repo/conversations";
@@ -106,7 +107,8 @@ export default function ChatConversationPage() {
   return <Conversation key={id} conversationId={id} initial={initial} />;
 }
 
-type PendingImage = { previewUrl: string; imageId: string | null; uploading: boolean };
+/** `restoring`: the photo of a kept question, while the server is asked whether it still has it. */
+type PendingImage = { previewUrl: string; imageId: string | null; uploading: boolean; restoring?: boolean };
 
 /**
  * The message as it goes to the server. A pointer at the board goes as a reference (board, line, part, graph spot):
@@ -127,10 +129,19 @@ function wireMessage(message: ChatUIMessage | undefined) {
 
 function Conversation({ conversationId, initial }: { conversationId: string; initial: Loaded }) {
   const tutor = useTutorName();
+  const guestDays = useGuestDays();
+  // A question the demo kept stays stored until the server has taken it (src/lib/client/held-question.ts).
+  const [resend] = useState(() => followResend(conversationId));
   const transport = useMemo(
     () =>
       new DefaultChatTransport<ChatUIMessage>({
         api: "/api/chat",
+        // A successful response means the server has saved the message.
+        fetch: async (input, init) => {
+          const res = await fetch(input, init);
+          if (res.ok) resend.taken();
+          return res;
+        },
         // History lives in the database, so only the newest message is sent. "Send på nytt" sends none: the server
         // answers the student's last stored message.
         prepareSendMessagesRequest: ({ messages, trigger }) => ({
@@ -140,7 +151,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
               : { conversationId, message: wireMessage(messages.at(-1)) },
         }),
       }),
-    [conversationId]
+    [conversationId, resend]
   );
 
   const inputRef = useRef<ChatInputHandle>(null);
@@ -159,6 +170,16 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
   // What the student points at in an answer (a formula, a point on a graph), sent with the next question.
   const [pointer, setPointer] = useState<Pointer | null>(null);
   const [image, setImage] = useState<PendingImage | null>(null);
+  // Counts the photos put on or taken off, so a late answer about an earlier one is dropped.
+  const attachment = useRef(0);
+  const imageRef = useRef(image);
+  useEffect(() => {
+    imageRef.current = image;
+  });
+  const attach = useCallback((next: PendingImage | null) => {
+    attachment.current++;
+    setImage(next);
+  }, []);
 
   const returnGap = (gap: Omit<ReturnedGap, "nonce">) =>
     setReturnedGap((current) => ({ ...gap, nonce: (current?.nonce ?? 0) + 1 }));
@@ -179,18 +200,26 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
     onError: (err) => {
       const sent = lastSend.current;
       lastSend.current = null;
-      if (!isRejection(err)) return;
+      if (!isRejection(err)) {
+        resend.unanswered();
+        return;
+      }
       const { code, demo } = parseChatError(err);
+      // The photo is already there, so the message arrived the first time.
+      if (code === ALREADY_SENT) resend.taken();
+      resend.turnedDown();
       if (code === DEMO_USED_UP && demo) {
         // The question isn't lost: it is shown as not sent, and kept for when the demo has answers again.
         const question: HeldQuestion | null = sent
           ? { text: sent.text, imageId: sent.imageId ?? undefined, pointer: sent.pointer ?? undefined, limit: demo }
           : null;
+        let stored = true;
         if (question) {
           setMessages((current) => (current.at(-1)?.role === "user" ? current.slice(0, -1) : current));
-          saveHeld(conversationId, question);
+          stored = saveHeld(conversationId, question, { guestDays });
+          resend.keptAgain();
         }
-        demoLimit.reached(demo, question);
+        demoLimit.reached(demo, question, stored);
         if (sent?.gap) returnGap(sent.gap);
         notifyConversationsChanged();
         return;
@@ -206,7 +235,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
         return;
       }
       inputRef.current?.restore(sent.text);
-      if (sent.imageId) setImage({ previewUrl: `/api/images/${sent.imageId}`, imageId: sent.imageId, uploading: false });
+      if (sent.imageId) attach({ previewUrl: `/api/images/${sent.imageId}`, imageId: sent.imageId, uploading: false });
       if (sent.pointer) setPointer(sent.pointer);
     },
   });
@@ -214,15 +243,22 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
 
   /** A question that was kept goes back where it was written, with its photo and what it pointed at. */
   const giveBack = useCallback(async (question: HeldQuestion) => {
+    resend.givenBack();
     inputRef.current?.restore(question.text);
     if (question.pointer) setPointer(question.pointer);
     if (!question.imageId) return;
+    if (imageRef.current) return setUploadError("Bildet fra det usendte spørsmålet ble ikke lagt ved, siden du har valgt et annet.");
     const src = `/api/images/${question.imageId}`;
+    // Sending waits until the photo is known to be there, so the question doesn't leave without it.
+    attach({ previewUrl: src, imageId: null, uploading: true, restoring: true });
+    const asked = attachment.current;
     // A photo that was never sent is cleaned up after a day or so.
     const there = await fetch(src, { method: "HEAD" }).then((res) => res.ok, () => true);
-    if (there) setImage({ previewUrl: src, imageId: question.imageId, uploading: false });
-    else setUploadError("Bildet er ikke lagret lenger. Legg det ved på nytt.");
-  }, [setUploadError]);
+    if (attachment.current !== asked) return;
+    if (there) return attach({ previewUrl: src, imageId: question.imageId, uploading: false });
+    attach(null);
+    setUploadError("Bildet er ikke lagret lenger. Legg det ved på nytt.");
+  }, [attach, resend, setUploadError]);
   const demoLimit = useDemoLimit(conversationId, giveBack);
   const [aiConnected, setAiConnected] = useState<boolean | null>(null);
 
@@ -355,6 +391,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
   }, [settling]);
 
   const clearImage = useCallback(() => {
+    attachment.current++;
     setImage((current) => {
       if (current) URL.revokeObjectURL(current.previewUrl);
       return null;
@@ -364,7 +401,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
   const handleImageSelect = useCallback(async (file: File) => {
     setUploadError(null);
     const previewUrl = URL.createObjectURL(file);
-    setImage({ previewUrl, imageId: null, uploading: true });
+    attach({ previewUrl, imageId: null, uploading: true });
 
     const form = new FormData();
     form.append("file", file);
@@ -381,12 +418,14 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
     setImage((current) =>
       current?.previewUrl === previewUrl ? { ...current, imageId: id, uploading: false } : current
     );
-  }, [setUploadError]);
+  }, [attach, setUploadError]);
 
   const handleSend = useCallback(
     (text: string) => {
+      // A kept question's photo is still being fetched back.
+      if (image?.restoring) return;
       clearError();
-      clearHeld(conversationId);
+      resend.send({ text, imageId: image?.imageId ?? undefined, pointer: pointer ?? undefined });
       demoLimit.clear();
       setProgress(null);
       const parts: ChatUIMessage["parts"] = [];
@@ -400,7 +439,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
       clearImage();
       setPointer(null);
     },
-    [image, pointer, messages.length, sendMessage, clearError, clearImage, conversationId, demoLimit]
+    [image, pointer, messages.length, sendMessage, clearError, clearImage, resend, demoLimit]
   );
 
   /**
@@ -414,13 +453,14 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
       setProgress(null);
       const gap = gapValue !== undefined && pointedAt.target === "board" ? { board: pointedAt.board, line: pointedAt.line, value: gapValue } : undefined;
       lastSend.current = { text, imageId: null, pointer: pointedAt, board: true, gap };
+      resend.sendOther();
       setReturnedGap(null);
       busyRef.current = true;
       void sendMessage({ parts: [{ type: "data-pointer", data: pointedAt }, { type: "text", text }] });
       if (messages.length === 0) notifyConversationsChanged();
       setPointer((current) => (current && JSON.stringify(current) === JSON.stringify(pointedAt) ? null : current));
     },
-    [messages.length, sendMessage, clearError]
+    [messages.length, sendMessage, clearError, resend]
   );
 
   const handleRetry = useCallback(() => {
@@ -484,6 +524,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
               messages={messages}
               waiting={waiting}
               held={held}
+              heldStored={demoLimit.stored}
               writing={isBusy || serverAnswering}
               older={hasOlder ? { loading: loadingOlderState, failed: olderError, onLoad: () => void showOlder() } : undefined}
               onRetry={unanswered && (!chatError || chatError.code === DEMO_USED_UP) && !closed ? handleRetry : undefined}
@@ -506,7 +547,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
           )}
 
           <div className="min-w-0">
-            {limit && <DemoLimitNotice limit={limit} held={Boolean(held)} sources={latestSources} />}
+            {limit && <DemoLimitNotice limit={limit} held={held} stored={demoLimit.stored} sources={latestSources} />}
             {/* Hidden, not removed: what the student has written stays in it. */}
             <div hidden={Boolean(limit)}>
               <ChatInput
@@ -518,6 +559,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
                 onImageError={setUploadError}
                 imagePreviewUrl={image?.previewUrl ?? null}
                 uploading={image?.uploading ?? false}
+                uploadingText={image?.restoring ? "Henter bildet fra det usendte spørsmålet …" : undefined}
                 uploadError={uploadError}
                 disabled={needsConnection}
                 answering={(isBusy || serverAnswering) && !settling}

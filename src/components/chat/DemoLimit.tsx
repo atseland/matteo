@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useId } from "react";
+import { useId, useState } from "react";
 import type { HeldQuestion } from "@/lib/client/held-question";
 import type { DemoLimitInfo } from "@/lib/chat-types";
 import { demoLimitText } from "@/lib/demo-limit";
@@ -11,7 +11,7 @@ import { PointerChip } from "./PointerChip";
 import { shortSources } from "./SourceReferences";
 
 /** The student's question that wasn't sent, where it would have been: still theirs, and ready for later. */
-export function HeldMessage({ held }: { held: HeldQuestion }) {
+export function HeldMessage({ held, stored = true }: { held: HeldQuestion; stored?: boolean }) {
   return (
     <div className="flex justify-end">
       <div className="flex max-w-[88%] flex-col gap-1.5 rounded-[20px_20px_6px_20px] border-2 border-dashed border-[var(--border-hover)] bg-[var(--surface)] px-4 py-3 sm:max-w-[80%]">
@@ -30,7 +30,7 @@ export function HeldMessage({ held }: { held: HeldQuestion }) {
             <circle cx="12" cy="12" r="9" />
             <path d="M12 7v5l3 2" />
           </svg>
-          Ikke sendt. Ligger klar til i morgen.
+          {stored ? "Ikke sendt. Ligger klar til i morgen." : "Ikke sendt. Ligger her så lenge siden er åpen."}
         </p>
       </div>
     </div>
@@ -41,9 +41,20 @@ export function HeldMessage({ held }: { held: HeldQuestion }) {
  * In place of the input when today's demo answers are used up: which limit it was, somewhere to read on, and how to
  * go on without the limit.
  */
-export function DemoLimitNotice({ limit, held, sources }: { limit: DemoLimitInfo; held: boolean; sources: MessageSource[] }) {
+export function DemoLimitNotice({
+  limit,
+  held,
+  stored = true,
+  sources,
+}: {
+  limit: DemoLimitInfo;
+  /** The question that waits, if there is one. */
+  held: HeldQuestion | null;
+  stored?: boolean;
+  sources: MessageSource[];
+}) {
   const heading = useId();
-  const text = demoLimitText(limit, { held });
+  const text = demoLimitText(limit, { held: Boolean(held), stored });
   // Two are enough to read on with, and leave the kept question in view on a phone.
   const reading = shortSources(sources)
     .filter((s) => s.url)
@@ -80,6 +91,8 @@ export function DemoLimitNotice({ limit, held, sources }: { limit: DemoLimitInfo
           </ul>
         </div>
       )}
+      {/* A new account doesn't get this conversation, so a guest takes the question along themself. */}
+      {limit.guest && held?.text && <CopyQuestion key={held.text} question={held.text} />}
       <Link
         href={text.action.href}
         className="flex min-h-[3.25rem] items-center justify-center rounded-full bg-[var(--accent)] px-5 text-center text-[1.0625rem] font-semibold text-[var(--on-accent)] no-underline hover:bg-[var(--accent-hover)]"
@@ -88,5 +101,33 @@ export function DemoLimitNotice({ limit, held, sources }: { limit: DemoLimitInfo
       </Link>
       <p className="m-0 text-center text-sm text-[var(--text-secondary)]">{text.note}</p>
     </section>
+  );
+}
+
+function CopyQuestion({ question }: { question: string }) {
+  const [result, setResult] = useState<"copied" | "failed" | null>(null);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(question);
+      setResult("copied");
+    } catch {
+      // No clipboard (an insecure address) or not allowed.
+      setResult("failed");
+    }
+  };
+  return (
+    <div className="flex flex-col gap-1.5">
+      <button
+        type="button"
+        onClick={() => void copy()}
+        className="min-h-11 rounded-full border border-[var(--border-hover)] bg-[var(--surface)] px-5 font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-secondary)]"
+      >
+        Kopier spørsmålet
+      </button>
+      <p role="status" className="m-0 text-center text-sm text-[var(--text-secondary)] empty:hidden">
+        {result === "copied" && "Kopiert. Lim det inn når du har laget kontoen."}
+        {result === "failed" && "Kunne ikke kopiere. Marker teksten i spørsmålet og kopier den selv."}
+      </p>
+    </div>
   );
 }

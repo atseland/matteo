@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DemoResponse } from "@/app/api/demo/route";
-import { clearAllHeld } from "@/lib/client/held-question";
+import { clearAllHeld, clearHeld } from "@/lib/client/held-question";
 import { Wordmark } from "@/components/brand/Logo";
 import { authClient } from "@/lib/auth-client";
 import {
@@ -167,6 +167,8 @@ export function Sidebar({ onClose }: Props) {
       setListError(body?.error ?? "Kunne ikke slette samtalen. Prøv igjen.");
       return;
     }
+    // A question kept for later goes with its conversation.
+    clearHeld(id);
     // Navigate only after the delete, or /chat could redirect back to this conversation.
     if (id === activeId) router.push("/chat");
   }

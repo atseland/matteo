@@ -22,6 +22,8 @@ type Props = {
   waiting?: { label?: string; progress?: WaitStatus; compact?: boolean } | null;
   /** The student's question that wasn't sent (the demo is used up). */
   held?: HeldQuestion | null;
+  /** The waiting question is stored in this browser, not only on the page. */
+  heldStored?: boolean;
   /** An answer is being written: the last one isn't finished. */
   writing?: boolean;
   /** The last message is the student's and has no answer: offer to send it again. */
@@ -40,7 +42,7 @@ const pointable = (m: ChatUIMessage) =>
   m.role === "assistant" &&
   m.parts.some((p) => p.type === "data-figure" || (p.type === "text" && p.text.replace(MARKER, "").includes("$$")));
 
-export function MessageList({ messages, waiting, onRetry, older, held, writing }: Props) {
+export function MessageList({ messages, waiting, onRetry, older, held, heldStored, writing }: Props) {
   const tutor = useTutorName();
   // The tip about pointing stands above the newest finished answer that has something to point at.
   const tipAt = messages.findLast((m, i) => pointable(m) && !(writing && i === messages.length - 1))?.id;
@@ -152,7 +154,7 @@ export function MessageList({ messages, waiting, onRetry, older, held, writing }
             </div>
           )
         )}
-        {held && <HeldMessage held={held} />}
+        {held && <HeldMessage held={held} stored={heldStored} />}
         {waiting?.progress ? (
           <WaitingSteps status={waiting.progress} compact={waiting.compact} />
         ) : (

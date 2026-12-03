@@ -50,6 +50,8 @@ type Props = {
   onImageError: (message: string) => void;
   imagePreviewUrl: string | null;
   uploading?: boolean;
+  /** What is said meanwhile, when it isn't an upload. */
+  uploadingText?: string;
   uploadError?: string | null;
   /** Nothing works (no AI connected). */
   disabled?: boolean;
@@ -71,6 +73,7 @@ export function ChatInput({
   onImageError,
   imagePreviewUrl,
   uploading,
+  uploadingText,
   uploadError,
   disabled,
   answering,
@@ -114,7 +117,7 @@ export function ChatInput({
   const whyNot = tooLong
     ? `Meldingen er for lang. Kort den ned til ${MAX_MESSAGE_LENGTH} tegn.`
     : uploading
-      ? "Venter på at bildet lastes opp."
+      ? (uploadingText ?? "Venter på at bildet lastes opp.")
       : empty
         ? "Skriv en melding eller legg ved et bilde."
         : undefined;
@@ -168,7 +171,7 @@ export function ChatInput({
 
       {uploading && (
         <p className="mb-2 text-sm text-[var(--text-secondary)]">
-          Laster opp bilde …
+          {uploadingText ?? "Laster opp bilde …"}
         </p>
       )}
 

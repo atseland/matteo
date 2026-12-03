@@ -18,7 +18,8 @@ async function askDemo(): Promise<DemoResponse["demo"] | undefined> {
  * to be had (a new day, an account of their own), it is given back to the input.
  */
 export function useDemoLimit(conversationId: string, giveBack: (held: HeldQuestion) => void) {
-  const [state, setState] = useState<{ limit: DemoLimitInfo; held: HeldQuestion | null } | null>(null);
+  // `stored`: the waiting question is in the browser's storage, not only on this page.
+  const [state, setState] = useState<{ limit: DemoLimitInfo; held: HeldQuestion | null; stored: boolean } | null>(null);
   const current = useRef(state);
   const back = useRef(giveBack);
   useEffect(() => {
@@ -38,7 +39,11 @@ export function useDemoLimit(conversationId: string, giveBack: (held: HeldQuesti
       if (demo !== undefined && demoStillUsedUp(demo)) {
         const limit = held?.limit ?? current.current!.limit;
         // The student's own count says more than what was true when the question was kept.
-        setState({ limit: demo && demo.remaining <= 0 ? { ...limit, scope: "student", limit: demo.dailyLimit } : limit, held });
+        setState({
+          limit: demo && demo.remaining <= 0 ? { ...limit, scope: "student", limit: demo.dailyLimit } : limit,
+          held,
+          stored: current.current?.held ? current.current.stored : true,
+        });
         return;
       }
       current.current = null;
@@ -56,14 +61,14 @@ export function useDemoLimit(conversationId: string, giveBack: (held: HeldQuesti
     };
   }, [conversationId]);
 
-  const reached = useCallback((limit: DemoLimitInfo, held: HeldQuestion | null) => {
+  const reached = useCallback((limit: DemoLimitInfo, held: HeldQuestion | null, stored = true) => {
     // A retry turned down keeps the question that already waits.
-    setState((now) => ({ limit, held: held ?? now?.held ?? null }));
+    setState((now) => (held ? { limit, held, stored } : { limit, held: now?.held ?? null, stored: now?.stored ?? true }));
   }, []);
   const clear = useCallback(() => setState(null), []);
 
   return useMemo(
-    () => ({ limit: state?.limit ?? null, held: state?.held ?? null, reached, clear }),
+    () => ({ limit: state?.limit ?? null, held: state?.held ?? null, stored: state?.stored ?? true, reached, clear }),
     [state, reached, clear]
   );
 }
