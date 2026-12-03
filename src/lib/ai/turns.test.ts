@@ -26,6 +26,26 @@ describe.skipIf(!hasDatabase)("tutor turns (Postgres NOTIFY)", () => {
     b.end();
   });
 
+  it("aborts an answer that takes longer than its deadline, and says it was the deadline", async () => {
+    const turn = startTurn(randomUUID(), { timeoutMs: 50 });
+    expect(await aborted(turn.signal, 2_000)).toBe(true);
+    expect(turn.timedOut()).toBe(true);
+    turn.end();
+  });
+
+  it("stops the clock when the answer ends, and does not call a student's stop a timeout", async () => {
+    const finished = startTurn(randomUUID(), { timeoutMs: 100 });
+    finished.end();
+    const conversation = randomUUID();
+    const stopped = startTurn(conversation, { timeoutMs: 100 });
+    await stopTurn(conversation);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(finished.signal.aborted).toBe(false);
+    expect(stopped.signal.aborted).toBe(true);
+    expect(stopped.timedOut()).toBe(false);
+    stopped.end();
+  });
+
   it("stops an answer when the stop is sent from another instance", async () => {
     const conversation = randomUUID();
     const turn = startTurn(conversation);

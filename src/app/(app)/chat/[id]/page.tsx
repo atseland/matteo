@@ -14,6 +14,8 @@ import { MessageList } from "@/components/chat/MessageList";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { AI_NOT_CONNECTED, type ChatUIMessage, type LoadedConversation } from "@/lib/chat-types";
 import {
+  loadOlderMessages,
+  mergeNewest,
   notifyConversationsChanged,
   parseChatError,
   toUIMessage,
@@ -166,6 +168,12 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
   const needsConnection = aiConnected === false || chatError?.code === AI_NOT_CONNECTED;
   const isBusy = status === "streaming" || status === "submitted";
 
+  // Older messages than the newest page are fetched on request.
+  const [hasOlder, setHasOlder] = useState(initial.hasMore);
+  const [loadingOlderState, setLoadingOlderState] = useState(false);
+  const [olderError, setOlderError] = useState(false);
+  const loadingOlder = useRef(false);
+
   // Read by the sync, which must never overwrite an answer that is streaming in.
   const busyRef = useRef(isBusy);
   const messagesRef = useRef(messages);
@@ -183,11 +191,33 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
     if (!loaded.answering) setSettling(false);
     setTitle(loaded.title);
     // A stopped answer is on screen before it is saved; keep it until the saved copy is there.
-    const aheadOfServer = loaded.answering && loaded.messages.length < messagesRef.current.length;
-    if (!aheadOfServer && shownKey(loaded.messages) !== shownKey(messagesRef.current)) {
-      setMessages(loaded.messages);
+    // Polling fetches only the newest page; older pages the student has loaded stay, merged by message id.
+    const merged = mergeNewest(messagesRef.current, loaded.messages);
+    const aheadOfServer = loaded.answering && merged.messages.length < messagesRef.current.length;
+    if (!aheadOfServer && shownKey(merged.messages) !== shownKey(messagesRef.current)) {
+      setMessages(merged.messages);
+      if (!merged.keptOlder) setHasOlder(loaded.hasMore);
       notifyConversationsChanged();
     }
+  }, [conversationId, setMessages]);
+
+  /** "Vis eldre meldinger": the page before the oldest message on screen, put in front of what is shown. */
+  const showOlder = useCallback(async () => {
+    const oldest = messagesRef.current[0];
+    if (!oldest || loadingOlder.current) return;
+    loadingOlder.current = true;
+    setLoadingOlderState(true);
+    const older = await loadOlderMessages(conversationId, oldest.id);
+    loadingOlder.current = false;
+    setLoadingOlderState(false);
+    if (!older) return setOlderError(true);
+    setOlderError(false);
+    setHasOlder(older.hasMore);
+    // The list may have changed while loading; the page goes in front of whatever is first now.
+    setMessages((current) => {
+      const have = new Set(current.map((m) => m.id));
+      return [...older.messages.filter((m) => !have.has(m.id)), ...current];
+    });
   }, [conversationId, setMessages]);
 
   // When an answer ends here (finished, stopped or failed), take the saved copy: its title, and a stop's mark.
@@ -312,6 +342,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
           <MessageList
             messages={messages}
             waiting={waiting}
+            older={hasOlder ? { loading: loadingOlderState, failed: olderError, onLoad: () => void showOlder() } : undefined}
             onRetry={unanswered && !chatError && !needsConnection ? handleRetry : undefined}
           />
         )}

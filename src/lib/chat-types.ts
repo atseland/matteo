@@ -31,33 +31,20 @@ export type ChatUIMessage = UIMessage<
 export const MAX_MESSAGE_LENGTH = 5000;
 
 /**
- * How long after a question the tutor may still be writing its answer. An answer is written to the end on the server
- * even if the student reloads or closes the laptop; past this, a question without an answer is shown as unanswered.
+ * A conversation as the chat page loads it (GET /api/conversations/[id]/messages): the newest messages, oldest first.
+ * `?before=<message id>` returns the page of older ones.
  */
-export const ANSWER_WINDOW_MS = 5 * 60_000;
-
-/** A conversation as the chat page loads it (GET /api/conversations/[id]/messages). */
 export type LoadedConversation<M> = {
   title: string;
-  /** The tutor is still writing an answer to the last message, which is the student's. */
+  /**
+   * The tutor is writing an answer: an unexpired reservation is held on the conversation (see reserveAnswer). It is
+   * released when the turn ends however it ends (answer, failure, stop), and runs out if the server went away.
+   */
   answering: boolean;
+  /** There are older messages than these. */
+  hasMore: boolean;
   messages: M[];
 };
-
-/**
- * Whether the tutor is still answering the conversation's last message. The chat route touches the conversation when a
- * turn ends, however it ends (answer, failure, stop), so a last message from the student that is newer than the
- * conversation's updated_at has a turn running. A turn that died with its server never touches it; the window ends it.
- */
-export function isAnswering(
-  conversation: { updated_at: string | Date },
-  last: { role: "user" | "assistant"; created_at: string | Date } | undefined,
-  now = Date.now()
-): boolean {
-  if (last?.role !== "user") return false;
-  const asked = new Date(last.created_at).getTime();
-  return new Date(conversation.updated_at).getTime() < asked && now - asked < ANSWER_WINDOW_MS;
-}
 
 /** Error body returned when the user has not connected an AI provider. */
 export const AI_NOT_CONNECTED = "ai_not_connected";

@@ -8,7 +8,8 @@
  *   (the Bjort model from campus). Every argument is checked here before anything reaches the student.
  */
 import type { Tool, ToolCall, ToolResultMessage } from "@earendil-works/pi-ai";
-import { query } from "@/lib/db";
+import { describeError } from "@/lib/chat-log";
+import { query, withQueryDeadline } from "@/lib/query-deadline";
 import { formatConcepts, formatUnits, unitTitle } from "@/lib/rag/context";
 import {
   describeConcepts,
@@ -19,8 +20,8 @@ import {
 } from "@/lib/rag/retrieve";
 import type { SolutionCheck } from "@/lib/kg/build";
 import { formulaKey, type Figure, type Highlight, type Video } from "@/lib/ui-types";
-import { CAS_TOOL, CAS_TOOL_NAME, runCasTool } from "../cas-tool";
-import { buildFigure } from "./graph";
+import { CAS_TOOL, CAS_TOOL_NAME, MAX_CAS_CALLS, runCasTool } from "../cas-tool";
+import { buildFigure, type CasBudget } from "./graph";
 
 /** What the tools can see and do during one answer. */
 export type TurnContext = {
@@ -38,6 +39,12 @@ export type TurnContext = {
   highlight: (h: Highlight) => void;
   /** Graphs drawn in this answer so far. */
   drawn: number;
+  /** CAS calls the graphs of this answer have made. They share the answer's budget with the cas tool (MAX_CAS_CALLS). */
+  graphCasCalls?: number;
+  /** Aborts when the answer is stopped or runs out of time: no new paid search or CAS call starts after it. */
+  signal?: AbortSignal;
+  /** When the answer must be done, as a `performance.now()` time: database queries of the tools stop by then. */
+  deadline?: number;
 };
 
 const MAX_FIGURES = 4;
@@ -58,7 +65,7 @@ function nothingWritten(ctx: TurnContext): string {
 }
 
 type Args = Record<string, unknown>;
-type Run = (args: Args, ctx: TurnContext) => Promise<string>;
+type Run = (args: Args, ctx: TurnContext, casCallsSoFar: number) => Promise<string>;
 
 /** A tool's result as an error the model should correct. */
 class ToolError extends Error {}
@@ -159,7 +166,7 @@ const TOOLS: { tool: Tool; run: Run }[] = [
       },
     },
     async run(args, ctx) {
-      const { units, concepts, videos } = await retrieve(str(args, "sporsmal"), { subject: ctx.subject, limit: 4 });
+      const { units, concepts, videos } = await retrieve(str(args, "sporsmal"), { subject: ctx.subject, limit: 4, signal: ctx.signal });
       if (!units.length) return "Fant ikke noe fagstoff om dette.";
       return [concepts.length ? `BEGREPER:\n${formatConcepts(concepts)}` : "", `FAGSTOFF:\n${formatUnits(units)}`]
         .filter(Boolean)
@@ -330,11 +337,20 @@ const TOOLS: { tool: Tool; run: Run }[] = [
         additionalProperties: false,
       },
     },
-    async run(args, ctx) {
+    async run(args, ctx, casCallsSoFar) {
       if (ctx.drawn >= MAX_FIGURES) throw new ToolError("Du har tegnet nok grafer i dette svaret. Bruk pek på en som finnes.");
       const functions = Array.isArray(args.funksjoner) ? (args.funksjoner as Args[]) : [];
       if (!functions.length || functions.length > 3) throw new ToolError("Gi én til tre funksjoner.");
       const id = `g${ctx.figures.size + 1}`;
+      // The graph's CAS calls come out of the same budget as the model's own cas calls.
+      const budget: CasBudget = {
+        signal: ctx.signal,
+        take() {
+          if (ctx.signal?.aborted || casCallsSoFar + (ctx.graphCasCalls ?? 0) >= MAX_CAS_CALLS) return false;
+          ctx.graphCasCalls = (ctx.graphCasCalls ?? 0) + 1;
+          return true;
+        },
+      };
       const yMin = typeof args.y_min === "number" ? args.y_min : undefined;
       const yMax = typeof args.y_max === "number" ? args.y_max : undefined;
       const figure = await buildFigure(id, {
@@ -354,7 +370,7 @@ const TOOLS: { tool: Tool; run: Run }[] = [
           label: typeof l.navn === "string" ? l.navn.slice(0, 30) : undefined,
         })),
         title: typeof args.tittel === "string" ? args.tittel.slice(0, 80) : undefined,
-      });
+      }, budget);
       if (typeof figure === "string") throw new ToolError(figure);
       ctx.figures.set(id, figure);
       ctx.drawn++;
@@ -429,7 +445,6 @@ export const TUTOR_TOOLS: Tool[] = [CAS_TOOL, ...TOOLS.map((t) => t.tool)];
 
 /** Run one tool call. CAS calls are counted against their own limit (`casCallsSoFar`). */
 export async function runTutorTool(call: ToolCall, ctx: TurnContext, casCallsSoFar: number): Promise<ToolResultMessage> {
-  if (call.name === CAS_TOOL_NAME) return runCasTool(call, casCallsSoFar);
   const started = performance.now();
   const reply = (text: string, isError: boolean): ToolResultMessage => ({
     role: "toolResult",
@@ -440,15 +455,22 @@ export async function runTutorTool(call: ToolCall, ctx: TurnContext, casCallsSoF
     timestamp: Date.now(),
     durationMs: Math.round(performance.now() - started),
   });
+  // The answer was stopped or ran out of time: nothing new is started (no paid search, no CAS call).
+  if (ctx.signal?.aborted || (ctx.deadline !== undefined && performance.now() >= ctx.deadline)) {
+    return reply("The answer was stopped. Do not call more tools.", true);
+  }
+  if (call.name === CAS_TOOL_NAME) return runCasTool(call, casCallsSoFar + (ctx.graphCasCalls ?? 0), ctx.signal);
   const tool = TOOLS.find((t) => t.tool.name === call.name);
   if (!tool) return reply(`Unknown tool "${call.name}".`, true);
   if (call.argumentsError || typeof call.arguments !== "object" || call.arguments === null)
     return reply("The arguments must be a JSON object matching the tool's parameters.", true);
   try {
-    return reply(await tool.run(readArguments(call.arguments as Args, tool.tool.parameters), ctx), false);
+    const args = readArguments(call.arguments as Args, tool.tool.parameters);
+    return reply(await withQueryDeadline(ctx.deadline, () => tool.run(args, ctx, casCallsSoFar)), false);
   } catch (error) {
     if (error instanceof ToolError) return reply(error.message, true);
-    console.error(`[tool ${call.name}]`, error);
+    if (ctx.signal?.aborted) return reply("The answer was stopped. Do not call more tools.", true);
+    console.error(`[tool ${call.name}] failed: ${describeError(error)}`);
     return reply("Verktøyet feilet. Svar uten det.", true);
   }
 }

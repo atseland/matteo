@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { Worker } from "node:worker_threads";
+import { envInt } from "@/lib/env";
 
 /**
  * Giac CAS on the server, for agents and the tutor to check mathematics instead of computing by hand.
@@ -29,8 +30,19 @@ export type CasResult =
  * - `crash`: the instance failed; it was replaced.
  * - `unavailable`: Giac is not installed (run `scripts/fetch-giac.sh`) or could not start.
  * - `input`: the expression is empty or too long.
+ * - `busy`: the queue of waiting calculations is full (`CAS_MAX_QUEUE`); the call was turned away at once.
+ * - `aborted`: the caller's signal aborted (the answer was stopped or ran out of time) before the call ran.
  */
-export type CasError = "giac" | "timeout" | "crash" | "unavailable" | "input";
+export type CasError = "giac" | "timeout" | "crash" | "unavailable" | "input" | "busy" | "aborted";
+
+/** How many calculations may be queued or running at once; further calls are turned away at once. */
+export function maxQueue(): number {
+  return envInt("CAS_MAX_QUEUE", 8, { min: 1 });
+}
+
+type Failure = { ok: false; error: CasError; message: string; ms: number };
+
+const ABORTED: Failure = { ok: false, error: "aborted", message: "The answer was stopped; the calculation was not run.", ms: 0 };
 
 export const MAX_EXPRESSION_LENGTH = 4000;
 export const DEFAULT_TIMEOUT_MS = 10_000;
@@ -112,22 +124,83 @@ class GiacEngine {
   private ready: Promise<void> | null = null;
   private nextId = 1;
   private tail: Promise<unknown> = Promise.resolve();
+  /** Calls queued or running. */
+  private jobs = 0;
   private pending = new Map<number, (msg: WorkerMessage) => void>();
 
-  /** Runs one expression. Calls are queued, so they never overlap. */
-  evaluate(expr: string, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<CasResult> {
-    return this.enqueue(() => this.run(expr, timeoutMs));
+  /** Runs one expression. Calls are queued, so they never overlap; `timeoutMs` covers the time in the queue too. */
+  evaluate(expr: string, timeoutMs = DEFAULT_TIMEOUT_MS, signal?: AbortSignal): Promise<CasResult> {
+    return this.enqueue(timeoutMs, signal, (deadline) => this.run(expr, deadline));
   }
 
   /** Runs several statements in one session (see SessionResult). Queued like `evaluate`. */
-  session(statements: string[], timeoutMs = DEFAULT_TIMEOUT_MS): Promise<SessionResult> {
-    return this.enqueue(() => this.runSession(statements, timeoutMs));
+  session(statements: string[], timeoutMs = DEFAULT_TIMEOUT_MS, signal?: AbortSignal): Promise<SessionResult> {
+    return this.enqueue(timeoutMs, signal, (deadline) => this.runSession(statements, deadline));
   }
 
-  private enqueue<T>(job: () => Promise<T>): Promise<T> {
-    const run = this.tail.then(job);
-    this.tail = run.catch(() => undefined);
-    return run;
+  /**
+   * One call at a time. The queue is bounded: when `maxQueue()` calls are queued or running, a new one is turned
+   * away at once. The deadline starts when the call is made, so a call that waits too long gives up in the queue
+   * without ever running. The job gets the absolute deadline and works out what is left when it sends the work,
+   * starting Giac included.
+   */
+  private enqueue<T>(
+    timeoutMs: number,
+    signal: AbortSignal | undefined,
+    job: (deadline: number) => Promise<T>
+  ): Promise<T | Failure> {
+    if (signal?.aborted) return Promise.resolve(ABORTED);
+    if (this.jobs >= maxQueue()) {
+      return Promise.resolve<Failure>({
+        ok: false,
+        error: "busy",
+        message: "The CAS is busy: too many calculations are waiting. Try again in a moment.",
+        ms: 0,
+      });
+    }
+    this.jobs++;
+    const deadline = performance.now() + timeoutMs;
+    return new Promise<T | Failure>((resolve, reject) => {
+      let state: "waiting" | "running" | "done" = "waiting";
+      const leave = () => {
+        if (state === "done") return;
+        state = "done";
+        this.jobs--;
+      };
+      // Stopped or out of time while waiting: the call leaves the queue and never runs.
+      const onAbort = () => {
+        if (state !== "waiting") return;
+        clearTimeout(timer);
+        leave();
+        resolve(ABORTED);
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
+      const timer = setTimeout(() => {
+        if (state !== "waiting") return;
+        signal?.removeEventListener("abort", onAbort);
+        leave();
+        resolve({
+          ok: false,
+          error: "timeout",
+          message: `No turn within ${timeoutMs} ms: other calculations were ahead in the queue. Nothing was run.`,
+          ms: Math.round(timeoutMs),
+        });
+      }, timeoutMs);
+      const run = this.tail.then(async () => {
+        if (state !== "waiting") return; // gave up while waiting
+        state = "running";
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", onAbort);
+        try {
+          resolve(signal?.aborted ? ABORTED : await job(deadline));
+        } catch (error) {
+          reject(error);
+        } finally {
+          leave();
+        }
+      });
+      this.tail = run.catch(() => undefined);
+    });
   }
 
   /** Stop the worker (tests and scripts call this so the process can exit). */
@@ -189,13 +262,24 @@ class GiacEngine {
   /** Send statements to the worker; handles the deadline and replacing a broken instance. */
   private async request(
     statements: string[],
-    timeoutMs: number
+    deadline: number
   ): Promise<{ ok: true; results: StatementResult[] } | { ok: false; error: CasError; message: string }> {
-    try {
-      await this.start();
-    } catch (error) {
-      return { ok: false, error: "unavailable", message: (error as Error).message };
-    }
+    const late = { ok: false, error: "timeout", message: "No answer before the deadline; the computation was not run." } as const;
+
+    // Starting Giac counts against the deadline too. A start that outlasts it carries on for the next call.
+    const started = await new Promise<"ready" | "late" | Error>((resolve) => {
+      const timer = setTimeout(() => resolve("late"), Math.max(0, deadline - performance.now()));
+      this.start().then(
+        () => (clearTimeout(timer), resolve("ready")),
+        (error: Error) => (clearTimeout(timer), resolve(error))
+      );
+    });
+    if (started === "late") return late;
+    if (started !== "ready") return { ok: false, error: "unavailable", message: started.message };
+
+    // What is left of the deadline is worked out now, as the job is sent.
+    const timeoutMs = Math.floor(deadline - performance.now());
+    if (timeoutMs <= 0) return late;
 
     const id = this.nextId++;
     const worker = this.worker!;
@@ -214,7 +298,7 @@ class GiacEngine {
 
     if (msg === "timeout") {
       this.discard();
-      return { ok: false, error: "timeout", message: `No answer within ${timeoutMs} ms; the computation was stopped.` };
+      return { ok: false, error: "timeout", message: "No answer before the deadline; the computation was stopped." };
     }
     if (msg.type === "error") {
       this.discard();
@@ -224,14 +308,14 @@ class GiacEngine {
     return { ok: true, results: msg.results };
   }
 
-  private async run(expr: string, timeoutMs: number): Promise<CasResult> {
+  private async run(expr: string, deadline: number): Promise<CasResult> {
     const started = performance.now();
     const elapsed = () => Math.round(performance.now() - started);
     const input = expr.trim();
     const problem = checkInput(input);
     if (problem) return { ok: false, error: "input", message: problem, ms: 0 };
 
-    const reply = await this.request([parsed(input)], timeoutMs);
+    const reply = await this.request([parsed(input)], deadline);
     if (!reply.ok) return { ...reply, ms: elapsed() };
     const output = reply.results[0].output;
     const giacProblem = giacError(output);
@@ -239,7 +323,7 @@ class GiacEngine {
     return { ok: true, output: tidy(output), ms: elapsed() };
   }
 
-  private async runSession(statements: string[], timeoutMs: number): Promise<SessionResult> {
+  private async runSession(statements: string[], deadline: number): Promise<SessionResult> {
     const started = performance.now();
     const elapsed = () => Math.round(performance.now() - started);
     if (statements.length === 0 || statements.length > MAX_SESSION_STATEMENTS) {
@@ -250,7 +334,7 @@ class GiacEngine {
       if (problem) return { ok: false, error: "input", message: `Statement ${i + 1}: ${problem}`, ms: 0 };
     }
 
-    const reply = await this.request(statements.map((st) => parsed(st.trim())), timeoutMs);
+    const reply = await this.request(statements.map((st) => parsed(st.trim())), deadline);
     if (!reply.ok) return { ...reply, ms: elapsed() };
     return {
       ok: true,
@@ -277,10 +361,10 @@ export function getGiac(): GiacEngine {
   return (globalForGiac.giacEngine ??= new GiacEngine());
 }
 
-export function casEval(expr: string, timeoutMs?: number): Promise<CasResult> {
-  return getGiac().evaluate(expr, timeoutMs);
+export function casEval(expr: string, timeoutMs?: number, signal?: AbortSignal): Promise<CasResult> {
+  return getGiac().evaluate(expr, timeoutMs, signal);
 }
 
-export function casSession(statements: string[], timeoutMs?: number): Promise<SessionResult> {
-  return getGiac().session(statements, timeoutMs);
+export function casSession(statements: string[], timeoutMs?: number, signal?: AbortSignal): Promise<SessionResult> {
+  return getGiac().session(statements, timeoutMs, signal);
 }

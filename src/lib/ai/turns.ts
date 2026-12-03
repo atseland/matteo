@@ -52,16 +52,34 @@ function listen(): Promise<Client | null> {
   return registry.listener;
 }
 
-/** Register an answer being written. `signal` aborts when the student stops it; call `end` when it is saved. */
-export function startTurn(conversationId: string): { signal: AbortSignal; end: () => void } {
+/**
+ * Register an answer being written. `signal` aborts when the student stops it, or when the answer has taken
+ * `timeoutMs` (the deadline for the whole answer, so the background work really ends); `timedOut()` tells which.
+ * Call `end` when it is saved.
+ */
+export function startTurn(
+  conversationId: string,
+  { timeoutMs }: { timeoutMs?: number } = {}
+): { signal: AbortSignal; end: () => void; timedOut: () => boolean } {
   const controller = new AbortController();
   const set = registry.turns.get(conversationId) ?? new Set();
   set.add(controller);
   registry.turns.set(conversationId, set);
   void listen();
+  let timedOut = false;
+  const timer =
+    timeoutMs === undefined
+      ? undefined
+      : setTimeout(() => {
+          if (controller.signal.aborted) return;
+          timedOut = true;
+          controller.abort();
+        }, timeoutMs);
   return {
     signal: controller.signal,
+    timedOut: () => timedOut,
     end() {
+      clearTimeout(timer);
       set.delete(controller);
       if (set.size === 0 && registry.turns.get(conversationId) === set) registry.turns.delete(conversationId);
     },

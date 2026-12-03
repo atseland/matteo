@@ -12,6 +12,8 @@ type Props = {
   waiting?: { label?: string } | null;
   /** The last message is the student's and has no answer: offer to send it again. */
   onRetry?: () => void;
+  /** There are older messages than these: a button above the first one loads them. */
+  older?: { loading: boolean; failed: boolean; onLoad: () => void };
 };
 
 /** Room above the answer when it is scrolled to the top, so the end of the question still shows. */
@@ -19,12 +21,15 @@ const ANSWER_MARGIN = 72;
 
 const hasText = (m: ChatUIMessage) => m.parts.some((p) => p.type === "text" && p.text);
 
-export function MessageList({ messages, waiting, onRetry }: Props) {
+export function MessageList({ messages, waiting, onRetry, older }: Props) {
   const tutor = useTutorName();
   const scrollRef = useRef<HTMLDivElement>(null);
   // Follow the newest answer until the student scrolls on their own.
   const follow = useRef(true);
   const count = useRef(messages.length);
+  // Older messages loaded in front of the list must not move what the student is reading.
+  const edges = useRef({ first: messages[0]?.id, last: messages.at(-1)?.id, height: 0 });
+  const prepended = useRef(false);
 
   /**
    * Show the newest answer from its start: scroll down as it grows, but stop when its first line reaches the top, so a
@@ -55,10 +60,23 @@ export function MessageList({ messages, waiting, onRetry }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the list mounts
   }, []);
 
+  // Messages added in front: keep the same message under the student's eye by moving the scroll by what was added.
+  useLayoutEffect(() => {
+    const box = scrollRef.current;
+    const first = messages[0]?.id;
+    const last = messages.at(-1)?.id;
+    const before = edges.current;
+    prepended.current = Boolean(box) && before.first !== undefined && first !== before.first && last === before.last;
+    if (box && prepended.current) box.scrollTop += box.scrollHeight - before.height;
+    edges.current = { first, last, height: box?.scrollHeight ?? 0 };
+  }, [messages]);
+
   useEffect(() => {
     const added = messages.length !== count.current;
     count.current = messages.length;
-    if (added) {
+    if (prepended.current) {
+      prepended.current = false;
+    } else if (added) {
       follow.current = true;
       position("smooth");
     } else if (follow.current) {
@@ -81,6 +99,19 @@ export function MessageList({ messages, waiting, onRetry }: Props) {
   return (
     <div ref={scrollRef} className="flex-1 overflow-y-auto">
       <div className="mx-auto max-w-3xl space-y-6 px-4 py-6 sm:px-6">
+        {older && (
+          <div className="flex flex-col items-center gap-2 text-sm text-[var(--text-secondary)]">
+            <button
+              type="button"
+              onClick={older.onLoad}
+              disabled={older.loading}
+              className="min-h-11 rounded-xl border border-[var(--border)] px-4 font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-secondary)] disabled:opacity-60 sm:min-h-9"
+            >
+              {older.loading ? "Henter …" : "Vis eldre meldinger"}
+            </button>
+            {older.failed && <span role="alert">Kunne ikke hente eldre meldinger. Prøv igjen.</span>}
+          </div>
+        )}
         {messages.map((message) =>
           message.role === "assistant" && !hasText(message) ? null : (
             <div key={message.id} data-message-id={message.id}>

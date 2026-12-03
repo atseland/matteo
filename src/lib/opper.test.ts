@@ -19,9 +19,9 @@ describe("Opper errors", () => {
     expect(JSON.stringify([error.message, describeOpperError(error)])).not.toMatch(/hunter2|elevtekst|op-secret/);
   });
 
-  it("drops an error code that isn't a short identifier", async () => {
+  it("drops an error code that isn't on the list of known codes, short identifiers included", async () => {
     vi.stubEnv("OPPER_API_KEY", "op-secret");
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ code: "a long sentence with a student's text" }), { status: 422 })));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ code: "req_8f3a2c1d" }), { status: 422 })));
     const error = await embed("m", ["x"]).catch((e) => e);
     expect(describeOpperError(error)).toBe("OpperError status=422");
   });
@@ -40,6 +40,38 @@ describe("Opper errors", () => {
       expect(asked).toBe(3);
       expect(fetchMock).toHaveBeenCalledTimes(2);
       expect(describeOpperError(error)).toBe("OpperError status=none code=budget_exhausted");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("makes no call, and asks no budget, once the answer is aborted", async () => {
+    vi.stubEnv("OPPER_API_KEY", "op-secret");
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const stopped = new AbortController();
+    stopped.abort();
+    let asked = 0;
+    const error = await embed("m", ["x"], 1000, async () => (asked++, true), stopped.signal).catch((e) => e);
+    expect(describeOpperError(error)).toBe("OpperError status=none code=aborted");
+    expect(asked).toBe(0);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("stops retrying when aborted during the wait between attempts", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubEnv("OPPER_API_KEY", "op-secret");
+      const fetchMock = vi.fn(async () => new Response("{}", { status: 503 }));
+      vi.stubGlobal("fetch", fetchMock);
+      const stopped = new AbortController();
+      const outcome = embed("m", ["x"], 1000, undefined, stopped.signal).catch((e) => e);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      stopped.abort();
+      await vi.advanceTimersByTimeAsync(10);
+      expect(describeOpperError(await outcome)).toBe("OpperError status=none code=aborted");
+      expect(fetchMock).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
     }

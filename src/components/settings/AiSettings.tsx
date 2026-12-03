@@ -172,13 +172,20 @@ export function AiSettings({
     );
   }
 
-  const connected = data.providers.filter((p) => p.connection);
+  const connected = data.providers.filter((p) => p.connection && !p.unreadable);
+  const unreadable = data.providers.filter((p) => p.unreadable);
   const demo = data.selected?.demo;
   const selectedValue = data.selected ? `${data.selected.providerId}::${data.selected.modelId}` : "";
 
   return (
     <div className="space-y-10">
-      {connected.length === 0 && demo && (
+      {unreadable.length > 0 && (
+        <p role="alert" className="rounded-xl bg-[var(--error-bg)] px-4 py-3 text-sm text-[var(--error)]">
+          Vi kan ikke lese {unreadable.map((p) => p.name).join(" og ")}-tilkoblingen din akkurat nå. Koble til på nytt
+          under, så fungerer den igjen.
+        </p>
+      )}
+      {connected.length === 0 && unreadable.length === 0 && demo && (
         <div className="rounded-2xl bg-[var(--accent-light)] px-5 py-4 text-[15px] leading-relaxed text-[var(--accent-hover)]">
           <p>
             {welcome && <strong>Velkommen! </strong>}
@@ -195,7 +202,7 @@ export function AiSettings({
           </p>
         </div>
       )}
-      {connected.length === 0 && !demo && (
+      {connected.length === 0 && unreadable.length === 0 && !demo && (
         <div className="rounded-2xl bg-[var(--accent-light)] px-5 py-4 text-[15px] leading-relaxed text-[var(--accent-hover)]">
           <p>
             {welcome && <strong>Velkommen! </strong>}
@@ -272,7 +279,7 @@ export function AiSettings({
                     </p>
                     <p className="mt-0.5 text-sm text-[var(--text-secondary)]">{provider.description}</p>
                   </div>
-                  <ConnectionBadge connection={provider.connection} />
+                  <ConnectionBadge connection={provider.connection} unreadable={provider.unreadable} />
                 </div>
 
                 <div className="mt-3 flex flex-wrap gap-2">
@@ -284,7 +291,7 @@ export function AiSettings({
                           ? openPanel({ providerId: provider.id, kind: "confirm-redirect" })
                           : void startLogin(provider)
                       }
-                      primary={!provider.connection}
+                      primary={!provider.connection || provider.unreadable}
                     >
                       {provider.oauthLabel}
                     </Button>
@@ -299,7 +306,7 @@ export function AiSettings({
                             : { providerId: provider.id, kind: "key" }
                         )
                       }
-                      primary={!provider.oauthLabel && !provider.connection}
+                      primary={!provider.oauthLabel && (!provider.connection || provider.unreadable)}
                     >
                       {provider.connection === "api_key" ? "Bytt API-nøkkel" : "Bruk API-nøkkel"}
                     </Button>
@@ -359,7 +366,14 @@ export function AiSettings({
   );
 }
 
-function ConnectionBadge({ connection }: { connection: Provider["connection"] }) {
+function ConnectionBadge({ connection, unreadable }: { connection: Provider["connection"]; unreadable: boolean }) {
+  if (unreadable) {
+    return (
+      <span className="rounded-full bg-[var(--error-bg)] px-2.5 py-1 text-xs font-medium text-[var(--error)]">
+        Må kobles til på nytt
+      </span>
+    );
+  }
   if (!connection) return null;
   return (
     <span className="rounded-full bg-[var(--accent-light)] px-2.5 py-1 text-xs font-medium text-[var(--accent-hover)]">

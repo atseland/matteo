@@ -194,6 +194,8 @@ export async function runTutorTurn({
 
       conversation.push(final);
       for (const call of toolCalls) {
+        // Stopped or out of time: no further tool call (and no paid search or CAS call with it) is started.
+        if (signal?.aborted) return { casCalls, usage };
         const result = await runTool(call, casCalls);
         conversation.push(result);
         if (call.name === CAS_TOOL_NAME) casCalls++;
