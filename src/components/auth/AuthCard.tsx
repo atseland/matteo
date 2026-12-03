@@ -25,7 +25,7 @@ export function AuthCard({
   return (
     <div className="flex min-h-dvh flex-col bg-[var(--paper)] md:flex-row">
       <div className="on-dark grid-paper flex flex-col gap-4 px-6 py-6 text-[var(--sidebar-text)] md:min-h-dvh md:flex-[1_1_26rem] md:justify-between md:gap-10 md:p-14">
-        <Link href="/" className="self-start rounded-lg" aria-label="Matteo, til forsiden">
+        <Link href="/" className="flex min-h-11 items-center self-start rounded-lg" aria-label="Matteo, til forsiden">
           <span className="md:hidden">
             <Wordmark onDark size="md" />
           </span>

@@ -202,7 +202,7 @@ export function Sidebar({ onClose }: Props) {
   return (
     <div className="on-dark flex h-full w-[272px] flex-col gap-5 bg-[var(--sidebar-bg)] px-3 pt-4 text-[0.9375rem] leading-snug text-[var(--sidebar-text)]">
       <div className="flex min-h-11 items-center justify-between gap-2 pl-2">
-        <Link href="/chat" onClick={onClose} className="rounded-lg" aria-label="Matteo, til chatten">
+        <Link href="/chat" onClick={onClose} className="flex min-h-11 items-center rounded-lg" aria-label="Matteo, til chatten">
           <Wordmark onDark />
         </Link>
         {onClose && (
