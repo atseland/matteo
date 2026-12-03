@@ -22,7 +22,8 @@ import { TavlaChatContext, type TavlaChat } from "@/components/tavla/chat";
 import { TavlaBoard } from "@/components/tavla/TavlaBoard";
 import { TavlaLayout } from "@/components/tavla/TavlaLayout";
 import { colourMap } from "@/components/tavla/timeline";
-import { usePlayer } from "@/components/tavla/usePlayer";
+import { fetchBoard, usePlayer } from "@/components/tavla/usePlayer";
+import type { BoardHistory } from "@/lib/board/server/history";
 import { AI_NOT_CONNECTED, ALREADY_SENT, DEMO_USED_UP, type ChatUIMessage, type LoadedConversation } from "@/lib/chat-types";
 import {
   loadOlderMessages,
@@ -47,9 +48,9 @@ const LOAD_TIMEOUT_MS = 15_000;
 /** Give up waiting for a stopped answer to be saved after this. */
 const SETTLE_MS = 20_000;
 
-type Loaded = LoadedConversation<ChatUIMessage>;
+type Loaded = LoadedConversation<ChatUIMessage> & { boardHistory?: BoardHistory | null };
 
-async function loadConversation(id: string): Promise<Loaded | "not_found" | null> {
+async function loadConversation(id: string, withBoard = false): Promise<Loaded | "not_found" | null> {
   const res = await fetch(`/api/conversations/${id}/messages`, {
     cache: "no-store",
     signal: AbortSignal.timeout(LOAD_TIMEOUT_MS),
@@ -57,7 +58,9 @@ async function loadConversation(id: string): Promise<Loaded | "not_found" | null
   if (!res) return null;
   if (!res.ok) return res.status === 404 ? "not_found" : null;
   const body: LoadedConversation<StoredMessage> = await res.json();
-  return { ...body, messages: body.messages.map(toUIMessage) };
+  // With the board v2, the board comes with the conversation, so the page is laid out once, with the board in it.
+  const boardHistory = withBoard && body.board ? await fetchBoard(id) : null;
+  return { ...body, messages: body.messages.map(toUIMessage), boardHistory };
 }
 
 /** What the student sees of a list of messages, to tell whether a fetched copy differs from the one on screen. */
@@ -80,7 +83,7 @@ export default function ChatConversationPage() {
 
   useEffect(() => {
     let cancelled = false;
-    void loadConversation(id).then((loaded) => {
+    void loadConversation(id, true).then((loaded) => {
       if (cancelled) return;
       if (!loaded || loaded === "not_found") return setNotFound(true);
       setInitial({ ...loaded, id });
@@ -174,7 +177,8 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
   } | null>(null);
   // The board v2 (TAVLE_V2=1, told by the server with the conversation): the player shows its steps in pace.
   const boardV2 = Boolean(initial.board);
-  const player = usePlayer(conversationId, boardV2);
+  const [boardHistory] = useState(initial.boardHistory);
+  const player = usePlayer(conversationId, boardV2, boardHistory);
   const [chosen, setChosen] = useState<string | null>(null);
   const [gapNotice, setGapNotice] = useState<string | null>(null);
   const [returnedGap, setReturnedGap] = useState<ReturnedGap | null>(null);

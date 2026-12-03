@@ -139,18 +139,26 @@ function BoardAnswer({
   casCalls: number;
 }) {
   const tutor = useTutorName();
-  const hasSources = shortSources(sources).length > 0;
+  const count = shortSources(sources).length;
   return (
-    <article aria-label={`Svar fra ${tutor}`} className="flex min-w-0 max-w-full flex-col gap-4 animate-fade-in" data-model={model || undefined}>
+    <article aria-label={`Svar fra ${tutor}`} className="flex min-w-0 max-w-full flex-col gap-3 animate-fade-in" data-model={model || undefined}>
       <div className="rollefarger min-w-0" aria-live="polite">
         <RoleColoursContext.Provider value={colours}>
           <MarkdownRenderer content={text} />
         </RoleColoursContext.Provider>
       </div>
-      {(casCalls > 0 || hasSources) && (
-        <footer className="flex flex-col gap-2.5 border-t border-[var(--border)] pt-4">
+      {(casCalls > 0 || count > 0) && (
+        <footer className="flex flex-col gap-2">
           {casCalls > 0 && <CasCheck model={model} />}
-          <SourceReferences sources={sources} />
+          {/* The sources as one quiet line: the board is what the student looks at. */}
+          {count > 0 && (
+            <details className="text-[0.9375rem] text-[var(--text-secondary)]">
+              <summary className="min-h-11 cursor-pointer content-center">Kilder ({count})</summary>
+              <div className="pt-2">
+                <SourceReferences sources={sources} />
+              </div>
+            </details>
+          )}
         </footer>
       )}
     </article>

@@ -96,7 +96,9 @@ export function BoardGraph({ field }: { field: GraphField }) {
   const values = field.objects.filter((o): o is Extract<GraphObjectView, { kind: "verdi" }> => o.kind === "verdi");
   const sliders = field.parameters.filter((p) => p.slider || moving?.params?.[p.id] !== undefined);
 
-  const drawn = field.objects.map((o) => {
+  // Holes last, so a point that runs up to one never covers the ring that says the curve has none there.
+  const order = [...field.objects.filter((o) => o.kind !== "hull"), ...field.objects.filter((o) => o.kind === "hull")];
+  const drawn = order.map((o) => {
     const key = `${field.id}.${o.id}`;
     if (hidden.has(o.id) || o.kind === "verdi") return null;
     const common = { "data-obj": key, "data-r": slotOf(o), "data-kind": o.kind } as const;

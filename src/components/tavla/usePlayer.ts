@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Highlight } from "@/components/canvas";
 import type { BoardView } from "@/lib/board/content";
-import type { StepSummary } from "@/lib/board/server/history";
+import type { BoardHistory, StepSummary } from "@/lib/board/server/history";
 import { applyOps, boardStepSchema, EMPTY_VIEW, type BoardOp, type BoardStep } from "@/lib/board/stream";
 import { boardViewSchema } from "@/lib/board/content";
 import { prefersLessMotion } from "@/lib/client/display";
@@ -65,14 +65,38 @@ const summary = (s: BoardStep, messageId: string | null = null): StepSummary => 
   messageId,
 });
 
+/** The board as stored, or null when it can't be had (or isn't valid). */
+export async function fetchBoard(conversationId: string): Promise<BoardHistory | null> {
+  const res = await fetch(`/api/conversations/${conversationId}/board`, { cache: "no-store" }).catch(() => null);
+  if (!res?.ok) return null;
+  const body = (await res.json().catch(() => null)) as Partial<BoardHistory> | null;
+  const view = boardViewSchema.safeParse(body?.view);
+  if (!view.success || !Number.isInteger(body?.version) || !Array.isArray(body?.steps)) return null;
+  return { version: body.version!, view: view.data, steps: body.steps };
+}
+
+/** The board as a reload finds it: drawn whole, with the last answer's sub-goal and buttons. */
+function restored(history: BoardHistory): Pick<PlayerSnapshot, "view" | "played" | "heading" | "valg"> {
+  const last = history.steps.at(-1);
+  let heading: string | null = null;
+  for (const s of [...history.steps].reverse()) {
+    if (s.overskrift) heading = s.overskrift;
+    if (heading || s.n === 1) break;
+  }
+  const valg = last?.valg && last.version === history.version ? { version: history.version, options: last.valg } : null;
+  return { view: history.view, played: history.version, heading, valg };
+}
+
 /**
  * The player of the board v2: it takes the steps as they stream in (`receive`) and shows them one at a time, in calm
  * automatic pace, with each step's motion (entrances, glows, sweeps, glides, pauses), and stops before each new
  * sub-goal until «Neste» (`next`) or an answer (`hurry`, which shows the rest at once). The board is restored from
  * the server on load (`refresh`). Reduced motion removes the motion, never the glows: they stay as long.
  */
-export function usePlayer(conversationId: string, enabled: boolean) {
-  const [snap, setSnap] = useState<PlayerSnapshot>(INITIAL);
+export function usePlayer(conversationId: string, enabled: boolean, initial?: BoardHistory | null) {
+  const [snap, setSnap] = useState<PlayerSnapshot>(() =>
+    initial ? { ...INITIAL, ...restored(initial), steps: new Map(initial.steps.map((s) => [s.version, s])), loaded: true } : INITIAL
+  );
   const current = useRef(snap);
   const update = useCallback((patch: Partial<PlayerSnapshot>) => {
     current.current = { ...current.current, ...patch };
@@ -217,34 +241,19 @@ export function usePlayer(conversationId: string, enabled: boolean) {
   /** The board as stored: taken when nothing is playing, so it never jumps under a step being shown. */
   const refresh = useCallback(async () => {
     if (!enabled) return;
-    const res = await fetch(`/api/conversations/${conversationId}/board`, { cache: "no-store" }).catch(() => null);
-    if (!res?.ok) return update({ loaded: true });
-    const body: unknown = await res.json().catch(() => null);
-    if (!body || typeof body !== "object") return;
-    const { version, view, steps } = body as { version: number; view: unknown; steps: StepSummary[] };
-    const valid = boardViewSchema.safeParse(view);
-    if (!valid.success || !Number.isInteger(version) || !Array.isArray(steps)) return update({ loaded: true });
+    const history = await fetchBoard(conversationId);
+    if (!history) return update({ loaded: true });
     const known = new Map(current.current.steps);
-    for (const s of steps) known.set(s.version, s);
+    for (const s of history.steps) known.set(s.version, s);
     const idle = !running.current && !queue.current.some((s) => s.version > current.current.played);
-    const last = steps.at(-1);
-    const take = idle && (version !== current.current.played || !current.current.loaded);
-    // The sub-goal of the last answer: the newest heading since its first step.
-    let heading: string | null = null;
-    for (const s of [...steps].reverse()) {
-      if (s.overskrift) heading = s.overskrift;
-      if (heading || s.n === 1) break;
-    }
-    update({
-      steps: known,
-      loaded: true,
-      ...(take ? { view: valid.data, played: version, heading, valg: last?.valg && last.version === version ? { version, options: last.valg } : null } : {}),
-    });
+    const take = idle && (history.version !== current.current.played || !current.current.loaded);
+    update({ steps: known, loaded: true, ...(take ? restored(history) : {}) });
   }, [conversationId, enabled, update]);
 
+  // Restored with the conversation when the page had it; otherwise fetched now.
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    if (!initial) void refresh();
+  }, [initial, refresh]);
 
   useEffect(() => {
     const all = timers.current;
