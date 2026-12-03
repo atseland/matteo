@@ -1,0 +1,123 @@
+/**
+ * Which practice template a finished task on the board is, read from the board itself: the rule line (role `regel`),
+ * the roles, the kinds of fields (a sign chart, a graph with a hole or a tangent), and the function or equation the
+ * task is about. Null when nothing fits: then no «Prøv en lignende» is offered.
+ */
+import { definitions } from "../../check";
+import { parseExpr, parseLine, toGiac, VARIABLE, walk, type CasNode } from "../../expr";
+import { isLineField, type BoardState } from "../state";
+import type { TemplateId } from "./templates";
+
+export type Detected = { template: TemplateId; /** The task's own expression (Giac), so it isn't given again. */ key: string | null };
+
+const compact = (s: string) => s.replace(/\s+/g, "");
+
+const has = (n: CasNode, test: (m: CasNode) => boolean) => [...walk(n)].some(test);
+const isE = (n: CasNode) => n.t === "sym" && n.name === "e";
+const isExp = (n: CasNode) => (n.t === "pow" && isE(n.b)) || (n.t === "call" && n.name === "exp");
+const isCall = (n: CasNode, names: readonly string[]) => n.t === "call" && names.includes(n.name);
+const isX = (n: CasNode) => n.t === "sym" && n.name === VARIABLE;
+/** The argument of e^(…), exp(…) or ln(…). */
+const inner = (n: CasNode): CasNode | null => (n.t === "pow" && isE(n.b) ? n.e : n.t === "call" && n.args.length === 1 ? n.args[0] : null);
+const transcendental = (n: CasNode) => has(n, (m) => isExp(m) || isCall(m, ["ln", "log", "sin", "cos"]));
+
+/** The kind of product rule task by its non-polynomial factor. */
+function productKind(n: CasNode | null, text = ""): TemplateId | null {
+  const t = n ? toGiac(n) : text;
+  if (/\bln\(|\blog\(/.test(t)) return "produkt-ln";
+  if (/\b(sin|cos)\(/.test(t)) return "produkt-trig";
+  if (/\be\^|\bexp\(/.test(t)) return "produkt-exp";
+  return null;
+}
+
+/** The kind of chain rule task by its outer function. */
+function chainKind(n: CasNode | null, text = ""): TemplateId | null {
+  if (n) {
+    if (isCall(n, ["ln", "log"])) return "kjerne-ln";
+    if (isExp(n)) return "kjerne-exp";
+    if (n.t === "pow" && n.e.t === "num" && !isX(n.b)) return "kjerne-potens";
+    if (n.t === "mul" && n.factors.length === 2 && n.factors[0].t === "num") return chainKind(n.factors[1]);
+    return null;
+  }
+  if (/\bln\(/.test(text)) return "kjerne-ln";
+  if (/\be\^|\bexp\(/.test(text)) return "kjerne-exp";
+  if (/\^/.test(text)) return "kjerne-potens";
+  return null;
+}
+
+/** A function's own shape, without a rule on the board: f(x) = x²·eˣ is the product rule, e^(3x²) the chain rule. */
+function shapeKind(n: CasNode): TemplateId | null {
+  if (n.t === "div" && (has(n.n, isX) || has(n.d, isX)) && has(n.d, isX)) return "kvotient";
+  if (n.t === "mul") {
+    const factors = n.factors.filter((f) => f.t !== "num");
+    const withX = factors.filter((f) => has(f, isX));
+    if (withX.length >= 2 && withX.some(transcendental) && withX.some((f) => !transcendental(f))) return productKind(n);
+    if (withX.length === 1) return chainKind(withX[0]);
+    return null;
+  }
+  const arg = inner(n);
+  if ((isExp(n) || isCall(n, ["ln"])) && arg && !isX(arg) && has(arg, isX)) return chainKind(n);
+  if (n.t === "pow" && n.e.t === "num" && n.b.t === "add" && has(n.b, isX)) return "kjerne-potens";
+  return null;
+}
+
+export function detectTemplate(state: BoardState): Detected | null {
+  const names = new Set(state.roles.map((r) => r.name.replace(/'$/, "")));
+  const lines = state.fields.filter(isLineField).flatMap((f) => f.lines.filter((l) => l.source !== null).map((l) => ({ ...l, source: l.source! })));
+  const rules = lines.filter((l) => l.role === "regel").map((l) => compact(l.source));
+  const sources = lines.filter((l) => l.role !== "regel" && !l.gap).map((l) => l.source);
+  const role = (name: string) => state.roles.find((r) => r.name === name)?.expr;
+  const graphs = state.fields.filter((f) => f.kind === "graf");
+  const curve = graphs.flatMap((g) => g.objects).find((o) => o.def.type === "funksjon")?.def;
+
+  // The function the task is about: f(x) = … in a line, else the graph's curve.
+  const defs = definitions(sources, names);
+  const drawn = curve?.type === "funksjon" ? parseExpr(curve.uttrykk) : null;
+  const fn: CasNode | null = defs.values().next().value ?? (drawn?.ok ? drawn.node : null);
+  const fnKey = fn ? toGiac(fn) : null;
+
+  if (state.fields.some((f) => f.kind === "ferdig" && f.view.kind === "fortegnslinje")) return { template: "fortegnslinje", key: fnKey };
+  const objects = graphs.flatMap((g) => g.objects.map((o) => o.def.type));
+  if (objects.includes("hull") || sources.some((s) => s.includes("limit("))) return fnKey ? { template: "grense-hull", key: fnKey } : null;
+  if (objects.includes("tangent") || rules.some((r) => r.includes("f'(a)"))) return fnKey ? { template: "tangent", key: fnKey } : null;
+
+  for (const rule of rules) {
+    if (rule.includes("(u*v)'") || rule.includes("(v*u)'")) {
+      const kind = productKind(fn) ?? productKind(null, `${role("u") ?? ""} ${role("v") ?? ""}`);
+      if (kind) return { template: kind, key: fnKey };
+    }
+    if (rule.includes("(u/v)'")) return { template: "kvotient", key: fnKey };
+    if (/indre|ytre/.test(rule)) {
+      const kind = (fn && chainKind(fn)) ?? chainKind(null, `${role("ytre") ?? ""} ${rule}`);
+      if (kind) return { template: kind, key: fnKey };
+    }
+    if (rule.includes("ln(e^")) return equationOf(sources, "eksp-likning");
+    if (rule.includes("e^(ln(") || rule.includes("e^ln(")) return equationOf(sources, "log-likning");
+  }
+
+  // Roles without a rule line: u and v are a product, indre a chain.
+  if (role("u") && role("v")) {
+    const kind = productKind(fn) ?? productKind(null, `${role("u")} ${role("v")}`);
+    if (kind) return { template: kind, key: fnKey };
+  }
+  if (fn) {
+    const kind = shapeKind(fn);
+    if (kind) return { template: kind, key: fnKey };
+  }
+  return equationOf(sources, "eksp-likning", true) ?? equationOf(sources, "log-likning", true);
+}
+
+/** The first equation with e^ (or ln) in it: an exponential (or logarithmic) equation. */
+function equationOf(sources: readonly string[], template: "eksp-likning" | "log-likning", strict = false): Detected | null {
+  for (const source of sources) {
+    const parsed = parseLine(source);
+    if (!parsed.ok || parsed.line.lead) continue;
+    const n = parsed.line.node;
+    if (n.t !== "rel" || n.ops.length !== 1 || n.ops[0] !== "=") continue;
+    if (n.xs[0].t === "call" && /^[a-zA-Z]$/.test(n.xs[0].name)) continue;
+    const exp = has(n, (m) => isExp(m) && Boolean(inner(m) && has(inner(m)!, isX)));
+    const log = has(n, (m) => isCall(m, ["ln"]) && has(m, isX));
+    if ((template === "eksp-likning" && exp) || (template === "log-likning" && log)) return { template, key: toGiac(n) };
+  }
+  return strict ? null : { template, key: null };
+}

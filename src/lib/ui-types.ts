@@ -101,7 +101,34 @@ export type Pointer =
  * The student's answer in a gap on the board v2 (TAVLE_V2=1), as code checked it before the tutor answered: the
  * answer in Giac (what the tutor reads) and as LaTeX (what the student sees in the message), and the CAS's verdict.
  */
-export type GapAnswerUi = { kind: "luke"; gap: string; answer: string; latex: string; verdict: "ok" | "feil" | "uavklart" };
+export type GapAnswerUi = {
+  kind: "luke";
+  gap: string;
+  answer: string;
+  latex: string;
+  verdict: "ok" | "feil" | "uavklart";
+  /** The answer closed the board's last open gap: the task is done. */
+  closed?: boolean;
+};
+
+/** What the student can take after a finished task on the board v2: a task like it, or one a step harder. */
+export type PracticeChoice = "lignende" | "vanskeligere";
+
+/** The buttons' labels, also the student's message when one is pressed. */
+export const PRACTICE_LABELS: Record<PracticeChoice, string> = { lignende: "Prøv en lignende", vanskeligere: "Litt vanskeligere" };
+
+/**
+ * «Prøv en lignende» after a finished task (board v2), kept with the tutor's answer to the right answer: the template
+ * code found on the board and its level, and the choices. `id` names this offer: only the offer on the latest answer
+ * can be taken.
+ */
+export type PracticeOfferUi = { kind: "ovelse"; id: string; template: string; level: number; options: PracticeChoice[] };
+
+/**
+ * A practice task code put on the board (board v2), kept with the student's «Prøv en lignende»: the template, its
+ * level, the variant (so it isn't given twice in a conversation), and what the tutor reads (`block`).
+ */
+export type PracticeTaskUi = { kind: "oving"; template: string; level: number; key: string; task: string; block: string };
 
 /**
  * Where each sentence of an answer beside the board v2 starts in the answer's text (`at`, in UTF-16 units), and the
@@ -115,7 +142,17 @@ export type Sentence = { at: number; version: number | null };
  * Persisted with a message (messages.ui). Figures, videos and boards sit in the text as [[figur:id]], [[video:id]]
  * and [[tavle:id]].
  */
-export type MessageUi = Figure | Video | Board | Pointer | GapAnswerUi | SentencesUi | BoardPointingUi | ReadingUi;
+export type MessageUi =
+  | Figure
+  | Video
+  | Board
+  | Pointer
+  | GapAnswerUi
+  | SentencesUi
+  | BoardPointingUi
+  | ReadingUi
+  | PracticeOfferUi
+  | PracticeTaskUi;
 
 /**
  * What the student pointed at on the board v2, as the server resolved it against the stored board: «Peker på …» for
