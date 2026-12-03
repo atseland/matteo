@@ -36,6 +36,12 @@ export type PlayerSnapshot = {
   announce: string;
 };
 
+/**
+ * Whether the board has nothing to show: nothing drawn, and no «Neste» or answer buttons waiting. The board's part of
+ * the page is hidden then; while it waits for the student it never is, even with nothing drawn.
+ */
+export const boardIsEmpty = (snap: Pick<PlayerSnapshot, "view" | "paused" | "valg">) => !snap.view.fields.length && !snap.paused && !snap.valg;
+
 const INITIAL: PlayerSnapshot = { view: EMPTY_VIEW, played: 0, stepId: null, paused: false, heading: null, highlights: [], valg: null, pending: [], steps: new Map(), loaded: false, announce: "" };
 
 const sleep = (ms: number, signal: AbortSignal) =>

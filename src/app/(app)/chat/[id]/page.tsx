@@ -22,7 +22,7 @@ import { TavlaChatContext, type TavlaChat } from "@/components/tavla/chat";
 import { TavlaBoard } from "@/components/tavla/TavlaBoard";
 import type { PointSelection } from "@/components/canvas/pointing";
 import { TavlaLayout } from "@/components/tavla/TavlaLayout";
-import { fetchBoard, usePlayer } from "@/components/tavla/usePlayer";
+import { boardIsEmpty, fetchBoard, usePlayer } from "@/components/tavla/usePlayer";
 import type { BoardHistory } from "@/lib/board/server/history";
 import { AI_NOT_CONNECTED, ALREADY_SENT, DEMO_USED_UP, type ChatUIMessage, type LoadedConversation } from "@/lib/chat-types";
 import {
@@ -683,7 +683,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
         <TavlaChatContext.Provider value={tavlaChat}>
           <InlineBoards messages={messages}>
           <TavlaLayout
-            empty={player.snap.view.fields.length === 0}
+            empty={boardIsEmpty(player.snap)}
             board={
               <TavlaBoard
                 player={player}

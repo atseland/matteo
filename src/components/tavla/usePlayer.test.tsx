@@ -2,7 +2,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BoardStep } from "@/lib/board/stream";
-import { usePlayer } from "./usePlayer";
+import { boardIsEmpty, usePlayer } from "./usePlayer";
 
 const task = (id: string, text: string) => ({ op: "felt" as const, field: { kind: "oppgave" as const, id, column: "venstre" as const, text } });
 const step = (version: number, n: number, extra: Partial<BoardStep> = {}): BoardStep => ({
@@ -158,6 +158,23 @@ describe("the board's player", () => {
     });
     expect(result.current.snap.stepId).toBe(B);
     expect(result.current.snap.view.fields.map((f) => f.id)).toEqual(["ny"]);
+  });
+
+  it("keeps the board in view while it waits for «Neste», even when nothing is drawn on it", async () => {
+    const { result } = renderHook(() => usePlayer("c", true, EMPTY));
+    act(() => {
+      result.current.receive(step(1, 1));
+      result.current.receive(step(2, 2, { ops: [{ op: "fjern", id: "o1" }] }));
+      result.current.receive(step(3, 3, { overskrift: "Neste delmål" }));
+    });
+    await settle(8000);
+    expect(result.current.snap.paused).toBe(true);
+    expect(result.current.snap.view.fields).toEqual([]);
+    expect(boardIsEmpty(result.current.snap)).toBe(false);
+    act(() => result.current.next());
+    await settle(0);
+    expect(boardIsEmpty(result.current.snap)).toBe(false);
+    expect(boardIsEmpty({ ...result.current.snap, view: { fields: [], marks: [], legend: [] }, paused: false, valg: null })).toBe(true);
   });
 
   it("never takes focus from the student's input for a new gap, and says it instead", async () => {
