@@ -437,13 +437,9 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     ].join("\n");
   }
 
-  /**
-   * The sentences still waiting are said (the answer ends without more steps): the claims only if nothing refused them
-   * and code's checks back them (a claim about work code hasn't checked is left out).
-   */
+  /** The sentences still waiting are said (the answer ends without more steps): the claims only if nothing refused them. */
   const sayWaiting = (claims: boolean) => {
-    const board = io!.state.board;
-    for (const w of waiting) if (!w.claim || (claims && !claimProblem([w.text], board) && !unsupportedClaim([w.text], board))) say(w.text, lastVersion);
+    for (const w of waiting) if (!w.claim || claims) say(w.text, lastVersion);
     waiting = [];
   };
 
@@ -467,6 +463,19 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
       io = host;
       if (!refusal && !stopped && !info.abortedByExtension) reader?.end();
       await queue;
+      // A claim still waiting when the message ends is refused like any other the board doesn't back (never dropped
+      // without a word): the correction round says what code has shown. With no round left, nothing is released, and
+      // an answer left empty gets the chat route's own sentence for one.
+      if (!refusal && !stopped && !host.signal.aborted) {
+        const { board } = host.state;
+        for (const w of waiting.filter((x) => x.claim)) {
+          const problem = claimProblem([w.text], board) ?? unsupportedClaim([w.text], board);
+          if (problem) {
+            refuse("påstand", `Setningen «${w.text.slice(0, 80)}»`, problem);
+            break;
+          }
+        }
+      }
       const r = refusal;
       const kept = lines.join("\n");
       reader = null;

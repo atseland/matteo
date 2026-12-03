@@ -27,7 +27,7 @@ const question: Message[] = [{ role: "user", content: "Jeg deriverte x^2*e^x og 
 function setup(
   responses: FauxResponseStep[],
   board?: BoardTurnState,
-  options: { save?: BoardStore["saveStep"]; casCalls?: number; mark?: (version: number | null) => void; chunk?: number } = {}
+  options: { save?: BoardStore["saveStep"]; casCalls?: number; mark?: (version: number | null) => void; chunk?: number; maxCorrections?: number } = {}
 ) {
   // One delta per message unless a test streams it in pieces (`chunk`, in faux tokens of 4 characters): only the
   // line still open when the message ends is read in parts.
@@ -44,7 +44,7 @@ function setup(
     conversationId: "c",
     board: board ?? { board: emptyBoard(), secrets: emptySecrets() },
     emit: (e) => steps.push(e.step),
-    deps: { cas: budgetedCas(giacCas(), budget), budget, store: options.save ? { saveStep: options.save } : store, answerId: "a", mark: options.mark, startedAt: performance.now() },
+    deps: { cas: budgetedCas(giacCas(), budget), budget, store: options.save ? { saveStep: options.save } : store, answerId: "a", mark: options.mark, startedAt: performance.now(), maxCorrections: options.maxCorrections },
   });
   let text = "";
   const run = async () => {
@@ -886,10 +886,17 @@ describe.skipIf(!existsSync(giacPath()))("claims and gaps when a step is shown i
     await a.run();
     expect(a.text()).not.toMatch(/Riktig/);
     expect(a.extension.stats().refused).toEqual(["påstand"]);
-    // Without a step that checks it, «Riktig!» about unsettled work is never said either.
-    const b = setup([fauxAssistantMessage("Riktig!")], structuredClone(board), { save: async () => true });
+    // Without a step that checks it, «Riktig!» about unsettled work is never said either: it is refused when the
+    // message ends, and the correction round says what the board backs.
+    const b = setup([fauxAssistantMessage("Riktig!"), fauxAssistantMessage("Se på linje 2.")], structuredClone(board), { save: async () => true });
     await b.run();
-    expect(b.text()).not.toMatch(/Riktig/);
+    expect(b.text()).toBe("Se på linje 2.");
+    expect(b.extension.stats()).toMatchObject({ refused: ["påstand"], corrections: 1 });
+    // With no round left, nothing is released (the chat route says its sentence for an empty answer).
+    const c = setup([fauxAssistantMessage("Riktig!")], structuredClone(board), { save: async () => true, maxCorrections: 0 });
+    await c.run();
+    expect(c.text()).toBe("");
+    expect(c.extension.stats()).toMatchObject({ refused: ["påstand"], corrections: 0 });
   }, 60_000);
 
   it("refuses a gap whose answer an earlier step of the answer showed and erased", async () => {
