@@ -6,7 +6,14 @@ import type {
   CredentialStore,
 } from "@earendil-works/pi-ai";
 import { getPool, query, withTransaction } from "@/lib/db";
-import { CredentialKeyError, decryptJson, encryptJson, usesCurrentKey } from "./crypto";
+import {
+  CredentialKeyError,
+  decryptJson,
+  decryptJsonDetailed,
+  encryptJson,
+  validateKeyConfig,
+  writeFormat,
+} from "./crypto";
 
 /**
  * pi CredentialStore backed by Postgres, scoped to one user.
@@ -124,30 +131,37 @@ export class PgCredentialStore implements CredentialStore {
 export type RotationResult = { total: number; rotated: number; alreadyCurrent: number };
 
 /**
- * Re-encrypts every stored AI credential with the current key (CREDENTIALS_ENCRYPTION_KEY), in one transaction: if
- * any row cannot be read with the configured keys, nothing changes and the error says which row. The binding to user
- * and provider stays the same. Safe to run again; rows already on the current key are left alone.
+ * Re-encrypts the stored AI credentials with the current key (CREDENTIALS_ENCRYPTION_KEY), in the format the app
+ * writes (CREDENTIALS_FORMAT), in one transaction. The key configuration is validated first. Every row is decrypted
+ * and authenticated, also those already on the current key, so "done" means every credential can be read. If one
+ * can't, nothing changes and the error says which. The binding to user and provider stays the same. Safe to run
+ * again. `userIds` limits it to those users (for tests); the script rotates everything.
  */
-export async function rotateCredentials(): Promise<RotationResult> {
+export async function rotateCredentials(options: { userIds?: string[] } = {}): Promise<RotationResult> {
+  validateKeyConfig();
+  const format = writeFormat();
   return withTransaction(async (client) => {
     const { rows } = await client.query<{ user_id: string; provider_id: string; ciphertext: string }>(
-      "SELECT user_id, provider_id, ciphertext FROM ai_credentials ORDER BY user_id, provider_id FOR UPDATE"
+      `SELECT user_id, provider_id, ciphertext FROM ai_credentials
+       WHERE ($1::text[] IS NULL OR user_id = ANY($1))
+       ORDER BY user_id, provider_id FOR UPDATE`,
+      [options.userIds ?? null]
     );
     let rotated = 0;
     for (const row of rows) {
-      if (usesCurrentKey(row.ciphertext)) continue;
       const aad = `ai_credentials:${row.user_id}:${row.provider_id}`;
-      let credential: Credential;
+      let opened: ReturnType<typeof decryptJsonDetailed<Credential>>;
       try {
-        credential = decryptJson<Credential>(row.ciphertext, aad);
+        opened = decryptJsonDetailed<Credential>(row.ciphertext, aad);
       } catch (error) {
         const reason = error instanceof CredentialKeyError ? error.reason : "unreadable";
         throw new Error(`Cannot read the ${row.provider_id} credential of user ${row.user_id} (${reason}); nothing was changed`);
       }
+      if (opened.currentKey && opened.format === format) continue;
       await client.query("UPDATE ai_credentials SET ciphertext = $3 WHERE user_id = $1 AND provider_id = $2", [
         row.user_id,
         row.provider_id,
-        encryptJson(credential, aad),
+        encryptJson(opened.value, aad),
       ]);
       rotated++;
     }

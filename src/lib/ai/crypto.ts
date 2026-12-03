@@ -5,9 +5,12 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
  * ciphertext to its row (user + provider), so a ciphertext copied into another
  * user's row fails to decrypt.
  *
- * Format: "v2.<key id>.<iv>.<tag>.<ciphertext>", each part base64url. The key id is the first 8 bytes of the key's
- * SHA-256, so it needs no configuration and says nothing useful about the key. The old "v1.<iv>.<tag>.<ciphertext>"
- * (no key id) is still read, by trying the keys in turn.
+ * Formats, each part base64url:
+ * - "v1.<iv>.<tag>.<ciphertext>": no key id, so reading tries the current key and then the previous ones in order.
+ *   Written by default, so a rollback to the previous app version can still read everything.
+ * - "v2.<key id>.<iv>.<tag>.<ciphertext>": the key id is the first 8 bytes of the key's SHA-256 (no configuration, and
+ *   it says nothing useful about the key). Always readable; written only with CREDENTIALS_FORMAT=v2, once no running
+ *   version is older than the one that reads it.
  *
  * Rotating the key: put the new key in CREDENTIALS_ENCRYPTION_KEY and the old one in
  * CREDENTIALS_ENCRYPTION_KEY_PREVIOUS (comma separated, if there are several), run
@@ -56,14 +59,27 @@ function readKeys(): Buffer[] {
   return [currentKey(), ...previous];
 }
 
-/** True when the ciphertext is written with the current key, i.e. nothing is left to rotate. */
-export function usesCurrentKey(payload: string): boolean {
-  const [version, id] = payload.split(".");
-  return version === "v2" && id === keyId(currentKey());
+/**
+ * The format new ciphertexts are written in: "v1" unless CREDENTIALS_FORMAT=v2. The previous app version only reads
+ * v1, so v2 is switched on once every running instance can read it; until then a rollback still reads everything.
+ */
+export type CredentialFormat = "v1" | "v2";
+
+export function writeFormat(): CredentialFormat {
+  const raw = process.env.CREDENTIALS_FORMAT?.trim() || "v1";
+  if (raw !== "v1" && raw !== "v2") throw new CredentialKeyError("format", `CREDENTIALS_FORMAT must be v1 or v2, got "${raw}"`);
+  return raw;
+}
+
+/** Checks the key configuration (current and previous keys, and the format) and throws if it is wrong. */
+export function validateKeyConfig(): void {
+  readKeys();
+  writeFormat();
 }
 
 export function encryptJson(value: unknown, associatedData: string): string {
   const key = currentKey();
+  const format = writeFormat();
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key, iv);
   cipher.setAAD(Buffer.from(associatedData, "utf-8"));
@@ -72,7 +88,8 @@ export function encryptJson(value: unknown, associatedData: string): string {
     cipher.final(),
   ]);
   const tag = cipher.getAuthTag();
-  return ["v2", keyId(key), iv.toString("base64url"), tag.toString("base64url"), ciphertext.toString("base64url")].join(".");
+  const parts = [iv, tag, ciphertext].map((p) => p.toString("base64url"));
+  return (format === "v2" ? ["v2", keyId(key), ...parts] : ["v1", ...parts]).join(".");
 }
 
 function open(key: Buffer, iv: string, tag: string, ciphertext: string, associatedData: string): Buffer {
@@ -83,9 +100,19 @@ function open(key: Buffer, iv: string, tag: string, ciphertext: string, associat
 }
 
 export function decryptJson<T>(payload: string, associatedData: string): T {
+  return decryptJsonDetailed<T>(payload, associatedData).value;
+}
+
+/** Decrypts, and says which format it was and whether the current key (not a previous one) opened it. */
+export function decryptJsonDetailed<T>(
+  payload: string,
+  associatedData: string
+): { value: T; format: CredentialFormat; currentKey: boolean } {
   const parts = payload.split(".");
   const keys = readKeys();
   let plaintext: Buffer | undefined;
+  let format: CredentialFormat = "v1";
+  let usedCurrent = false;
 
   if (parts[0] === "v2" && parts.length === 5 && parts.slice(1).every(Boolean)) {
     const [, id, iv, tag, ciphertext] = parts;
@@ -95,6 +122,8 @@ export function decryptJson<T>(payload: string, associatedData: string): T {
     }
     try {
       plaintext = open(key, iv, tag, ciphertext, associatedData);
+      format = "v2";
+      usedCurrent = key === keys[0];
     } catch {
       // The right key but a failed check: the row or its binding (user, provider) has been changed.
       throw new CredentialKeyError("wrong-key", "Ciphertext failed authentication (changed, or bound to another row)");
@@ -104,6 +133,7 @@ export function decryptJson<T>(payload: string, associatedData: string): T {
     for (const key of keys) {
       try {
         plaintext = open(key, iv, tag, ciphertext, associatedData);
+        usedCurrent = key === keys[0];
         break;
       } catch {
         // Try the next key.
@@ -115,5 +145,5 @@ export function decryptJson<T>(payload: string, associatedData: string): T {
   } else {
     throw new CredentialKeyError("format", "Unsupported credential ciphertext format");
   }
-  return JSON.parse(plaintext.toString("utf-8")) as T;
+  return { value: JSON.parse(plaintext.toString("utf-8")) as T, format, currentKey: usedCurrent };
 }

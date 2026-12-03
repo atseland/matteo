@@ -77,14 +77,17 @@ describe.skipIf(!hasDatabase)("PgCredentialStore (Postgres)", () => {
     const newKey = randomBytes(32).toString("base64");
     let a: Awaited<ReturnType<typeof createTestUser>>;
     let b: Awaited<ReturnType<typeof createTestUser>>;
+    let outsider: Awaited<ReturnType<typeof createTestUser>>;
 
     beforeAll(async () => {
       a = await createTestUser();
       b = await createTestUser();
+      outsider = await createTestUser();
     });
     afterAll(async () => {
       await a.cleanup();
       await b.cleanup();
+      await outsider.cleanup();
     });
     afterEach(() => {
       vi.unstubAllEnvs();
@@ -94,27 +97,65 @@ describe.skipIf(!hasDatabase)("PgCredentialStore (Postgres)", () => {
     const ciphertextOf = async (userId: string, providerId: string) =>
       (await query<{ ciphertext: string }>("SELECT ciphertext FROM ai_credentials WHERE user_id = $1 AND provider_id = $2", [userId, providerId]))[0].ciphertext;
 
-    it("re-encrypts every row to the current key, keeping the binding, and reports the count", async () => {
+    it("re-encrypts the chosen users' rows to the current key and format, keeping the binding, and reports the count", async () => {
       vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY", oldKey);
       await new PgCredentialStore(a.id).modify("google", async () => ({ type: "api_key", key: "k-a" }));
       await new PgCredentialStore(a.id).modify("anthropic", async () => ({ type: "api_key", key: "k-a2" }));
       await new PgCredentialStore(b.id).modify("google", async () => ({ type: "api_key", key: "k-b" }));
       const before = await ciphertextOf(a.id, "google");
+      // A row of someone else, which the rotation must leave alone.
+      await new PgCredentialStore(outsider.id).modify("google", async () => ({ type: "api_key", key: "k-out" }));
+      const outsiderBefore = await ciphertextOf(outsider.id, "google");
 
       vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY", newKey);
-      vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY_PREVIOUS", `${oldKey},${original}`);
-      const result = await rotateCredentials();
-      expect(result.rotated).toBeGreaterThanOrEqual(3);
-      expect(result.total).toBe(result.rotated + result.alreadyCurrent);
+      vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY_PREVIOUS", oldKey);
+      vi.stubEnv("CREDENTIALS_FORMAT", "v2");
+      const result = await rotateCredentials({ userIds: [a.id, b.id] });
+      expect(result).toEqual({ total: 3, rotated: 3, alreadyCurrent: 0 });
       expect(await ciphertextOf(a.id, "google")).not.toBe(before);
+      expect((await ciphertextOf(a.id, "google")).startsWith("v2.")).toBe(true);
+      expect(await ciphertextOf(outsider.id, "google")).toBe(outsiderBefore);
 
       // Readable with the new key alone, still bound to its own user and provider.
       vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY_PREVIOUS", "");
       expect(await new PgCredentialStore(a.id).read("google")).toEqual({ type: "api_key", key: "k-a" });
       expect(await new PgCredentialStore(b.id).read("google")).toEqual({ type: "api_key", key: "k-b" });
       expect(await new PgCredentialStore(a.id).undecryptable()).toEqual([]);
-      // A second run has nothing to do.
-      expect(await rotateCredentials()).toMatchObject({ rotated: 0 });
+      // A second run has nothing to rewrite.
+      expect(await rotateCredentials({ userIds: [a.id, b.id] })).toEqual({ total: 3, rotated: 0, alreadyCurrent: 3 });
+    });
+
+    it("writes the app's format: v1 rows on the current key stay v1 by default", async () => {
+      vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY", newKey);
+      await new PgCredentialStore(b.id).modify("openai", async () => ({ type: "api_key", key: "k-b2" }));
+      expect((await ciphertextOf(b.id, "openai")).startsWith("v1.")).toBe(true);
+      const openaiBefore = await ciphertextOf(b.id, "openai");
+      // The google row was written as v2 by the test above, so it is brought to the app's format; openai is left alone.
+      expect(await rotateCredentials({ userIds: [b.id] })).toMatchObject({ total: 2, rotated: 1 });
+      expect(await ciphertextOf(b.id, "openai")).toBe(openaiBefore);
+    });
+
+    it("authenticates every row, also those already on the current key, before reporting done", async () => {
+      vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY", newKey);
+      vi.stubEnv("CREDENTIALS_FORMAT", "v2");
+      await new PgCredentialStore(a.id).modify("openrouter", async () => ({ type: "api_key", key: "k-a3" }));
+      const ciphertext = await ciphertextOf(a.id, "openrouter");
+      // Same key id and format, but damaged.
+      const [version, id, iv, tag, data] = ciphertext.split(".");
+      const damaged = Buffer.from(data, "base64url");
+      damaged[0] ^= 1;
+      await query("UPDATE ai_credentials SET ciphertext = $3 WHERE user_id = $1 AND provider_id = $2", [
+        a.id,
+        "openrouter",
+        [version, id, iv, tag, damaged.toString("base64url")].join("."),
+      ]);
+      await expect(rotateCredentials({ userIds: [a.id] })).rejects.toThrow(/nothing was changed/);
+      await query("DELETE FROM ai_credentials WHERE user_id = $1 AND provider_id = 'openrouter'", [a.id]);
+    });
+
+    it("validates the key configuration before touching anything", async () => {
+      vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY_PREVIOUS", "not-a-key");
+      await expect(rotateCredentials({ userIds: [a.id] })).rejects.toThrow(/CREDENTIALS_ENCRYPTION_KEY_PREVIOUS/);
     });
 
     it("changes nothing when a row can't be read with the configured keys", async () => {
@@ -123,7 +164,7 @@ describe.skipIf(!hasDatabase)("PgCredentialStore (Postgres)", () => {
       const before = await ciphertextOf(a.id, "openai");
       vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY", newKey);
       vi.stubEnv("CREDENTIALS_ENCRYPTION_KEY_PREVIOUS", "");
-      await expect(rotateCredentials()).rejects.toThrow(/nothing was changed/);
+      await expect(rotateCredentials({ userIds: [a.id, b.id] })).rejects.toThrow(/nothing was changed/);
       expect(await ciphertextOf(a.id, "openai")).toBe(before);
     });
 
