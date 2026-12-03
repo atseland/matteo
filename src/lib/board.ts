@@ -6,6 +6,7 @@
  */
 import katex from "katex";
 import type { Board, BoardLine, BoardMark, Pointer } from "@/lib/ui-types";
+import { isPointAt, markedPoint } from "@/lib/graph-data";
 
 /** The class KaTeX gives the tutor's marker; styled in globals.css. */
 export const MARK_CLASS = "tavle-tusj";
@@ -209,12 +210,12 @@ export const PLOT_SPOT = "punktet";
 
 /**
  * What the client says the student pointed at on a board: a line, or one part of it by its offsets; or a spot on the
- * board's graph by its label (a marked point, «kurven f», or «punktet»). Only references: the content comes from the
- * stored board.
+ * board's graph by its label (a marked point, with its place `point` among them; «kurven f»; or «punktet»). Only
+ * references: the content comes from the stored board.
  */
 export type BoardPointerRef =
   | { target: "board"; board: string; line: number; start?: number; end?: number }
-  | { target: "board-graph"; board: string; label: string; x: number; y: number };
+  | { target: "board-graph"; board: string; label: string; x: number; y: number; point?: number };
 
 const round3 = (v: number) => Number(v.toPrecision(3));
 
@@ -240,11 +241,12 @@ export function resolveBoardPointer(board: Board, ref: BoardPointerRef): Pointer
   const base = { kind: "pointer", target: "board-graph", board: board.id } as const;
   // A spot anywhere in the plot, or on a curve, is where the student clicked: never a marked point, even one the
   // tutor happened to name like the spot. Rounded first, then held inside the axes, so rounding can't push it out.
-  const spot = ref.label === PLOT_SPOT || graph.curves.some((c) => `kurven ${c.label}` === ref.label);
+  const spot = ref.point === undefined && (ref.label === PLOT_SPOT || graph.curves.some((c) => `kurven ${c.label}` === ref.label));
   if (spot) {
     const clamp = (v: number, [lo, hi]: [number, number]) => Math.min(Math.max(round3(v), lo), hi);
     return { ...base, label: ref.label, x: clamp(ref.x, graph.x), y: clamp(ref.y, graph.y) };
   }
-  const point = graph.points.find((p) => p.label === ref.label);
-  return point ? { ...base, label: point.label, x: point.x, y: point.y, ...(point.open && { open: true }) } : null;
+  // Labels repeat (two holes are both «hull»): by its place, or for a reference without one, by label and coordinates.
+  const index = graph.points.findIndex((_, i) => isPointAt(graph, i, ref));
+  return index < 0 ? null : { ...base, ...markedPoint(graph, index) };
 }

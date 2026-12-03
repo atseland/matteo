@@ -3,7 +3,7 @@
 import { useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { useGraphsAsTable } from "@/lib/client/display";
-import { describePoint, fmtNumber, prettyExpression } from "@/lib/graph-data";
+import { describePoint, isPointAt, markedPoint, prettyExpression } from "@/lib/graph-data";
 import { plottable } from "@/lib/plot";
 import type { Figure, Pointer } from "@/lib/ui-types";
 import { capitalized, COLORS, DASHES, GraphDrawing, type Plot } from "./GraphDrawing";
@@ -178,13 +178,17 @@ function PointList({
   const label = useId();
   const items: { key: string; pointer: Pointer; text: ReactNode }[] = [
     ...figure.points
-      .filter((p) => p.x >= figure.x[0] && p.x <= figure.x[1] && p.y >= figure.y[0] && p.y <= figure.y[1])
-      .sort((a, b) => a.x - b.x)
-      .map((p) => ({
-        key: `p-${p.label}`,
-        pointer: { kind: "pointer", target: "point", figure: figure.id, label: p.label, x: p.x, y: p.y, ...(p.open && { open: true }) } as const,
-        text: capitalized(describePoint(p.label, p.x, p.y, p.open === true)),
-      })),
+      .map((p, index) => ({ p, index }))
+      .filter(({ p }) => p.x >= figure.x[0] && p.x <= figure.x[1] && p.y >= figure.y[0] && p.y <= figure.y[1])
+      .sort((a, b) => a.p.x - b.p.x)
+      .map(({ p, index }) => {
+        const marked = markedPoint(figure, index);
+        return {
+          key: `p-${index}`,
+          pointer: { kind: "pointer", target: "point", figure: figure.id, ...marked } as const,
+          text: capitalized(describePoint(p.label, p.x, p.y, p.open === true, marked.curve)),
+        };
+      }),
     ...figure.curves.map((c) => ({
       key: `c-${c.label}`,
       pointer: { kind: "pointer", target: "curve", figure: figure.id, label: c.label } as const,
@@ -200,10 +204,10 @@ function PointList({
     if (p.target === "curve") return pointed?.target === "curve" && pointed.figure === p.figure && pointed.label === p.label;
     return (
       p.target === "point" &&
+      p.point !== undefined &&
       pointed?.target === "point" &&
       pointed.figure === p.figure &&
-      pointed.label === p.label &&
-      fmtNumber(pointed.x, 8) === fmtNumber(p.x, 8)
+      isPointAt(figure, p.point, pointed)
     );
   };
   return (

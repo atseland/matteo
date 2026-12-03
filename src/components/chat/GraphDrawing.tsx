@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
-import { describePoint, fmtNumber, valueTable } from "@/lib/graph-data";
+import { atX, describePoint, fmtNumber, holeCurves, holeName, isPointAt, markedPoint, sharedHoleCurve, valueTable } from "@/lib/graph-data";
 import { ticks } from "@/lib/plot";
 import type { Figure, Pointer } from "@/lib/ui-types";
 
@@ -76,21 +76,55 @@ export function GraphDrawing({
   const samples = figure.curves.map((c) => c.segments.flat().filter(([, y]) => y >= y0 && y <= y1));
   const onCurve = along && samples[along.curve]?.[along.at];
 
-  const curveSpot = (curve: string, x: number, y: number): Spot => ({
-    pointer: { kind: "pointer", target: "point", figure: figure.id, label: `kurven ${curve}`, x: round3(x), y: round3(y) },
-    x,
-    y,
-    title: `Kurven ${curve}`,
-    detail: `ved x ≈ ${fmtNumber(round3(x))}, y ≈ ${fmtNumber(round3(y))}`,
-    action: "Spør om dette stedet",
+  /** The nearest of the holes within `dx` of x (and `dy` of y) that `fits`, by its place in the points. */
+  const holeNear = (x: number, y: number, dx: number, dy = Infinity, fits: (p: Figure["points"][number]) => boolean = () => true) => {
+    let best: number | null = null;
+    let bestDistance = Infinity;
+    figure.points.forEach((p, i) => {
+      const [offX, offY] = [Math.abs(p.x - x), Math.abs(p.y - y)];
+      if (!p.open || !fits(p) || offX > dx * (1 + 1e-6) || offY > dy * (1 + 1e-6)) return;
+      const distance = Math.hypot(offX / (x1 - x0), offY / (y1 - y0));
+      if (distance < bestDistance) [best, bestDistance] = [i, distance];
+    });
+    return best as number | null;
+  };
+  /**
+   * What a place on a curve is to the curve's holes. `atHole`: at a hole's x (the samples nearest it are a step and a
+   * half away at most), where no height is told. `hole`: on the hole itself.
+   */
+  const onCurveAt = (curve: number, x: number, y: number) => {
+    const step = (x1 - x0) / 240;
+    const own = (p: Figure["points"][number]) => holeCurves(figure, p).includes(curve);
+    return { atHole: holeNear(x, y, step * 1.5, Infinity, own) !== null, hole: holeNear(x, y, step * 1.5, (y1 - y0) / 10, own) };
+  };
+  /** The same for the board's free sight, which moves a 40th of the view: within half a move of a hole. */
+  const freeAt = (x: number, y: number) => ({
+    atHole: holeNear(x, y, (x1 - x0) / 80) !== null,
+    hole: holeNear(x, y, (x1 - x0) / 80, (y1 - y0) / 80),
   });
-  const pointSpot = (p: Figure["points"][number]): Spot => {
+  const holeLabel = (index: number) => holeName(figure.points[index].x, "hull", sharedHoleCurve(figure, index));
+
+  const curveSpot = (curve: string, x: number, y: number): Spot => {
+    const { atHole, hole } = onCurveAt(figure.curves.findIndex((c) => c.label === curve), x, y);
+    if (hole !== null) return pointSpot(hole);
+    return {
+      pointer: { kind: "pointer", target: "point", figure: figure.id, label: `kurven ${curve}`, x: round3(x), y: round3(y) },
+      x,
+      y,
+      title: `Kurven ${curve}`,
+      detail: `ved x ≈ ${fmtNumber(round3(x))}${atHole ? "" : `, y ≈ ${fmtNumber(round3(y))}`}`,
+      action: "Spør om dette stedet",
+    };
+  };
+  const pointSpot = (index: number): Spot => {
+    const p = figure.points[index];
+    const marked = markedPoint(figure, index);
     const hole = valueTable(figure).rows.some((r) => r.x === p.x && r.cells.some((c) => c.kind === "hole"));
     return {
-      pointer: { kind: "pointer", target: "point", figure: figure.id, label: p.label, x: p.x, y: p.y, ...(p.open && { open: true }) },
+      pointer: { kind: "pointer", target: "point", figure: figure.id, ...marked },
       x: p.x,
       y: p.y,
-      title: capitalized(describePoint(p.label, p.x, p.y, p.open === true)),
+      title: capitalized(describePoint(p.label, p.x, p.y, p.open === true, marked.curve)),
       detail: p.open ? `Åpen sirkel: ${hole ? "ikke definert her" : "punktet er ikke med"}` : "Markert punkt på grafen",
       action: p.open ? "Spør om hullet" : "Spør om punktet",
     };
@@ -106,7 +140,9 @@ export function GraphDrawing({
     const at = cross ?? { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
-      onPlotClick?.(round3(at.x), round3(at.y));
+      const { hole } = freeAt(at.x, at.y);
+      if (hole !== null && point) point({ kind: "pointer", target: "point", figure: figure.id, ...markedPoint(figure, hole) });
+      else onPlotClick?.(round3(at.x), round3(at.y));
       return;
     }
     const share = event.shiftKey ? 10 : 40;
@@ -168,7 +204,7 @@ export function GraphDrawing({
         const d = Math.hypot(sx(x) - px, sy(y) - py);
         if (d < bestDistance) {
           bestDistance = d;
-          best = { curve: c.label, x: round3(x), y: round3(y), px: sx(x), py: sy(y) };
+          best = { curve: c.label, x, y, px: sx(x), py: sy(y) };
         }
       }
     });
@@ -190,8 +226,8 @@ export function GraphDrawing({
   const onClick = (event: MouseEvent<SVGSVGElement>) => {
     const near = point ? nearestOnCurve(event) : null;
     if (near) {
-      if (!board) return setSpot(curveSpot(near.curve, near.x, near.y));
-      return point?.({ kind: "pointer", target: "point", figure: figure.id, label: `kurven ${near.curve}`, x: near.x, y: near.y });
+      const spotThere = curveSpot(near.curve, near.x, near.y);
+      return board ? point?.(spotThere.pointer) : setSpot(spotThere);
     }
     setSpot(null);
     if (!onPlotClick) return;
@@ -204,9 +240,8 @@ export function GraphDrawing({
 
   // The full ring: on the spot with the open window, otherwise on what the student points at.
   const marked = spot?.pointer ?? (!board && pointed && "figure" in pointed && pointed.figure === figure.id ? pointed : null);
-  const isMarkedPoint = (p: Figure["points"][number]) =>
-    marked?.target === "point" && marked.label === p.label && marked.x === p.x && marked.y === p.y;
-  const markedSpot = marked?.target === "point" && !figure.points.some(isMarkedPoint) ? marked : null;
+  const isMarkedPoint = (index: number) => marked?.target === "point" && isPointAt(figure, index, marked);
+  const markedSpot = marked?.target === "point" && !figure.points.some((_, i) => isMarkedPoint(i)) ? marked : null;
 
   const name = figure.curves.map((c) => `${c.label}(x) = ${c.expression}`).join(", ");
   const help = free
@@ -216,6 +251,24 @@ export function GraphDrawing({
       : "";
   const focusable = free || follows;
   const sight = free ? cross : onCurve ? { x: onCurve[0], y: onCurve[1] } : null;
+
+  /** Where the keyboard's sight is, in words. At a hole's x no height is told, and on the hole it is named. */
+  const sightWords = () => {
+    if (!sight) return "";
+    const curve = onCurve && along ? along.curve : null;
+    const { atHole, hole } = curve === null ? freeAt(sight.x, sight.y) : onCurveAt(curve, sight.x, sight.y);
+    const on = curve === null ? "" : `på kurven ${figure.curves[curve].label}`;
+    if (hole !== null) return `Siktet står ${on ? `${on}, ` : "ved "}${holeLabel(hole)}.`;
+    const height = atHole ? "" : `, y ≈ ${fmtNumber(round3(sight.y))}`;
+    return `Siktet står ${on ? `${on} ` : ""}ved x ≈ ${fmtNumber(round3(sight.x))}${height}.`;
+  };
+
+  /** The coordinates beside the mouse, under the same rule as the sight. */
+  const hoverWords = (near: Near) => {
+    const { atHole, hole } = onCurveAt(figure.curves.findIndex((c) => c.label === near.curve), near.x, near.y);
+    if (hole !== null) return holeLabel(hole);
+    return atHole ? atX(round3(near.x)) : `(${fmtNumber(round3(near.x))}, ${fmtNumber(round3(near.y))})`;
+  };
 
   return (
     <div className="relative">
@@ -352,24 +405,23 @@ export function GraphDrawing({
           <g pointerEvents="none">
             <circle cx={hover.px} cy={hover.py} r={5} fill="none" stroke="var(--text-primary)" strokeWidth={1.5} />
             <text x={hover.px + 8} y={hover.py - 8} fontSize={12} className="fill-[var(--text-primary)]" stroke="var(--graph-surface)" strokeWidth={3} paintOrder="stroke">
-              ({fmtNumber(hover.x)}, {fmtNumber(hover.y)})
+              {hoverWords(hover)}
             </text>
           </g>
         )}
-        {figure.points.map((p) => {
+        {figure.points.map((p, index) => {
           if (p.x < x0 || p.x > x1 || p.y < y0 || p.y > y1) return null;
-          const label = describePoint(p.label, p.x, p.y, p.open === true);
+          const label = describePoint(p.label, p.x, p.y, p.open === true, sharedHoleCurve(figure, index));
           const ringed = follows;
           const offset = ringed ? 12 : 8;
           // The label goes left of the point when it would run off the right edge.
           const leftSide = sx(p.x) + offset + label.length * 6.6 > W;
           // In an answer it stays off a curve that rises through the point: below on the right, above on the left.
           const below = ringed && rises(p.x, p.y) !== leftSide;
-          const pick = () =>
-            point?.({ kind: "pointer", target: "point", figure: figure.id, label: p.label, x: p.x, y: p.y, ...(p.open && { open: true }) });
+          const pick = () => point?.({ kind: "pointer", target: "point", figure: figure.id, ...markedPoint(figure, index) });
           return (
             <g
-              key={`p${p.label}`}
+              key={`p${index}`}
               data-punkt={`${figure.id}:${p.label}`}
               className={point ? "graf-punkt cursor-pointer" : "graf-punkt"}
               {...(!point
@@ -393,7 +445,7 @@ export function GraphDrawing({
                       // The buttons under the graph are the keyboard's way to the points.
                       onClick: (e: MouseEvent) => {
                         e.stopPropagation();
-                        setSpot(pointSpot(p));
+                        setSpot(pointSpot(index));
                       },
                     })}
             >
@@ -402,7 +454,7 @@ export function GraphDrawing({
               <circle className="graf-fokus" cx={sx(p.x)} cy={sy(p.y)} r={10} fill="none" strokeWidth={3} />
               {/* The ring: faint on a point that can be pointed at, full and green on the one that is. */}
               {ringed &&
-                (isMarkedPoint(p) ? (
+                (isMarkedPoint(index) ? (
                   <circle data-ring="valgt" cx={sx(p.x)} cy={sy(p.y)} r={15} fill="var(--accent-light)" stroke="var(--accent)" strokeWidth={3} />
                 ) : (
                   <circle data-ring="svak" cx={sx(p.x)} cy={sy(p.y)} r={13} fill="var(--accent)" stroke="var(--accent)" strokeWidth={1.5} style={{ fillOpacity: "var(--ring-faint-opacity)" }} />
@@ -438,9 +490,7 @@ export function GraphDrawing({
       </svg>
       {focusable && (
         <p className="sr-only" aria-live="polite">
-          {sight
-            ? `Siktet står ${onCurve && along ? `på kurven ${figure.curves[along.curve].label} ` : ""}ved x ≈ ${fmtNumber(round3(sight.x))}, y ≈ ${fmtNumber(round3(sight.y))}.`
-            : ""}
+          {sightWords()}
         </p>
       )}
       {spot && point && (

@@ -67,7 +67,7 @@ describe("pointing at a graph in an answer", () => {
     expect(window_.textContent).toContain("ikke definert her");
     expect(point).not.toHaveBeenCalled();
     fireEvent.click(within(window_).getByRole("button", { name: "Spør om hullet" }));
-    expect(point).toHaveBeenCalledWith({ kind: "pointer", target: "point", figure: "g1", label: "hull", x: 2, y: 4, open: true });
+    expect(point).toHaveBeenCalledWith({ kind: "pointer", target: "point", figure: "g1", label: "hull", x: 2, y: 4, point: 1, open: true });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(container.querySelectorAll('[data-ring="valgt"]')).toHaveLength(1);
     expect(screen.getByText("Peker på").parentElement!.textContent).toContain("hull ved x = 2 på grafen");
@@ -106,6 +106,52 @@ describe("pointing at a graph in an answer", () => {
     fireEvent.keyDown(svg, { key: "Enter" });
     fireEvent.click(screen.getByRole("button", { name: "Spør om dette stedet" }));
     expect(point).toHaveBeenLastCalledWith({ kind: "pointer", target: "point", figure: "g1", label: "kurven f", x: 1, y: 3 });
+  });
+
+  const dense = (from: number, to: number) =>
+    Array.from({ length: 241 }, (_, k) => from + (k * (to - from)) / 240)
+      .filter((x) => Math.abs(x - 2) > 1e-9)
+      .map((x) => [Number(x.toPrecision(4)), Number((x + 2).toPrecision(4))] as [number, number]);
+
+  it("never says a height beside a hole from the sight, and Enter there asks about the hole", () => {
+    const point = vi.fn();
+    // The middle sample, where the sight starts, is the one right after the hole.
+    const samples = dense(0, 4);
+    const holed: Figure = {
+      ...figure,
+      x: [0, 4],
+      curves: [{ label: "f", expression: "x+2", segments: [samples.slice(0, 120), samples.slice(120)] }],
+      points: [{ label: "hull", x: 2, y: 4, open: true, on: "f" }],
+    };
+    const { container } = render(<InChat onPoint={point}>{<Graph figure={holed} />}</InChat>);
+    const svg = container.querySelector<SVGSVGElement>('svg[role="group"]')!;
+    fireEvent.keyDown(svg, { key: "ArrowRight" });
+    fireEvent.keyDown(svg, { key: "ArrowLeft" });
+    expect(container.querySelector("p[aria-live]")!.textContent).toBe("Siktet står på kurven f, hull ved x = 2.");
+    fireEvent.keyDown(svg, { key: "Enter" });
+    expect(screen.getByRole("dialog").textContent).toContain("Hull ved x = 2");
+    expect(screen.getByRole("dialog").textContent).not.toContain("y ≈");
+    fireEvent.click(screen.getByRole("button", { name: "Spør om hullet" }));
+    expect(point).toHaveBeenLastCalledWith({ kind: "pointer", target: "point", figure: "g1", label: "hull", x: 2, y: 4, point: 0, open: true });
+  });
+
+  it("tells holes at the same x apart by their curve, and presses only the one pointed at", () => {
+    const two: Figure = {
+      ...figure,
+      curves: [figure.curves[0], { label: "g", expression: "x", segments: [] }],
+      points: [
+        { label: "hull", x: 2, y: 4, open: true, on: "f" },
+        { label: "hull", x: 2, y: 2, open: true, on: "g" },
+      ],
+    };
+    const point = vi.fn();
+    render(<InChat onPoint={point}>{<Graph figure={two} />}</InChat>);
+    const first = screen.getByRole("button", { name: "Hull på kurven f ved x = 2" });
+    const second = screen.getByRole("button", { name: "Hull på kurven g ved x = 2" });
+    fireEvent.click(second);
+    expect(point).toHaveBeenLastCalledWith(expect.objectContaining({ y: 2, point: 1, curve: "g" }));
+    expect([first, second].map((b) => b.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
+    expect(screen.getByText("Peker på").parentElement!.textContent).toContain("hull på kurven g ved x = 2");
   });
 
   it("offers nothing to point at where nothing can be asked", () => {

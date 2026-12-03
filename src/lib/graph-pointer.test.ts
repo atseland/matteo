@@ -53,7 +53,9 @@ describe.skipIf(!hasDatabase)("a pointer at a graph in an older answer", () => {
     const holed: Figure = { ...graph("x^2"), id: "g2", points: [{ label: "L", x: 1, y: 1, open: true }] };
     await insertMessage(alice.id, { conversationId: alice.conversationId, role: "assistant", content: marker(holed), ui: [holed] });
     const spot = { kind: "pointer", target: "point", figure: "g2", label: "L", x: 1, y: 1 } as const;
-    expect(await resolveGraphPointer(alice.id, alice.conversationId, spot)).toMatchObject({ ...spot, open: true });
+    expect(await resolveGraphPointer(alice.id, alice.conversationId, spot)).toMatchObject({ ...spot, point: 0, open: true });
+    const forged = { ...spot, point: 3, curve: "g" };
+    expect(await resolveGraphPointer(alice.id, alice.conversationId, forged)).not.toHaveProperty("curve");
   });
 
   it("resolves nothing from another student's message", async () => {

@@ -6,10 +6,12 @@ export const fmt = (v: number) =>
   Math.abs(v) < 1e-9 ? "0" : String(Number(v.toPrecision(3))).replace(".", ",").replace("-", "−");
 
 /** What the student points at on the board's graph, in words: «kurven f ved x ≈ 3,5», «hull ved x = 2», «punktet (1; 2)». */
-export function boardGraphLabel(label: string, x: number, y: number, open?: boolean): string {
+export function boardGraphLabel(label: string, x: number, y: number, open?: boolean, curve?: string): string {
+  // A point said to be open is a hole whatever it is named, also «kurven (2, 4)».
+  if (open) return holeName(x, "hull", curve);
   if (label.startsWith("kurven")) return `${label} ved x ≈ ${fmt(x)}`;
   if (label === "punktet") return `punktet (${fmt(x)}; ${fmt(y)})`;
-  return isHole(label, open) ? holeName(x) : `${label} (${fmt(x)}; ${fmt(y)})`;
+  return isHole(label, open) ? holeName(x, "hull", curve) : `${label} (${fmt(x)}; ${fmt(y)})`;
 }
 
 /** A line's status as the list and screen readers say it. «riktig» only with the check the CAS confirmed. */

@@ -1058,6 +1058,7 @@
         "x": 2,
         "y": 4,
         "open": true,
+        "on": "f",
         "label": "hull"
        }
       ]
@@ -1087,6 +1088,7 @@
      "board": "t-b9c060fd",
      "label": "hull",
      "target": "board-graph",
+     "point": 0,
      "open": true
     }
    ]
