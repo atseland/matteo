@@ -20,7 +20,7 @@
  * x ≠ 2); otherwise `uavklart`. Vectors are compared component by component.
  */
 import { casList, giac, parseList, toFloat, type Cas, type CasText } from "./cas";
-import { GAP_NAME, VARIABLE, expandNames, freeNames, keyOf, mapChildren, parseExpr, parseLine, rationalExponent, replaceVariable, toCas, toGiac, walk, type CasEnv, type CasNode, type Definitions } from "./expr";
+import { GAP_NAME, VARIABLE, expandNames, numberNode, freeNames, keyOf, mapChildren, parseExpr, parseLine, rationalExponent, replaceVariable, toCas, toGiac, walk, type CasEnv, type CasNode, type Definitions } from "./expr";
 import { parseCas } from "@/lib/math/cas-latex";
 import type { Role } from "./roles";
 
@@ -88,7 +88,11 @@ const POSITIVE_ARGUMENT = new Set(["ln", "log", "lg", "log10"]);
  */
 function restrictions(n: CasNode): Restriction[] | null {
   const out = new Map<string, Restriction>();
-  const put = (kind: Restriction["kind"], node: CasNode) => out.set(`${kind}${keyOf(node)}`, { kind, node, key: `${kind}${keyOf(node)}` });
+  const put = (kind: Restriction["kind"], raw: CasNode) => {
+    // 2x > 0 is x > 0: a positive constant factor or divisor changes no sign, so ln(2x) and ln(x) share a domain.
+    const node = kind === "≠0" ? raw : positivePart(raw);
+    out.set(`${kind}${keyOf(node)}`, { kind, node, key: `${kind}${keyOf(node)}` });
+  };
   const nonzero = (m: CasNode): void => {
     if (m.t === "mul") m.factors.forEach(nonzero);
     else if (m.t === "neg") nonzero(m.x);
@@ -109,12 +113,16 @@ function restrictions(n: CasNode): Restriction[] | null {
         if (m.b.t === "sym" && m.b.name === "e") return all(m.e);
         const r = rationalExponent(m.e);
         if (r) {
-          if (r.p < 0) nonzero(m.b);
+          // 0⁰ and 0 to a negative power are undefined; an even root needs a base ≥ 0; an odd root (surd) doesn't.
+          if (r.p <= 0) nonzero(m.b);
           if (r.q % 2 === 0) put("≥0", m.b);
           return all(m.b);
         }
         if (!hasVariable(m.e)) {
-          put("≥0", m.b);
+          // A constant exponent that isn't a fraction (π, √2): a base ≥ 0 when it is positive, > 0 when negative.
+          if (positive(m.e)) put("≥0", m.b);
+          else if (m.e.t === "neg" && positive(m.e.x)) put(">0", m.b);
+          else return false;
           return all(m.b, m.e);
         }
         // A variable exponent: the base must be positive.
@@ -150,6 +158,25 @@ function restrictions(n: CasNode): Restriction[] | null {
     }
   };
   return visit(n) ? [...out.values()] : null;
+}
+
+/** A tree without its positive constant factors and divisors (when something else is left): 2x/3 is x. */
+function positivePart(m: CasNode): CasNode {
+  const positive = (f: CasNode) => f.t === "num" && Number(f.text) > 0;
+  if (m.t === "mul") {
+    const rest = m.factors.filter((f) => !positive(f));
+    if (!rest.length || rest.length === m.factors.length) return m;
+    return rest.length === 1 ? positivePart(rest[0]) : { t: "mul", factors: rest };
+  }
+  if (m.t === "div" && positive(m.d) && hasVariable(m.n)) return positivePart(m.n);
+  return m;
+}
+
+/** Whether every condition in `rs` follows from those in `on` (the same, or x > 0 giving x ≠ 0 and x ≥ 0). */
+function implied(rs: Restriction[], on: Restriction[]): boolean {
+  return rs.every((r) =>
+    on.some((s) => s.key === r.key || (s.kind === ">0" && r.kind !== ">0" && keyOf(s.node) === keyOf(r.node))),
+  );
 }
 
 /**
@@ -346,7 +373,13 @@ async function counterexample(a: CasText, b: CasText, conditions: Restriction[],
 }
 
 /** Whether two prepared expressions have the same value, proved by the CAS on the domain both are defined on. */
-async function samePrepared(pa: Prepared, pb: Prepared, labels: [string, string], ctx: Context): Promise<StepCheck> {
+async function samePrepared(
+  pa: Prepared,
+  pb: Prepared,
+  labels: [string, string],
+  ctx: Context,
+  onDomain?: Restriction[] | null,
+): Promise<StepCheck> {
   const [a, b] = [pa.node, pb.node];
   // Vectors: component by component.
   if (a.t === "list" || b.t === "list") {
@@ -354,7 +387,7 @@ async function samePrepared(pa: Prepared, pb: Prepared, labels: [string, string]
     if (a.items.length !== b.items.length) return wrong(`ulikt antall komponenter (${a.items.length} mot ${b.items.length})`);
     const checks: StepCheck[] = [];
     for (const [i, item] of a.items.entries()) {
-      const check = await samePrepared({ node: item, extra: pa.extra }, { node: b.items[i], extra: pb.extra }, labels, ctx);
+      const check = await samePrepared({ node: item, extra: pa.extra }, { node: b.items[i], extra: pb.extra }, labels, ctx, onDomain);
       if (check.status === "feil") return wrong(`komponent ${i + 1}: ${check.detail}`);
       checks.push(check);
     }
@@ -381,6 +414,9 @@ async function samePrepared(pa: Prepared, pb: Prepared, labels: [string, string]
   const [simplified, normalised] = (await callList(ctx, [giac`simplify(${A.text}-(${B.text}))`, giac`normal(${A.text}-(${B.text}))`])) ?? [];
   if (simplified === "0" || normalised === "0") {
     if (!va || !vb) return unclear("Giac forenkler differansen til 0, men det er uklart hvor linjene er definert");
+    // f(x) = A and f'(x) = A claim the value where the left side is defined: A may be defined for more x (ln x has
+    // the derivative 1/x, on x > 0).
+    if (onDomain && implied(va, onDomain) && implied(vb, onDomain)) return okay("Giac forenkler differansen til 0 der venstresiden er definert");
     const excluded = await domainDifference(va, vb, vars, ctx);
     if (excluded === null) return unclear("Giac forenkler differansen til 0, men linjene kan være definert for ulike verdier");
     return excluded.length
@@ -395,19 +431,27 @@ async function samePrepared(pa: Prepared, pb: Prepared, labels: [string, string]
 }
 
 /** Whether two expressions have the same value (roles, functions and derivatives written out first). */
-async function sameValue(a: CasNode, b: CasNode, ctx: Context): Promise<StepCheck> {
+async function sameValue(a: CasNode, b: CasNode, ctx: Context, onDomain?: Restriction[] | null): Promise<StepCheck> {
   const pa = await prepare(a, ctx);
   if (!pa.ok) return unclear(pa.message);
   const pb = await prepare(b, ctx);
   if (!pb.ok) return unclear(pb.message);
-  return samePrepared(pa.p, pb.p, [toGiac(a), toGiac(b)], ctx);
+  return samePrepared(pa.p, pb.p, [toGiac(a), toGiac(b)], ctx, onDomain);
 }
 
-/** Each pair of neighbouring sides has the same value; checked one pair at a time, stopping at a counterexample. */
-async function valueChain(sides: CasNode[], ctx: Context): Promise<StepCheck> {
+/**
+ * Each pair of neighbouring sides has the same value; checked one pair at a time, stopping at a counterexample. With
+ * `onLeft` (f(x) = A = B), the claim is on the domain of the left side: every side must be defined there.
+ */
+async function valueChain(sides: CasNode[], ctx: Context, onLeft = false): Promise<StepCheck> {
+  let onDomain: Restriction[] | null | undefined;
+  if (onLeft) {
+    const left = await prepare(sides[0], ctx);
+    onDomain = left.ok ? domainOf(left.p)?.filter((r) => hasVariable(r.node)) : null;
+  }
   const checks: StepCheck[] = [];
   for (let i = 1; i < sides.length; i++) {
-    const check = await sameValue(sides[i - 1], sides[i], ctx);
+    const check = await sameValue(sides[i - 1], sides[i], ctx, onDomain);
     if (check.status === "feil") return check;
     checks.push(check);
   }
@@ -468,6 +512,82 @@ async function satisfies(form: CasText, v: CasText, r: CasText, ctx: Context): P
   return f !== null && Math.abs(f) > 1e-6 ? false : null;
 }
 
+/** Whether a tree is positive for every x it is defined at, read from its form: 5, eˣ, x² + 1, √2·eˣ. */
+function positive(n: CasNode): boolean {
+  switch (n.t) {
+    case "num":
+      return Number(n.text) > 0;
+    case "sym":
+      return n.name === "e" || n.name === "pi";
+    case "pow":
+      return (n.b.t === "sym" && n.b.name === "e") || positive(n.b);
+    case "call":
+      return n.args.length === 1 && (n.name === "exp" || (n.name === "sqrt" && positive(n.args[0])));
+    case "mul":
+      return n.factors.every(positive);
+    case "div":
+      return positive(n.n) && positive(n.d);
+    case "add":
+      return n.terms.every((t) => !t.minus && nonnegative(t.x)) && n.terms.some((t) => positive(t.x));
+    default:
+      return false;
+  }
+}
+
+/** Whether a tree is never negative, read from its form: x², |x|, √x, and positive trees. */
+function nonnegative(n: CasNode): boolean {
+  if (positive(n)) return true;
+  if (n.t === "pow") return n.e.t === "num" && /^\d*[02468]$/.test(n.e.text);
+  if (n.t === "call") return (n.name === "abs" || n.name === "sqrt") && n.args.length === 1;
+  if (n.t === "mul") return n.factors.every(nonnegative);
+  if (n.t === "add") return n.terms.every((t) => !t.minus && nonnegative(t.x));
+  return false;
+}
+
+/**
+ * The next equation is an injective function applied to both sides of the one before: exp of both sides, or ln of
+ * both when both sides are positive for every x. Then the solutions are the same where both are defined; when the next
+ * is defined for more x, its own (polynomial, so complete) roots must lie where the one before is defined.
+ */
+async function injectiveStep(
+  prev: CasNode,
+  next: CasNode,
+  ra: Restriction[] | null,
+  rb: Restriction[] | null,
+  sameDomain: boolean,
+  ctx: Context,
+): Promise<StepCheck | null> {
+  if (!isEquality(prev) || !isEquality(next) || prev.xs.length !== 2 || next.xs.length !== 2) return null;
+  const sides = [...prev.xs, ...next.xs].map((x) => toCas(x));
+  if (sides.some((t) => !t.ok)) return null;
+  const [L, R, L2, R2] = sides.map((t) => (t as { text: CasText }).text);
+  const maps = [
+    { name: "eksponentialfunksjonen", usable: true, of: (t: CasText) => giac`exp(${t})` },
+    { name: "ln", usable: positive(prev.xs[0]) && positive(prev.xs[1]), of: (t: CasText) => giac`ln(${t})` },
+  ];
+  for (const g of maps.filter((m) => m.usable)) {
+    const v = await callList(ctx, [giac`simplify(${g.of(L)}-(${L2}))`, giac`simplify(${g.of(R)}-(${R2}))`, giac`simplify(${g.of(L)}-(${R2}))`, giac`simplify(${g.of(R)}-(${L2}))`]);
+    if (!v || !((v[0] === "0" && v[1] === "0") || (v[2] === "0" && v[3] === "0"))) continue;
+    const detail = `${g.name} av begge sider`;
+    if (sameDomain) return okay(detail);
+    const vars = [...freeNames(next)];
+    const form = zeroForm(next, {});
+    if (!ra || !rb || !implied(rb, ra) || !isPolynomial(next) || vars.length !== 1 || !form) return null;
+    const V = toCas({ t: "sym", name: vars[0], primes: 0 });
+    if (!V.ok) return null;
+    const solved = await call(ctx, giac`solve(${form}=0,${V.text})`);
+    const roots = solved === null ? null : parseList(solved);
+    if (!roots) return null;
+    for (const root of roots) {
+      const node = exactConstant(root);
+      const text = node && toCas(node);
+      if (!text?.ok || (await definedAt(ra, vars[0], text.text, ctx)) !== true) return null;
+    }
+    return okay(detail);
+  }
+  return null;
+}
+
 /** Whether the next equation has the same solutions as the one before it. */
 async function sameEquation(prevLine: CasNode, nextLine: CasNode, ctx: Context): Promise<StepCheck> {
   // Roles and functions are written out first, so the unknown is the one the CAS sees (u = x makes u = 0 an equation in x).
@@ -498,6 +618,8 @@ async function sameEquation(prevLine: CasNode, nextLine: CasNode, ctx: Context):
   if (sameDomain && ratio !== undefined && fromGiac(ratio) && !freeNames(fromGiac(ratio)!).size && r !== null && r !== 0) {
     return okay(`samme likning ganget med ${ratio}`);
   }
+  const injective = await injectiveStep(prev, next, ra, rb, sameDomain, ctx);
+  if (injective) return injective;
   const vars = [...new Set([...freeNames(prev), ...freeNames(next)])];
   if (vars.length !== 1) return unclear(`likning med ${vars.length} ukjente`);
   const v = vars[0];
@@ -613,7 +735,7 @@ export async function checkStep(prev: string | null, next: string, cas: Cas, opt
     if (!isEquality(N)) return unclear("ulikheter sjekkes ikke ennå");
     const lhs = N.xs[0];
     if (isApplication(lhs)) {
-      if (toCas(lhs, ctx.env).ok) return valueChain(N.xs, ctx);
+      if (toCas(lhs, ctx.env).ok) return valueChain(N.xs, ctx, true);
       if (P && isEquality(P) && keyOf(P.xs[0]) === keyOf(lhs)) return valueChain([lastSide(P), ...N.xs.slice(1)], ctx);
       return unclear("en ny definisjon; ingenting å sjekke den mot");
     }
@@ -645,21 +767,47 @@ export async function checkAnswer(answer: string, fasit: string, cas: Cas, optio
  * simplify x/x to 1 first) and has a finite limit there. The height is the limit, as Giac text: the board draws it
  * and never writes it.
  */
-export async function checkHole(curve: CasNode, x: string, cas: Cas): Promise<{ ok: true; y: string } | { ok: false; message: string }> {
-  const at = parseExpr(x);
-  if (!at.ok) return { ok: false, message: at.message };
+export async function checkHole(
+  curve: CasNode,
+  x: string | number,
+  cas: Cas,
+  env: CasEnv = {},
+): Promise<{ ok: true; y: string; value: number | null } | { ok: false; message: string }> {
   const ctx: Context = { cas, env: {} };
-  const f = toCas(curve);
-  const X = toCas(at.node);
+  const shown = typeof x === "number" ? String(x).replace(".", ",") : x;
+  // The graph's parameters at their values and its functions written out, so the hole is read from the curve as
+  // the student sees it.
+  const expanded = expandNames(curve, env);
+  if (!expanded.ok) return { ok: false, message: expanded.message };
+  let at: CasNode;
+  if (typeof x === "number") {
+    if (!Number.isFinite(x)) return { ok: false, message: "x er ikke et tall" };
+    at = numberNode(x);
+  } else {
+    const parsed = parseExpr(x, { names: new Set([...(env.params?.keys() ?? []), ...(env.defs?.keys() ?? [])]) });
+    if (!parsed.ok) return { ok: false, message: parsed.message };
+    const point = expandNames(parsed.node, env);
+    if (!point.ok) return { ok: false, message: point.message };
+    at = point.node;
+  }
+  const f = toCas(expanded.node);
+  const X = toCas(at);
   if (!f.ok) return { ok: false, message: f.message };
   if (!X.ok) return { ok: false, message: X.message };
-  const rs = restrictions(curve);
+  // The hole's x must be a defined, finite real number (1/(h−h) is not one, though Giac has a limit «there»).
+  const atDomain = restrictions(at);
+  const atDefined = atDomain ? await constantsHold(atDomain, ctx) : null;
+  const xValue = atDefined ? await call(ctx, giac`evalf(${X.text},15)`) : null;
+  if (atDefined !== true || xValue === null || toFloat(xValue) === null) return { ok: false, message: `x = ${shown} er ikke et reelt tall` };
+  const rs = restrictions(expanded.node);
   if (!rs) return { ok: false, message: "koden kan ikke avgjøre hvor kurven er definert" };
   const defined = await definedAt(rs, VARIABLE, X.text, ctx);
-  if (defined === null) return { ok: false, message: `koden kan ikke avgjøre om kurven er definert i x = ${x}` };
-  if (defined) return { ok: false, message: `kurven er definert i x = ${x}, så der er det ikke noe hull` };
-  const limit = await call(ctx, giac`limit(${f.text},${VARIABLE as CasText},${X.text})`);
-  if (limit === null) return { ok: false, message: "Giac kunne ikke regne ut grenseverdien" };
-  if (/undef|infinity/.test(limit)) return { ok: false, message: `kurven har ingen endelig grenseverdi i x = ${x} (bruk asymptote)` };
-  return { ok: true, y: limit };
+  if (defined === null) return { ok: false, message: `koden kan ikke avgjøre om kurven er definert i x = ${shown}` };
+  if (defined) return { ok: false, message: `kurven er definert i x = ${shown}, så der er det ikke noe hull` };
+  const X_ = VARIABLE as CasText;
+  const [limit, value] = (await callList(ctx, [giac`limit(${f.text},${X_},${X.text})`, giac`evalf(limit(${f.text},${X_},${X.text}),15)`])) ?? [];
+  if (limit === undefined) return { ok: false, message: "Giac kunne ikke regne ut grenseverdien" };
+  const height = value === undefined ? null : toFloat(value);
+  if (/undef|infinity/.test(limit) || height === null) return { ok: false, message: `kurven har ingen endelig, reell grenseverdi i x = ${shown} (bruk asymptote)` };
+  return { ok: true, y: limit, value: height };
 }

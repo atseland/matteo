@@ -28,6 +28,8 @@ describe("parsing board expressions", () => {
     expect(fail("ab+1")).toContain("ukjent navn «ab»");
     expect(fail("x+2000000")).toContain("±10⁶");
     expect(fail("2*x+□")).toContain("luke");
+    // R1 is real-only.
+    expect(fail("2+3*i")).toContain("imaginære");
   });
 
   it("lets the tutor's role names stand as names and functions", () => {

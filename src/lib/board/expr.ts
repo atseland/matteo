@@ -60,6 +60,19 @@ export function parseExpr(source: string, options: ParseOptions = {}): ParseResu
 }
 
 /** The first thing in a tree the board doesn't allow, or null. */
+/** How many arguments each function takes (min, max); one-letter and role functions take 1–4, the rest one. */
+const ARITY: Readonly<Record<string, [number, number]>> = {
+  nthroot: [2, 2], surd: [2, 2], logb: [2, 2], dot: [2, 2], diff: [1, 3], limit: [2, 4], int: [2, 4], sum: [2, 4],
+};
+
+/** Why a call has the wrong number of arguments, or null. */
+export function arityProblem(name: string, count: number, known = false): string | null {
+  const [min, max] = Object.hasOwn(ARITY, name) ? ARITY[name] : MATH_FUNCTIONS.has(name) || NOTATION_COMMANDS.has(name) || !known ? [1, 1] : [1, 4];
+  if (count >= min && count <= max) return null;
+  const takes = min === max ? `${min}` : `${min}–${max}`;
+  return `${name} tar ${takes} ${max === 1 ? "argument" : "argumenter"}, ikke ${count}`;
+}
+
 function nodeProblem(n: CasNode, names: ReadonlySet<string>): string | null {
   switch (n.t) {
     case "num": {
@@ -68,12 +81,17 @@ function nodeProblem(n: CasNode, names: ReadonlySet<string>): string | null {
       return null;
     }
     case "sym":
+      // R1 is real-only: i would make a side complex, and the checks assume real values.
+      if (n.name === "i") return "i (den imaginære enheten) hører ikke til R1; tavla regner bare med reelle tall";
       return nameAllowed(n.name, names) ? null : `ukjent navn «${n.name}» (skriv gangetegn mellom bokstaver: a*b)`;
-    case "call":
+    case "call": {
       if (!(MATH_FUNCTIONS.has(n.name) || NOTATION_COMMANDS.has(n.name) || /^[a-zA-Z]$/.test(n.name) || names.has(n.name))) {
         return `«${n.name}» kan ikke stå i et uttrykk på tavla (koden regner ut det som skal regnes)`;
       }
+      const arity = arityProblem(n.name, n.args.length, true);
+      if (arity) return arity;
       break;
+    }
     case "rel":
       if (n.ops.includes(":=")) return "tilordning (:=) er ikke lov";
       break;
@@ -279,8 +297,21 @@ function exactNumber(text: string): string {
 /** The board's own functions, f(x) = …: a name and its body in x. */
 export type Definitions = ReadonlyMap<string, CasNode>;
 
-/** What a tree's names mean to the CAS: the board's functions, and roles by name (u, u') to their expressions. */
-export type CasEnv = { defs?: Definitions; roles?: ReadonlyMap<string, CasNode> };
+/**
+ * What a tree's names mean to the CAS: the board's functions (any id the language allows, written out), roles by name
+ * (u, u') to their expressions, and a graph's parameters (any id, hh too) at their current values. Declared names
+ * never reach Giac as names, so they can't collide with a Giac command.
+ */
+export type CasEnv = { defs?: Definitions; roles?: ReadonlyMap<string, CasNode>; params?: ReadonlyMap<string, number> };
+
+/** A number as a tree, read back exactly as the same float; a minus as a neg. */
+export function numberNode(v: number): CasNode {
+  if (!Number.isFinite(v)) throw new Refused("verdien er ikke et tall");
+  // The shortest decimal that reads back as the same float (1.0000000000001, 1e-7): the CAS gets the number the plot
+  // uses, not a rounded one.
+  const num: CasNode = { t: "num", text: String(Math.abs(v)) };
+  return v < 0 ? { t: "neg", x: num } : num;
+}
 
 /** Names the CAS may see as variables: one letter (with an index), Greek letters, and the constants. */
 const CAS_NAME = /^[A-Za-z](_?\d{1,2})?$/;
@@ -330,8 +361,11 @@ function serialise(n: CasNode, env: CasEnv, depth: number, budget: Budget): stri
       if (n.name === GAP_NAME) throw new Refused("uttrykket har en luke");
       const role = env.roles?.get(n.name + "'".repeat(n.primes));
       // A role's expression is serialised without the roles, so roles can't refer to each other in a loop.
-      if (role) return `(${serialise(role, { defs: env.defs }, depth + 1, budget)})`;
+      if (role) return `(${serialise(role, { defs: env.defs, params: env.params }, depth + 1, budget)})`;
+      const param = n.primes ? undefined : env.params?.get(n.name);
+      if (param !== undefined) return `(${serialise(numberNode(param), {}, depth, budget)})`;
       if (n.primes) throw new Refused(`${n.name}${"'".repeat(n.primes)} er ikke definert`);
+      if (n.name === "i") throw new Refused("i (den imaginære enheten) hører ikke til R1");
       if (CONSTANTS.has(n.name)) return n.name === "inf" ? "infinity" : n.name;
       if (!GREEK.has(n.name) && !CAS_NAME.test(n.name)) throw new Refused(`navnet ${n.name} er ikke definert`);
       return n.name;
@@ -353,7 +387,7 @@ function serialise(n: CasNode, env: CasEnv, depth: number, budget: Budget): stri
     case "call": {
       const body = env.defs?.get(n.name);
       if (body && n.args.length === 1) {
-        let inner = serialise(body, { defs: env.defs }, depth + 1, budget);
+        let inner = serialise(body, { defs: env.defs, params: env.params }, depth + 1, budget);
         for (let i = 0; i < n.primes; i++) inner = `diff(${inner},${VARIABLE})`;
         const arg = n.args[0];
         return arg.t === "sym" && arg.name === VARIABLE && !arg.primes ? `(${inner})` : `subst(${inner},${VARIABLE}=${c(arg)})`;
@@ -361,6 +395,8 @@ function serialise(n: CasNode, env: CasEnv, depth: number, budget: Budget): stri
       if (n.primes || !(MATH_FUNCTIONS.has(n.name) || NOTATION_COMMANDS.has(n.name))) {
         throw new Refused(`funksjonen ${n.name}${"'".repeat(n.primes)} er ikke definert`);
       }
+      const arity = arityProblem(n.name, n.args.length);
+      if (arity) throw new Refused(arity);
       return `${n.name}(${n.args.map(c).join(",")})`;
     }
     case "prime": {
@@ -394,7 +430,9 @@ export function expandNames(n: CasNode, env: CasEnv): { ok: true; node: CasNode 
     spend(budget);
     if (m.t === "sym") {
       const role = env.roles?.get(m.name + "'".repeat(m.primes));
-      return role ? go(role, depth + 1) : m;
+      if (role) return go(role, depth + 1);
+      const param = m.primes ? undefined : env.params?.get(m.name);
+      return param !== undefined ? numberNode(param) : m;
     }
     if (m.t === "call") {
       const args = m.args.map((a) => go(a, depth));

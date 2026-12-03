@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { casEval, getGiac, giacPath } from "@/lib/cas/giac";
 import { checkAnswer, checkHole, checkStep, definitions } from "./check";
-import { evaluate, parseExpr, toCas } from "./expr";
+import { evaluate, numberNode, parseExpr, toCas } from "./expr";
 import { giac } from "./cas";
 import { parseRoles } from "./roles";
 import { casSyntaxProblem, latexToGiac, numbersInTex, revealsAnswer, texProblem } from "./guard";
@@ -92,8 +92,8 @@ describe.skipIf(!existsSync(giacPath()))("step checks with Giac", () => {
     const lost = await checkStep("x^2=4", "x=2", cas);
     expect(lost.status).toBe("feil");
     expect(lost.detail).toMatch(/x = -2 løser forrige steg, men ikke det nye/);
-    // Not a polynomial: solve can't be shown to find every solution, so the same roots are no proof.
-    expect((await checkStep("e^(2*x)=5", "2*x=ln(5)", cas)).status).toBe("uavklart");
+    // Not a polynomial, but ln of both (positive) sides: see «4c» below.
+    expect((await checkStep("e^(2*x)=5", "2*x=ln(5)", cas)).status).toBe("ok");
     expect((await checkStep("2*x+3=7", "2*x=10", cas)).status).toBe("feil");
   }, 30_000);
 
@@ -110,7 +110,7 @@ describe.skipIf(!existsSync(giacPath()))("step checks with Giac", () => {
     expect((await checkAnswer("2*x*e^x", "x^2*e^x", cas)).status).toBe("feil");
     const curve = parseExpr("(x^2-4)/(x-2)");
     if (!curve.ok) throw new Error(curve.message);
-    expect(await checkHole(curve.node, "2", cas)).toEqual({ ok: true, y: "4" });
+    expect(await checkHole(curve.node, "2", cas)).toMatchObject({ ok: true, y: "4" });
     expect(await checkHole(curve.node, "1", cas)).toMatchObject({ ok: false });
     const pole = parseExpr("1/(x-2)");
     if (!pole.ok) throw new Error(pole.message);
@@ -154,7 +154,7 @@ describe.skipIf(!existsSync(giacPath()))("soundness of the step checks", () => {
     expect((await checkStep("ln(x^2)", "2*ln(x)", cas)).status).toBe("uavklart");
     const xx = parseExpr("x/x");
     if (!xx.ok) throw new Error(xx.message);
-    expect(await checkHole(xx.node, "0", cas)).toEqual({ ok: true, y: "1" });
+    expect(await checkHole(xx.node, "0", cas)).toMatchObject({ ok: true, y: "1" });
   }, 30_000);
 
   it("4: a chain after an equation is not checked on its own", async () => {
@@ -244,4 +244,95 @@ describe("5: the tex guard groups digits as KaTeX draws them", () => {
     expect([...numbersInTex("x^{2}3")].sort()).toEqual([2, 3]);
     expect([...numbersInTex("2{,}5")]).toEqual([2.5]);
   });
+});
+
+// Follow-up round: graph scope in the checks, and ✓ on correct common R1 steps (never an unsound one).
+describe.skipIf(!existsSync(giacPath()))("graph scope and common R1 steps", () => {
+  beforeAll(() => casEval("1+1"), 60_000);
+  afterAll(() => getGiac().close());
+  const cas = giacCas();
+  const n = (s: string, names: string[] = []) => {
+    const p = parseExpr(s, { names: new Set(names) });
+    if (!p.ok) throw new Error(p.message);
+    return p.node;
+  };
+
+  it("3: checkHole takes the graph's parameters and functions", async () => {
+    const params = new Map([["hh", 2]]);
+    expect(await checkHole(n("hh*x/x", ["hh"]), 0, cas, { params })).toMatchObject({ ok: true, y: "2", value: 2 });
+    const defs = definitions(["f(x)=x/x"]);
+    expect(await checkHole(n("f(x)+hh", ["hh"]), 0, cas, { defs, params })).toMatchObject({ ok: true, y: "3" });
+    expect(await checkHole(n("hh*x", ["hh"]), 0, cas, { params })).toMatchObject({ ok: false });
+  }, 30_000);
+
+  it("4a: a derivative line holds on the function's own domain", async () => {
+    expect((await checkStep(null, "h'(x)=1/x", cas, { defs: definitions(["h(x)=ln(x)"]) })).status).toBe("ok");
+    expect((await checkStep(null, "f'(x)=1/(2*x)", cas, { defs: definitions(["f(x)=sqrt(x)"]) })).status).toBe("feil");
+  }, 30_000);
+
+  it("4b: equal value on provably equal domains", async () => {
+    expect((await checkStep("ln(x)+ln(2)", "ln(2*x)", cas)).status).toBe("ok");
+    expect((await checkStep("ln(x^2)", "2*ln(x)", cas)).status).toBe("uavklart");
+  }, 30_000);
+
+  it("4c: ln or exp of both sides keeps the solutions, when ln's sides are provably positive", async () => {
+    expect((await checkStep("e^(2*x)=5", "2*x=ln(5)", cas)).status).toBe("ok");
+    expect((await checkStep("ln(x)=2", "x=e^2", cas)).status).toBe("ok");
+    expect((await checkStep("x=-1", "ln(x)=ln(-1)", cas)).status).not.toBe("ok");
+    expect((await checkStep("x^2=4", "ln(x^2)=ln(4)", cas)).status).not.toBe("ok");
+  }, 30_000);
+});
+
+describe("2: declared parameters reach the CAS", () => {
+  it("as their values, and only when declared", () => {
+    const node = parseExpr("hh*x+1", { names: new Set(["hh"]) });
+    if (!node.ok) throw new Error(node.message);
+    expect(toCas(node.node).ok).toBe(false);
+    const r = toCas(node.node, { params: new Map([["hh", -0.5]]) });
+    expect(r.ok && r.text).toBe("((((-(5/10^1)))*x)+1)");
+  });
+});
+
+// Soundness re-check (third round).
+describe.skipIf(!existsSync(giacPath()))("soundness, third round", () => {
+  beforeAll(() => casEval("1+1"), 60_000);
+  afterAll(() => getGiac().close());
+  const cas = giacCas();
+  const n = (s: string, names: string[] = []) => {
+    const p = parseExpr(s, { names: new Set(names) });
+    if (!p.ok) throw new Error(p.message);
+    return p.node;
+  };
+
+  it("1: a power carries its domain: 0^0 and 0 to a negative power are undefined", async () => {
+    expect((await checkStep("x=0", "exp(x)=x^0", cas)).status).not.toBe("ok");
+    expect((await checkStep(null, "f'(0)=0", cas, { defs: definitions(["f(x)=x^0"]) })).status).not.toBe("ok");
+    expect((await checkStep("x^pi", "x^pi", cas)).status).toBe("ok");
+  }, 30_000);
+
+  it("2: the board is real-only, so ln/exp of both sides can't hide a complex side", async () => {
+    expect((await checkStep("2*pi*i*x=0", "exp(2*pi*i*x)=1", cas)).status).not.toBe("ok");
+    expect((await checkStep("exp(2*pi*i*x)=1", "2*pi*i*x=0", cas)).status).not.toBe("ok");
+  }, 30_000);
+
+  it("3: a hole needs a finite real x and a finite real height", async () => {
+    const params = new Map([["hh", 1]]);
+    expect((await checkHole(n("(x-hh)/(x-hh)", ["hh"]), "1/(hh-hh)", cas, { params })).ok).toBe(false);
+    expect((await checkHole(n("(x-hh)/(x-hh)", ["hh"]), "1", cas, { params })).ok).toBe(true);
+  }, 30_000);
+
+  it("4: parameters reach the CAS as the same number the plot uses", async () => {
+    const params = new Map([["hh", 1.0000000000001]]);
+    const curve = n("(x-hh)/(x-hh)", ["hh"]);
+    expect((await checkHole(curve, 1, cas, { params })).ok).toBe(false);
+    expect(evaluate(curve, { x: 1, hh: 1.0000000000001 })).toBe(1);
+    expect(numberNode(1.0000000000001)).toEqual({ t: "num", text: "1.0000000000001" });
+  }, 30_000);
+
+  it("5: a missing argument is refused, not a crash", async () => {
+    expect(parseExpr("sqrt()")).toMatchObject({ ok: false, message: expect.stringContaining("sqrt") });
+    expect(parseExpr("nthroot(8)")).toMatchObject({ ok: false });
+    expect(parseExpr("f()")).toMatchObject({ ok: false });
+    await expect(checkStep("sqrt()=x", "1=exp(x)", cas)).resolves.toMatchObject({ status: "uavklart" });
+  }, 30_000);
 });
