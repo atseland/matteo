@@ -92,15 +92,54 @@ export type ValueTable = { rows: { x: number; special: boolean; cells: TableCell
 
 const same = (a: number, b: number, [lo, hi]: [number, number]) => Math.abs(a - b) <= (hi - lo) * 1e-9;
 
-/** Why a curve has no value at x: a hole the tutor marked, or just not defined. */
-function noValue(figure: Figure, x: number, near: (number | null)[]): TableCell {
-  const tolerance = (figure.y[1] - figure.y[0]) * 0.25;
-  // The hole is this curve's when the curve passes by it.
-  const hole = figure.points.some(
-    (p) => p.open && same(p.x, x, figure.x) && near.some((y) => y !== null && Math.abs(y - p.y) <= tolerance)
-  );
-  return hole ? { text: "ikke definert (hull)", kind: "hole" } : { text: "ikke definert", kind: "undefined" };
+type Point = Figure["points"][number];
+
+/**
+ * The curves (by index) that have the hole `p`. A graph saved before holes named their curve has it guessed: the only
+ * curve, or among those passing close by, the ones the table finds undefined there, or else the closest.
+ */
+export function holeCurves(figure: Figure, p: Point): number[] {
+  const named = figure.curves.findIndex((c) => c.label === p.on);
+  if (named >= 0) return [named];
+  if (figure.curves.length <= 1) return [0];
+  const reach = ((figure.x[1] - figure.x[0]) / 240) * 3;
+  const row = figure.table?.x.findIndex((x) => same(x, p.x, figure.x)) ?? -1;
+  const near = figure.curves
+    .map((c, curve) => {
+      const values = figure.table?.values[curve] ?? [];
+      const heights = [
+        ...c.segments.flat().filter(([x]) => Math.abs(x - p.x) <= reach).map(([, y]) => y),
+        ...(row < 0 ? [] : [values[row - 1], values[row + 1]].filter((v): v is number => typeof v === "number")),
+      ];
+      return { curve, distance: Math.min(...heights.map((y) => Math.abs(y - p.y))), undefinedThere: row >= 0 && values[row] === null };
+    })
+    .filter((c) => c.distance <= (figure.y[1] - figure.y[0]) * 0.25);
+  if (!near.length) return [0];
+  const gaps = near.filter((c) => c.undefinedThere);
+  const closest = Math.min(...near.map((c) => c.distance));
+  return (gaps.length ? gaps : near.filter((c) => c.distance - closest <= 1e-9)).map((c) => c.curve);
 }
+
+/**
+ * Whether the table must keep the curve's cell at x closed: the curve has a hole there. The exception is a jump, where
+ * the value is another point the graph itself marks as filled, away from the hole.
+ */
+function masked(figure: Figure, curve: number, x: number, value: number | undefined): boolean {
+  const tolerance = (figure.y[1] - figure.y[0]) * 1e-3;
+  return figure.points.some(
+    (hole) =>
+      hole.open &&
+      same(hole.x, x, figure.x) &&
+      holeCurves(figure, hole).includes(curve) &&
+      !(
+        value !== undefined &&
+        Math.abs(value - hole.y) > tolerance &&
+        figure.points.some((p) => !p.open && same(p.x, x, figure.x) && Math.abs(p.y - value) <= tolerance)
+      )
+  );
+}
+
+const HOLE_CELL: TableCell = { text: "ikke definert (hull)", kind: "hole" };
 
 const isSpecial = (figure: Figure, x: number) => breaks(figure).some((a) => same(a, x, figure.x));
 
@@ -112,10 +151,10 @@ function computedTable(figure: Figure, table: NonNullable<Figure["table"]>): Val
       x,
       special: isSpecial(figure, x),
       cells: figure.curves.map((_, curve) => {
-        const values = table.values[curve] ?? [];
-        const v = values[row];
+        const v = table.values[curve]?.[row];
+        if (masked(figure, curve, x, v ?? undefined)) return HOLE_CELL;
         if (typeof v === "number") return { text: fmtValue(v, true), kind: "value" as const };
-        return noValue(figure, x, [values[row - 1] ?? null, values[row + 1] ?? null]);
+        return { text: "ikke definert", kind: "undefined" as const };
       }),
     })),
   };
@@ -145,22 +184,16 @@ function sampledTable(figure: Figure): ValueTable {
     const right = xs.find((x) => x > a + step / 4);
     wanted.push(...[left, right].filter((x): x is number => x !== undefined));
   }
-  // At a marked hole of this curve a sample can only be a neighbour rounded onto it.
-  const holeAt = (x: number, values: Map<number, number>) =>
-    figure.points.some(
-      (p) =>
-        p.open &&
-        same(p.x, x, figure.x) &&
-        [...values].some(([at, y]) => Math.abs(at - x) <= step * 3 && Math.abs(y - p.y) <= (figure.y[1] - figure.y[0]) * 0.25)
-    );
   return {
     exact: false,
     rows: inOrder(close, wanted, figure.x).map((x) => ({
       x,
       special: isSpecial(figure, x),
-      cells: curves.map((values) => {
+      cells: curves.map((values, curve) => {
         const v = values.get(x);
-        if (v !== undefined && !holeAt(x, values)) return { text: fmtValue(v, false), kind: "value" as const };
+        // At a marked hole of this curve a sample can only be a neighbour rounded onto it.
+        if (masked(figure, curve, x, v)) return HOLE_CELL;
+        if (v !== undefined) return { text: fmtValue(v, false), kind: "value" as const };
         return { text: "ikke tilgjengelig", kind: "missing" as const };
       }),
     })),
@@ -244,17 +277,18 @@ export function describeGraph(figure: Figure): string[] {
     out.push(shapeSentence(figure, name, c.segments));
   });
   const table = valueTable(figure);
-  for (const p of figure.points.filter((p) => p.open)) {
+  figure.points.forEach((p, index) => {
+    if (!p.open) return;
     const row = table.rows.find((r) => same(r.x, p.x, figure.x));
     const undefinedThere = row?.cells.some((c) => c.kind === "hole");
     out.push(
-      `Hull i (${fmtNumber(p.x)}, ${fmtNumber(p.y)}): en åpen sirkel${undefinedThere ? " der funksjonen ikke er definert" : ""}.`
+      `${holeName(p.x, "Hull", sharedHoleCurve(figure, index))}: en åpen sirkel${undefinedThere ? " der funksjonen ikke er definert" : ""}.`
     );
-  }
+  });
   const filled = figure.points.filter((p) => !p.open);
   if (filled.length) {
     out.push(
-      `${filled.length === 1 ? "Markert punkt" : "Markerte punkter"}: ${list(filled.map((p) => describePoint(p.label, p.x, p.y)))}.`
+      `${filled.length === 1 ? "Markert punkt" : "Markerte punkter"}: ${list(filled.map((p) => describePoint(p.label, p.x, p.y, false)))}.`
     );
   }
   for (const l of figure.lines) {
@@ -264,7 +298,55 @@ export function describeGraph(figure: Figure): string[] {
   return out;
 }
 
-/** A point's name with its coordinates, unless the name already is the coordinates ("(0, 0)"). */
-export function describePoint(label: string, x: number, y: number): string {
+/**
+ * A hole as the student reads it: by its x value only. Its height is usually the limit the student is asked to find.
+ * The tutor's label is left out too, since it may state that height. `curve` is given when holes share their x.
+ */
+export const holeName = (x: number, word = "hull", curve?: string) => `${word}${curve ? ` på kurven ${curve}` : ""} ${atX(x)}`;
+
+/** «ved x = 2», or «ved x ≈ 1,235» when the digits shown are not all of it. */
+export function atX(x: number): string {
+  const rounded = Math.abs(x) >= 1e-9 && Math.abs(Number(x.toPrecision(4)) - x) > Math.max(Math.abs(x), 1) * 1e-9;
+  return `ved x ${rounded ? "≈" : "="} ${fmtNumber(x)}`;
+}
+
+/** For a hole that shares its x with another: its curve, numbered if the curve has both. */
+export function sharedHoleCurve(figure: Figure, index: number): string | undefined {
+  const hole = figure.points[index];
+  if (!hole?.open) return undefined;
+  const nameOf = (p: Point) => figure.curves[holeCurves(figure, p)[0]]?.label;
+  const sharing = figure.points.filter((p) => p.open && same(p.x, hole.x, figure.x));
+  if (sharing.length < 2) return undefined;
+  const own = nameOf(hole);
+  const twins = sharing.filter((p) => nameOf(p) === own);
+  return twins.length > 1 ? `${own} (nr. ${twins.indexOf(hole) + 1})` : own;
+}
+
+/** What a pointer at the marked point `index` of a graph says about it. */
+export function markedPoint(figure: Figure, index: number) {
+  const p = figure.points[index];
+  const curve = sharedHoleCurve(figure, index);
+  return { label: p.label, x: p.x, y: p.y, point: index, ...(p.open && { open: true }), ...(curve && { curve }) };
+}
+
+/**
+ * Whether a pointer's point is the marked point `index`: by its place when the pointer has it, and otherwise (stored
+ * before pointers had it) by label and coordinates.
+ */
+export function isPointAt(figure: Figure, index: number, ref: { label: string; x: number; y: number; point?: number }): boolean {
+  const p = figure.points[index];
+  const near = (a: number, b: number) => Math.abs(a - b) <= Math.max(Math.abs(a), 1) * 1e-8;
+  return Boolean(p) && p.label === ref.label && (ref.point === undefined ? near(p.x, ref.x) && near(p.y, ref.y) : ref.point === index);
+}
+
+/** Pointers stored before they carried `open` leave it undefined, and are told by the name the tutor gives holes. */
+export const isHole = (label: string, open?: boolean) => open ?? /^hull(?!\p{L})/iu.test(label);
+
+/**
+ * A point as the student reads it. A filled point has its name and coordinates, unless the name already is the
+ * coordinates ("(0, 0)"); an open one is a hole (`holeName`).
+ */
+export function describePoint(label: string, x: number, y: number, open?: boolean, curve?: string): string {
+  if (isHole(label, open)) return holeName(x, "hull", curve);
   return /\(\s*[-−]?[\d.,]+\s*[,;]\s*[-−]?[\d.,]+\s*\)/.test(label) ? label : `${label} (${fmtNumber(x)}, ${fmtNumber(y)})`;
 }

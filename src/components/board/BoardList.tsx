@@ -7,6 +7,7 @@ import type { Board, Pointer } from "@/lib/ui-types";
 import { useGapDraft } from "./BoardContext";
 import { BoardMath } from "./BoardMath";
 import type { Ask } from "./BoardView";
+import { holeName, markedPoint, sharedHoleCurve } from "@/lib/graph-data";
 import { fmt, statusLabel } from "./labels";
 
 const pekButton =
@@ -132,16 +133,14 @@ export function BoardList({ board, onPoint, onAsk }: { board: Board; onPoint: ((
           )}
           {graph.points.length > 0 && (
             <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
-              {graph.points.map((p) => (
-                <li key={p.label} className="flex items-center justify-between gap-2">
-                  <span>
-                    {p.open ? "Hull" : "Punkt"} {p.label} ({fmt(p.x)}; {fmt(p.y)})
-                  </span>
+              {graph.points.map((p, index) => (
+                <li key={index} className="flex items-center justify-between gap-2">
+                  <span>{p.open ? holeName(p.x, "Hull", sharedHoleCurve(graph, index)) : `Punkt ${p.label} (${fmt(p.x)}; ${fmt(p.y)})`}</span>
                   <button
                     type="button"
-                    aria-label={`Pek på ${p.label}`}
+                    aria-label={`Pek på ${p.open ? holeName(p.x, "hull", sharedHoleCurve(graph, index)) : p.label}`}
                     disabled={!onPoint}
-                    onClick={() => onPoint?.({ kind: "pointer", target: "board-graph", board: board.id, label: p.label, x: p.x, y: p.y })}
+                    onClick={() => onPoint?.({ kind: "pointer", target: "board-graph", board: board.id, ...markedPoint(graph, index) })}
                     className={pekButton}
                   >
                     Pek

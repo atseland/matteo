@@ -99,7 +99,7 @@ describe("MarkdownRenderer", () => {
     expect(point).toHaveBeenCalledWith({ kind: "pointer", target: "formula", latex: "f'(x) = 2x" });
     fireEvent.click(container.querySelector('[data-punkt="g1:bunnpunkt"]')!);
     fireEvent.click(within(container).getByRole("button", { name: "Spør om punktet" }));
-    expect(point).toHaveBeenLastCalledWith({ kind: "pointer", target: "point", figure: "g1", label: "bunnpunkt", x: 0, y: 0 });
+    expect(point).toHaveBeenLastCalledWith({ kind: "pointer", target: "point", figure: "g1", label: "bunnpunkt", x: 0, y: 0, point: 0 });
   });
 
   it("keeps the whole text when an answer with inline math streams in", () => {
@@ -214,6 +214,6 @@ describe("Graph", () => {
     expect(target.querySelector("circle")!.getAttribute("r")).toBe("22");
     const button = within(container).getByRole("button", { name: "Bunnpunkt (0, 0)" });
     fireEvent.click(button);
-    expect(point).toHaveBeenCalledWith({ kind: "pointer", target: "point", figure: "g1", label: "bunnpunkt", x: 0, y: 0 });
+    expect(point).toHaveBeenCalledWith({ kind: "pointer", target: "point", figure: "g1", label: "bunnpunkt", x: 0, y: 0, point: 0 });
   });
 });

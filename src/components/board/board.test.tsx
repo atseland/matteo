@@ -42,6 +42,11 @@ describe("the board", () => {
     expect(notableLines(board)).toEqual([2, 4]);
     expect(boardGraphLabel("kurven f", 3.5, 5.5)).toBe("kurven f ved x ≈ 3,5");
     expect(boardGraphLabel("punktet", 1.25, -2)).toBe("punktet (1,25; −2)");
+    expect(boardGraphLabel("bunnpunkt", 1, -2)).toBe("bunnpunkt (1; −2)");
+    expect(boardGraphLabel("hull", 2, 4, true)).toBe("hull ved x = 2");
+    expect(boardGraphLabel("L", 2, 4, true)).toBe("hull ved x = 2");
+    expect(boardGraphLabel("kurven(2, 4)", 2, 4, true)).toBe("hull ved x = 2");
+    expect(boardGraphLabel("hull", 2, 4, true, "g")).toBe("hull på kurven g ved x = 2");
   });
 
   it("brings the board into view from the answer, with the lines lit", () => {
@@ -206,6 +211,48 @@ describe("the board from the keyboard", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(document.activeElement).toBe(plot);
+  });
+
+  it("lists a hole on the board by its x value only", () => {
+    const holed: Board = {
+      kind: "board",
+      id: "t-9",
+      lines: [],
+      marks: [],
+      graph: { kind: "figure", id: "t-9-g", x: [0, 4], y: [0, 7], curves: [{ label: "f", expression: "x+2", segments: [] }], points: [{ label: "hull", x: 2, y: 4, open: true }], lines: [] },
+    };
+    const point = vi.fn();
+    const { container } = render(<BoardList board={holed} onPoint={point} onAsk={null} />);
+    expect(container.textContent).toContain("Hull ved x = 2");
+    expect(container.textContent).not.toMatch(/\(2[;,] 4\)/);
+    fireEvent.click(screen.getByRole("button", { name: "Pek på hull ved x = 2" }));
+    expect(point).toHaveBeenCalledWith({ kind: "pointer", target: "board-graph", board: "t-9", label: "hull", x: 2, y: 4, point: 0, open: true });
+  });
+
+  it("names the hole under the crosshair by its x value only, and Enter points at it", () => {
+    const ask = vi.fn();
+    const holed: Board = {
+      kind: "board",
+      id: "t-10",
+      lines: [],
+      marks: [],
+      graph: { kind: "figure", id: "t-10-g", x: [0, 4], y: [0, 8], curves: [{ label: "f", expression: "x+2", segments: [] }], points: [{ label: "hull", x: 2, y: 4, open: true, on: "f" }], lines: [] },
+    };
+    const { container } = render(<PointableBoard board={holed} onAsk={ask} />);
+    const plot = screen.getByRole("group", { name: /Flytt siktet med piltastene/ });
+    const said = () => container.querySelector("[aria-live=polite].sr-only")!.textContent;
+    plot.focus();
+    // From the middle (2; 4), which is the hole.
+    fireEvent.keyDown(plot, { key: "ArrowUp" });
+    fireEvent.keyDown(plot, { key: "ArrowDown" });
+    expect(said()).toBe("Siktet står ved hull ved x = 2.");
+    // Above it, at its x: no height.
+    fireEvent.keyDown(plot, { key: "ArrowUp", shiftKey: true });
+    expect(said()).toBe("Siktet står ved x ≈ 2.");
+    fireEvent.keyDown(plot, { key: "ArrowDown", shiftKey: true });
+    fireEvent.keyDown(plot, { key: "Enter" });
+    expect(screen.getByRole("dialog")).toHaveTextContent("hull ved x = 2");
+    expect(screen.getByRole("dialog").textContent).not.toMatch(/punktet|\(2/);
   });
 
   it("says a saved graph can't be drawn instead of drawing it", () => {

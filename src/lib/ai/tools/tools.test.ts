@@ -140,7 +140,7 @@ describe.skipIf(!existsSync(giacPath()))("buildFigure (real Giac)", { timeout: 3
       points: [{ label: "hull", x: 2, open: true }],
     });
     if (typeof figure === "string") throw new Error(figure);
-    expect(figure.points).toEqual([{ label: "hull", x: 2, y: 4, open: true }]);
+    expect(figure.points).toEqual([{ label: "hull", x: 2, y: 4, open: true, on: "f" }]);
   });
 
   it("computes a table of values around a hole, exactly, in one call of the answer's CAS budget", async () => {
@@ -433,7 +433,7 @@ describe.skipIf(!existsSync(giacPath()))("buildFigure (real Giac)", { timeout: 3
     );
     expect(result.isError).toBe(false);
     const board = placed[0] as Board;
-    expect(board.graph?.points).toEqual([{ label: "hull", x: 2, y: 4, open: true }]);
+    expect(board.graph?.points).toEqual([{ label: "hull", x: 2, y: 4, open: true, on: "f" }]);
     expect(board.graph?.band).toEqual({ from: 1.5, to: 2.5, label: "Se her" });
     expect(ctx.drawn).toBe(1);
   });

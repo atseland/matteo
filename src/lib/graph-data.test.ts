@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Figure } from "@/lib/ui-types";
-import { curveName, describeGraph, fmtNumber, fmtValue, prettyExpression, tableXs, valueTable } from "./graph-data";
+import { describePoint, curveName, describeGraph, fmtNumber, fmtValue, prettyExpression, sharedHoleCurve, tableXs, valueTable } from "./graph-data";
 
 /** (x² − 4)/(x − 2): the line x + 2 with a hole in (2, 4), sampled as the server samples it. */
 const samples = (from: number, to: number) =>
@@ -72,8 +72,8 @@ describe("the table of values", () => {
     const table = valueTable(hole);
     expect(table.exact).toBe(false);
     const at = table.rows.findIndex((r) => r.x === 2);
-    // No sample, and no CAS to say why.
-    expect(table.rows[at].cells[0].text).toBe("ikke tilgjengelig");
+    // No sample, but the graph marks the hole.
+    expect(table.rows[at].cells[0].text).toBe("ikke definert (hull)");
     // The samples right beside the hole, one on each side.
     expect(table.rows[at - 1].x).toBeGreaterThan(1.95);
     expect(table.rows[at + 1].x).toBeLessThan(2.05);
@@ -122,7 +122,7 @@ describe("the description", () => {
     expect(describeGraph(computed)).toEqual([
       "Grafen viser f(x) = (x² − 4)/(x − 2), for x fra −2 til 5. y-aksen går fra 0 til 7.",
       "Kurven f stiger hele veien.",
-      "Hull i (2, 4): en åpen sirkel der funksjonen ikke er definert.",
+      "Hull ved x = 2: en åpen sirkel der funksjonen ikke er definert.",
       "Markerte punkter: A (1, 3) og B (3, 5).",
     ]);
   });
@@ -150,5 +150,63 @@ describe("the description", () => {
       Array.from({ length: 50 }, (_, k) => from + (k * (to - from)) / 49).map((x) => [x, 1 / (x - 1)] as [number, number]);
     const text = describeGraph({ ...hole, x: [-1, 3], y: [-10, 10], curves: [{ label: "f", expression: "1/(x-1)", segments: [side(-1, 0.9), side(1.1, 3)] }], points: [] });
     expect(text[1]).toBe("Kurven f synker på hver del av grafen.");
+  });
+});
+
+describe("holes and their curves", () => {
+  const two: Figure = {
+    ...hole,
+    curves: [
+      { label: "f", expression: "x+2", segments: [] },
+      { label: "g", expression: "x+2.1", segments: [] },
+    ],
+    points: [{ label: "hull", x: 2, y: 4, open: true, on: "f" }],
+    table: { x: [1.9, 2, 2.1], values: [[3.9, 4, 4.1], [4.4, 4.5, 4.6]] },
+  };
+
+  it("closes the cell of the curve with the hole, though the CAS has a value there, and no other", () => {
+    const row = valueTable(two).rows[1];
+    expect(row.cells.map((c) => c.text)).toEqual(["ikke definert (hull)", "4,5"]);
+    const other = valueTable({ ...two, points: [{ ...two.points[0], on: "g" }] }).rows[1];
+    expect(other.cells.map((c) => c.text)).toEqual(["4", "ikke definert (hull)"]);
+    // Saved before holes named their curve: the curve passing closest.
+    const unnamed = valueTable({ ...two, points: [{ label: "hull", x: 2, y: 4, open: true }] }).rows[1];
+    expect(unnamed.cells.map((c) => c.kind)).toEqual(["hole", "value"]);
+  });
+
+  it("keeps the value at a jump that the graph marks as a filled point", () => {
+    const jump: Figure = {
+      ...two,
+      curves: [two.curves[0]],
+      points: [two.points[0], { label: "A", x: 2, y: 1 }],
+      table: { x: [2], values: [[1]] },
+    };
+    expect(valueTable(jump).rows[0].cells[0].text).toBe("1");
+  });
+
+  it("says «≈» when the x shown is rounded", () => {
+    expect(describePoint("hull", 1.23456, 2, true)).toBe("hull ved x ≈ 1,235");
+    expect(describePoint("hull", -1.5, 2, true)).toBe("hull ved x = −1,5");
+  });
+
+  it("names the curve of holes that share their x", () => {
+    const both: Figure = { ...two, points: [two.points[0], { label: "hull", x: 2, y: 4.1, open: true, on: "g" }] };
+    expect([0, 1].map((i) => sharedHoleCurve(both, i))).toEqual(["f", "g"]);
+    expect(sharedHoleCurve(two, 0)).toBeUndefined();
+    expect(describeGraph(both).filter((s) => s.startsWith("Hull")).map((s) => s.split(":")[0])).toEqual([
+      "Hull på kurven f ved x = 2",
+      "Hull på kurven g ved x = 2",
+    ]);
+  });
+});
+
+describe("a point as the student reads it", () => {
+  it("names a hole by its x value only, and a filled point with its coordinates", () => {
+    expect(describePoint("hull", 2, 4, true)).toBe("hull ved x = 2");
+    expect(describePoint("A (2, 4)", 2, 4, true)).toBe("hull ved x = 2");
+    // A pointer stored before it said whether the point is open.
+    expect(describePoint("hull", 2, 4)).toBe("hull ved x = 2");
+    expect(describePoint("A", 1, 3)).toBe("A (1, 3)");
+    expect(describePoint("hull", 1, 3, false)).toBe("hull (1, 3)");
   });
 });

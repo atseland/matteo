@@ -124,6 +124,7 @@ const pointerSchema = z.union([
     label: z.string().min(1).max(40),
     x: z.number().finite(),
     y: z.number().finite(),
+    point: z.number().int().min(0).max(100).optional(),
     message: z.uuid().optional(),
   }),
   z.object({
@@ -150,6 +151,7 @@ const pointerSchema = z.union([
     label: z.string().min(1).max(60),
     x: z.number().finite(),
     y: z.number().finite(),
+    point: z.number().int().min(0).max(100).optional(),
   }),
 ]);
 

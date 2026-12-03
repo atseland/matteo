@@ -119,9 +119,21 @@ describe("pointing at the board", () => {
   });
 
   it("takes a marked point's own coordinates, and keeps a spot inside the graph", () => {
-    expect(resolveBoardPointer(board, { target: "board-graph", board: "t-1", label: "hull", x: 99, y: 99 })).toMatchObject({ x: 2, y: 4 });
+    expect(resolveBoardPointer(board, { target: "board-graph", board: "t-1", label: "hull", x: 99, y: 99, point: 0 })).toMatchObject({ x: 2, y: 4, open: true });
     expect(resolveBoardPointer(board, { target: "board-graph", board: "t-1", label: PLOT_SPOT, x: 40, y: -9 })).toMatchObject({ x: 6, y: -1 });
     expect(resolveBoardPointer(board, { target: "board-graph", board: "t-1", label: "kurven f", x: 3.14159, y: 5 })).toMatchObject({ x: 3.14 });
+  });
+
+  it("tells marked points with the same label apart, by their place or, without one, by their coordinates", () => {
+    const curves = [{ label: "f", expression: "x+2", segments: [] }, { label: "g", expression: "x-1", segments: [] }];
+    const points = [{ label: "hull", x: 2, y: 4, open: true, on: "f" }, { label: "hull", x: 2, y: 1, open: true, on: "g" }];
+    const two: Board = { ...board, graph: { ...board.graph!, curves, points } };
+    const ref = { target: "board-graph", board: "t-1", label: "hull", x: 2, y: 1 } as const;
+    expect(resolveBoardPointer(two, { ...ref, point: 1 })).toMatchObject({ y: 1, point: 1, curve: "g" });
+    expect(resolveBoardPointer(two, ref)).toMatchObject({ y: 1, point: 1, curve: "g" });
+    expect(resolveBoardPointer(two, { ...ref, y: 7 })).toBeNull();
+    expect(resolveBoardPointer(two, { ...ref, point: 5 })).toBeNull();
+    expect(resolveBoardPointer(two, { ...ref, label: "A", point: 1 })).toBeNull();
   });
 
   it("never resolves a spot in the plot to a marked point, even one named like the spot", () => {

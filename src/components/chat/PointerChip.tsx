@@ -25,14 +25,14 @@ export function PointerChip({ pointer, onClear }: { pointer: Pointer; onClear?: 
         linje {pointer.line}: {math(lineText(pointer.latex))}
       </>
     ) : pointer.target === "board-graph" ? (
-      <>{boardGraphLabel(pointer.label, pointer.x)}</>
+      <>{boardGraphLabel(pointer.label, pointer.x, pointer.y, pointer.open, pointer.curve)}</>
     ) : pointer.target === "curve" ? (
       <>
         kurven <span className="font-math italic">{pointer.label}</span> på grafen
       </>
     ) : (
       // In the middle of a sentence a name that is a word is written small: «hull», but «A».
-      <>{pointLabel(pointer.label, pointer.x, pointer.y).replace(/^\p{Lu}(?=\p{Ll})/u, (c) => c.toLowerCase())} på grafen</>
+      <>{pointLabel(pointer.label, pointer.x, pointer.y, pointer.open, pointer.curve).replace(/^\p{Lu}(?=\p{Ll})/u, (c) => c.toLowerCase())} på grafen</>
     );
   const onBoard = pointer.target === "board" || pointer.target === "board-graph";
   return (

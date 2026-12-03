@@ -193,6 +193,9 @@ async function drawFigure(id: string, req: GraphRequest, budget?: CasBudget): Pr
 
   const points: Figure["points"] = [];
   for (const p of req.points ?? []) {
+    // A hole belongs to one curve (the first, when it names none): the table and the labels need to know which.
+    const owner = labels[p.on ? labels.indexOf(p.on) : 0];
+    if (p.open && owner === undefined) return `Hullet «${p.label}» sier at det ligger på «${p.on}», men det finnes ingen slik funksjon.`;
     let y = p.y;
     if (y === undefined && p.open) {
       // A hole: the function isn't defined there, so the point is where the curve is heading (its limit).
@@ -211,7 +214,7 @@ async function drawFigure(id: string, req: GraphRequest, budget?: CasBudget): Pr
       y = v;
     }
     // x is kept as given: the table computes there, and what the student reads is rounded where it is shown.
-    points.push({ label: p.label, x: p.x, y: round(y), ...(p.open ? { open: true } : {}) });
+    points.push({ label: p.label, x: p.x, y: round(y), ...(p.open ? { open: true, on: owner } : {}) });
   }
 
   const finite = sampled.flat().filter((v): v is number => v !== null);

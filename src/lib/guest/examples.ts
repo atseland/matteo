@@ -25,7 +25,9 @@ const figureFields = {
   curves: z.array(
     z.strictObject({ label: z.string(), expression: z.string(), segments: z.array(z.array(z.tuple([z.number(), z.number()]))) })
   ),
-  points: z.array(z.strictObject({ label: z.string(), x: z.number(), y: z.number(), open: z.boolean().optional() })),
+  points: z.array(
+    z.strictObject({ label: z.string(), x: z.number(), y: z.number(), open: z.boolean().optional(), on: z.string().optional() })
+  ),
   lines: z.array(z.strictObject({ label: z.string(), axis: z.enum(["x", "y"]), value: z.number() })),
   table: z.strictObject({ x: z.array(z.number()), values: z.array(z.array(z.number().nullable())) }).optional(),
 };
@@ -61,6 +63,9 @@ const pointerSchema = z.union([
     label: z.string(),
     x: z.number(),
     y: z.number(),
+    point: z.number().int().optional(),
+    open: z.boolean().optional(),
+    curve: z.string().optional(),
     expression: z.string().optional(),
   }),
   z.strictObject({ kind: z.literal("pointer"), target: z.literal("curve"), figure: id, label: z.string(), expression: z.string().optional() }),
@@ -73,7 +78,17 @@ const pointerSchema = z.union([
     end: z.number().int().optional(),
     latex: z.string().min(1),
   }),
-  z.strictObject({ kind: z.literal("pointer"), target: z.literal("board-graph"), board: id, label: z.string(), x: z.number(), y: z.number() }),
+  z.strictObject({
+    kind: z.literal("pointer"),
+    target: z.literal("board-graph"),
+    board: id,
+    label: z.string(),
+    x: z.number(),
+    y: z.number(),
+    point: z.number().int().optional(),
+    open: z.boolean().optional(),
+    curve: z.string().optional(),
+  }),
 ]);
 
 const uiSchema = z.union([
