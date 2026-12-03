@@ -67,7 +67,8 @@ export type FieldState =
   /** Fields computed once (task, table, sign chart, number line, note): stored as drawn. */
   | { kind: "ferdig"; id: string; view: Exclude<FieldView, { kind: "utregning" | "elevarbeid" | "graf" }> };
 
-export type RoleState = { name: string; expr: string; added: boolean };
+/** `held`: a role code added, left out of the legend while it is the answer to an open gap (held.ts). */
+export type RoleState = { name: string; expr: string; added: boolean; held?: boolean };
 
 export type BoardState = {
   version: number;
@@ -153,7 +154,8 @@ export function boardView(state: BoardState): BoardView {
   return {
     fields: state.fields.map((f) => fieldView(f, roles)),
     marks: state.marks,
-    legend: roleLegend(roles),
+    // A role held back while it answers an open gap is not shown (held.ts).
+    legend: roleLegend(roles.filter((r) => !state.roles.some((s) => s.name === r.name && s.held))),
   };
 }
 

@@ -6,6 +6,7 @@ import { actionSchema, parseStep, type Action } from "../lang";
 import { executeStep } from "./executor";
 import { giacCas } from "./giac";
 import { BOARD_INSTRUCTIONS, boardInstructions } from "./instructions";
+import { PHOTO_INSTRUCTIONS } from "./instructions-photo";
 import { LineReader, type ReadItem } from "./reader";
 import { emptyBoard, emptySecrets, type BoardSecrets, type BoardState } from "./state";
 
@@ -33,9 +34,9 @@ function workedExample(text: string): ReadItem[] {
 const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
 
 describe("the board instructions", () => {
-  it("are short: about 800–900 words, the catalogue included", () => {
-    expect(words(BOARD_INSTRUCTIONS)).toBeGreaterThan(600);
-    expect(words(BOARD_INSTRUCTIONS)).toBeLessThanOrEqual(950);
+  it("are short: about 800–900 words, the catalogue included (the photo flow's section comes on top)", () => {
+    expect(words(boardInstructions())).toBeGreaterThan(600);
+    expect(words(boardInstructions())).toBeLessThanOrEqual(950);
   });
 
   it("have exactly one example for every action of the board language", () => {
@@ -59,10 +60,13 @@ describe("the board instructions", () => {
     for (const old of ["`tavle`", "vis_graf", "`pek`", "din_tur", "\\square", "`cas`"]) expect(BOARD_INSTRUCTIONS).not.toContain(old);
   });
 
-  it("leave a slot for the photo flow's section, at the end", () => {
-    expect(boardInstructions()).toBe(BOARD_INSTRUCTIONS);
-    expect(boardInstructions({ photo: "### Bildet av arket\nAvlesningen er bekreftet." })).toBe(`${BOARD_INSTRUCTIONS}\n\n### Bildet av arket\nAvlesningen er bekreftet.`);
-    expect(boardInstructions({ photo: "  " })).toBe(BOARD_INSTRUCTIONS);
+  it("have the photo flow's section in its slot, at the end", () => {
+    expect(BOARD_INSTRUCTIONS).toBe(boardInstructions({ photo: PHOTO_INSTRUCTIONS }));
+    expect(BOARD_INSTRUCTIONS.endsWith(PHOTO_INSTRUCTIONS)).toBe(true);
+    // The approved sheet already stands on the board: the instruction doesn't ask for it again.
+    expect(BOARD_INSTRUCTIONS).toContain("Et ark fra bildet står alt på tavla som ark: skriv det ikke av på nytt.");
+    expect(boardInstructions({ photo: "### Bildet\nX." })).toBe(`${boardInstructions()}\n\n### Bildet\nX.`);
+    expect(boardInstructions({ photo: "  " })).toBe(boardInstructions());
   });
 });
 
@@ -85,7 +89,8 @@ describe("the tutor's base prompt with the board v2", () => {
     expect(v2).toContain("<peking>");
     expect(v2).toContain("`fasit`");
     expect(v2.length).toBeLessThan(v1.length / 3);
-    expect(assembleContext(found, [], { board: true, mode: "image", tutorName: "Mattea" }).system).toMatch(/Du er Mattea.*bilde/);
+    // The tutor never gets the photo with the board v2 (code reads it first), so the prompt has no photo mode.
+    expect(assembleContext(found, [], { board: true, mode: "image", tutorName: "Mattea" }).system).toBe(assembleContext(found, [], { board: true, tutorName: "Mattea" }).system);
   });
 });
 

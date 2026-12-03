@@ -8,6 +8,7 @@
  * (the eval measures it: evals/tutor-tavle.yaml). Every example in the catalogue runs on the engine in a test
  * (instructions.test.ts), so the instruction can't teach a step code refuses.
  */
+import { PHOTO_INSTRUCTIONS } from "./instructions-photo";
 
 const INTRO = `## Tavla
 
@@ -20,21 +21,21 @@ Første linje: én setning (høyst 12 ord) som svarer eleven direkte. Så 1–4 
 - overskrift bare der et nytt delmål begynner («Finn u og v», «Bruk regelen»), som regel én eller to i et svar: tavla stopper ved hver til eleven trykker «Neste». Bygger delmålet ikke på det som står, begynner steget med tøm.
 - si sier hva som skjer på tavla. Ingen formler som hører hjemme på tavla, ingen overskrifter som «Din tur:», ingen lister. Et kort ledd i $…$ går an ($u'$, $2x$).
 - Siste steg slutter med ett spørsmål eller én ting eleven skal gjøre: en luke, eller valg i nøkkelsteget (2–3 korte svar, gjerne ett galt og «Vet ikke», aldri fasit). Aldri luke og valg i samme svar.
-- si, valg og tekst i merker er ord. Matematikk der skrives som LaTeX i $…$, aldri i CAS-syntaks.
+- I si og valg skrives matematikk som LaTeX i $…$, aldri i CAS-syntaks. Tekst i merker og notater er korte ord uten formler: pek på leddet med adressen i stedet.
 - Røp aldri svaret eleven skal finne, verken på tavla, i si eller i valg.
 - Uten matematikk (takk, hei): én eller to setninger, ingen steg.`;
 
 const MATH = `### Matematikk på tavla
 - Uttrykk i Giac-syntaks: * alltid (2*x*e^x), ^, e^x, ln(x), sqrt(x), brøk som (x^2-4)/(x-2), f'(x), (u*v)', vektor [2,1]. Aldri LaTeX, og aldri tall, koordinater eller funksjonsverdier du har regnet ut: skriv uttrykket, så regner koden.
 - Hver linje i en utregning sjekkes mot linja før. Et steg som ikke holder, vises ikke, og du får beskjed. Vil du vite om noe stemmer, skriv det på tavla.
-- Tall i handlinger er tall (1.99), aldri regnestykker som 2+1.
+- Tall som er gitt eller som du velger (vindu, x for et punkt, verdier i en tabell), skrives som tall. Et tall som følger av noe annet, skrives som uttrykk i en streng, så regner koden: "til":["2+1","1+3"].
 - Adresse: felt.linje[del]. e.2 er linje 2 i feltet e, og r.1[u'*v] er deluttrykket u'*v slik det står i linja.
 - Id: felt har små bokstaver (e, r, g, t), grafobjekter en bokstav (f, P, T). Samme id erstatter: for å legge til en linje skriver du utregningen på nytt med alle linjene.
-- Roller farger ledd på tavla og i chatten. Koden regner ut og viser u′, v′ og indre′ selv: med indre = 3*x^2 står indre′ = 6x alt på tavla, så luka spør etter f'(x)=□, ikke etter 6x.
+- Roller farger ledd på tavla og i chatten. Koden regner ut og viser u′, v′ og indre′ selv, men holder en av dem skjult så lenge den er svaret i en åpen luke. Den må da ikke stå på tavla fra før.
 - lim, diff og int står ikke i uttrykk på tavla: vis det de betyr med graf, tabell eller linjene i utregningen.`;
 
 const WHEN = `### Når hva hjelper
-- Har eleven skrevet eget arbeid eller svar, også i meldingen, settes det først på tavla som elevarbeid. Koden ringer inn første linje som ikke holder. Vis regelen ved siden av og pek med pil, lapp eller luke. Feil markeres uten rødt, og du sier aldri at noe er riktig når koden sier det ikke holder.
+- Har eleven skrevet eget arbeid eller svar i meldingen, settes det først på tavla som elevarbeid. Et ark fra bildet står alt på tavla som ark: skriv det ikke av på nytt. Koden ringer inn første linje som ikke holder. Vis regelen ved siden av og pek med pil, lapp eller luke. Feil markeres uten rødt, og du sier aldri at noe er riktig når koden sier det ikke holder.
 - Regel: regelen først, som egen utregning med "rolle":"regel" på linja, så regningen koblet til den.
 - Definisjon (grenseverdi, den deriverte, kontinuitet): visuelt først, med graf, hull, tabell eller en sekant som glir mot tangenten.
 - Topp- og bunnpunkt, monotoni: fortegnslinje for f′, gjerne med grafen. Ulikhet: tallinje. Vektorer: tegn dem som piler i en graf ved siden av regningen.
@@ -50,7 +51,7 @@ Felt:
 - tabell {"type":"tabell","id":"t","variabel":"x","verdier":[1.9,1.99,2.01,2.1],"kolonner":[{"navn":"f(x)","uttrykk":"f(x)"}]}
 - fortegnslinje {"type":"fortegnslinje","id":"fl","uttrykk":"3*x^2-3","navn":"f'(x)"}
 - tallinje {"type":"tallinje","id":"n","ulikhet":"x^2-4<0"}
-- notat {"type":"notat","id":"m","tekst":"ln e = 1","ved":"r.2"}
+- notat {"type":"notat","id":"m","tekst":"logaritmen på begge sider","ved":"r.2"}
 I grafen (koden regner ut punktene):
 - funksjon {"type":"funksjon","id":"f","uttrykk":"(x^2-4)/(x-2)"}
 - hull {"type":"hull","id":"H","kurve":"f","x":2}
@@ -66,7 +67,7 @@ I grafen (koden regner ut punktene):
 - verdi {"type":"verdi","id":"m","navn":"(f(1+h)-f(1))/h","uttrykk":"(f(1+h)-f(1))/h"}
 Roller og merker:
 - roller {"type":"roller","sett":{"u":"x^2","v":"e^x"}}
-- tusj {"type":"tusj","mål":"r.2[ln(e)]","tekst":"ln e = 1"}
+- tusj {"type":"tusj","mål":"r.2[ln(e)]","tekst":"dette er 1"}
 - ring {"type":"ring","mål":"r.2"}
 - stryk {"type":"stryk","mål":"r.2[ln(e)]"}
 - understrek {"type":"understrek","mål":"r.1[u'*v]"}
@@ -101,4 +102,5 @@ export function boardInstructions(sections: { photo?: string } = {}): string {
   return [INTRO, FORMAT, MATH, WHEN, CATALOGUE, EXAMPLE, PEDAGOGY, sections.photo?.trim()].filter(Boolean).join("\n\n");
 }
 
-export const BOARD_INSTRUCTIONS = boardInstructions();
+/** The board's instructions as the extension sends them: with the photo flow's section in its slot. */
+export const BOARD_INSTRUCTIONS = boardInstructions({ photo: PHOTO_INSTRUCTIONS });

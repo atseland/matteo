@@ -14,6 +14,7 @@ import { boardViewSchema } from "../content";
 import { GAP, parseExpr, toGiac } from "../expr";
 import { applyOps, diffViews, type BoardStep } from "../stream";
 import { addressLine } from "../terms";
+import { holdBackRoles } from "./held";
 import { boardView, isLineField, rolesOf, type BoardSecrets, type BoardState } from "./state";
 
 export type GapVerdict = "ok" | "feil" | "uavklart";
@@ -98,6 +99,8 @@ export async function answerGap(
     // Not right (or not decided): the gap stays open to answer again, the attempt beside it, and the fasit guarded.
     nextField.lines[index] = { ...line, attempt: { source: answer, check: verdict } };
   }
+  // A role held back for this gap shows once the gap is answered.
+  await holdBackRoles(next, nextSecrets, cas);
   next.version = state.version + 1;
 
   const before = boardView(state);
