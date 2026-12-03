@@ -35,9 +35,9 @@ const pt = (x: number, y: number) => `${n(x)},${n(y)}`;
 export const ringBox = (box: Rect) => grow(box, box.w < 90 ? 3 : 8, 6);
 
 /**
- * A hand-drawn loop round a box: a squarish oval (so wide lines aren't crossed at their corners) that starts near the
- * top, is drawn clockwise, and passes its own start a little higher, as a pen does. A short term gets less room at
- * the sides, so the loop stays off the sign beside it.
+ * A hand-drawn loop round a box: a squarish oval (so wide lines aren't crossed at their corners) that starts at the
+ * top, is drawn clockwise with uneven corners, and comes back to its own start. (A pen's overshoot beside the start
+ * read as a second, stray stroke.) A short term gets less room at the sides, so the loop stays off the sign beside it.
  */
 export function ringPath(box: Rect): string {
   const r = ringBox(box);
@@ -47,15 +47,17 @@ export function ringPath(box: Rect): string {
   const ry = r.h / 2;
   // How square the loop is: the corner radius, never more than half a side.
   const k = Math.min(16, rx, ry);
+  const start = pt(cx, r.y - 1);
   return [
-    `M${pt(cx - Math.min(8, rx * 0.2), r.y + 0.5)}`,
+    `M${start}`,
     `L${pt(right(r) - k, r.y - 1)}`,
     `C${pt(right(r) + 2, r.y - 1)} ${pt(right(r) + 2, cy - ry * 0.4)} ${pt(right(r) + 1, cy)}`,
     `C${pt(right(r) + 1, bottom(r) - ry * 0.3)} ${pt(right(r), bottom(r) + 1)} ${pt(right(r) - k, bottom(r) + 1)}`,
     `L${pt(r.x + k, bottom(r) + 2)}`,
     `C${pt(r.x - 2, bottom(r) + 2)} ${pt(r.x - 2, cy + ry * 0.4)} ${pt(r.x - 1, cy - 1)}`,
     `C${pt(r.x, r.y + ry * 0.2)} ${pt(r.x + 1, r.y - 3)} ${pt(r.x + k, r.y - 3)}`,
-    `L${pt(cx + Math.min(8, rx * 0.2), r.y - 2.5)}`,
+    `L${start}`,
+    "Z",
   ].join(" ");
 }
 
