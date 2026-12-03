@@ -227,26 +227,62 @@ export async function insertMessage(
     reservedBy?: string;
   }
 ) {
-  const row = await queryOne<{ id: string }>(
-    `INSERT INTO messages (conversation_id, role, content, sources, image_id, model, cas_calls, ui)
-     SELECT c.id, $3, $4, $5, $6, $7, $8, $9 FROM conversations c
-     WHERE c.id = $1 AND c.user_id = $2
-       AND ($10::uuid IS NULL OR (c.answer_request_id = $10 AND c.answer_expires_at > now()))
-     RETURNING id`,
-    [
-      message.conversationId,
-      userId,
-      message.role,
-      message.content,
-      JSON.stringify(message.sources ?? []),
-      message.imageId ?? null,
-      message.model ?? null,
-      message.casCalls ?? 0,
-      JSON.stringify(message.ui ?? []),
-      message.reservedBy ?? null,
-    ]
+  const params = [
+    message.conversationId,
+    userId,
+    message.role,
+    message.content,
+    JSON.stringify(message.sources ?? []),
+    message.imageId ?? null,
+    message.model ?? null,
+    message.casCalls ?? 0,
+    JSON.stringify(message.ui ?? []),
+  ];
+  const insert = `INSERT INTO messages (conversation_id, role, content, sources, image_id, model, cas_calls, ui)
+     SELECT c.id, $3, $4, $5, $6, $7, $8, $9 FROM conversations c WHERE c.id = $1 AND c.user_id = $2
+     RETURNING id`;
+  if (!message.reservedBy) return (await queryOne<{ id: string }>(insert, params))?.id ?? null;
+
+  // With a reservation: lock the conversation row and check the reservation in the same transaction as the insert.
+  // A takeover (reserveAnswer's UPDATE) waits for the lock, so a worker that has lost the reservation can't write
+  // in between the check and the insert.
+  return withTransaction(async (client) => {
+    const held = await client.query(
+      `SELECT 1 FROM conversations
+       WHERE id = $1 AND user_id = $2 AND answer_request_id = $3 AND answer_expires_at > now()
+       FOR UPDATE`,
+      [message.conversationId, userId, message.reservedBy]
+    );
+    if (!held.rowCount) return null;
+    const { rows } = await client.query<{ id: string }>(insert, params);
+    return rows[0]?.id ?? null;
+  });
+}
+
+/**
+ * The request that holds the reservation is about to start the turn: true if the reservation is still its own and
+ * unexpired, and nobody has stopped it before it started. False means the answer must not start: the caller
+ * releases and ends the request.
+ */
+export async function startAnswer(userId: string, conversationId: string, requestId: string) {
+  const rows = await query<{ id: string }>(
+    `SELECT id FROM conversations
+     WHERE id = $1 AND user_id = $2 AND answer_request_id = $3 AND answer_expires_at > now() AND NOT answer_stopped`,
+    [conversationId, userId, requestId]
   );
-  return row?.id ?? null;
+  return rows.length > 0;
+}
+
+/**
+ * The student pressed stop. A running turn is aborted through turns.ts; one that hasn't started yet can't be, so the
+ * stop is written to the live reservation, and startAnswer refuses to start it.
+ */
+export async function markAnswerStopped(userId: string, conversationId: string) {
+  await query(
+    `UPDATE conversations SET answer_stopped = true
+     WHERE id = $1 AND user_id = $2 AND answer_request_id IS NOT NULL AND answer_expires_at > now()`,
+    [conversationId, userId]
+  );
 }
 
 /** An uploaded image's type, if it is the user's: checked before an answer is reserved, so the bytes load after. */
@@ -305,7 +341,7 @@ export async function reserveAnswer(
   return withTransaction<ReserveResult>(async (client) => {
     await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [RESERVE_LOCK]);
     const taken = await client.query(
-      `UPDATE conversations SET answer_request_id = $3, answer_expires_at = now() + $4 * interval '1 millisecond'
+      `UPDATE conversations SET answer_request_id = $3, answer_expires_at = now() + $4 * interval '1 millisecond', answer_stopped = false
        WHERE id = $1 AND user_id = $2
          AND (answer_request_id IS NULL OR answer_expires_at <= now())
          AND (SELECT count(*) FROM conversations a WHERE a.user_id = $2 AND ${LIVE_A}) < $5
@@ -332,7 +368,7 @@ export async function reserveAnswer(
 /** Release a reservation, but only the one `requestId` holds (one that ran out and was taken over isn't touched). */
 export async function releaseAnswer(userId: string, conversationId: string, requestId: string) {
   const rows = await query<{ id: string }>(
-    `UPDATE conversations SET answer_request_id = NULL, answer_expires_at = NULL
+    `UPDATE conversations SET answer_request_id = NULL, answer_expires_at = NULL, answer_stopped = false
      WHERE id = $1 AND user_id = $2 AND answer_request_id = $3 RETURNING id`,
     [conversationId, userId, requestId]
   );

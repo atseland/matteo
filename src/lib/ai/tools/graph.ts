@@ -13,14 +13,14 @@ const TIMEOUT_MS = 6_000;
  * The answer's CAS budget, which graph calculations share with the `cas` tool (see MAX_CAS_CALLS): `take` counts one
  * call and says whether there was room for it.
  */
-export type CasBudget = { take: () => boolean };
+export type CasBudget = { take: () => boolean; /** A call waiting in the CAS queue leaves it when this aborts. */ signal?: AbortSignal };
 
 class BudgetSpent extends Error {}
 
 /** One CAS call for a graph, counted in the answer's budget. */
 async function cas(expression: string, budget?: CasBudget) {
   if (budget && !budget.take()) throw new BudgetSpent();
-  return casEval(expression, TIMEOUT_MS);
+  return casEval(expression, TIMEOUT_MS, budget?.signal);
 }
 
 /** An expression in x: Giac syntax, no assignments or statements, short. Comparisons are for piecewise functions. */

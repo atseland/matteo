@@ -14,6 +14,7 @@ import { AI_NOT_CONNECTED, MAX_MESSAGE_LENGTH, type ChatUIMessage } from "@/lib/
 import { envInt } from "@/lib/env";
 import { jsonError, rateLimited, readJsonWithLimit, requireUser } from "@/lib/http";
 import { assembleContext, ROLE_LABELS, unitTitle, type Retrieved } from "@/lib/rag/context";
+import { withQueryDeadline } from "@/lib/query-deadline";
 import { retrieve } from "@/lib/rag/retrieve";
 import { checkRateLimit } from "@/lib/rate-limit";
 import {
@@ -23,6 +24,7 @@ import {
   insertMessage,
   recentMessages,
   releaseAnswer,
+  startAnswer,
   reserveAnswer,
   setTitleIfDefault,
   touchConversation,
@@ -52,14 +54,15 @@ const TOOL_STATUS: Record<string, string> = {
 };
 
 /** The tutor can answer without curriculum context, so a failing search shouldn't fail the answer. */
-async function retrieveSafely(text: string, signal: AbortSignal): Promise<Retrieved> {
+async function retrieveSafely(text: string, signal: AbortSignal, deadline: number): Promise<Retrieved> {
   // Stopped or out of time: nothing is searched, or paid for, any more, and the answer doesn't wait for the search.
   if (signal.aborted) return NOTHING_FOUND;
   const aborted = new Promise<Retrieved>((resolve) =>
     signal.addEventListener("abort", () => resolve(NOTHING_FOUND), { once: true })
   );
   try {
-    return await Promise.race([retrieve(text, { signal }), aborted]);
+    // The searches in the database stop at the deadline too, even when one waits on a lock.
+    return await Promise.race([withQueryDeadline(deadline, () => retrieve(text, { signal })), aborted]);
   } catch (error) {
     if (!signal.aborted) console.error(`[chat] retrieval failed: ${describeError(error)}`);
     return NOTHING_FOUND;
@@ -285,7 +288,24 @@ export async function POST(request: Request) {
   // student reloads or closes the laptop (request.signal is deliberately not used). Only an explicit stop
   // (POST /api/chat/stop) or the deadline for the whole answer aborts it; see src/lib/ai/turns.ts. `after` keeps the
   // work alive past the response.
-  const turnControl = startTurn(conversationId, { timeoutMs: Math.max(1, answerTimeoutMs() - (performance.now() - reservedAt)) });
+  const deadline = reservedAt + answerTimeoutMs();
+  const turnControl = startTurn(conversationId, { timeoutMs: Math.max(1, deadline - performance.now()) });
+  // Registered first, so a stop from now on reaches the turn. A stop that came earlier is in the reservation, and so
+  // is a takeover after it ran out: the reservation must still be ours, or nothing starts.
+  let mayStart = false;
+  try {
+    mayStart = await startAnswer(user.id, conversationId, requestId);
+  } catch (error) {
+    turnControl.end();
+    await release();
+    throw error;
+  }
+  if (!mayStart) {
+    turnControl.end();
+    await release();
+    // The question is saved and unanswered ("Send på nytt"); the stream just ends.
+    return createUIMessageStreamResponse({ stream: createUIMessageStream<ChatUIMessage>({ execute() {} }) });
+  }
   let turnDone!: () => void;
   after(new Promise<void>((resolve) => (turnDone = resolve)));
 
@@ -324,7 +344,7 @@ export async function POST(request: Request) {
         send({ type: "data-model", data: modelLabel });
         status(image ? "Leser bildet" : "Slår opp i pensum");
         const [retrieved, tutorName] = await Promise.all([
-          userText ? retrieveSafely(userText, turnControl.signal) : NOTHING_FOUND,
+          userText ? retrieveSafely(userText, turnControl.signal, deadline) : NOTHING_FOUND,
           getTutorName(user.id),
         ]);
         if (!image) status("Tenker");
@@ -350,6 +370,7 @@ export async function POST(request: Request) {
           drawn: 0,
           graphCasCalls: 0,
           signal: turnControl.signal,
+          deadline,
           place(item) {
             ui.push(item);
             if (item.kind === "figure") send({ type: "data-figure", id: item.id, data: item });

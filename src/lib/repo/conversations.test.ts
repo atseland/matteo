@@ -14,10 +14,12 @@ import {
   listMessages,
   MAX_CONVERSATIONS,
   recentMessages,
+  markAnswerStopped,
   releaseAnswer,
   renameConversation,
   reserveAnswer,
   setTitleIfDefault,
+  startAnswer,
   startConversation,
   touchConversation,
 } from "./conversations";
@@ -275,6 +277,46 @@ describe.skipIf(!hasDatabase)("conversation repository (Postgres)", () => {
       expect(await insertMessage(alice.id, { ...message, reservedBy: first })).toBeNull();
       expect(await insertMessage(alice.id, { ...message, reservedBy: second })).not.toBeNull();
       expect((await listMessages(alice.id, conv.id)).messages).toHaveLength(2);
+    });
+
+    it("refuses to start an answer that was stopped before it started, and one whose reservation is gone", async () => {
+      const conv = await createConversation(alice.id);
+      const holder = randomUUID();
+      await reserveAnswer(alice.id, conv.id, holder, limits);
+      expect(await startAnswer(alice.id, conv.id, randomUUID())).toBe(false);
+      expect(await startAnswer(bob.id, conv.id, holder)).toBe(false);
+
+      // Another user's stop does nothing; the owner's marks the reservation.
+      await markAnswerStopped(bob.id, conv.id);
+      expect(await startAnswer(alice.id, conv.id, holder)).toBe(true);
+      await markAnswerStopped(alice.id, conv.id);
+      expect(await startAnswer(alice.id, conv.id, holder)).toBe(false);
+      await releaseAnswer(alice.id, conv.id, holder);
+
+      // The mark goes with the reservation: the next answer starts normally.
+      const next = randomUUID();
+      await reserveAnswer(alice.id, conv.id, next, limits);
+      expect(await startAnswer(alice.id, conv.id, next)).toBe(true);
+
+      // A reservation that ran out can't start.
+      await query("UPDATE conversations SET answer_expires_at = now() - interval '1 second' WHERE id = $1", [conv.id]);
+      expect(await startAnswer(alice.id, conv.id, next)).toBe(false);
+    });
+
+    it("keeps a worker from saving while another holds the lock, then refuses it once the reservation is taken over", async () => {
+      const conv = await createConversation(alice.id);
+      const first = randomUUID();
+      await reserveAnswer(alice.id, conv.id, first, limits);
+      await query("UPDATE conversations SET answer_expires_at = now() - interval '1 second' WHERE id = $1", [conv.id]);
+      const second = randomUUID();
+      // The takeover and the old worker's save race; whichever way they interleave, the old worker never writes.
+      const [save, taken] = await Promise.all([
+        insertMessage(alice.id, { conversationId: conv.id, role: "assistant", content: "gammelt", reservedBy: first }),
+        reserveAnswer(alice.id, conv.id, second, limits),
+      ]);
+      expect(save).toBeNull();
+      expect(taken).toEqual({ ok: true });
+      expect((await listMessages(alice.id, conv.id)).messages).toEqual([]);
     });
 
     it("can't be taken on another user's conversation", async () => {

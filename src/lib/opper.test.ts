@@ -19,9 +19,9 @@ describe("Opper errors", () => {
     expect(JSON.stringify([error.message, describeOpperError(error)])).not.toMatch(/hunter2|elevtekst|op-secret/);
   });
 
-  it("drops an error code that isn't a short identifier", async () => {
+  it("drops an error code that isn't on the list of known codes, short identifiers included", async () => {
     vi.stubEnv("OPPER_API_KEY", "op-secret");
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ code: "a long sentence with a student's text" }), { status: 422 })));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ code: "req_8f3a2c1d" }), { status: 422 })));
     const error = await embed("m", ["x"]).catch((e) => e);
     expect(describeOpperError(error)).toBe("OpperError status=422");
   });

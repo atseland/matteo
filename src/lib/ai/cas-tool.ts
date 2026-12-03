@@ -76,7 +76,7 @@ export function annotate(expression: string, output: string): string[] {
 }
 
 /** Run one tool call from the model and build the tool result message for it. */
-export async function runCasTool(call: ToolCall, callsSoFar: number): Promise<ToolResultMessage> {
+export async function runCasTool(call: ToolCall, callsSoFar: number, signal?: AbortSignal): Promise<ToolResultMessage> {
   const started = performance.now();
   const reply = (text: string, isError: boolean): ToolResultMessage => ({
     role: "toolResult",
@@ -97,7 +97,7 @@ export async function runCasTool(call: ToolCall, callsSoFar: number): Promise<To
     return reply('Call cas with {"expression": "<Giac expression>"}.', true);
   }
 
-  const result = await casEval(expression, TOOL_TIMEOUT_MS);
+  const result = await casEval(expression, TOOL_TIMEOUT_MS, signal);
   if (result.ok) {
     const output =
       result.output.length > MAX_RESULT_CHARS

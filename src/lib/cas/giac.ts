@@ -31,8 +31,9 @@ export type CasResult =
  * - `unavailable`: Giac is not installed (run `scripts/fetch-giac.sh`) or could not start.
  * - `input`: the expression is empty or too long.
  * - `busy`: the queue of waiting calculations is full (`CAS_MAX_QUEUE`); the call was turned away at once.
+ * - `aborted`: the caller's signal aborted (the answer was stopped or ran out of time) before the call ran.
  */
-export type CasError = "giac" | "timeout" | "crash" | "unavailable" | "input" | "busy";
+export type CasError = "giac" | "timeout" | "crash" | "unavailable" | "input" | "busy" | "aborted";
 
 /** How many calculations may be queued or running at once; further calls are turned away at once. */
 export function maxQueue(): number {
@@ -40,6 +41,8 @@ export function maxQueue(): number {
 }
 
 type Failure = { ok: false; error: CasError; message: string; ms: number };
+
+const ABORTED: Failure = { ok: false, error: "aborted", message: "The answer was stopped; the calculation was not run.", ms: 0 };
 
 export const MAX_EXPRESSION_LENGTH = 4000;
 export const DEFAULT_TIMEOUT_MS = 10_000;
@@ -126,13 +129,13 @@ class GiacEngine {
   private pending = new Map<number, (msg: WorkerMessage) => void>();
 
   /** Runs one expression. Calls are queued, so they never overlap; `timeoutMs` covers the time in the queue too. */
-  evaluate(expr: string, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<CasResult> {
-    return this.enqueue(timeoutMs, (deadline) => this.run(expr, deadline));
+  evaluate(expr: string, timeoutMs = DEFAULT_TIMEOUT_MS, signal?: AbortSignal): Promise<CasResult> {
+    return this.enqueue(timeoutMs, signal, (deadline) => this.run(expr, deadline));
   }
 
   /** Runs several statements in one session (see SessionResult). Queued like `evaluate`. */
-  session(statements: string[], timeoutMs = DEFAULT_TIMEOUT_MS): Promise<SessionResult> {
-    return this.enqueue(timeoutMs, (deadline) => this.runSession(statements, deadline));
+  session(statements: string[], timeoutMs = DEFAULT_TIMEOUT_MS, signal?: AbortSignal): Promise<SessionResult> {
+    return this.enqueue(timeoutMs, signal, (deadline) => this.runSession(statements, deadline));
   }
 
   /**
@@ -141,7 +144,12 @@ class GiacEngine {
    * without ever running. The job gets the absolute deadline and works out what is left when it sends the work,
    * starting Giac included.
    */
-  private enqueue<T>(timeoutMs: number, job: (deadline: number) => Promise<T>): Promise<T | Failure> {
+  private enqueue<T>(
+    timeoutMs: number,
+    signal: AbortSignal | undefined,
+    job: (deadline: number) => Promise<T>
+  ): Promise<T | Failure> {
+    if (signal?.aborted) return Promise.resolve(ABORTED);
     if (this.jobs >= maxQueue()) {
       return Promise.resolve<Failure>({
         ok: false,
@@ -159,8 +167,17 @@ class GiacEngine {
         state = "done";
         this.jobs--;
       };
+      // Stopped or out of time while waiting: the call leaves the queue and never runs.
+      const onAbort = () => {
+        if (state !== "waiting") return;
+        clearTimeout(timer);
+        leave();
+        resolve(ABORTED);
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
       const timer = setTimeout(() => {
         if (state !== "waiting") return;
+        signal?.removeEventListener("abort", onAbort);
         leave();
         resolve({
           ok: false,
@@ -173,8 +190,9 @@ class GiacEngine {
         if (state !== "waiting") return; // gave up while waiting
         state = "running";
         clearTimeout(timer);
+        signal?.removeEventListener("abort", onAbort);
         try {
-          resolve(await job(deadline));
+          resolve(signal?.aborted ? ABORTED : await job(deadline));
         } catch (error) {
           reject(error);
         } finally {
@@ -343,10 +361,10 @@ export function getGiac(): GiacEngine {
   return (globalForGiac.giacEngine ??= new GiacEngine());
 }
 
-export function casEval(expr: string, timeoutMs?: number): Promise<CasResult> {
-  return getGiac().evaluate(expr, timeoutMs);
+export function casEval(expr: string, timeoutMs?: number, signal?: AbortSignal): Promise<CasResult> {
+  return getGiac().evaluate(expr, timeoutMs, signal);
 }
 
-export function casSession(statements: string[], timeoutMs?: number): Promise<SessionResult> {
-  return getGiac().session(statements, timeoutMs);
+export function casSession(statements: string[], timeoutMs?: number, signal?: AbortSignal): Promise<SessionResult> {
+  return getGiac().session(statements, timeoutMs, signal);
 }

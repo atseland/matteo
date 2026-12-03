@@ -2,6 +2,7 @@ import { z } from "zod";
 import { DEMO_DAILY_LIMIT, DEMO_MODEL_NAME, DEMO_PROVIDER_ID, demoEnabled } from "@/lib/ai/demo";
 import {
   createUserModels,
+  CredentialsUnreadableError,
   getProviderOption,
   listConnectedProviders,
   listSelectableModels,
@@ -9,6 +10,7 @@ import {
   resolveChatModel,
   setModelPreference,
 } from "@/lib/ai/providers";
+import { PgCredentialStore } from "@/lib/ai/credential-store";
 import { requireUser, jsonError, readJsonWithLimit } from "@/lib/http";
 
 export type AiSettingsResponse = {
@@ -22,6 +24,8 @@ export type AiSettingsResponse = {
     apiKeyUrl: string;
     apiKeyPlaceholder: string;
     connection: "api_key" | "oauth" | null;
+    /** The stored connection can't be read any more (a server key problem): the student has to connect again. */
+    unreadable: boolean;
     models: { id: string; name: string; vision: boolean }[];
   }[];
   /** The model chat uses; `demo` when it is the server's demo tutor, because the student has no account connected. */
@@ -36,11 +40,13 @@ export async function GET(request: Request) {
 
   const models = createUserModels(user.id);
   const connected = await listConnectedProviders(user.id);
+  const broken = await new PgCredentialStore(user.id).undecryptable();
 
   const providers = await Promise.all(
     PROVIDERS.map(async (provider) => {
       const connection = connected.find((c) => c.providerId === provider.id)?.type ?? null;
-      const available = connection ? await listSelectableModels(models, provider) : [];
+      const unreadable = broken.includes(provider.id);
+      const available = connection && !unreadable ? await listSelectableModels(models, provider) : [];
       return {
         id: provider.id,
         name: provider.name,
@@ -51,6 +57,7 @@ export async function GET(request: Request) {
         apiKeyUrl: provider.apiKeyUrl,
         apiKeyPlaceholder: provider.apiKeyPlaceholder,
         connection,
+        unreadable: unreadable && Boolean(connection),
         models: available.map((m) => ({
           id: m.id,
           name: m.name,
@@ -60,12 +67,21 @@ export async function GET(request: Request) {
     })
   );
 
-  const active = await resolveChatModel(user.id, models);
+  // Connections that can't be read don't fail the page: the cards say so, and the student connects again. The demo
+  // tutor doesn't stand in for a connection that is only unreadable, as in the chat.
+  let active = null;
+  let unreadable = false;
+  try {
+    active = await resolveChatModel(user.id, models);
+  } catch (error) {
+    if (!(error instanceof CredentialsUnreadableError)) throw error;
+    unreadable = true;
+  }
   const body: AiSettingsResponse = {
     providers,
     selected: active
       ? { providerId: active.provider, modelId: active.id, name: active.name }
-      : demoEnabled()
+      : demoEnabled() && !unreadable
         ? { providerId: DEMO_PROVIDER_ID, modelId: "demo", name: DEMO_MODEL_NAME, demo: { dailyLimit: DEMO_DAILY_LIMIT } }
         : null,
   };

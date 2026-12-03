@@ -30,12 +30,43 @@ export function describeOpperError(error: unknown): string {
   return error instanceof Error ? error.name : typeof error;
 }
 
-/** The error code from a JSON error body, if it is a short identifier; anything else is dropped. */
+/**
+ * Error codes that may be logged: a fixed list of known ones. A code is only kept when it is exactly one of these, so
+ * free text and identifiers from the provider (request ids, model names, anything a student's text could end up in)
+ * never reach the log, however short they are.
+ */
+const KNOWN_CODES: ReadonlySet<string> = new Set([
+  "invalid_input",
+  "invalid_request_error",
+  "bad_request",
+  "unauthorized",
+  "authentication_error",
+  "invalid_api_key",
+  "forbidden",
+  "permission_error",
+  "not_found",
+  "model_not_found",
+  "rate_limit_exceeded",
+  "rate_limited",
+  "insufficient_quota",
+  "insufficient_credits",
+  "context_length_exceeded",
+  "server_error",
+  "overloaded_error",
+  "service_unavailable",
+  "timeout",
+  "budget_exhausted",
+  "aborted",
+]);
+
+/** The error code from a JSON error body, if it is on the list of known codes; anything else is dropped. */
 function errorCode(text: string): string | undefined {
   try {
     const body = JSON.parse(text) as { error?: { code?: unknown; type?: unknown }; code?: unknown };
-    const code = body.error?.code ?? body.error?.type ?? body.code;
-    return typeof code === "string" && /^[\w.:-]{1,40}$/.test(code) ? code : undefined;
+    for (const code of [body.error?.code, body.error?.type, body.code]) {
+      if (typeof code === "string" && KNOWN_CODES.has(code)) return code;
+    }
+    return undefined;
   } catch {
     return undefined;
   }

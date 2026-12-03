@@ -7,6 +7,7 @@ import { authClient } from "@/lib/auth-client";
 import {
   CONVERSATIONS_CHANGED,
   createConversation,
+  mergeConversations,
   notifyConversationsChanged,
 } from "@/lib/client/conversations";
 import type { Conversation } from "@/lib/repo/conversations";
@@ -74,8 +75,12 @@ export function Sidebar({ onClose }: Props) {
     if (res?.ok) {
       const page: { conversations: Conversation[]; hasMore: boolean } = await res.json();
       const oldest = page.conversations.at(-1)?.updated_at;
-      const keep = page.hasMore && oldest ? listRef.current.filter((c) => c.updated_at < oldest) : [];
-      setConversations([...page.conversations, ...keep]);
+      // Older pages already loaded stay (by id; the rows just fetched win, so nothing shows twice).
+      const keep =
+        page.hasMore && oldest
+          ? listRef.current.filter((c) => Date.parse(c.updated_at) < Date.parse(oldest))
+          : [];
+      setConversations(mergeConversations(keep, page.conversations));
       // Older pages already loaded stay, and their "more" stays with them.
       if (keep.length === 0) setHasMore(page.hasMore);
     }
@@ -90,10 +95,7 @@ export function Sidebar({ onClose }: Props) {
     const res = await fetch(`/api/conversations?before=${last.id}`).catch(() => null);
     if (res?.ok) {
       const page: { conversations: Conversation[]; hasMore: boolean } = await res.json();
-      setConversations((current) => {
-        const have = new Set(current.map((c) => c.id));
-        return [...current, ...page.conversations.filter((c) => !have.has(c.id))];
-      });
+      setConversations((current) => mergeConversations(current, page.conversations));
       setHasMore(page.hasMore);
     } else {
       setListError("Kunne ikke hente eldre samtaler. Prøv igjen.");

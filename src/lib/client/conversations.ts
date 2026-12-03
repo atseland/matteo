@@ -34,6 +34,19 @@ export function toUIMessage(message: StoredMessage): ChatUIMessage {
 }
 
 /**
+ * Merge conversations the sidebar has with a page just fetched, by id: the fetched row wins (it is the newer copy of
+ * that conversation), nothing appears twice, and the result is newest first like the server's list.
+ */
+export function mergeConversations(existing: Conversation[], fetched: Conversation[]): Conversation[] {
+  const byId = new Map<string, Conversation>();
+  for (const c of existing) byId.set(c.id, c);
+  for (const c of fetched) byId.set(c.id, c);
+  return [...byId.values()].sort(
+    (a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
+  );
+}
+
+/**
  * Put the newest page of messages (as polling fetches it) into what is on screen, by id: older pages the student has
  * already loaded stay. `keptOlder` is false when the page replaced everything (nothing on screen was older than its
  * first message, or the page has moved past what was on screen).

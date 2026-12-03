@@ -66,6 +66,20 @@ describe.skipIf(!existsSync(giacPath()))("Giac", () => {
       expect(await casEval("3+3")).toMatchObject({ ok: true, output: "6" });
     }, 60_000);
 
+    it("takes a waiting call out of the queue when it is aborted, and runs none that is aborted already", async () => {
+      const running = casEval(LOOP, 1500);
+      const stopped = new AbortController();
+      const waiting = casEval("1+1", 30_000, stopped.signal);
+      const started = performance.now();
+      stopped.abort();
+      expect(await waiting).toMatchObject({ ok: false, error: "aborted" });
+      expect(performance.now() - started).toBeLessThan(500);
+      expect(await casEval("2+2", 30_000, stopped.signal)).toMatchObject({ ok: false, error: "aborted" });
+      expect(await running).toMatchObject({ ok: false, error: "timeout" });
+      // Its place is free, and the engine still works.
+      expect(await casEval("3+3")).toMatchObject({ ok: true, output: "6" });
+    }, 60_000);
+
     it("counts the time in the queue against the deadline, and does not run a call that waited too long", async () => {
       const running = casEval(LOOP, 2500);
       const started = performance.now();

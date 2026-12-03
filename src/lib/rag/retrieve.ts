@@ -11,7 +11,7 @@
  * Besides units, it returns the concepts the question is about, with what they build on and the typical errors
  * about them, so the tutor can check the layer underneath when a student is stuck.
  */
-import { query } from "@/lib/db";
+import { query } from "@/lib/query-deadline";
 import { describeOpperError, embed, opperConfigured, rerank as rerankWith } from "@/lib/opper";
 import { embeddingModel, RERANK_MODEL, type EmbeddingModel } from "./models";
 import { reciprocalRankFusion } from "./rerank";
