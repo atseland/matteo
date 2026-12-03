@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: pgvector/pgvector:pg18
+        image: pgvector/pgvector:0.8.7-pg18-bookworm
         env:
           POSTGRES_USER: mattelaereren
           POSTGRES_PASSWORD: mattelaereren
