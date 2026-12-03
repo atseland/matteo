@@ -400,11 +400,11 @@ async function report() {
   // Where the time goes, per configuration (medians, ms).
   const configs = [...new Set(runs.map((r) => r.config))];
   const timing = markdownTable(
-    ["config", "søk", "første token", "første ord", "første tavlesteg", "ferdig", "input-tokens", "reasoning-tokens", "systemprompt (tegn)", "verktøy (tegn)", "verktøykall/svar", "svar med verktøykall før første steg"],
+    ["config", "søk", "første token", "første ord", "første tavlesteg", "ferdig", "input-tokens (med cache)", "reasoning-tokens", "systemprompt (tegn)", "verktøy (tegn)", "verktøykall/svar", "svar med verktøykall før første steg"],
     configs.map((config) => {
       const rs = runs.filter((r) => r.config === config && !r.failure);
       const m = (f: (r: RunRecord) => number | undefined) => String(Math.round(median(rs.map((r) => f(r) ?? NaN))));
-      return [config, m((r) => r.ms.retrieval), m((r) => r.ms.firstToken), m((r) => r.ms.firstText), m((r) => r.ms.firstStep), m((r) => r.ms.done), m((r) => r.usage.input), m((r) => r.usage.reasoning), m((r) => r.prompt.systemChars), m((r) => r.prompt.toolsChars), (rs.reduce((n, r) => n + (r.toolCalls?.length ?? 0), 0) / Math.max(rs.length, 1)).toFixed(1), `${rs.filter((r) => (r.toolCalls ?? []).some((t) => t.at < (r.ms.firstStep ?? Infinity))).length}/${rs.length}`];
+      return [config, m((r) => r.ms.retrieval), m((r) => r.ms.firstToken), m((r) => r.ms.firstText), m((r) => r.ms.firstStep), m((r) => r.ms.done), m((r) => r.usage.input + r.usage.cacheRead), m((r) => r.usage.reasoning), m((r) => r.prompt.systemChars), m((r) => r.prompt.toolsChars), (rs.reduce((n, r) => n + (r.toolCalls?.length ?? 0), 0) / Math.max(rs.length, 1)).toFixed(1), `${rs.filter((r) => (r.toolCalls ?? []).some((t) => t.at < (r.ms.firstStep ?? Infinity))).length}/${rs.length}`];
     })
   );
   const perCase = markdownTable(
@@ -418,7 +418,7 @@ async function report() {
         const failed = Object.entries(r.checks).filter(([, v]) => !v).map(([k]) => k);
         const j = judgments.find((x) => x.case === c.id && x.config === config);
         const score = j ? ` ${SCORE_KEYS.reduce((s, k) => s + j[k], 0)}/10` : "";
-        return `${failed.length ? `✗ ${failed.join(", ")}` : "✓"}${r.refused.length ? ` (avvist: ${r.refused.join(",")})` : ""} ${((r.ms.firstStep ?? NaN) / 1000).toFixed(1)} s${score}`;
+        return `${failed.length ? `✗ ${failed.join(", ")}` : "✓"}${r.refused.length ? ` (avvist: ${r.refused.join(",")})` : ""} ${r.ms.firstStep === undefined ? "ingen steg" : `${(r.ms.firstStep / 1000).toFixed(1)} s`}${score}`;
       }),
     ])
   );

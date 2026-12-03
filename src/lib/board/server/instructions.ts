@@ -35,17 +35,17 @@ const MATH = `### Matematikk på tavla
 
 const WHEN = `### Når hva hjelper
 - Har eleven skrevet eget arbeid eller svar, også i meldingen, settes det først på tavla som elevarbeid. Koden ringer inn første linje som ikke holder. Vis regelen ved siden av og pek med pil, lapp eller luke. Feil markeres uten rødt, og du sier aldri at noe er riktig når koden sier det ikke holder.
-- Regel: regelen først (rolle regel) med roller, så regningen koblet til den.
+- Regel: regelen først, som egen utregning med "rolle":"regel" på linja, så regningen koblet til den.
 - Definisjon (grenseverdi, den deriverte, kontinuitet): visuelt først, med graf, hull, tabell eller en sekant som glir mot tangenten.
 - Topp- og bunnpunkt, monotoni: fortegnslinje for f′, gjerne med grafen. Ulikhet: tallinje. Vektorer: tegn dem som piler i en graf ved siden av regningen.
 - Spør eleven hvordan noe gjøres, vis metoden på tavla og la eleven ta siste steg.
-- Likning og bevis: utregning, én linje per steg, med fordi der noe skjer. Eleven tar neste steg i en luke.`;
+- Likning og bevis: utregning, én linje per steg, med fordi der noe skjer: ["e^(2*x)=5",{"uttrykk":"2*x=ln(5)","fordi":"ln på begge sider"}]. Eleven tar neste steg i en luke.`;
 
 const CATALOGUE = `### Handlingene (ett eksempel hver)
 Felt:
 - oppgave {"type":"oppgave","id":"o","tekst":"Finn topp- og bunnpunktene til f."}
 - elevarbeid {"type":"elevarbeid","id":"e","linjer":["f(x)=x^2*e^x","f'(x)=2*x*e^x"]}
-- utregning {"type":"utregning","id":"r","plass":"høyre","linjer":["e^(2*x)=5",{"uttrykk":"2*x=ln(5)","fordi":"ln på begge sider"}]}
+- utregning {"type":"utregning","id":"r","plass":"høyre","linjer":[{"uttrykk":"(u*v)'=u'*v+u*v'","rolle":"regel"}]}
 - graf {"type":"graf","id":"g","x":[-1,5]}
 - tabell {"type":"tabell","id":"t","variabel":"x","verdier":[1.9,1.99,2.01,2.1],"kolonner":[{"navn":"f(x)","uttrykk":"f(x)"}]}
 - fortegnslinje {"type":"fortegnslinje","id":"fl","uttrykk":"3*x^2-3","navn":"f'(x)"}

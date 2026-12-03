@@ -215,7 +215,7 @@ export function reportRows(cases: readonly TavleCase[], runs: readonly RunRecord
   const header = [
     "config", "n", "gyldig 1. forsøk", "rettingsrunder/svar", "første ord (median)", "første tavlesteg (median / p90)", "ferdig (median)",
     "tavlesteg/svar", "handlinger/steg", "faglige med tavle", "forventet felt", "kodesjekker", "lærersteg ✓", "ord/setning (maks)",
-    "matte i chatten/svar", "dommer /10", "kritiske", "input-tokens",
+    "matte i chatten/svar", "dommer /10", "kritiske", "input-tokens (med cache)",
   ];
   const rows = configs.map((config) => {
     const rs = runs.filter((r) => r.config === config && !r.failure);
@@ -250,7 +250,7 @@ export function reportRows(cases: readonly TavleCase[], runs: readonly RunRecord
         num(mean(chats.map((c) => c.boardMath)), 2),
         js.length ? num(mean(js.map(total)), 2) : "–",
         js.length ? String(js.filter((j) => j.kritisk_feil).length) : "–",
-        String(Math.round(median(rs.map((r) => r.usage.input)))),
+        String(Math.round(median(rs.map((r) => r.usage.input + r.usage.cacheRead)))),
       ],
     };
   });
