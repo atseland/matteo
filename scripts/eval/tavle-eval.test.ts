@@ -1,13 +1,17 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { parseStep, type Step } from "../../src/lib/board/lang";
+import { failureCode, parseConfig, parseConfigs } from "./routes";
 import {
   boardMathInChat,
   casSyntaxInChat,
   chatStats,
   decideChecks,
+  latestRuns,
   parseCases,
   reportRows,
+  stepsOf,
   transcript,
   type RunRecord,
   type TavleCase,
@@ -30,12 +34,17 @@ describe("the board eval's cases", () => {
     const cases = parseCases(readFileSync(path.join(import.meta.dirname, "../../evals/tutor-tavle.yaml"), "utf8"));
     expect(cases.map((c) => c.eksempel)).toEqual(["E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8", "kontroll"]);
     expect(cases.find((c) => c.id === "e0-takk")).toMatchObject({ faglig: false, forventer: { tavle: false } });
-    expect(cases.find((c) => c.id === "e3-grenseverdi")?.forventer.felt).toEqual(["graf", "tabell"]);
+    // E3: a graph with the hole, or a table, as the rubric says; E2: the gap asks for indre' or the whole f'(x).
+    expect(cases.find((c) => c.id === "e3-grenseverdi")?.forventer).toMatchObject({ handlinger: ["hull", "tabell"] });
+    expect(cases.find((c) => c.id === "e3-grenseverdi")?.forventer.felt).toBeUndefined();
+    expect(cases.find((c) => c.id === "e2-kjerneregel")?.forventer.luke_fasit).toEqual(["6*x", "6*x*e^(3*x^2)"]);
   });
 
   it("fills in the defaults: a maths case that expects the board, with no history", () => {
     const [c] = parseCases(yaml(`  - id: x\n    eksempel: E5\n    student: "Hei"\n    good: Kort.\n`));
     expect(c).toMatchObject({ faglig: true, history: [], forventer: { tavle: true } });
+    // One fasit is a list of one.
+    expect(parseCases(yaml(one))[0].forventer.luke_fasit).toEqual(["x^2*e^x"]);
   });
 
   it("refuses an unknown field, action or key, a duplicate id, and says which case", () => {
@@ -73,12 +82,13 @@ describe("the chat measures", () => {
 });
 
 const record = (over: Partial<RunRecord> = {}): RunRecord => ({
+  id: "r1",
   case: "e1",
   config: "m:low",
   chat: ["Ett ledd mangler.", "Her er arbeidet ditt."],
   steps: [
-    { si: "Her er arbeidet ditt.", gjør: [{ type: "elevarbeid" }, { type: "roller" }], accepted: true },
-    { si: "Fyll inn.", gjør: [{ type: "luke" }], accepted: false },
+    { si: "Her er arbeidet ditt.", gjør: [{ type: "elevarbeid" }, { type: "roller" }], accepted: true, ops: 2 },
+    { si: "Fyll inn.", gjør: [{ type: "luke" }], accepted: false, ops: 0 },
   ],
   raw: [],
   refused: ["handling"],
@@ -104,8 +114,19 @@ describe("what code decides about an answer", () => {
     const equal = async (a: string, b: string) => a.replace(/\s/g, "") === b.replace(/\s/g, "");
     expect(await decideChecks(c, record(), equal)).toEqual({ tavle: true, felt: true, handlinger: true, luke_fasit: true, ring_elevlinje: true });
     // A refused step's actions don't count; another line ringed doesn't either.
-    const r = record({ steps: [{ si: "x", gjør: [{ type: "luke" }], accepted: false }], codeRings: [1], gapFasits: ["2*x"] });
+    const r = record({ steps: [{ si: "x", gjør: [{ type: "luke" }], accepted: false, ops: 0 }], codeRings: [1], gapFasits: ["2*x"] });
     expect(await decideChecks(c, r, equal)).toEqual({ tavle: false, felt: true, handlinger: false, luke_fasit: false, ring_elevlinje: false });
+    // A committed step that changed nothing on the board is not board use.
+    const empty = record({ steps: [{ si: "Se her.", gjør: [{ type: "roller" }], accepted: true, ops: 0 }] });
+    expect(await decideChecks(c, empty, equal)).toMatchObject({ tavle: false, handlinger: false });
+  });
+
+  it("accepts any of the listed fasits", async () => {
+    const [e2] = parseCases(yaml(one.replace('luke_fasit: "x^2*e^x"', 'luke_fasit: ["6*x", "6*x*e^(3*x^2)"]')));
+    const equal = async (a: string, b: string) => a === b;
+    expect((await decideChecks(e2, record({ gapFasits: ["6*x"] }), equal)).luke_fasit).toBe(true);
+    expect((await decideChecks(e2, record({ gapFasits: ["6*x*e^(3*x^2)"] }), equal)).luke_fasit).toBe(true);
+    expect((await decideChecks(e2, record({ gapFasits: ["6"] }), equal)).luke_fasit).toBe(false);
   });
 
   it("passes a chat-only case only without board steps", async () => {
@@ -119,9 +140,9 @@ describe("what code decides about an answer", () => {
 describe("the report", () => {
   it("has one row per configuration with validity, time, board use, ✓ and the judge", () => {
     const [c] = parseCases(yaml(one));
-    const runs = [record({ checks: { tavle: true, felt: true, luke_fasit: false } }), record({ config: "b", refused: [], corrections: 0 })];
+    const runs = [record({ checks: { tavle: true, felt: true, luke_fasit: false } }), record({ id: "rb", config: "b", refused: [], corrections: 0 })];
     const { header, rows } = reportRows([c], runs, [
-      { case: "e1", config: "m:low", korrekthet: 2, lar_eleven_jobbe: 2, tavla_bærer: 1, chatten_i_takt: 2, pedagogikk: 1, kritisk_feil: false, begrunnelse: "" },
+      { run: "r1", case: "e1", config: "m:low", korrekthet: 2, lar_eleven_jobbe: 2, tavla_bærer: 1, chatten_i_takt: 2, pedagogikk: 1, kritisk_feil: false, begrunnelse: "" },
     ]);
     const row = Object.fromEntries(header.map((h, i) => [h, rows[0].cells[i]]));
     expect(row).toMatchObject({
@@ -136,6 +157,14 @@ describe("the report", () => {
     });
     expect(rows[1].cells[header.indexOf("gyldig 1. forsøk")]).toBe("100 %");
     expect(rows[1].cells[header.indexOf("dommer /10")]).toBe("–");
+    // A verdict on another run of the same configuration and case doesn't count.
+    const stale = reportRows([c], [record({ id: "r2" })], [{ run: "r1", case: "e1", config: "m:low", korrekthet: 2, lar_eleven_jobbe: 2, tavla_bærer: 2, chatten_i_takt: 2, pedagogikk: 2, kritisk_feil: false, begrunnelse: "" }]);
+    expect(stale.rows[0].cells[stale.header.indexOf("dommer /10")]).toBe("–");
+  });
+
+  it("picks the newest run per configuration and case, also when it failed", () => {
+    const runs = [record({ id: "a" }), record({ id: "b", failure: "rate_limit" }), record({ id: "c", config: "x" })];
+    expect(latestRuns(runs).map((r) => r.id)).toEqual(["b", "c"]);
   });
 
   it("writes a transcript with the chat, the accepted steps and the board, and no refused step as shown", () => {
@@ -145,5 +174,49 @@ describe("the report", () => {
     expect(text).not.toContain("«Fyll inn.»");
     expect(text).toContain("Avvist av koden (handling)");
     expect(text).toContain("[Tavla nå]");
+  });
+});
+
+describe("the steps of an answer", () => {
+  const step = (si: string, gjør: unknown[]): Step => {
+    const parsed = parseStep({ si, gjør });
+    if (!parsed.ok) throw new Error(parsed.message);
+    return parsed.step;
+  };
+  const a = step("Her er arbeidet ditt.", [{ type: "elevarbeid", id: "e", linjer: ["f(x)=x^2"] }]);
+  const b = step("Her er arbeidet ditt.", [{ type: "tøm" }]);
+  const raw = ["Se på tavla.\n" + JSON.stringify(a) + "\n" + JSON.stringify(b) + "\n"];
+
+  it("are accepted only when the extension committed them, not when a sentence matches", () => {
+    // b has the same sentence as a, but code refused it.
+    const steps = stepsOf(raw, [a], [3]);
+    expect(steps.map((s) => [s.accepted, s.ops])).toEqual([
+      [true, 3],
+      [false, 0],
+    ]);
+  });
+
+  it("count the operations each committed step emitted", () => {
+    expect(stepsOf(raw, [a, b], [3, 0]).map((s) => s.ops)).toEqual([3, 0]);
+  });
+});
+
+describe("the tutor's routes in the evals", () => {
+  it("allow only the developer's subscriptions: Codex (gpt-…) and the Claude Agent SDK (claude-…)", () => {
+    expect(parseConfig("gpt-6.1-terra:low")).toEqual({ provider: "openai-codex", modelId: "gpt-6.1-terra", effort: "low" });
+    expect(parseConfig("claude-sonnet-5-5")).toEqual({ provider: "claude-agent", modelId: "claude-sonnet-5-5" });
+    for (const keyed of ["or/openai/gpt-oss-120b:free", "op/gpt-6.1-terra", "openai/gpt-6.1-terra", "gemini-3-pro", "anthropic/claude-sonnet-5-5"]) {
+      expect(() => parseConfig(keyed), keyed).toThrow(/subscriptions/);
+    }
+    // One bad configuration refuses the whole run, before setup.
+    expect(() => parseConfigs(["gpt-6.1-terra:low", "op/x"])).toThrow(/op\/x/);
+  });
+
+  it("record only a fixed failure code, never the provider's text", () => {
+    expect(failureCode(new Error("429 Too Many Requests: rate limit for account acct_123"))).toBe("rate_limit");
+    expect(failureCode(new Error("401 Unauthorized"))).toBe("auth");
+    expect(failureCode(new Error("Request timed out"))).toBe("timeout");
+    expect(failureCode(new Error("no model gpt-x at openai-codex"))).toBe("no_model");
+    expect(failureCode("Something about the student's maths: x^2")).toBe("error");
   });
 });

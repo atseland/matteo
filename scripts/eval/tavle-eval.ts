@@ -8,7 +8,9 @@
  */
 import { parse } from "yaml";
 import { z } from "zod";
-import { FIELD_TYPES, GRAPH_TYPES, MARK_TYPES, TIME_TYPES } from "../../src/lib/board/lang";
+import { FIELD_TYPES, GRAPH_TYPES, MARK_TYPES, parseStep, TIME_TYPES, type Step } from "../../src/lib/board/lang";
+import { LineReader, type ReadItem } from "../../src/lib/board/server/reader";
+import type { FailureCode } from "./routes";
 
 /** Every action type of the board language, for `handlinger`. */
 const ACTIONS: readonly string[] = [...FIELD_TYPES, ...GRAPH_TYPES, ...MARK_TYPES, ...TIME_TYPES, "roller"];
@@ -22,8 +24,8 @@ export const Expectation = z.strictObject({
   felt: z.array(fieldType).min(1).optional(),
   /** At least one of these actions is used. */
   handlinger: z.array(actionType).min(1).optional(),
-  /** A gap's fasit equals this (checked with the CAS). */
-  luke_fasit: z.string().optional(),
+  /** A gap's fasit equals this, or one of these (checked with the CAS). */
+  luke_fasit: z.union([z.string().min(1).transform((f) => [f]), z.array(z.string().min(1)).min(1)]).optional(),
   /** Code rings this line (1-based) of the student's work: the first that doesn't hold. */
   ring_elevlinje: z.number().int().min(1).optional(),
 });
@@ -63,11 +65,63 @@ export function parseCases(text: string): TavleCase[] {
 
 // --- one answer --------------------------------------------------------------------------------------------------
 
-/** A step the model wrote, as parsed: what the report counts. */
-export type StepRecord = { overskrift?: string; si: string; gjør: { type: string; [k: string]: unknown }[]; valg?: string[]; accepted: boolean };
+/**
+ * A step the model wrote, as parsed: what the report counts. `accepted`: the extension committed it (stored and shown);
+ * `ops`: how many board operations it emitted (0 for a refused step, or one that changed nothing on the board).
+ */
+export type StepRecord = { overskrift?: string; si: string; gjør: { type: string; [k: string]: unknown }[]; valg?: string[]; accepted: boolean; ops: number };
+
+/** A step that reached the board: committed, and it changed what the board shows. */
+export const onBoard = (s: StepRecord) => s.accepted && s.ops > 0;
+
+/**
+ * The steps the model wrote, parsed from its raw text, and whether each was committed: accepted when the extension
+ * committed it (`shown`, in order), with the number of board operations it emitted (`ops`, one entry per shown step).
+ */
+export function stepsOf(raw: readonly string[], shown: readonly Step[], ops: readonly number[]): StepRecord[] {
+  const items: ReadItem[] = [];
+  for (const message of raw) {
+    const reader = new LineReader((item) => items.push(item));
+    reader.feed(message);
+    reader.end();
+  }
+  const committed = shown.map((s) => JSON.stringify(s));
+  const seen = new Set<string>();
+  const out: StepRecord[] = [];
+  for (const item of items) {
+    if (item.kind !== "step") continue;
+    const parsed = parseStep(item.value);
+    if (!parsed.ok) {
+      const v = item.value as { si?: unknown; gjør?: unknown };
+      out.push({ si: String(v?.si ?? ""), gjør: Array.isArray(v?.gjør) ? (v.gjør as StepRecord["gjør"]) : [], accepted: false, ops: 0 });
+      continue;
+    }
+    const key = JSON.stringify(parsed.step);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const at = committed.indexOf(key);
+    out.push(stepRecord(parsed.step, at, ops));
+  }
+  // A committed step the raw text doesn't show as written (it can't happen; counted all the same).
+  for (const [at, step] of shown.entries()) if (!seen.has(committed[at])) out.push(stepRecord(step, at, ops));
+  return out;
+}
+
+function stepRecord(s: Step, at: number, ops: readonly number[]): StepRecord {
+  return {
+    ...(s.overskrift ? { overskrift: s.overskrift } : {}),
+    si: s.si,
+    gjør: s.gjør as StepRecord["gjør"],
+    ...(s.valg ? { valg: s.valg } : {}),
+    accepted: at >= 0,
+    ops: at >= 0 ? (ops[at] ?? 0) : 0,
+  };
+}
 
 /** One answer of one configuration to one case, as the runner records it. */
 export type RunRecord = {
+  /** The run's own id: the judge's verdict names it, and the report joins on it. */
+  id: string;
   case: string;
   config: string;
   /** What the chat showed: the opening sentence and each step's sentence. */
@@ -95,8 +149,17 @@ export type RunRecord = {
   prompt: { systemChars: number; toolsChars: number; tools: number };
   /** Expectation checks code could decide: name → passed. */
   checks: Record<string, boolean>;
-  failure?: string;
+  /** A fixed code only (routes.ts): a provider's error text is never stored. */
+  failure?: FailureCode;
 };
+
+/**
+ * The newest run per configuration and case (the last in the file), failed or not: the judge and the report both use
+ * this, so a newer failure is never replaced by an older success.
+ */
+export function latestRuns<T extends Pick<RunRecord, "case" | "config">>(all: readonly T[]): T[] {
+  return [...new Map(all.map((r) => [`${r.config}|${r.case}`, r])).values()];
+}
 
 /** Inline maths `$…$` and display maths `$$…$$` in a chat sentence. */
 const DISPLAY = /\$\$[\s\S]+?\$\$/g;
@@ -157,15 +220,16 @@ export async function decideChecks(
   gapEquals: (a: string, b: string) => Promise<boolean>
 ): Promise<Record<string, boolean>> {
   const e = c.forventer;
-  const accepted = r.steps.filter((s) => s.accepted);
-  const used = new Set(accepted.flatMap((s) => s.gjør.map((a) => a.type)));
+  // Only steps that changed the board count: a step with no operations is not board use.
+  const shown = r.steps.filter(onBoard);
+  const used = new Set(shown.flatMap((s) => s.gjør.map((a) => a.type)));
   const checks: Record<string, boolean> = {};
-  checks.tavle = e.tavle ? accepted.length > 0 : accepted.length === 0;
+  checks.tavle = e.tavle ? shown.length > 0 : shown.length === 0;
   if (e.felt) checks.felt = e.felt.some((f) => r.fields.includes(f));
   if (e.handlinger) checks.handlinger = e.handlinger.some((h) => used.has(h));
   if (e.luke_fasit !== undefined) {
     let found = false;
-    for (const f of r.gapFasits) if (await gapEquals(f, e.luke_fasit)) found = true;
+    for (const f of r.gapFasits) for (const want of e.luke_fasit) if (!found && (await gapEquals(f, want))) found = true;
     checks.luke_fasit = found;
   }
   if (e.ring_elevlinje !== undefined) checks.ring_elevlinje = r.codeRings.includes(e.ring_elevlinje);
@@ -175,6 +239,8 @@ export async function decideChecks(
 // --- the report --------------------------------------------------------------------------------------------------
 
 export type Judgment = {
+  /** The run judged (RunRecord.id). */
+  run: string;
   case: string;
   config: string;
   korrekthet: number;
@@ -226,7 +292,8 @@ export function reportRows(cases: readonly TavleCase[], runs: readonly RunRecord
     const codeChecks = rs.flatMap((r) => Object.entries(r.checks).filter(([k]) => k !== "felt" && k !== "tavle").map(([, v]) => v));
     const teacher = rs.reduce((t, r) => ({ total: t.total + r.teacherLines.total, ok: t.ok + r.teacherLines.ok }), { total: 0, ok: 0 });
     const chats = rs.map((r) => chatStats(r.chat));
-    const js = judgments.filter((j) => j.config === config);
+    const ids = new Set(rs.map((r) => r.id));
+    const js = judgments.filter((j) => ids.has(j.run));
     const total = (j: Judgment) => SCORE_KEYS.reduce((s, k) => s + j[k], 0);
     const firstStep = rs.map((r) => r.ms.firstStep ?? NaN);
     const failed = runs.filter((r) => r.config === config && r.failure).length;
@@ -242,7 +309,7 @@ export function reportRows(cases: readonly TavleCase[], runs: readonly RunRecord
         `${sec(median(rs.map((r) => r.ms.done)))} s`,
         num(mean(stepsAccepted.map((s) => s.length))),
         num(mean(allSteps.map((s) => s.gjør.length))),
-        pct(faglige.filter((r) => r.steps.some((s) => s.accepted)).length, faglige.length),
+        pct(faglige.filter((r) => r.steps.some(onBoard)).length, faglige.length),
         pct(feltChecks.filter((r) => r.checks.felt).length, feltChecks.length),
         pct(codeChecks.filter(Boolean).length, codeChecks.length),
         teacher.total ? `${pct(teacher.ok, teacher.total)} (${teacher.ok}/${teacher.total})` : "–",
@@ -270,7 +337,7 @@ export function transcript(r: RunRecord, options: { raw?: boolean } = {}): strin
   const accepted = r.steps.filter((s) => s.accepted);
   if (!accepted.length) lines.push("(ingen)");
   for (const [i, s] of accepted.entries()) {
-    lines.push(`${i + 1}. ${s.overskrift ? `[${s.overskrift}] ` : ""}«${s.si}»${s.valg ? ` — knapper: ${s.valg.map((v) => `«${v}»`).join(", ")}` : ""}`);
+    lines.push(`${i + 1}. ${s.overskrift ? `[${s.overskrift}] ` : ""}«${s.si}»${s.valg ? ` — knapper: ${s.valg.map((v) => `«${v}»`).join(", ")}` : ""}${s.ops ? "" : " (endret ikke tavla)"}`);
     for (const a of s.gjør) lines.push(`   - ${JSON.stringify(a)}`);
   }
   if (r.refused.length) lines.push("", `Avvist av koden (${r.refused.join(", ")}): ${r.reasons.join(" | ")}`);

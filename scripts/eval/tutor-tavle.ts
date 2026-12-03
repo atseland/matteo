@@ -23,21 +23,22 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { createModels, type Models, type Tool } from "@earendil-works/pi-ai";
+import type { Models, Tool } from "@earendil-works/pi-ai";
 import { ROOT } from "../env";
-import { claudeAgentProvider } from "./claude-agent";
-import { deleteEvalUser, parseConfig, subscriptionModels } from "./subscription";
+import { failureCode, parseConfig, parseConfigs } from "./routes";
+import { deleteEvalUser, evalUserId, tutorModels } from "./subscription";
 import {
   decideChecks,
+  latestRuns,
   markdownTable,
   median,
   parseCases,
   reportRows,
   SCORE_KEYS,
+  stepsOf,
   transcript,
   type Judgment,
   type RunRecord,
-  type StepRecord,
   type TavleCase,
 } from "./tavle-eval";
 import { CAS_TOOL_NAME, MAX_CAS_CALLS } from "../../src/lib/ai/cas-tool";
@@ -50,17 +51,14 @@ import { describeBoard } from "../../src/lib/board/server/describe";
 import { openBoardSession } from "../../src/lib/board/server/extension";
 import { onlyActiveTools, tutorTools } from "../../src/lib/board/server/flag";
 import { giacCas } from "../../src/lib/board/server/giac";
-import { LineReader, type ReadItem } from "../../src/lib/board/server/reader";
 import { isLineField, type BoardSecrets, type BoardState } from "../../src/lib/board/server/state";
 import { memoryBoardStore } from "../../src/lib/board/server/store";
-import { parseStep } from "../../src/lib/board/lang";
 import { casEval, getGiac } from "../../src/lib/cas/giac";
 import { getPool } from "../../src/lib/db";
 import { complete, opperConfigured } from "../../src/lib/opper";
 import { assembleContext, type Retrieved } from "../../src/lib/rag/context";
 import { retrieve } from "../../src/lib/rag/retrieve";
 
-const EVAL_USER = "eval-codex-tavle";
 const NOTHING: Retrieved = { units: [], concepts: [], videos: [] };
 const DEFAULT_JUDGE = "anthropic/claude-sonnet-5-5";
 
@@ -118,35 +116,7 @@ function observer() {
   };
 }
 
-/** The steps the model wrote, parsed from its raw text; accepted when code showed them (their sentence reached the chat). */
-function stepsOf(raw: readonly string[], chat: readonly string[]): StepRecord[] {
-  const items: ReadItem[] = [];
-  for (const message of raw) {
-    const reader = new LineReader((item) => items.push(item));
-    reader.feed(message);
-    reader.end();
-  }
-  const said = new Set(chat);
-  const seen = new Set<string>();
-  const out: StepRecord[] = [];
-  for (const item of items) {
-    if (item.kind !== "step") continue;
-    const parsed = parseStep(item.value);
-    if (!parsed.ok) {
-      const v = item.value as { si?: unknown; gjør?: unknown };
-      out.push({ si: String(v?.si ?? ""), gjør: Array.isArray(v?.gjør) ? (v.gjør as StepRecord["gjør"]) : [], accepted: false });
-      continue;
-    }
-    const key = JSON.stringify(parsed.step);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const s = parsed.step;
-    out.push({ ...(s.overskrift ? { overskrift: s.overskrift } : {}), si: s.si, gjør: s.gjør as StepRecord["gjør"], ...(s.valg ? { valg: s.valg } : {}), accepted: said.has(s.si) });
-  }
-  return out;
-}
-
-async function runOne(models: Models, config: string, c: TavleCase, options: { retrieval: boolean; tools: boolean }): Promise<RunRecord> {
+async function runOne(models: Models, userId: string, config: string, c: TavleCase, options: { retrieval: boolean; tools: boolean }): Promise<RunRecord> {
   const { provider, modelId, effort } = parseConfig(config);
   const model = (await models.getAvailable(provider)).find((m) => m.id === modelId);
   if (!model) throw new Error(`no model ${modelId} at ${provider}`);
@@ -161,11 +131,13 @@ async function runOne(models: Models, config: string, c: TavleCase, options: { r
   const store = memoryBoardStore();
   const seen = observer();
   const budget = casBudget();
+  // The operations of each step the extension emitted, in order (one event per committed step).
+  const emitted: number[] = [];
   const board = openBoardSession({
-    userId: EVAL_USER,
+    userId,
     conversationId: `eval-${c.id}`,
     board: structuredClone(store.current),
-    emit: () => {},
+    emit: (event) => emitted.push(event.step.ops.length),
     deps: {
       cas: budgetedCas(giacCas(), budget),
       budget,
@@ -231,11 +203,12 @@ async function runOne(models: Models, config: string, c: TavleCase, options: { r
   const stats = board.extension.stats();
   const chat = answer.split(/\n\n+/).map((s) => s.trim()).filter(Boolean);
   const messagesRaw = raw.filter((m) => m.trim());
-  const steps = stepsOf(messagesRaw, chat);
+  const steps = stepsOf(messagesRaw, board.extension.shown(), emitted);
   const observed = seen.result();
   const checks = await decideChecks(c, { steps, ...observed }, casEquals);
   const usage = result.usage;
   return {
+    id: randomUUID(),
     case: c.id,
     config,
     chat,
@@ -257,12 +230,14 @@ async function runOne(models: Models, config: string, c: TavleCase, options: { r
     usage: { input: usage.input, output: usage.output, cacheRead: usage.cacheRead, reasoning: usage.reasoning, turns: usage.turns },
     prompt: { systemChars: system.length + (session.systemSection().length + 2), toolsChars: JSON.stringify(tools).length, tools: tools.length },
     checks,
-    ...(result.failure ? { failure: result.failure } : {}),
+    ...(result.failure ? { failure: failureCode(result.failure) } : {}),
   };
 }
 
 async function run() {
   const configs = (arg("--configs") ?? "gpt-6.1-terra:low").split(",");
+  // Every configuration on an allowed route, before anything is set up.
+  const routes = new Set(parseConfigs(configs).map((c) => c.provider));
   const repeat = Number(arg("--repeat") ?? 1);
   const concurrency = Number(arg("--concurrency") ?? 2);
   const only = arg("--cases")?.split(",");
@@ -280,23 +255,22 @@ async function run() {
     )
   );
   console.log(`${jobs.length} answers (${configs.join(", ")}${variant ? `, ${variant}` : ""}; ${cases.length} cases) → ${dir}`);
-  const providers = new Set(configs.map((c) => parseConfig(c).provider));
-  const models = providers.has("openai-codex") ? await subscriptionModels(EVAL_USER) : createModels();
-  if (providers.has("claude-agent")) (models as Models & { setProvider: (p: unknown) => void }).setProvider(claudeAgentProvider());
+  const evalUser = evalUserId("eval-codex-tavle");
   try {
+    const models = await tutorModels(routes, evalUser);
     let finished = 0;
     const worker = async () => {
       for (let job = jobs.shift(); job; job = jobs.shift()) {
-        const record = await runOne(models, job.config, job.c, options)
+        const record = await runOne(models, evalUser, job.config, job.c, options)
           .then((r) => ({ ...r, config: job.label }))
-          .catch((e: unknown) => ({ case: job.c.id, config: job.label, failure: String(e) }) as RunRecord);
+          .catch((e: unknown) => ({ id: randomUUID(), case: job.c.id, config: job.label, failure: failureCode(e) }) as RunRecord);
         await appendFile(file, `${JSON.stringify(record)}\n`);
         finished++;
         const ms = record.ms;
         console.log(
           `  ${finished} ${job.label} ${job.c.id} ${
             record.failure
-              ? `FAILED ${record.failure.slice(0, 160)}`
+              ? `FAILED ${record.failure}`
               : `first step ${ms.firstStep ?? "–"} ms, done ${ms.done} ms, ${record.steps.filter((s) => s.accepted).length} steps, refused [${record.refused.join(",")}]`
           }`
         );
@@ -304,7 +278,7 @@ async function run() {
     };
     await Promise.all(Array.from({ length: concurrency }, worker));
   } finally {
-    await deleteEvalUser(EVAL_USER);
+    await deleteEvalUser(evalUser);
   }
 }
 
@@ -339,14 +313,16 @@ function sheet(c: TavleCase, labelled: Map<string, RunRecord>): string {
   ].join("\n\n");
 }
 
-function parseVerdicts(text: string): Record<string, Omit<Judgment, "case" | "config">> {
+type Verdict = Omit<Judgment, "run" | "case" | "config">;
+
+function parseVerdicts(text: string): Record<string, Verdict> {
   const json = text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
-  const out = JSON.parse(json) as { vurderinger: ({ svar: string } & Omit<Judgment, "case" | "config">)[] };
+  const out = JSON.parse(json) as { vurderinger: ({ svar: string } & Verdict)[] };
   const clamp = (x: unknown) => Math.max(0, Math.min(2, Math.round(Number(x) || 0)));
   return Object.fromEntries(
     out.vurderinger.map(({ svar, ...v }) => [
       svar.trim().toUpperCase(),
-      { ...Object.fromEntries(SCORE_KEYS.map((k) => [k, clamp(v[k])])), kritisk_feil: Boolean(v.kritisk_feil), begrunnelse: String(v.begrunnelse ?? "") } as Omit<Judgment, "case" | "config">,
+      { ...Object.fromEntries(SCORE_KEYS.map((k) => [k, clamp(v[k])])), kritisk_feil: Boolean(v.kritisk_feil), begrunnelse: String(v.begrunnelse ?? "") } as Verdict,
     ])
   );
 }
@@ -356,12 +332,13 @@ async function judge() {
   const judgeModel = arg("--judge-model") ?? DEFAULT_JUDGE;
   const dir = outDir();
   const cases = await loadCases();
-  const runs = (await readJsonl<RunRecord>(path.join(dir, "runs.jsonl"))).filter((r) => !r.failure);
+  // The same runs the report shows: the newest per configuration and case; a failed one is not judged.
+  const runs = latestRuns(await readJsonl<RunRecord>(path.join(dir, "runs.jsonl"))).filter((r) => !r.failure);
   const out: Judgment[] = [];
   let cost = 0;
   await Promise.all(
     cases.map(async (c) => {
-      const latest = [...new Map(runs.filter((r) => r.case === c.id).map((r) => [r.config, r])).values()];
+      const latest = runs.filter((r) => r.case === c.id);
       if (!latest.length) return;
       const labelled = blind(latest, c.id);
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -371,12 +348,12 @@ async function judge() {
           const verdicts = parseVerdicts(res.text);
           for (const [label, r] of labelled) {
             const v = verdicts[label];
-            if (v) out.push({ case: c.id, config: r.config, ...v });
+            if (v) out.push({ run: r.id, case: c.id, config: r.config, ...v });
           }
           console.log(`  ${c.id}: ${Object.keys(verdicts).length}/${labelled.size} judged`);
           return;
         } catch (error) {
-          console.log(`  ${c.id}: attempt ${attempt + 1} failed: ${error instanceof Error ? error.message.slice(0, 200) : error}`);
+          console.log(`  ${c.id}: attempt ${attempt + 1} failed: ${failureCode(error)}`);
         }
       }
     })
@@ -391,8 +368,8 @@ async function report() {
   const dir = outDir();
   const cases = await loadCases();
   const all = await readJsonl<RunRecord>(path.join(dir, "runs.jsonl"));
-  // The newest answer per configuration and case.
-  const runs = [...new Map(all.map((r) => [`${r.config}|${r.case}`, r])).values()];
+  // The newest answer per configuration and case (as the judge chose them); verdicts join on the run's id.
+  const runs = latestRuns(all);
   const judgments = await readJsonl<Judgment>(path.join(dir, "judgments.jsonl"));
   const { header, rows } = reportRows(cases, runs, judgments);
   const table = markdownTable(header, rows.map((r) => r.cells));
@@ -416,7 +393,7 @@ async function report() {
         if (!r) return "–";
         if (r.failure) return "feilet";
         const failed = Object.entries(r.checks).filter(([, v]) => !v).map(([k]) => k);
-        const j = judgments.find((x) => x.case === c.id && x.config === config);
+        const j = judgments.find((x) => x.run === r.id);
         const score = j ? ` ${SCORE_KEYS.reduce((s, k) => s + j[k], 0)}/10` : "";
         return `${failed.length ? `✗ ${failed.join(", ")}` : "✓"}${r.refused.length ? ` (avvist: ${r.refused.join(",")})` : ""} ${r.ms.firstStep === undefined ? "ingen steg" : `${(r.ms.firstStep / 1000).toFixed(1)} s`}${score}`;
       }),
@@ -438,7 +415,7 @@ async function report() {
   const body = sample
     .map((r) => {
       const c = cases.find((x) => x.id === r.case)!;
-      const j = judgments.find((x) => x.case === r.case && x.config === r.config);
+      const j = judgments.find((x) => x.run === r.id);
       return [
         `## ${c.id} (${c.eksempel}), ${r.config}`,
         `**Eleven:** ${c.student}`,

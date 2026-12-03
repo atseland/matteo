@@ -4,15 +4,19 @@
  *   only the access token, never the refresh token, which OpenAI rotates on use and which would log Codex out. Nothing
  *   is printed of it; the caller deletes the user after the run (deleteEvalUser).
  * - Claude models (claude-…) from Claude, through the Claude Agent SDK on the Claude Code login (claude-agent.ts).
+ * Which configurations may run at all: routes.ts.
  */
+import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import type { Models, ThinkingLevel } from "@earendil-works/pi-ai";
+import { createModels, type Models } from "@earendil-works/pi-ai";
 import { openaiCodexProvider } from "@earendil-works/pi-ai/providers/openai-codex";
 import { PgCredentialStore } from "../../src/lib/ai/credential-store";
 import { createUserModels } from "../../src/lib/ai/providers";
 import { query } from "../../src/lib/db";
+import { claudeAgentProvider } from "./claude-agent";
+import type { TutorRoute } from "./routes";
 
 /** Models from the developer's ChatGPT subscription, through the Codex CLI's login (access token only). */
 export async function subscriptionModels(userId: string): Promise<Models> {
@@ -39,19 +43,15 @@ export async function deleteEvalUser(userId: string): Promise<void> {
   await query(`DELETE FROM "user" WHERE id = $1`, [userId]);
 }
 
-export const isClaude = (config: string) => config.startsWith("claude-");
+/** A throwaway user of its own for each run, so two runs never share (or delete) each other's login. */
+export const evalUserId = (prefix: string) => `${prefix}-${randomUUID().slice(0, 8)}`;
 
 /**
- * A configuration is `<model>[:<effort>]`. The model says where it runs: `or/<id>` through OpenRouter, `op/<id>`
- * through Opper (both with a key for the process: OPENROUTER_API_KEY, OPPER_API_KEY), `claude-…` through the Claude
- * subscription, anything else through the ChatGPT subscription. OpenRouter ids may contain a colon (`…:free`), so the
- * effort is only the last part when it names one.
+ * The tutor's models for these routes (routes.ts checked them): the Codex login stored for `userId`, the Claude Agent
+ * SDK, or both. Call it inside the try whose finally deletes the user.
  */
-export function parseConfig(config: string): { provider: string; modelId: string; effort?: ThinkingLevel } {
-  const match = /^(.*):(minimal|low|medium|high|xhigh)$/.exec(config);
-  const model = match ? match[1] : config;
-  const effort = match ? (match[2] as ThinkingLevel) : undefined;
-  if (model.startsWith("or/")) return { provider: "openrouter", modelId: model.slice(3), effort };
-  if (model.startsWith("op/")) return { provider: "opper", modelId: model.slice(3), effort };
-  return { provider: isClaude(model) ? "claude-agent" : "openai-codex", modelId: model, effort };
+export async function tutorModels(routes: ReadonlySet<TutorRoute>, userId: string): Promise<Models> {
+  const models = (routes.has("openai-codex") ? await subscriptionModels(userId) : createModels()) as Models & { setProvider: (p: unknown) => void };
+  if (routes.has("claude-agent")) models.setProvider(claudeAgentProvider());
+  return models;
 }

@@ -31,14 +31,13 @@ import { existsSync, mkdtempSync } from "node:fs";
 import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { createModels, type Models } from "@earendil-works/pi-ai";
+import type { Models } from "@earendil-works/pi-ai";
 import { parse } from "yaml";
 import { z } from "zod";
 import { ROOT } from "../env";
-import { openrouterProvider } from "@earendil-works/pi-ai/providers/openrouter";
-import { claudeAgentProvider, subscriptionUse } from "./claude-agent";
-import { deleteEvalUser, parseConfig, subscriptionModels } from "./subscription";
-import { opperChatProvider } from "./opper-chat";
+import { subscriptionUse } from "./claude-agent";
+import { failureCode, parseConfig, parseConfigs, type FailureCode } from "./routes";
+import { deleteEvalUser, evalUserId, tutorModels } from "./subscription";
 import { describeBoard, toPiMessages } from "../../src/lib/ai/messages";
 import { runTutorTool, TUTOR_TOOLS, type TurnContext } from "../../src/lib/ai/tools";
 import { runTutorTurn } from "../../src/lib/ai/tutor-turn";
@@ -49,7 +48,6 @@ import { retrieve } from "../../src/lib/rag/retrieve";
 import { marker, type Board, type Figure, type Video } from "../../src/lib/ui-types";
 
 const DIR = path.join(ROOT, "data/eval/tutor");
-const EVAL_USER = "eval-codex-tutor";
 /** The judge when a judgment doesn't name one: the developer's agent, through sheet and score. */
 const AGENT_JUDGE = "claude-opus-5-5 (Claude Code)";
 const ASTRA_JUDGE = "gpt-6.2-astra:high (codex exec)";
@@ -76,7 +74,8 @@ type RunRecord = {
   tools: ToolTrace[];
   usage: { input: number; output: number; cacheRead: number; reasoning: number; cost: number; turns: number };
   ms: number;
-  failure?: string;
+  /** A fixed code only (routes.ts): a provider's error text is never stored. */
+  failure?: FailureCode;
 };
 type Judgment = {
   case: string;
@@ -119,8 +118,6 @@ async function retrievals(cases: Case[]): Promise<Map<string, Retrieved>> {
   return new Map(Object.entries(cached));
 }
 
-const RATE_LIMITED = /\b429\b|rate.?limit|capacity/i;
-
 async function runOne(models: Models, config: string, c: Case, retrieved: Retrieved): Promise<RunRecord> {
   const { provider, modelId, effort } = parseConfig(config);
   const model = (await models.getAvailable(provider)).find((m) => m.id === modelId);
@@ -162,11 +159,13 @@ async function runOne(models: Models, config: string, c: Case, retrieved: Retrie
     ...(effort ? { reasoning: effort } : {}),
     onToolCall: (t) => tools.push({ name: t.name, arguments: t.arguments, result: t.result.slice(0, 600), isError: t.isError }),
   });
-  return { case: c.id, config, answer, figures, videos, boards, tools, usage: result.usage, ms: Date.now() - started, ...(result.failure ? { failure: result.failure } : {}) };
+  return { case: c.id, config, answer, figures, videos, boards, tools, usage: result.usage, ms: Date.now() - started, ...(result.failure ? { failure: failureCode(result.failure) } : {}) };
 }
 
 async function run() {
   const configs = (arg("--configs") ?? "gpt-6.2-sol:high").split(",");
+  // Every configuration on an allowed route, before anything is set up.
+  const routes = new Set(parseConfigs(configs).map((c) => c.provider));
   const repeat = Number(arg("--repeat") ?? 1);
   const concurrency = Number(arg("--concurrency") ?? 4);
   const maxUse = Number(arg("--max-use") ?? 0.85);
@@ -189,13 +188,9 @@ async function run() {
     )
   );
   console.log(`${jobs.length} answers to get (${configs.join(", ")}, ${cases.length} cases)`);
-  const providers = new Set(configs.map((c) => parseConfig(c).provider));
-  const models = providers.has("openai-codex") ? await subscriptionModels(EVAL_USER) : createModels();
-  const set = (p: unknown) => (models as Models & { setProvider: (p: unknown) => void }).setProvider(p);
-  if (providers.has("claude-agent")) set(claudeAgentProvider());
-  if (providers.has("openrouter")) set(openrouterProvider());
-  if (providers.has("opper")) set(opperChatProvider());
+  const evalUser = evalUserId("eval-codex-tutor");
   try {
+    const models = await tutorModels(routes, evalUser);
     let finished = 0;
     const worker = async () => {
       for (let job = jobs.shift(); job; job = jobs.shift()) {
@@ -204,24 +199,24 @@ async function run() {
           jobs.length = 0;
           return;
         }
-        // Free models answer 429 when their per-minute limit or the provider's capacity runs out: wait and try again,
-        // longer each time (--retries, default 0). Only the final attempt is recorded.
+        // A subscription answers 429 when its limit or the provider's capacity runs out: wait and try again, longer
+        // each time (--retries, default 0). Only the final attempt is recorded.
         let record: RunRecord;
         for (let attempt = 0; ; attempt++) {
           record = await runOne(models, job.label.split("#")[0], job.c, retrieved.get(job.c.id)!)
             .then((r) => ({ ...r, config: job.label }))
-            .catch((e) => ({ case: job.c.id, config: job.label, failure: String(e) }) as RunRecord);
-          if (!record.failure || attempt >= retries || !RATE_LIMITED.test(record.failure)) break;
+            .catch((e: unknown) => ({ case: job.c.id, config: job.label, failure: failureCode(e) }) as RunRecord);
+          if (record.failure !== "rate_limit" || attempt >= retries) break;
           await new Promise((r) => setTimeout(r, 20_000 * 2 ** attempt));
         }
         await appendFile(file, `${JSON.stringify(record)}\n`);
         finished++;
-        console.log(`  ${finished} ${job.label} ${job.c.id} ${record.failure ? `FAILED ${record.failure.slice(0, 120)}` : `${(record.ms / 1000).toFixed(1)} s, ${record.usage.output} out`}${subscriptionUse.sevenDay ? `, Claude week ${Math.round(subscriptionUse.sevenDay * 100)} %` : ""}`);
+        console.log(`  ${finished} ${job.label} ${job.c.id} ${record.failure ? `FAILED ${record.failure}` : `${(record.ms / 1000).toFixed(1)} s, ${record.usage.output} out`}${subscriptionUse.sevenDay ? `, Claude week ${Math.round(subscriptionUse.sevenDay * 100)} %` : ""}`);
       }
     };
     await Promise.all(Array.from({ length: concurrency }, worker));
   } finally {
-    await deleteEvalUser(EVAL_USER);
+    await deleteEvalUser(evalUser);
   }
 }
 
@@ -460,12 +455,19 @@ async function report() {
     const by = judges.join(" and ");
     const columns = judges.length > 1 ? " Each judge has a column; \"mean\" weighs them equally, and the criteria and \"kritiske\" (per judge) cover both." : "";
     const left = excluded.size ? ` Left out: ${[...excluded].join(", ")}.` : "";
-    const used = new Set(runs.map((r) => parseConfig(r.config.split("#")[0]).provider));
+    // Runs from before routes.ts may name a route that is no longer allowed: named as such, not refused.
+    const route = (config: string) => {
+      try {
+        return parseConfig(config).provider;
+      } catch {
+        return "other";
+      }
+    };
+    const used = new Set(runs.map((r) => route(r.config.split("#")[0])));
     const names: Record<string, string> = {
       "openai-codex": "a ChatGPT subscription (Codex login)",
       "claude-agent": "a Claude subscription (Claude Agent SDK)",
-      openrouter: "OpenRouter",
-      opper: "Opper",
+      other: "a route no longer allowed",
     };
     const sources = [...used].map((p) => names[p]).join(", ");
     await writeFile(

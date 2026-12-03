@@ -34,19 +34,21 @@ cases:
     forventer:
       felt: [elevarbeid]
       handlinger: [roller]
-      luke_fasit: "6*x*e^(3*x^2)"
+      # The gap asks for the missing factor indre' or for the whole f'(x).
+      luke_fasit: ["6*x", "6*x*e^(3*x^2)"]
       ring_elevlinje: 2
     good: >-
-      Anerkjenner at eˣ deriveres til seg selv, men viser at her er det en kjerne. Elevens linjer på tavla, rollene
-      ytre og indre (indre = 3x²), regelen (e^u)' = e^u·u' med samme farger, og en luke, ring eller pil der faktoren
-      indre' mangler. Regelen først, så regningen koblet til den. Eleven finner 6x selv.
+      Anerkjenner at eˣ deriveres til seg selv, men viser at her er det en kjerne. Elevens linjer på tavla (koden
+      ringer inn linje 2), rollene ytre og indre (indre = 3x²), regelen (e^u)' = e^u·u' med samme farger, og en luke
+      der faktoren indre' mangler (eller for hele f'(x)). Koden holder indre' utenfor forklaringen under tavla til luka
+      er besvart, så tavla røper ikke 6x. Regelen først, så regningen koblet til den. Eleven finner 6x selv.
 
   - id: e3-grenseverdi
     eksempel: E3
     student: "Hva er grenseverdien til (x^2-4)/(x-2) når x går mot 2?"
     forventer:
-      felt: [graf, tabell]
-      handlinger: [hull]
+      # A graph with the hole at x = 2, or a table: either shows the definition.
+      handlinger: [hull, tabell]
     good: >-
       Definisjonen visuelt: grafen med et hull i x = 2 og/eller en tabell med x-verdier fra begge sider av 2, slik at
       eleven ser hva f(x) nærmer seg. Skiller grenseverdien fra f(2), som ikke finnes. Spør hvilket tall f(x) nærmer
