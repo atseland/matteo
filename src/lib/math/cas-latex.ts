@@ -11,16 +11,23 @@
  * is null.
  */
 
+/** The parsed tree. The board (src/lib/board/) addresses its nodes, so the shape is part of this module's surface. */
+export type CasNode = Node;
+
 type Node =
   | { t: "num"; text: string }
   | { t: "sym"; name: string; primes: number }
   | { t: "neg"; x: Node }
-  | { t: "add"; terms: { minus: boolean; x: Node }[] }
-  | { t: "mul"; factors: Node[] }
+  /** `run`: a stretch of a longer sum the board addresses as one term (u′v + uv′ inside a + u′v + uv′), printed inline. */
+  | { t: "add"; terms: { minus: boolean; x: Node }[]; run?: boolean }
+  /** `run`: a stretch of a longer product the board addresses as one term (2x in 2x·eˣ), printed without brackets. */
+  | { t: "mul"; factors: Node[]; run?: boolean }
   | { t: "div"; n: Node; d: Node }
   | { t: "pow"; b: Node; e: Node }
   | { t: "call"; name: string; primes: number; args: Node[] }
   | { t: "fact"; x: Node }
+  /** A derivative written with primes after brackets: (u*v)' or (x^2)''. Only parseCas reads it. */
+  | { t: "prime"; x: Node; n: number }
   | { t: "list"; items: Node[] }
   | { t: "range"; from: Node; to: Node }
   | { t: "rel"; ops: string[]; xs: Node[] }
@@ -98,7 +105,11 @@ class Parser {
   private depth = 0;
   /** Nodes that were written in brackets of their own. */
   private grouped = new WeakSet<Node>();
-  constructor(private tokens: Token[]) {}
+  /** `primes`: read a prime after brackets, (u*v)', as a derivative (the board's rules); casToLatex refuses it. */
+  constructor(
+    private tokens: Token[],
+    private options: { primes?: boolean } = {},
+  ) {}
 
   parse(): Node {
     const node = this.logic();
@@ -252,6 +263,14 @@ class Parser {
 
   private postfix(): Node {
     let node = this.primary();
+    if (this.options.primes && this.isOp("'") && this.grouped.has(node)) {
+      let n = 0;
+      while (this.isOp("'")) {
+        this.at++;
+        n++;
+      }
+      node = { t: "prime", x: node, n };
+    }
     while (this.isOp("!")) {
       this.at++;
       node = { t: "fact", x: node };
@@ -407,7 +426,10 @@ function startsWithDigit(n: Node): boolean {
 }
 
 /** Whether two factors can stand side by side («2x», «x(x+1)») or need a dot between them. */
-function needsDot(a: Node, b: Node): boolean {
+function needsDot(left: Node, right: Node): boolean {
+  // A run is read by the factors at its edges.
+  const a = left.t === "mul" && left.run ? left.factors[left.factors.length - 1] : left;
+  const b = right.t === "mul" && right.run ? right.factors[0] : right;
   if (startsWithDigit(b) || b.t === "neg" || b.t === "div") return true;
   // After a function's brackets, only another bracket or function reads well side by side: sin(x)cos(x).
   const aEndsInCall = a.t === "call" || (a.t === "pow" && a.b.t === "call") || a.t === "fact";
@@ -420,7 +442,7 @@ function printMul(factors: Node[]): string {
   let out = "";
   factors.forEach((f, i) => {
     // The first factor may carry the product's sign: -2x.
-    const latex = i === 0 && f.t === "neg" ? print(f) : wrapped(f, f.t === "div" ? 5 : 6);
+    const latex = (i === 0 && f.t === "neg") || (f.t === "mul" && f.run) ? print(f) : wrapped(f, f.t === "div" ? 5 : 6);
     if (i === 0) out = latex;
     else out += needsDot(factors[i - 1], f) ? `\\cdot ${latex}` : ` ${latex}`;
   });
@@ -436,6 +458,7 @@ function variables(n: Node, found = new Set<string>()): Set<string> {
       break;
     case "neg":
     case "fact":
+    case "prime":
       visit(n.x);
       break;
     case "add":
@@ -624,7 +647,18 @@ function printCall(n: Extract<Node, { t: "call" }>): string {
 
 const REL: Record<string, string> = { "=": "=", "==": "=", ":=": "=", "!=": "\\neq", "<": "<", "<=": "\\le", ">": ">", ">=": "\\ge" };
 
+/**
+ * A hook the board's addressed printer sets while it prints one line: it may wrap a node's LaTeX (in \htmlData). It
+ * is only set synchronously inside printDecorated, so ordinary calls never see it.
+ */
+let decorate: ((n: Node, latex: string) => string) | null = null;
+
 function print(n: Node): string {
+  const latex = printBare(n);
+  return decorate ? decorate(n, latex) : latex;
+}
+
+function printBare(n: Node): string {
   switch (n.t) {
     case "num":
       return number(n.text);
@@ -635,6 +669,11 @@ function print(n: Node): string {
     case "add":
       return n.terms
         .map(({ minus, x }, i) => {
+          // A run is printed inline; it carries its own first sign (a run that starts with a minus starts with a neg).
+          if (i > 0 && !minus && x.t === "add" && x.run) {
+            const first = x.terms[0].x;
+            return first.t === "neg" ? print(x) : `+${print(x)}`;
+          }
           // a + (-b) is a - b; a - (-b) keeps its brackets.
           if (!minus && i > 0 && x.t === "neg") return `-${wrapped(x.x, 4)}`;
           const latex = i === 0 ? print(x) : wrapped(x, minus ? 5 : 4);
@@ -660,6 +699,8 @@ function print(n: Node): string {
       return printCall(n);
     case "fact":
       return `${wrapped(n.x, 7)}!`;
+    case "prime":
+      return `${paren(print(n.x))}${"'".repeat(n.n)}`;
     case "list":
       return `\\left[${n.items.map(print).join(", ")}\\right]`;
     case "range":
@@ -668,6 +709,37 @@ function print(n: Node): string {
       return n.xs.map((x, i) => (i === 0 ? print(x) : ` ${REL[n.ops[i - 1]]} ${print(x)}`)).join("");
     case "logic":
       return n.xs.map((x, i) => (i === 0 ? print(x) : ` \\text{ ${n.ops[i - 1] === "and" ? "og" : "eller"} } ${print(x)}`)).join("");
+  }
+}
+
+/**
+ * A Giac expression as a tree, or null when this parser doesn't understand it. Unlike casToLatex it reads a prime
+ * after brackets, (u*v)', as a derivative, as the board's rules are written.
+ */
+export function parseCas(expression: string): Node | null {
+  const source = expression.trim();
+  if (!source || source.length > MAX_LENGTH) return null;
+  try {
+    return new Parser(tokenize(source), { primes: true }).parse();
+  } catch (error) {
+    if (error instanceof Unsupported) return null;
+    throw error;
+  }
+}
+
+/**
+ * A parsed tree as LaTeX, letting `wrap` wrap each node's LaTeX as it is printed (the board puts \htmlData round the
+ * nodes it addresses). Null when the printer can't print the tree.
+ */
+export function printDecorated(node: Node, wrap: (n: Node, latex: string) => string): string | null {
+  decorate = wrap;
+  try {
+    return print(node);
+  } catch (error) {
+    if (error instanceof Unsupported) return null;
+    throw error;
+  } finally {
+    decorate = null;
   }
 }
 
