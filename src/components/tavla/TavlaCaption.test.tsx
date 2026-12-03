@@ -114,3 +114,45 @@ describe("the captions under the board on a phone", () => {
     expect(screen.queryByText("Hva er produktregelen?")).toBeNull();
   });
 });
+
+describe("a video in the captions", () => {
+  const clip = (id: string, title: string) => ({ type: "data-video" as const, id, data: { kind: "video" as const, id, title, url: `https://players.brightcove.net/1/default_default/index.html?videoId=${id}`, page: "Derivasjon" } });
+  const words = "Se videoen.\n\n[[video:v1]]\n\nHer er neste.\n\n[[video:v2]]\n\nOg til slutt.";
+  const withVideos: ChatUIMessage = {
+    id: "a1",
+    role: "assistant",
+    parts: [
+      { type: "text", text: words },
+      {
+        type: "data-setninger",
+        id: "setninger",
+        data: [
+          { at: 0, version: 1 },
+          { at: words.indexOf("Her") - 2, version: 2 },
+          { at: words.indexOf("Og til") - 2, version: 3 },
+        ],
+      },
+      clip("v1", "Produktregelen"),
+      clip("v2", "Kjerneregelen"),
+    ],
+  };
+
+  it("is the same player, with its focus, as the board moves on", () => {
+    const { rerender } = render(view(1, { messages: [asked, withVideos] }));
+    settle();
+    const first = screen.getByTitle("Produktregelen");
+    first.focus();
+    expect(first).toHaveFocus();
+    rerender(view(2, { messages: [asked, withVideos] }));
+    expect(screen.getByTitle("Produktregelen")).toBe(first);
+    const second = screen.getByTitle("Kjerneregelen");
+    rerender(view(3, { messages: [asked, withVideos] }));
+    expect(screen.getByTitle("Produktregelen")).toBe(first);
+    expect(screen.getByTitle("Kjerneregelen")).toBe(second);
+    expect(first).toHaveFocus();
+    expect(document.querySelectorAll("iframe")).toHaveLength(2);
+    // A player is not something to read out with the sentence.
+    expect(region().querySelector("iframe")).toBeNull();
+    expect(region().textContent).toContain("Og til slutt.");
+  });
+});

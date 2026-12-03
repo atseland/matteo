@@ -15,9 +15,16 @@ describe("the caption under the board", () => {
     expect(captionOf(chunks, 1)).toEqual({ current: [intro, one], media: [], free: false, lead: true });
   });
 
-  it("replaces the sentence as the next step plays, and keeps a graph or video it moves past in view", () => {
-    expect(captionOf(chunks, 2).current).toEqual([two]);
-    expect(captionOf(chunks, 3)).toEqual({ current: [three], media: ["[[video:v1]]"], free: false, lead: false });
+  it("replaces the sentence as the next step plays", () => {
+    expect(captionOf(chunks, 2).current).toEqual([{ text: "Tabellen viser begge sider.", version: 2 }]);
+    expect(captionOf(chunks, 3)).toMatchObject({ current: [three], free: false, lead: false });
+  });
+
+  it("keeps graphs and videos apart from the sentences, from when they come and after the board moves on", () => {
+    expect(captionOf(chunks, 1).media).toEqual([]);
+    expect(captionOf(chunks, 2).media).toEqual(["[[video:v1]]"]);
+    expect(captionOf(chunks, 3).media).toEqual(["[[video:v1]]"]);
+    expect(captionOf([{ text: "Se her.\n\n[[figur:g1]]", version: null }], 0)).toMatchObject({ current: [{ text: "Se her." }], media: ["[[figur:g1]]"] });
   });
 
   it("holds back what the board hasn't shown, so at a «Neste» stop the caption stays", () => {

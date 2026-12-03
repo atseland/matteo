@@ -103,8 +103,13 @@ export function TavlaCaption({ messages, waiting, writing, held, heldStored, onR
           <BoardSentences message={answer} chunks={caption.current} tavla={tavla} figures={content.figures} videos={content.videos} />
         )}
       </div>
-      {caption.media.length > 0 && content && (
-        <MarkdownRenderer content={caption.media.join("\n\n")} figures={content.figures} videos={content.videos} />
+      {/* Each keyed by its own id and only ever added after the others: a player is never moved or made anew. */}
+      {content && (
+        <div>
+          {caption.media.map((marker) => (
+            <MarkdownRenderer key={marker} content={marker} figures={content.figures} videos={content.videos} />
+          ))}
+        </div>
       )}
       {count > 0 && (
         <div id={sourcesId} hidden={!open} className="pb-2">

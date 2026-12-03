@@ -20,9 +20,12 @@ export function exchangeOf(messages: readonly ChatUIMessage[]): { asked: ChatUIM
 export const historyCount = (messages: readonly ChatUIMessage[]) => messages.filter((m) => m.role === "user" || hasText(m)).length;
 
 export type Caption = {
-  /** The pieces of the answer under the board now. */
+  /** The pieces of the answer under the board now, in words: their graphs and videos are in `media`. */
   current: Chunk[];
-  /** The graphs and videos placed in pieces the caption has moved past: they stay in view under it. */
+  /**
+   * The graphs and videos of everything shown so far, as their markers. They stand in one place under the sentences
+   * from the moment they come, so a video that is playing isn't made anew when the board moves on.
+   */
   media: string[];
   /** Nothing said so far goes with a step: the answer is shown as it is, not cut to a caption's height. */
   free: boolean;
@@ -30,8 +33,11 @@ export type Caption = {
   lead: boolean;
 };
 
-const mediaIn = (chunks: readonly Chunk[]) =>
-  chunks.flatMap((c) => [...c.text.matchAll(MARKER)].filter((m) => m[1] !== "tavle").map((m) => m[0]));
+const isMedia = (m: RegExpMatchArray) => m[1] !== "tavle";
+
+const mediaIn = (chunks: readonly Chunk[]) => [...new Set(chunks.flatMap((c) => [...c.text.matchAll(MARKER)].filter(isMedia).map((m) => m[0])))];
+
+const wordsOf = (chunk: Chunk): Chunk => ({ ...chunk, text: chunk.text.replace(MARKER, (marker, kind) => (kind === "tavle" ? marker : "")).trim() });
 
 /**
  * The sentences of the step being played: the newest piece shown and those of the same step. What the tutor said
@@ -39,10 +45,12 @@ const mediaIn = (chunks: readonly Chunk[]) =>
  */
 export function captionOf(chunks: readonly Chunk[], played: number): Caption {
   const shown = shownChunks(chunks, played).filter((c) => c.text.trim());
+  const media = mediaIn(shown);
   const version = shown.at(-1)?.version ?? null;
-  if (version === null) return { current: shown, media: [], free: true, lead: false };
+  const words = (from: number) => shown.slice(from).map(wordsOf).filter((c) => c.text);
+  if (version === null) return { current: words(0), media, free: true, lead: false };
   const first = shown.findIndex((c) => c.version !== null);
   const isFirst = shown[first].version === version;
   const from = isFirst ? 0 : shown.findIndex((c) => c.version === version);
-  return { current: shown.slice(from), media: mediaIn(shown.slice(0, from)), free: false, lead: isFirst && first > 0 };
+  return { current: words(from), media, free: false, lead: isFirst && first > 0 };
 }
