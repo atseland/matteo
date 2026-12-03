@@ -68,7 +68,9 @@ describe("graph values", () => {
   });
 });
 
-describe.skipIf(!existsSync(giacPath()))("buildFigure (real Giac)", () => {
+// A test that ends by discarding the Giac worker (a full queue, a timeout) makes the next one load the engine again,
+// which can take several seconds on a CI runner: hence the longer timeout for each test.
+describe.skipIf(!existsSync(giacPath()))("buildFigure (real Giac)", { timeout: 30_000 }, () => {
   // The first call loads the WebAssembly engine, which can take seconds on a CI runner; keep it out of the tests.
   beforeAll(() => casEval("1+1"), 60_000);
   afterAll(() => getGiac().close());
