@@ -1,6 +1,6 @@
 import { envInt } from "@/lib/env";
 import { requireUser, jsonError, rateLimited, readBodyWithLimit } from "@/lib/http";
-import { detectImageType, MAX_IMAGE_BYTES } from "@/lib/images";
+import { detectImageType, HEIC_MESSAGE, isHeic, MAX_IMAGE_BYTES } from "@/lib/images";
 import { hasDiskReserve, imageQuotas } from "@/lib/image-limits";
 import { ImageProcessingError, processImage } from "@/lib/image-processing";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -63,9 +63,9 @@ async function handleUpload(request: Request) {
   if (file.size > MAX_IMAGE_BYTES) return jsonError(413, "Bildet er for stort. Maks 10 MB.");
 
   const original = Buffer.from(await file.arrayBuffer());
-  if (!detectImageType(original)) {
-    return jsonError(415, "Filen er ikke et gyldig JPEG-, PNG- eller WebP-bilde.");
-  }
+  // HEIC is never decoded here: the browser makes a JPEG of it when it can, and the student is told otherwise.
+  if (isHeic(original)) return jsonError(415, HEIC_MESSAGE);
+  if (!detectImageType(original)) return jsonError(415, "Filen er ikke et gyldig JPEG-, PNG- eller WebP-bilde.");
   let processed;
   try {
     processed = await processImage(original);

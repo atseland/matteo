@@ -23,6 +23,7 @@ import { casSyntaxProblem, revealsAnswer, texProblem } from "../guard";
 import { answerProblem, limitProblem, parseAddress, type Action, type Step } from "../lang";
 import { completeRoles, parseRoles, roleSlot, slotForMath, type Role, type RoleSlot } from "../roles";
 import { applyOps, diffViews, type BoardOp, type BoardStep } from "../stream";
+import { isPendingSheet } from "../sheet";
 import { addressLine, findDel, lineId, nodeAt, plainLatex } from "../terms";
 import { OVER_BUDGET, type CasBudget } from "./budget";
 import { claimProblem } from "./claims";
@@ -137,6 +138,17 @@ export function chatColours(text: string, roles: readonly Role[]): BoardStep["co
     if (slot && !out.some((c) => c.math === m[1])) out.push({ math: m[1], slot });
   }
   return out.slice(0, 12);
+}
+
+/** Whether an action names the field `id` or anything in it (a line, a term, a mark's end). */
+function touches(a: Action, id: string): boolean {
+  const named = (v: unknown): boolean =>
+    typeof v === "string"
+      ? v === id || v.startsWith(`${id}.`) || v.startsWith(`${id}[`)
+      : Array.isArray(v)
+        ? v.some(named)
+        : typeof v === "object" && v !== null && Object.values(v).some(named);
+  return Object.entries(a).some(([key, v]) => key !== "type" && named(v));
 }
 
 /**
@@ -272,6 +284,11 @@ class StepRun {
   }
 
   async act(a: Action): Promise<string | null> {
+    // The sheet from a photo the student hasn't approved: nothing may touch it (or clear it) before the student answers.
+    const pending = this.state.fields.find(isPendingSheet)?.id;
+    if (pending && (a.type === "tøm" || touches(a, pending))) {
+      return `${pending} er arket eleven tok bilde av, og eleven har ikke godkjent avlesningen ennå: ikke pek på, merk, erstatt eller fjern det før eleven har svart`;
+    }
     const existing = "id" in a && a.id && a.type !== "luke" ? this.field(a.id) : undefined;
     const limit = limitProblem(boardCounts(this.state), a, Boolean(existing));
     if (limit) return limit;
@@ -360,6 +377,8 @@ class StepRun {
 
   private async lineField(a: Extract<Action, { type: "utregning" | "elevarbeid" }>, existing: FieldState | undefined): Promise<string | null> {
     if (existing && existing.kind !== a.type) return `id-en ${a.id} er alt brukt av et felt av en annen type (bruk en ny id)`;
+    // The sheet read from the student's photo is the student's own, as the student approved it: only marks go on it.
+    if (existing?.kind === "elevarbeid" && existing.source === "bilde") return `${a.id} er arket eleven tok bilde av; pek på linjene i stedet for å skrive det på nytt`;
     const roles = this.roles;
     const names = this.names;
     const student = a.type === "elevarbeid";

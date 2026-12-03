@@ -2,6 +2,7 @@
 
 import { useCallback, useContext, useEffect, useRef } from "react";
 import { Canvas, type GraphField } from "@/components/canvas";
+import { useReadingReview } from "./useReadingReview";
 import { gapPreview } from "@/components/canvas/gap-preview";
 import { Pointing, type PointSelection } from "@/components/canvas/pointing";
 import { BoardGraph } from "./BoardGraph";
@@ -27,6 +28,7 @@ export function TavlaBoard({
   conversationId,
   onPoint,
   pointReset,
+  onReadingConfirm,
 }: {
   player: Player;
   /** An answer is being written: gaps and buttons wait. */
@@ -43,6 +45,8 @@ export function TavlaBoard({
   onPoint: ((selection: PointSelection | null) => void) | null;
   /** Changed when a pointing was sent with a question: it is let go on the board. */
   pointReset: number;
+  /** The student approves the reading of a photo, as corrected; null when nothing can be sent. */
+  onReadingConfirm: ((field: string, reading: string, lines: string[], changed: boolean) => void) | null;
 }) {
   const { snap, stage, next } = player;
   const dock = useContext(BoardDockContext);
@@ -57,8 +61,18 @@ export function TavlaBoard({
     },
     [onGapAnswer, names, snap.view]
   );
+  // The reading of a photo waits for the student: the lines as the student has them stand on the board, unchecked.
+  const reading = useReadingReview(snap.view, busy, onReadingConfirm);
   const canvas = (
-    <Canvas view={snap.view} highlights={snap.highlights} onGapSubmit={onGapAnswer ? submit : undefined} gapBusy={busy} renderGraph={renderGraph} label="Tavla" />
+    <Canvas
+      view={reading.view}
+      highlights={snap.highlights}
+      onGapSubmit={onGapAnswer ? submit : undefined}
+      gapBusy={busy}
+      renderGraph={renderGraph}
+      reading={reading.review}
+      label="Tavla"
+    />
   );
   const upcoming = snap.paused ? snap.pending[0]?.overskrift : undefined;
   const picked = chosen && snap.valg && chosen.version === snap.valg.version ? chosen.option : null;

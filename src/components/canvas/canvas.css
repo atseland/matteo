@@ -288,6 +288,49 @@
   border-left: 3px solid var(--border-hover);
 }
 
+/* ── Approving the reading of a photo ────────────────────── */
+/* Under the sheet read from the student's photo: «Stemmer avlesningen?», and the lines to correct. No error colour:
+   code's ring on the board, in the focus colour, is the only mark. */
+.lerret-avlesning {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  margin-top: 1rem;
+  padding: 0.875rem 1rem 1rem;
+  border-left: 3px solid var(--fokus);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--surface-secondary);
+}
+.lerret-avlesning-sporsmal { margin: 0; font-size: 1rem; font-weight: 600; color: var(--text-primary); }
+.lerret-avlesning-hjelp { margin: 0; font-size: 0.9375rem; line-height: 1.45; color: var(--text-secondary); }
+.lerret-avlesning-hjelp kbd {
+  padding: 0 0.3rem;
+  font-family: var(--font-geist-mono), monospace;
+  border: 1px solid var(--border-hover);
+  border-radius: 4px;
+}
+.lerret-avlesning-knapper { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.lerret-avlesning-linjer { display: flex; flex-direction: column; gap: 0.75rem; margin: 0; padding: 0; list-style: none; }
+.lerret-avlesning-linje { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+.lerret-avlesning-nr { font-size: 0.875rem; font-weight: 500; color: var(--text-secondary); }
+.lerret-avlesning-rad { display: flex; gap: 0.5rem; align-items: center; min-width: 0; }
+.lerret-avlesning-felt { flex: 1 1 auto; width: auto; min-width: 0; font-family: var(--font-geist-mono), monospace; }
+.lerret-avlesning-status { margin: 0; font-size: 0.875rem; color: var(--text-secondary); }
+.lerret-knapp-ramme {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 1.125rem;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--text-primary);
+  background: var(--surface);
+  border: 1px solid var(--border-hover);
+  border-radius: var(--radius-full);
+  cursor: pointer;
+}
+.lerret-knapp-ramme:hover:not(:disabled) { background: var(--surface-secondary); border-color: var(--text-secondary); }
+.lerret-knapp-ramme:disabled { color: var(--text-secondary); background: var(--surface-secondary); border-color: var(--border); cursor: default; }
+
 /* ── The gap ─────────────────────────────────────────────── */
 /* The formula keeps the room; the input lies over it (Gap.tsx), outside KaTeX's hidden-from-readers tree. */
 .lerret-linje[data-gap] .katex-html [data-r="luke"] {

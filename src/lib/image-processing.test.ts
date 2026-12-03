@@ -2,6 +2,13 @@ import { deflateSync } from "node:zlib";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { ImageProcessingError, MAX_OUTPUT_SIDE, processImage } from "./image-processing";
+import { isHeic } from "./images";
+
+/** A 64x48 HEIC photo (HEVC, as an iPhone saves them), blue all over. */
+const HEIC = Buffer.from(
+  "AAAAJGZ0eXBoZWljAAAAAG1pZjFNaVBybWlhZk1pSEJoZWljAAABw21ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAHBpY3QAAAAAAAAAAAAAAAAAAAAAJGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAAADnBpdG0AAAAAAAEAAAA4aWluZgAAAAAAAgAAABVpbmZlAgAAAAABAABodmMxAAAAABVpbmZlAgAAAQACAABFeGlmAAAAABppcmVmAAAAAAAAAA5jZHNjAAIAAQABAAAA5mlwcnAAAADFaXBjbwAAABNjb2xybmNseAACAAIABoAAAAAMY2xsaQDLAEAAAAAUaXNwZQAAAAAAAABAAAAAMAAAAAlpcm90AAAAABBwaXhpAAAAAAMICAgAAABxaHZjQwEDcAAAALAAAAAAAB7wAPz9+PgAAAsDoAABABdAAQwB//8DcAAAAwCwAAADAAADAB5wJKEAAQAjQgEBA3AAAAMAsAAAAwAAAwAeoBQgQcGMTiHuRZVNwICBgCCiAAEACUQBwGFyyERTZAAAABlpcG1hAAAAAAAAAAEAAQaBAgMFhoQAAAAsaWxvYwAAAABEAAACAAEAAAABAAACQwAAAC8AAgAAAAEAAAH3AAAATAAAAAFtZGF0AAAAAAAAAIsAAAAGRXhpZgAATU0AKgAAAAgAAwEaAAUAAAABAAAAMgEbAAUAAAABAAAAOgEoAAMAAAABAAIAAAAAAAAAAAAZAAAAAQAAABkAAAABAAAAKygBr6L2RoF8//ylx6/2wv//NOj7Da0T1Lsv/h7Zv6EU/p/9Pm4HCZqbVH4=",
+  "base64"
+);
 
 /** A 200x100 JPEG, red on the left half, with GPS and a camera orientation of 6 (rotate 90 degrees clockwise). */
 async function photoWithGps() {
@@ -99,5 +106,16 @@ describe("processImage", () => {
     await expect(processImage(jpeg.subarray(0, 300))).rejects.toBeInstanceOf(ImageProcessingError);
     await expect(processImage(Buffer.from("<svg onload=alert(1)>"))).rejects.toBeInstanceOf(ImageProcessingError);
     await expect(processImage(Buffer.from([0xff, 0xd8, 0xff, 0, 0, 0, 0, 0]))).rejects.toBeInstanceOf(ImageProcessingError);
+  });
+});
+
+describe("HEIC photos", () => {
+  it("are recognised by their bytes, not by AVIF's", () => {
+    expect(isHeic(HEIC)).toBe(true);
+    expect(isHeic(Buffer.from("0000001c667479706176696600000000617669666d696631", "hex"))).toBe(false);
+  });
+
+  it("are refused, never decoded on the server: the browser turns them into JPEG, or the student is told", async () => {
+    await expect(processImage(HEIC)).rejects.toBeInstanceOf(ImageProcessingError);
   });
 });
