@@ -1,7 +1,15 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { query } from "@/lib/db";
 import { createTestUser, hasDatabase } from "@/test/db";
-import { createDemoModels, DEMO_DAILY_LIMIT, DEMO_PROVIDER_ID, DEMO_TOTAL_DAILY_LIMIT, demoEnabled, takeDemoAnswer } from "./demo";
+import {
+  createDemoModels,
+  DEMO_DAILY_LIMIT,
+  DEMO_PROVIDER_ID,
+  DEMO_TOTAL_DAILY_LIMIT,
+  demoAnswersLeft,
+  demoEnabled,
+  takeDemoAnswer,
+} from "./demo";
 
 describe("demo tutor", () => {
   afterEach(() => vi.unstubAllEnvs());
@@ -62,10 +70,15 @@ describe.skipIf(!hasDatabase)("demo tutor's daily answers (Postgres)", () => {
   });
 
   it("counts each student's answers on their own", async () => {
+    expect(await demoAnswersLeft(alice.id)).toBe(DEMO_DAILY_LIMIT);
     for (let i = 0; i < DEMO_DAILY_LIMIT; i++) expect((await takeDemoAnswer(alice.id)).allowed).toBe(true);
     expect((await takeDemoAnswer(alice.id)).allowed).toBe(false);
-    // Alice using up her answers leaves Bob's alone.
+    expect(await demoAnswersLeft(alice.id)).toBe(0);
+    // Alice using up her answers leaves Bob's alone, also in what he is told he has left.
+    expect(await demoAnswersLeft(bob.id)).toBe(DEMO_DAILY_LIMIT);
     expect((await takeDemoAnswer(bob.id)).allowed).toBe(true);
+    expect(await demoAnswersLeft(bob.id)).toBe(DEMO_DAILY_LIMIT - 1);
+    expect(await demoAnswersLeft(alice.id)).toBe(0);
   });
 
   it("stops everyone's demo answers once the day's total is used, whoever signed up", async () => {
