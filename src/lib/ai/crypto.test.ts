@@ -24,11 +24,11 @@ describe("credential encryption", () => {
   });
 
   it("rejects tampered ciphertext", () => {
-    const [version, iv, tag, data] = encryptJson({ key: "secret" }, "aad").split(".");
+    const [version, id, iv, tag, data] = encryptJson({ key: "secret" }, "aad").split(".");
     const flipped = Buffer.from(data, "base64url");
     flipped[0] ^= 1;
     expect(() =>
-      decryptJson([version, iv, tag, flipped.toString("base64url")].join("."), "aad")
+      decryptJson([version, id, iv, tag, flipped.toString("base64url")].join("."), "aad")
     ).toThrow();
   });
 

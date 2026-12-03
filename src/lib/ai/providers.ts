@@ -219,7 +219,20 @@ export async function resolveChatModel(
     const [first] = await listSelectableModels(models, getProviderOption(providerId)!);
     if (first) return first;
   }
+  // The student has connected an account but none of it works. If that is because the stored credentials can't be
+  // decrypted (a key change gone wrong), say so instead of returning null, which the caller reads as "not connected"
+  // and answers with the demo tutor.
+  const broken = await new PgCredentialStore(userId).undecryptable();
+  if (broken.length > 0) throw new CredentialsUnreadableError(broken);
   return null;
+}
+
+/** The student's stored AI credentials exist but can't be decrypted: a server fault, not a missing connection. */
+export class CredentialsUnreadableError extends Error {
+  constructor(readonly providerIds: string[]) {
+    super(`Stored credentials for ${providerIds.join(", ")} cannot be decrypted`);
+    this.name = "CredentialsUnreadableError";
+  }
 }
 
 /**
