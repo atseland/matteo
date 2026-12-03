@@ -183,8 +183,9 @@ export type FollowUpTurn = { chat: string[]; steps: StepRecord[]; refused: strin
 
 /**
  * The practice flow after a case's answer: the student answers the open gaps right, the tutor closes the task (one
- * short sentence, no steps, no buttons), code offers a task like it, the student presses «Prøv en lignende», code puts
- * the new task on the board (`msToBoard`), and the tutor says a sentence or two about it (no steps, no solving).
+ * short sentence, no steps, no buttons), code offers a task like it (making and checking it then: `msToOffer`), the
+ * student presses «Prøv en lignende», code puts that task on the board (`msToBoard`), and the tutor says a sentence or
+ * two about it (no steps, no solving).
  */
 export type PracticeRecord = {
   /** How many gaps the student answered right; `closed`: the last open gap closed the task. */
@@ -196,7 +197,9 @@ export type PracticeRecord = {
   /** The new task as the board shows it, or why code couldn't make one. */
   task?: string;
   refusal?: string;
-  /** From the press until the new board was ready (code and the CAS, no model). */
+  /** From the closing answer's end until the offer and its tasks were made (code and the CAS, no model). */
+  msToOffer?: number;
+  /** From the press until the new board was ready (the task kept with the offer, committed: no CAS, no model). */
   msToBoard?: number;
   /** The tutor's turn on the new task, and whether its chat gave the gap's answer away (the CAS's leak check). */
   after?: FollowUpTurn & { leaks: boolean };

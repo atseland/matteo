@@ -39,6 +39,13 @@ describe("the board instructions", () => {
     expect(words(boardInstructions())).toBeLessThanOrEqual(1000);
   });
 
+  it("let the tutor close a task only when code found its answer gap right, never on its own reading of a chat answer", () => {
+    const done = BOARD_INSTRUCTIONS.slice(BOARD_INSTRUCTIONS.indexOf("### Ferdig og øving"));
+    expect(done).toContain("«oppgaven er ferdig» etter luka");
+    expect(done).not.toMatch(/riktig svar i chatten\)/);
+    expect(done).toMatch(/ikke ferdig, heller ikke etter svar i chatten/);
+  });
+
   it("have exactly one example for every action of the board language", () => {
     const examples = catalogue(BOARD_INSTRUCTIONS);
     const types = actionSchema.options.map((o) => o.shape.type.value as string);

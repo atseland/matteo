@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { parseStep } from "../../lang";
-import { answerGap } from "../answer";
+import { answerGap, chatGapAnswer } from "../answer";
 import { executeStep } from "../executor";
 import { giacCas } from "../giac";
 import { boardView, emptyBoard, emptySecrets, type BoardSecrets, type BoardState } from "../state";
 import { detectTemplate } from "./detect";
 import type { PracticeHistory } from "./history";
 import { buildPractice, offerFor, practiceOffer, taskClosed, TEMPLATE_IDS } from "./index";
-import { seededRng, type Level, type Rng } from "./templates";
+import type { Level, Rng } from "./templates";
 
 const cas = giacCas();
 const none: PracticeHistory = { tasks: [], verdicts: [] };
@@ -140,6 +140,18 @@ describe("the template of a finished task", () => {
     expect(detectTemplate(equation.board)).toEqual({ template: "eksp-likning", key: "e^(2*x)=5" });
   });
 
+  it("keys a tangent by the point's value, as the templates do (3+0 is 3)", async () => {
+    const tangent = await board({
+      si: "Tangenten.",
+      gjør: [
+        { type: "graf", id: "g", x: [0, 6] },
+        { type: "funksjon", id: "f", uttrykk: "x^2-2*x+1" },
+        { type: "tangent", id: "T", kurve: "f", x: "3+0" },
+      ],
+    });
+    expect(detectTemplate(tangent.board)).toEqual({ template: "tangent", key: "x^2-2*x+1@3" });
+  });
+
   it("is none when nothing fits (vectors): then nothing is offered", async () => {
     const vectors = await board({ si: "Summen.", gjør: [{ type: "graf", id: "g", x: [-1, 5] }, { type: "vektor", id: "u", fra: [0, 0], til: [2, 1] }] });
     expect(detectTemplate(vectors.board)).toBeNull();
@@ -160,65 +172,116 @@ describe("a finished task", () => {
     const middle = await answerGap(step.board, step.secrets, "l", "ln(5)", gapKey(step.board), cas);
     if (!middle.ok) throw new Error(middle.message);
     expect(middle.verdict).toBe("ok");
-    expect(taskClosed(middle.secrets)).toBe(false);
+    expect(taskClosed(middle.secrets, "l")).toBe(false);
     // The tutor's next gap is the answer (svar): answered right, the task is done.
     const next = await executeStep(middle.state, middle.secrets, parseStepOk({ si: "Del på 2.", gjør: [{ type: "luke", id: "m", i: "r", uttrykk: "x=□", fasit: "ln(5)/2", svar: true }] }), cas, { earlier: [], n: 2 });
     if (!next.ok) throw new Error(next.message);
     const last = await answerGap(next.state, next.secrets, "m", "ln(5)/2", gapKey(next.state, "m"), cas);
     if (!last.ok) throw new Error(last.message);
-    expect(taskClosed(last.secrets)).toBe(true);
+    expect(taskClosed(last.secrets, "m")).toBe(true);
   });
 
   it("is not finished while a gap is open, even when the answer's gap is answered", async () => {
     const answered = await e1Answered();
     const more = await executeStep(answered.board, answered.secrets, parseStepOk({ si: "Og en til.", gjør: [{ type: "utregning", id: "s", linjer: ["g(x)=x^3"] }, { type: "luke", id: "n", i: "s", uttrykk: "g'(x)=□", fasit: "3*x^2" }] }), cas, { earlier: [], n: 2 });
     if (!more.ok) throw new Error(more.message);
-    expect(taskClosed(answered.secrets)).toBe(true);
-    expect(taskClosed(more.secrets)).toBe(false);
+    expect(taskClosed(answered.secrets, "l")).toBe(true);
+    expect(taskClosed(more.secrets, "l")).toBe(false);
+  });
+
+  it("is not finished by a step on the way in the next task, while the last task's answer still stands answered", async () => {
+    // E1 is done (its svar gap answered); the tutor goes on with a step on the way in a gap of its own.
+    const answered = await e1Answered();
+    const more = await executeStep(answered.board, answered.secrets, parseStepOk({ si: "Neste.", gjør: [{ type: "utregning", id: "s", linjer: ["e^(2*x)=5"] }, { type: "luke", id: "n", i: "s", uttrykk: "2*x=□", fasit: "ln(5)" }] }), cas, { earlier: [], n: 2 });
+    if (!more.ok) throw new Error(more.message);
+    const step = await answerGap(more.state, more.secrets, "n", "ln(5)", gapKey(more.state, "n"), cas);
+    if (!step.ok) throw new Error(step.message);
+    expect(step.verdict).toBe("ok");
+    // Every gap is answered and a svar gap is among them, but the one just answered was a step on the way.
+    expect(taskClosed(step.secrets, "n")).toBe(false);
+  });
+});
+
+describe("a final answer typed in the chat", () => {
+  /** x = □ as the task's answer, after the step 2x = ln 5. */
+  const finalGap = () =>
+    board({
+      si: "Del på 2.",
+      gjør: [
+        { type: "utregning", id: "r", linjer: ["e^(2*x)=5", { uttrykk: "2*x=ln(5)", fordi: "ln på begge sider" }] },
+        { type: "luke", id: "m", i: "r", uttrykk: "x=□", fasit: "ln(5)/2", svar: true },
+      ],
+    });
+
+  it("goes to the task's open answer gap when it reads as maths: a bare expression or «x = …»", async () => {
+    const { board: state, secrets } = await finalGap();
+    const key = gapKey(state, "m");
+    expect(chatGapAnswer(state, secrets, "ln(5)/2")).toEqual({ gap: "m", answer: "ln(5)/2", key });
+    expect(chatGapAnswer(state, secrets, "x = ln(5)/2.")).toEqual({ gap: "m", answer: "ln(5)/2", key });
+  });
+
+  it("is an ordinary message otherwise: words, another left side, a gap for a step on the way, or a gap in part of a line", async () => {
+    const { board: state, secrets } = await finalGap();
+    expect(chatGapAnswer(state, secrets, "Jeg tror det blir ln 5 delt på 2")).toBeNull();
+    expect(chatGapAnswer(state, secrets, "y = ln(5)/2")).toBeNull();
+    expect(chatGapAnswer(state, secrets, "vet ikke")).toBeNull();
+    const step = await board({ si: "Ta ln.", gjør: [{ type: "utregning", id: "r", linjer: ["e^(2*x)=5"] }, { type: "luke", id: "l", i: "r", uttrykk: "2*x=□", fasit: "ln(5)" }] });
+    expect(chatGapAnswer(step.board, step.secrets, "ln(5)")).toBeNull();
+    // E1's gap is one term of the line: a whole derivative typed in the chat isn't that term.
+    const e = await e1();
+    expect(chatGapAnswer(e.board, e.secrets, "x^2*e^x")).toBeNull();
   });
 });
 
 describe("the offer after a finished task", () => {
   it("offers a task like it, and a harder one only after two right answers in a row, bound to the board's version", async () => {
     const answered = await e1Answered();
-    expect(await practiceOffer(answered, { tasks: [], verdicts: ["feil", "ok"] }, cas)).toMatchObject({
+    expect((await practiceOffer(answered, { tasks: [], verdicts: ["feil", "ok"] }, cas))?.offer).toMatchObject({
       kind: "ovelse",
       template: "produkt-exp",
       level: 1,
       options: ["lignende"],
       version: answered.board.version,
     });
-    expect((await practiceOffer(answered, { tasks: [], verdicts: ["ok", "ok"] }, cas))?.options).toEqual(["lignende", "vanskeligere"]);
+    expect((await practiceOffer(answered, { tasks: [], verdicts: ["ok", "ok"] }, cas))?.offer.options).toEqual(["lignende", "vanskeligere"]);
   });
 
   it("leaves out a choice with no variant left, and offers nothing when none is left", async () => {
     const answered = await e1Answered();
     // A draw that always picks the first option: at level 1 that is x²·eˣ, the task just finished; at level 2 a new one.
-    const first = () => () => 0;
-    expect((await practiceOffer(answered, { tasks: [], verdicts: ["ok", "ok"] }, cas, { rngOf: first }))?.options).toEqual(["vanskeligere"]);
-    expect(await practiceOffer(answered, { tasks: [], verdicts: ["ok"] }, cas, { rngOf: first })).toBeNull();
+    const first: Rng = () => 0;
+    expect((await practiceOffer(answered, { tasks: [], verdicts: ["ok", "ok"] }, cas, { rng: first }))?.offer.options).toEqual(["vanskeligere"]);
+    expect(await practiceOffer(answered, { tasks: [], verdicts: ["ok"] }, cas, { rng: first })).toBeNull();
   });
 
-  it("gives the press the very variant the offer found (its seed)", async () => {
+  it("comes with the variant code made and checked for each choice, which stays on the server", async () => {
     const answered = await e1Answered();
-    const offer = await practiceOffer(answered, none, cas);
-    const seed = offer?.seeds?.lignende;
-    expect(seed).toEqual(expect.any(Number));
-    const a = await buildPractice(answered, offer!, "lignende", none, cas, seededRng(seed!));
-    const b = await buildPractice(answered, offer!, "lignende", none, cas, seededRng(seed!));
-    expect(a.ok && b.ok && a.ui.key === b.ui.key).toBe(true);
+    const made = await practiceOffer(answered, { tasks: [], verdicts: ["ok", "ok"] }, cas);
+    if (!made) throw new Error("no offer");
+    expect(Object.keys(made.variants).sort()).toEqual(["lignende", "vanskeligere"]);
+    expect(made.variants.lignende).toMatchObject({ ui: { kind: "oving", level: 1 }, step: { overskrift: "Ny oppgave" } });
+    expect(made.variants.vanskeligere?.ui.level).toBe(2);
+    // The offer the page gets names the choices only: nothing of the variants, their tasks or their fasit.
+    expect(Object.keys(made.offer).sort()).toEqual(["id", "kind", "level", "options", "template", "version"]);
+  });
+
+  it("is not made once the answer is stopped", async () => {
+    const answered = await e1Answered();
+    const stop = new AbortController();
+    stop.abort();
+    expect(await practiceOffer(answered, none, cas, { signal: stop.signal })).toBeNull();
   });
 
   it("knows a practice task code gave by its text, with its level, and closes it like any task", async () => {
     const made = await buildPractice(await e1(), { template: "kjerne-ln", level: 2 }, "lignende", none, cas);
     if (!made.ok) throw new Error(made.message);
-    expect(taskClosed(made.secrets)).toBe(false);
+    expect(taskClosed(made.secrets, "l")).toBe(false);
     const answered = await answerGap(made.state, made.secrets, "l", made.secrets.gaps.l.fasit!, gapKey(made.state), cas);
     if (!answered.ok) throw new Error(answered.message);
     expect(answered.verdict).toBe("ok");
-    expect(taskClosed(answered.secrets)).toBe(true);
+    expect(taskClosed(answered.secrets, "l")).toBe(true);
     const offer = await practiceOffer({ board: answered.state, secrets: answered.secrets }, { tasks: [made.ui], verdicts: ["ok", "ok"] }, cas);
-    expect(offer).toMatchObject({ template: "kjerne-ln", level: 2, options: ["lignende", "vanskeligere"] });
+    expect(offer?.offer).toMatchObject({ template: "kjerne-ln", level: 2, options: ["lignende", "vanskeligere"] });
   });
 
   it("is taken only by its own id, with a choice it offers, on the board it was made for", () => {

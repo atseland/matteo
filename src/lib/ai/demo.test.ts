@@ -10,7 +10,6 @@ import {
   demoAnswersLeft,
   demoEnabled,
   demoUsedUpForEveryone,
-  giveBackDemoAnswer,
   takeDemoAnswer,
 } from "./demo";
 
@@ -107,21 +106,5 @@ describe.skipIf(!hasDatabase)("demo tutor's daily answers (Postgres)", () => {
     const [total] = await query<{ count: number }>("SELECT count FROM rate_limits WHERE key = 'demo:everyone'");
     expect(total.count).toBe(2);
     await query("DELETE FROM rate_limits WHERE key = $1", [`demo:${alice.id}-guest`]);
-  });
-
-  it("gives an answer back when nothing came of it, to the student and to everyone", async () => {
-    // Bob's own count and everyone's: the guests' shared row is left alone (other test files use it at the same time).
-    await query("DELETE FROM rate_limits WHERE key = $1", [`demo:${bob.id}`]);
-    const taken = await takeDemoAnswer(bob.id);
-    if (!taken.allowed) throw new Error("refused");
-    expect(taken.taken.keys).toEqual([`demo:${bob.id}`, "demo:everyone"]);
-    expect(await demoAnswersLeft(bob.id)).toBe(DEMO_DAILY_LIMIT - 1);
-    await giveBackDemoAnswer(taken.taken);
-    expect(await demoAnswersLeft(bob.id)).toBe(DEMO_DAILY_LIMIT);
-    // Never below nothing, and only the student's own count: Alice's stays as it is.
-    const alices = await demoAnswersLeft(alice.id);
-    await giveBackDemoAnswer({ keys: [`demo:${bob.id}`], day: taken.taken.day });
-    expect(await demoAnswersLeft(bob.id)).toBe(DEMO_DAILY_LIMIT);
-    expect(await demoAnswersLeft(alice.id)).toBe(alices);
   });
 });

@@ -15,21 +15,23 @@ import type { MessageUi, PracticeChoice, PracticeOfferUi, PracticeTaskUi } from 
 export { PRACTICE_LABELS } from "@/lib/ui-types";
 import { detectTemplate } from "./detect";
 import { rightInARow, type PracticeHistory } from "./history";
-import { drawVariant, isTemplateId, MAX_LEVEL, newSeed, randomRng, seededRng, topicOf, type Level, type Rng, type TemplateId } from "./templates";
+import { drawVariant, isTemplateId, MAX_LEVEL, randomRng, topicOf, type Level, type Rng, type TemplateId } from "./templates";
 
 export { practiceHistory, rightInARow, type PracticeHistory } from "./history";
-export { seededRng, TEMPLATE_IDS, type TemplateId } from "./templates";
+export { TEMPLATE_IDS, type TemplateId } from "./templates";
+export { practiceTask, savePracticeTasks, type StoredPracticeTask } from "./store";
 
 /** Right answers in a row before a harder task is offered. */
 export const HARDER_AFTER = 2;
 
 /**
- * Whether the task is done: the gap with its final answer (the tutor's `svar`) is answered, and no gap is open. A gap
- * for a step on the way (2x = □ before x = □) never finishes it.
+ * Whether the answer in gap `gap` finished the task: that gap holds the task's final answer (the tutor's `svar`), it is
+ * answered, and no gap is open. An answer in a gap for a step on the way (2x = □ before x = □) never finishes it, also
+ * when an earlier task's answer still stands answered on the board.
  */
-export function taskClosed(secrets: BoardSecrets): boolean {
-  const gaps = Object.values(secrets.gaps);
-  return gaps.some((g) => g.final && g.answered) && gaps.every((g) => g.answered);
+export function taskClosed(secrets: BoardSecrets, gap: string): boolean {
+  const answered = Object.hasOwn(secrets.gaps, gap) ? secrets.gaps[gap] : undefined;
+  return Boolean(answered?.final && answered.answered) && Object.values(secrets.gaps).every((g) => g.answered);
 }
 
 /** The board's task text (its `oppgave` field), if it has one. */
@@ -49,33 +51,40 @@ function finishedTask(state: BoardState, history: PracticeHistory): { template: 
 
 const clampLevel = (n: number): Level => (n >= 3 ? 3 : n <= 1 ? 1 : 2);
 
+/** An offer, and the task code made and checked for each of its choices (kept on the server: store.ts). */
+export type PracticeOfferMade = { offer: PracticeOfferUi; variants: Partial<Record<PracticeChoice, PracticeTask>> };
+
 /**
  * What code offers after the task on the board was finished: a task like it, and a harder one after two right answers
- * in a row (the history includes the answer just given). Each choice is offered only when code could make a new variant
- * for it on this board (a template's variants run out); the offer keeps that draw's seed, so the press gets the same
- * variant, and the board's version, so it holds only while the board is as it was. Null when nothing is left to offer.
+ * in a row (the history includes the answer just given). Each choice is offered only when code could make and check a
+ * new variant for it on this board (a template's variants run out); that variant is what the press puts on the board,
+ * as it is. The offer holds the board's version, so it is taken only while the board is as it was. Null when nothing is
+ * left to offer, and when `signal` stops it (the answer was stopped).
  */
 export async function practiceOffer(
   stored: { board: BoardState; secrets: BoardSecrets },
   history: PracticeHistory,
   cas: Cas,
-  { rngOf = seededRng, seed = newSeed }: { rngOf?: (seed: number) => Rng; seed?: () => number } = {}
-): Promise<PracticeOfferUi | null> {
+  { rng = randomRng, signal }: { rng?: Rng; signal?: AbortSignal } = {}
+): Promise<PracticeOfferMade | null> {
   const task = finishedTask(stored.board, history);
   if (!task) return null;
   const choices: PracticeChoice[] = ["lignende"];
   if (rightInARow(history.verdicts) >= HARDER_AFTER && task.level < MAX_LEVEL) choices.push("vanskeligere");
   const options: PracticeChoice[] = [];
-  const seeds: Partial<Record<PracticeChoice, number>> = {};
+  const variants: PracticeOfferMade["variants"] = {};
   for (const choice of choices) {
-    const s = seed();
-    const made = await buildPractice(stored, task, choice, history, cas, rngOf(s));
+    if (signal?.aborted) return null;
+    const made = await buildPractice(stored, task, choice, history, cas, rng);
     if (!made.ok) continue;
     options.push(choice);
-    seeds[choice] = s;
+    variants[choice] = made;
   }
-  if (!options.length) return null;
-  return { kind: "ovelse", id: randomUUID(), template: task.template, level: task.level, options, version: stored.board.version, seeds };
+  if (!options.length || signal?.aborted) return null;
+  return {
+    offer: { kind: "ovelse", id: randomUUID(), template: task.template, level: task.level, options, version: stored.board.version },
+    variants,
+  };
 }
 
 /** Whether an offer stored with an answer is one the student can take with this choice, on the board as it is now. */
@@ -83,19 +92,6 @@ export function offerFor(ui: readonly MessageUi[], offerId: string, choice: Prac
   const offer = ui.find((u): u is PracticeOfferUi => u.kind === "ovelse" && u.id === offerId);
   if (!offer || !offer.options.includes(choice) || !isTemplateId(offer.template)) return null;
   return offer.version === boardVersion ? offer : null;
-}
-
-/** The draws for a press: the seed the offer found its variant with, or fresh ones. */
-export const practiceRng = (offer: Pick<PracticeOfferUi, "seeds">, choice: PracticeChoice): Rng => {
-  const seed = offer.seeds?.[choice];
-  return seed === undefined ? randomRng : seededRng(seed);
-};
-
-/** The offer as the student's page gets it: without the seeds (what the press will draw stays on the server). */
-export function offerForPage(offer: PracticeOfferUi): PracticeOfferUi {
-  const { seeds, ...shown } = offer;
-  void seeds;
-  return shown;
 }
 
 export type PracticeRefusal = { ok: false; status: number; message: string };

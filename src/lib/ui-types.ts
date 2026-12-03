@@ -130,8 +130,6 @@ export type PracticeOfferUi = {
   options: PracticeChoice[];
   /** The board's version the offer was made for: once the board has moved on, it no longer holds. */
   version: number;
-  /** Per choice, the seed of the variant code found for it (server only: never sent to the page). */
-  seeds?: Partial<Record<PracticeChoice, number>>;
 };
 
 /**

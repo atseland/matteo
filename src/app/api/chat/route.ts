@@ -3,7 +3,7 @@ import type { ToolCall } from "@earendil-works/pi-ai";
 import { createUIMessageStream, createUIMessageStreamResponse } from "ai";
 import { after } from "next/server";
 import { z } from "zod";
-import { createDemoModels, DEMO_DAILY_LIMIT, demoEnabled, giveBackDemoAnswer, takeDemoAnswer, type DemoTaken } from "@/lib/ai/demo";
+import { createDemoModels, DEMO_DAILY_LIMIT, demoEnabled, takeDemoAnswer } from "@/lib/ai/demo";
 import { friendlyModelError, historyContent, toPiMessages } from "@/lib/ai/messages";
 import { createUserModels, CredentialsUnreadableError, getProviderOption, resolveChatModel } from "@/lib/ai/providers";
 import { runTutorTool, TUTOR_TOOLS, type TurnContext } from "@/lib/ai/tools";
@@ -15,16 +15,16 @@ import { boardV2Enabled, onlyActiveTools, tutorTools } from "@/lib/board/server/
 import { budgetedCas, casBudget, codeStepCas, type CasBudget } from "@/lib/board/server/budget";
 import { giacCas } from "@/lib/board/server/giac";
 import { BoardMovedError, loadBoard, postgresBoardStore, saveBoardStep, type MessageBoardStep } from "@/lib/board/server/store";
-import { answerGap, gapProblem, MAX_GAP_ANSWER, type GapRefusal } from "@/lib/board/server/answer";
+import { answerGap, chatGapAnswer, gapProblem, MAX_GAP_ANSWER, type GapRefusal } from "@/lib/board/server/answer";
 import {
-  buildPractice,
   offerFor,
-  offerForPage,
   PRACTICE_LABELS,
   practiceHistory,
   practiceOffer,
-  practiceRng,
+  practiceTask,
+  savePracticeTasks,
   taskClosed,
+  type StoredPracticeTask,
 } from "@/lib/board/server/practice";
 import { kgMisconceptions } from "@/lib/board/server/candidates";
 import { readPhoto } from "@/lib/board/server/reading";
@@ -242,16 +242,18 @@ function demoUsedUp(guest: boolean, scope: "student" | "guests" | "everyone" | u
 
 /**
  * The offer the student took, if it stands on the conversation's latest answer (only the session user's own) and the
- * board is still the one it was made for: with that board, which the practice task replaces.
+ * board is still the one it was made for: with that board, and the task code made and checked for the choice when it
+ * offered it (committed as it is: nothing is drawn again).
  */
 async function takenOffer(
   userId: string,
   conversationId: string,
   sent: z.infer<typeof practiceSchema>
-): Promise<{ offer: PracticeOfferUi; stored: Awaited<ReturnType<typeof loadBoard>> } | null> {
+): Promise<{ offer: PracticeOfferUi; stored: Awaited<ReturnType<typeof loadBoard>>; task: StoredPracticeTask } | null> {
   const [[latest], stored] = await Promise.all([recentMessages(userId, conversationId, 1), loadBoard(userId, conversationId)]);
   const offer = latest?.role === "assistant" ? offerFor(latest.ui, sent.offer, sent.choice, stored.board.version) : null;
-  return offer ? { offer, stored } : null;
+  const task = offer ? await practiceTask(userId, conversationId, offer.id, sent.choice, stored.board.version) : null;
+  return offer && task ? { offer, stored, task } : null;
 }
 
 /** How long code may look for the variants it offers after a finished task (it runs after the tutor's sentence). */
@@ -317,8 +319,10 @@ export async function POST(request: Request) {
   let practiceSent: z.infer<typeof practiceSchema> | undefined;
   let practiceUi: PracticeTaskUi | undefined;
   // The answer in a gap closed the task: code offers one like it after the tutor's sentence.
-  let closedByAnswer = false;
-  let retryClosed = false;
+  // The gap whose answer finished the task (or, trying an answer again, the one that did before).
+  let closedGap: string | undefined;
+  // A message typed in the chat that code checks as the answer in the task's open answer gap (chatGapAnswer).
+  let typedAnswer = false;
   // A message that follows up on the previous answer (in a gap, approving a reading, pointing at the board v2).
   let followsUp = false;
   const [last] = "retry" in parsed.data ? await recentMessages(user.id, conversationId, 1) : [];
@@ -329,7 +333,7 @@ export async function POST(request: Request) {
     pointer = last.ui.find((u): u is Pointer => u.kind === "pointer");
     followsUp = last.ui.some((u) => u.kind === "luke" || u.kind === "avlesning" || u.kind === "peking" || u.kind === "oving");
     // The answer being tried again followed a right answer that closed the task: the offer comes with it again.
-    retryClosed = last.ui.some((u) => u.kind === "luke" && u.closed === true);
+    closedGap = last.ui.find((u): u is GapAnswerUi => u.kind === "luke" && u.closed === true)?.gap;
   } else {
     const { message } = parsed.data;
     const rawText = message.parts
@@ -424,7 +428,7 @@ export async function POST(request: Request) {
   // is admitted (reserved, and within the demo's quota), while the message is saved, within a budget for the
   // embedding. An answer that follows up on the previous one (in a gap, approving a reading, pointing at the board)
   // builds on that answer's units instead; a photo is read first and searches nothing.
-  const retrievalPlan: RetrievalPlan =
+  let retrievalPlan: RetrievalPlan =
     imageMeta || !boardV2Enabled()
       ? { kind: "skip" }
       : followsUp || gapSent || readingSent || boardPointing || practiceSent
@@ -445,19 +449,11 @@ export async function POST(request: Request) {
   // The answer's deadline counts from here, the same moment the reservation does.
   const reservedAt = performance.now();
   const retrievalOptions = { scope: user.id, signal: retrievalAbort.signal, deadline: reservedAt + answerTimeoutMs() };
-  // The demo answer this request took, until the tutor's turn starts: a request turned away after it was taken (a
-  // practice task code couldn't make, a gap's CAS failing, a board that moved) gives it back with the reservation.
-  let demoTaken: DemoTaken | null = null;
   const release = () => {
     retrievalAbort.abort();
-    const taken = demoTaken;
-    demoTaken = null;
-    return Promise.all([
-      releaseAnswer(user.id, conversationId, requestId).catch((error) =>
-        console.error(`[chat] release failed: ${describeError(error)}`)
-      ),
-      giveBackDemoAnswer(taken).catch((error) => console.error(`[chat] demo give-back failed: ${describeError(error)}`)),
-    ]);
+    return releaseAnswer(user.id, conversationId, requestId).catch((error) =>
+      console.error(`[chat] release failed: ${describeError(error)}`)
+    );
   };
 
   let image: StoredImage | null = null;
@@ -488,9 +484,20 @@ export async function POST(request: Request) {
       }
     }
 
+    // A message typed in the chat that answers the task's open answer gap (x = □) goes the gap's way: code checks it
+    // there, so the board, the closing and the offer are the same, and the tutor never judges a final answer itself.
+    const plain = boardV2Enabled() && !("retry" in parsed.data) && !imageMeta && !pointer && !boardPointing && !gapSent && !readingSent && !practiceSent;
+    const typedBoard = plain && userText ? await loadBoard(user.id, conversationId) : null;
+    const typed = typedBoard ? chatGapAnswer(typedBoard.board, typedBoard.secrets, userText) : null;
+    if (typed) {
+      gapSent = typed;
+      typedAnswer = true;
+      retrievalPlan = { kind: "reuse", unitIds: [] };
+    }
+
     // An answer in a gap is checked cheaply (no CAS) while this answer holds the reservation, and before any of the
     // demo's answers is spent, so a gap that isn't open costs nothing.
-    const gapBoard = gapSent ? await loadBoard(user.id, conversationId) : null;
+    const gapBoard = typed ? typedBoard : gapSent ? await loadBoard(user.id, conversationId) : null;
     if (gapSent && gapBoard) {
       const problem = gapProblem(gapBoard.board, gapBoard.secrets, gapSent.gap, gapSent.answer, gapSent.key);
       if (problem) {
@@ -510,9 +517,9 @@ export async function POST(request: Request) {
       }
     }
 
-    // «Prøv en lignende» takes the offer on the latest answer, by its id, on the board it was made for: checked under
-    // the reservation, before any of the demo's answers is spent (no CAS yet), so an old or repeated press, or one
-    // after the board moved on, costs nothing and clears nothing.
+    // «Prøv en lignende» takes the offer on the latest answer, by its id, on the board it was made for, with the task
+    // code kept for it: checked under the reservation, before any of the demo's answers is spent. Nothing after this
+    // can fail but the database, so the demo's answer is taken only for a press that gets its task and the tutor.
     const practiceTaken = practiceSent ? await takenOffer(user.id, conversationId, practiceSent) : null;
     if (practiceSent && !practiceTaken) {
       await release();
@@ -530,7 +537,6 @@ export async function POST(request: Request) {
         };
         return rateLimited(allowance.retryAfterSeconds, demoUsedUp(guest, allowance.scope), { code: DEMO_USED_UP, demo: used });
       }
-      demoTaken = allowance.taken;
     }
 
     // Admitted: the question's search runs while the message is saved and the answer starts.
@@ -548,9 +554,10 @@ export async function POST(request: Request) {
       }
       stepWrite = { fromVersion: gapBoard.board.version, state: result.state, secrets: result.secrets, step: result.step };
       codeStep = result.step;
-      // The last open gap answered right: the task is done, and code offers one like it after the tutor's sentence.
-      const closed = result.verdict === "ok" && taskClosed(result.secrets);
-      closedByAnswer = closed;
+      // The task's answer gap answered right, none left open: the task is done, and code offers one like it after the
+      // tutor's sentence.
+      const closed = result.verdict === "ok" && taskClosed(result.secrets, gapSent.gap);
+      if (closed) closedGap = gapSent.gap;
       gapUi = {
         kind: "luke",
         gap: gapSent.gap,
@@ -559,7 +566,8 @@ export async function POST(request: Request) {
         verdict: result.verdict,
         ...(closed ? { closed: true } : {}),
       };
-      userText = `Svaret mitt i luka: ${result.answer}`;
+      // Typed in the chat, the message stays as the student wrote it; the result is read with it.
+      if (!typedAnswer) userText = `Svaret mitt i luka: ${result.answer}`;
     }
 
     if (readingSent && readingBoard) {
@@ -586,23 +594,13 @@ export async function POST(request: Request) {
     }
 
     if (practiceSent && practiceTaken) {
-      // A code step before the model, like a gap's answer: a variant of the finished task, its answer computed by the
-      // CAS within this answer's budget, on a fresh board. Written with the student's message, on top of exactly the
-      // offer's
-      // version (checked above); the draws are the offer's own, so the press gets the variant the offer found.
-      const started = performance.now();
-      const { offer, stored } = practiceTaken;
-      const history = await practiceHistory(user.id, conversationId);
-      const cas = codeStepCas(answerBudget, reservedAt + answerTimeoutMs());
-      const result = await buildPractice(stored, offer, practiceSent.choice, history, cas, practiceRng(offer, practiceSent.choice));
-      if (!result.ok) {
-        await release();
-        return jsonError(result.status, result.message);
-      }
-      console.info(`[tavla] ${JSON.stringify({ practice: result.ui.template, level: result.ui.level, ms: Math.round(performance.now() - started) })}`);
-      stepWrite = { fromVersion: stored.board.version, state: result.state, secrets: result.secrets, step: result.step };
-      codeStep = result.step;
-      practiceUi = result.ui;
+      // The task code made and checked when it offered it, committed as it is (no draw, no CAS): written with the
+      // student's message, on top of exactly the version it was made for (checked above, and again by insertMessage).
+      const { stored, task } = practiceTaken;
+      console.info(`[tavla] ${JSON.stringify({ practice: task.ui.template, level: task.ui.level })}`);
+      stepWrite = { fromVersion: stored.board.version, state: task.state, secrets: task.secrets, step: task.step };
+      codeStep = task.step;
+      practiceUi = task.ui;
     }
 
     if (!("retry" in parsed.data)) {
@@ -667,8 +665,6 @@ export async function POST(request: Request) {
     // The question is saved and unanswered ("Send på nytt"); the stream just ends.
     return createUIMessageStreamResponse({ stream: createUIMessageStream<ChatUIMessage>({ execute() {} }) });
   }
-  // The tutor answers now: the demo answer is spent.
-  demoTaken = null;
   let turnDone!: () => void;
   after(new Promise<void>((resolve) => (turnDone = resolve)));
 
@@ -902,18 +898,23 @@ export async function POST(request: Request) {
         if (board) {
           await board.extension.settled();
           // After the tutor's sentence on a finished task: «Prøv en lignende», for the board as the answer left it. A
-          // new open gap in the answer means the task isn't finished, and nothing is offered.
+          // new open gap in the answer means the task isn't finished, and nothing is offered. Code makes and checks
+          // each choice's task now and keeps it on the server; a stop ends the making, and nothing is kept or shown.
           const live = board.state;
-          if ((closedByAnswer || retryClosed) && !failure && !turnControl.signal.aborted && taskClosed(live.secrets)) {
-            const offer = await practiceHistory(user.id, conversationId)
-              .then((history) => practiceOffer(live, history, codeStepCas(casBudget(), performance.now() + OFFER_MS)))
+          const stopped = turnControl.signal;
+          if (closedGap && !failure && !stopped.aborted && taskClosed(live.secrets, closedGap)) {
+            const signal = AbortSignal.any([stopped, AbortSignal.timeout(OFFER_MS)]);
+            const cas = budgetedCas(giacCas({ timeoutMs: OFFER_MS, signal }), casBudget());
+            const made = await practiceHistory(user.id, conversationId)
+              .then((history) => practiceOffer(live, history, cas, { signal: stopped }))
+              .then(async (m) => (m && !stopped.aborted && (await savePracticeTasks(user.id, conversationId, m.offer.id, m.offer.version, m.variants)) ? m : null))
               .catch((error: unknown) => {
                 console.error(`[chat] practice offer failed: ${describeError(error)}`);
                 return null;
               });
-            if (offer) {
-              ui.push(offer);
-              send({ type: "data-ovelse", id: "ovelse", data: offerForPage(offer) });
+            if (made && !stopped.aborted) {
+              ui.push(made.offer);
+              send({ type: "data-ovelse", id: "ovelse", data: made.offer });
             }
           }
           // Times, counts and fixed codes only: the reasons can quote the student's maths.

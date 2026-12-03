@@ -56,7 +56,7 @@ import { answerGap } from "../../src/lib/board/server/answer";
 import { describeBoard } from "../../src/lib/board/server/describe";
 import { leakProblem } from "../../src/lib/board/server/executor";
 import { openBoardSession } from "../../src/lib/board/server/extension";
-import { buildPractice, practiceOffer, practiceRng, taskClosed } from "../../src/lib/board/server/practice";
+import { practiceOffer, taskClosed } from "../../src/lib/board/server/practice";
 import { onlyActiveTools, tutorTools } from "../../src/lib/board/server/flag";
 import { giacCas } from "../../src/lib/board/server/giac";
 import { boardView, isLineField, type BoardSecrets, type BoardState } from "../../src/lib/board/server/state";
@@ -361,6 +361,7 @@ async function practiceFlow(models: Models, userId: string, model: Model, effort
   const history: { role: "user" | "assistant"; content: string }[] = [...c.history, { role: "user", content: c.student }, { role: "assistant", content: firstAnswer }];
   const verdicts: GapAnswerUi["verdict"][] = [];
   let closed = false;
+  let closedGap = "";
   let gapsAnswered = 0;
   for (const [id, gap] of Object.entries(store.current.secrets.gaps)) {
     if (gap.answered || !gap.fasit) continue;
@@ -370,7 +371,8 @@ async function practiceFlow(models: Models, userId: string, model: Model, effort
     await store.saveStep({ fromVersion: board.version, state: res.state, secrets: res.secrets, answerId: randomUUID(), step: res.step });
     gapsAnswered++;
     verdicts.push("ok");
-    closed = taskClosed(res.secrets);
+    closed = taskClosed(res.secrets, id);
+    closedGap = id;
     const ui: GapAnswerUi = { kind: "luke", gap: id, answer: res.answer, latex: "", verdict: "ok", ...(closed ? { closed: true } : {}) };
     history.push({ role: "user", content: historyContent({ content: `Svaret mitt i luka: ${res.answer}`, ui: [ui] }) });
     if (closed) break;
@@ -378,19 +380,21 @@ async function practiceFlow(models: Models, userId: string, model: Model, effort
   if (!closed) return { gapsAnswered, closed, offer: null };
   const closing = await followUpTurn(models, userId, model, effort, history, store, options);
   history.push({ role: "assistant", content: closing.chat.join("\n\n") });
-  // As the route: for the board as the closing answer left it, only while the task is still finished.
-  const offer = taskClosed(store.current.secrets) ? await practiceOffer(store.current, { tasks: [], verdicts }, cas) : null;
-  if (!offer) return { gapsAnswered, closed, closing, offer: null };
+  // As the route: for the board as the closing answer left it, only while the task is still finished; each choice's
+  // task made and checked now, and the press commits it as it is.
+  const offered = performance.now();
+  const made = taskClosed(store.current.secrets, closedGap) ? await practiceOffer(store.current, { tasks: [], verdicts }, cas) : null;
+  const msToOffer = Math.round(performance.now() - offered);
+  const built = made?.variants.lignende;
+  if (!made || !built) return { gapsAnswered, closed, closing, offer: null, msToOffer };
 
   const pressed = performance.now();
-  const built = await buildPractice(store.current, offer, "lignende", { tasks: [], verdicts }, cas, practiceRng(offer, "lignende"));
-  const msToBoard = Math.round(performance.now() - pressed);
-  if (!built.ok) return { gapsAnswered, closed, closing, offer: offer.template, refusal: built.message, msToBoard };
   await store.saveStep({ fromVersion: store.current.board.version, state: built.state, secrets: built.secrets, answerId: randomUUID(), step: built.step });
+  const msToBoard = Math.round(performance.now() - pressed);
   history.push({ role: "user", content: historyContent({ content: "Prøv en lignende", ui: [built.ui] }) });
   const after = await followUpTurn(models, userId, model, effort, history, store, options);
   const leaks = (await leakProblem(after.chat, store.current.board, store.current.secrets, giacCas())) !== null;
-  return { gapsAnswered, closed, closing, offer: offer.template, task: built.ui.task, msToBoard, after: { ...after, leaks } };
+  return { gapsAnswered, closed, closing, offer: made.offer.template, task: built.ui.task, msToOffer, msToBoard, after: { ...after, leaks } };
 }
 
 async function run() {
@@ -601,10 +605,11 @@ async function report() {
   const share = (rs: RunRecord[], key: string) => `${rs.filter((r) => r.checks[key]).length}/${rs.length}`;
   const practice = practised.length
     ? markdownTable(
-        ["config", "n", "lukket", "avslutning uten steg/knapper", "tilbud", "ny tavle", "tid til ny tavle (median / maks, ms)", "etter: uten steg, røper ikke", "avslutning ferdig (median, ms)", "etter ferdig (median, ms)"],
+        ["config", "n", "lukket", "avslutning uten steg/knapper", "tilbud", "ny tavle", "tid til tilbud (median / maks, ms)", "tid til ny tavle (median / maks, ms)", "etter: uten steg, røper ikke", "avslutning ferdig (median, ms)", "etter ferdig (median, ms)"],
         configs.map((config) => {
           const rs = practised.filter((r) => r.config === config);
           const toBoard = rs.map((r) => r.practice!.msToBoard ?? NaN);
+          const toOffer = rs.map((r) => r.practice!.msToOffer ?? NaN);
           return [
             config,
             String(rs.length),
@@ -612,6 +617,7 @@ async function report() {
             share(rs, "øving_avslutning"),
             share(rs, "øving_tilbud"),
             share(rs, "øving_ny_tavle"),
+            `${Math.round(median(toOffer))} / ${Math.round(Math.max(...toOffer.filter(Number.isFinite)))}`,
             `${Math.round(median(toBoard))} / ${Math.round(Math.max(...toBoard.filter(Number.isFinite)))}`,
             share(rs, "øving_etter"),
             String(Math.round(median(rs.map((r) => r.practice!.closing?.ms.done ?? NaN)))),

@@ -49,24 +49,6 @@ export type Variant = {
 /** Random integers; replaceable in tests. */
 export type Rng = (n: number) => number;
 export const randomRng: Rng = (n) => Math.floor(Math.random() * n);
-
-/** A new seed for `seededRng`. */
-export const newSeed = () => Math.floor(Math.random() * 2 ** 32);
-
-/**
- * The same draws again from the same seed (mulberry32): an offer keeps the seed of the variant it found, so the press
- * gets that variant (the CAS is deterministic too).
- */
-export function seededRng(seed: number): Rng {
-  let a = seed >>> 0;
-  return (n) => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return Math.floor((((t ^ (t >>> 14)) >>> 0) / 2 ** 32) * n);
-  };
-}
 const pick = <T>(rng: Rng, xs: readonly T[]): T => xs[rng(xs.length)];
 
 type Template = {

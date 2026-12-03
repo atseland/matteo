@@ -90,9 +90,12 @@ export function detectTemplate(state: BoardState): Detected | null {
   const objects = graphs.flatMap((g) => g.objects.map((o) => o.def));
   if (objects.some((o) => o.type === "hull") || sources.some((s) => s.includes("limit("))) return fnKey ? { template: "grense-hull", key: fnKey } : null;
   if (objects.some((o) => o.type === "tangent") || rules.some((r) => r.includes("f'(a)"))) {
-    // The point: where the tangent touches, else the point on the curve.
-    const at = objects.find((o) => o.type === "tangent") ?? objects.find((o) => o.type === "punkt" && o.på !== undefined);
-    const x = at && "x" in at ? String(at.x) : null;
+    // The point, as code computed it (3+0 is 3): where the tangent touches, else the point on the curve.
+    const views = graphs.flatMap((g) => g.objects.map((o) => o.view));
+    const touch = views.find((v) => v.kind === "tangent");
+    const point = views.find((v) => v.kind === "punkt" && v.on !== undefined);
+    const at = touch?.kind === "tangent" ? touch.through[0] : point?.kind === "punkt" ? point.x : null;
+    const x = at === null || !Number.isFinite(at) ? null : String(Math.round(at * 1e9) / 1e9);
     return fnKey ? { template: "tangent", key: x === null ? fnKey : `${fnKey}@${x}` } : null;
   }
 

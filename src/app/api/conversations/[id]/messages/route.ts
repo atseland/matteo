@@ -1,6 +1,5 @@
 import { boardV2Enabled } from "@/lib/board/server/flag";
 import { stepsOfMessages } from "@/lib/board/server/history";
-import { offerForPage } from "@/lib/board/server/practice";
 import type { LoadedConversation } from "@/lib/chat-types";
 import { requireUser, isUuid, jsonError } from "@/lib/http";
 import { getConversation, listMessages, type StoredMessage } from "@/lib/repo/conversations";
@@ -31,8 +30,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/conversation
     title: conversation.title,
     answering: conversation.answering,
     hasMore,
-    // A practice offer's seeds stay on the server.
-    messages: messages.map((m) => ({ ...m, ui: m.ui.map((u) => (u.kind === "ovelse" ? offerForPage(u) : u)) })),
+    messages,
     ...(boardV2Enabled() ? { board: true, steps: await stepsOfMessages(user.id, id, messages.map((m) => m.id)) } : {}),
   };
   // Polled while the chat is open, so it must never come from a cache.

@@ -86,11 +86,7 @@ export function createDemoModels(): { models: Models; model: Model<Api> } {
 export async function takeDemoAnswer(
   userId: string,
   { guestDailyLimit }: { guestDailyLimit?: number } = {}
-): Promise<
-  | { allowed: true; /** What was counted, to give back if nothing comes of it. */ taken: DemoTaken }
-  | (Extract<RateLimitResult, { allowed: false }> & { scope?: "student" | "guests" | "everyone" })
-> {
-  const day = windowStart(Date.now(), DAY_MS);
+): Promise<RateLimitResult & { scope?: "student" | "guests" | "everyone" }> {
   const own = await checkRateLimit(`demo:${userId}`, guestDailyLimit ?? DEMO_DAILY_LIMIT, DAY_MS);
   if (!own.allowed) return { ...own, scope: "student" };
   // Before everyone's count, so a guest who is refused here uses none of it.
@@ -99,25 +95,7 @@ export async function takeDemoAnswer(
     if (!guests.allowed) return { ...guests, scope: "guests" };
   }
   const all = await checkRateLimit("demo:everyone", DEMO_TOTAL_DAILY_LIMIT, DAY_MS);
-  if (!all.allowed) return { ...all, scope: "everyone" };
-  const keys = [`demo:${userId}`, ...(guestDailyLimit !== undefined ? ["demo:guests"] : []), "demo:everyone"];
-  return { allowed: true, taken: { keys, day } };
-}
-
-/** The counts one demo answer took: the keys, and the day they were counted on. */
-export type DemoTaken = { keys: string[]; day: number };
-
-/**
- * Gives a demo answer back when nothing came of it (code turned the press down before the tutor answered): each count
- * it took, on the day it took it, never below nothing.
- */
-export async function giveBackDemoAnswer(taken: DemoTaken | null): Promise<void> {
-  if (!taken) return;
-  await queryOne(
-    `UPDATE rate_limits SET count = count - 1
-     WHERE key = ANY($1) AND window_start = to_timestamp($2 / 1000.0) AND count > 0`,
-    [taken.keys, taken.day]
-  );
+  return all.allowed ? all : { ...all, scope: "everyone" };
 }
 
 /** Today's count under a demo key; reading it takes nothing. */

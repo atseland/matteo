@@ -133,3 +133,31 @@ export async function answerGap(
   const step: BoardStep = { id: randomUUID(), version: next.version, n: 1, si: "", colours: [], ops: [...ops, { op: "uthev", target: lineId }] };
   return { ok: true, state: next, secrets: nextSecrets, step, verdict, answer, line: lineId };
 }
+
+/**
+ * A message typed in the chat that answers the task's open answer gap: code checks it there, as if it were typed in the
+ * gap (the same board, the same closing), so the tutor never judges a final answer on its own. Only when the one open
+ * gap holds the task's answer (`svar`) for the whole right side of its line (x = □), and the message reads as maths: a
+ * bare expression, or the line's own left side = an expression. Null otherwise: an ordinary message.
+ */
+export function chatGapAnswer(state: BoardState, secrets: BoardSecrets, text: string): { gap: string; answer: string; key: string } | null {
+  const open = Object.entries(secrets.gaps).filter(([, g]) => !g.answered);
+  if (open.length !== 1) return null;
+  const [gapId, gap] = open[0];
+  if (!gap.final || !gap.key) return null;
+  const field = state.fields.find((f) => f.id === gap.field);
+  const source = field && isLineField(field) ? field.lines.find((l) => l.gap === gapId)?.source : undefined;
+  const whole = source?.replace(/\s+/g, "").match(new RegExp(`^(.+)=${GAP}$`));
+  if (!whole) return null;
+  const names = new Set(rolesOf(state).map((r) => r.family));
+  let typed = text.trim().replace(/[.!]+$/, "").trim();
+  const sides = typed.split("=");
+  if (sides.length > 2) return null;
+  if (sides.length === 2) {
+    const left = parseExpr(sides[0].trim(), { names });
+    const own = parseExpr(whole[1], { names });
+    if (!left.ok || !own.ok || toGiac(left.node) !== toGiac(own.node)) return null;
+    typed = sides[1].trim();
+  }
+  return gapProblem(state, secrets, gapId, typed, gap.key) ? null : { gap: gapId, answer: typed, key: gap.key };
+}
