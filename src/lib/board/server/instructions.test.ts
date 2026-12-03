@@ -34,9 +34,16 @@ function workedExample(text: string): ReadItem[] {
 const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
 
 describe("the board instructions", () => {
-  it("are short: about 800–900 words, the catalogue included (the photo flow's section comes on top)", () => {
+  it("are short: under 1000 words, the catalogue and the practice rules included (the photo flow's section comes on top)", () => {
     expect(words(boardInstructions())).toBeGreaterThan(600);
-    expect(words(boardInstructions())).toBeLessThanOrEqual(950);
+    expect(words(boardInstructions())).toBeLessThanOrEqual(1000);
+  });
+
+  it("let the tutor close a task only when code found its answer gap right, never on its own reading of a chat answer", () => {
+    const done = BOARD_INSTRUCTIONS.slice(BOARD_INSTRUCTIONS.indexOf("### Ferdig og øving"));
+    expect(done).toContain("«oppgaven er ferdig» etter luka");
+    expect(done).not.toMatch(/riktig svar i chatten\)/);
+    expect(done).toMatch(/ikke ferdig, heller ikke etter svar i chatten/);
   });
 
   it("have exactly one example for every action of the board language", () => {

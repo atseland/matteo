@@ -26,6 +26,7 @@ import { TavlaCaption } from "@/components/tavla/TavlaCaption";
 import type { PointSelection } from "@/components/canvas/pointing";
 import { TavlaLayout } from "@/components/tavla/TavlaLayout";
 import { awaitsApproval } from "@/components/tavla/useReadingReview";
+import { shownGapKey } from "@/lib/board/gap-input";
 import { boardIsEmpty, fetchBoard, usePlayer } from "@/components/tavla/usePlayer";
 import type { BoardHistory } from "@/lib/board/server/history";
 import { AI_NOT_CONNECTED, ALREADY_SENT, DEMO_USED_UP, type ChatUIMessage, type LoadedConversation } from "@/lib/chat-types";
@@ -36,11 +37,11 @@ import {
   parseChatError,
   toUIMessage,
 } from "@/lib/client/conversations";
-import { followResend, saveHeld, type HeldQuestion } from "@/lib/client/held-question";
+import { clearHeld, followResend, saveHeld, type HeldQuestion } from "@/lib/client/held-question";
 import { createSerial } from "@/lib/client/serial";
 import { useDemoLimit } from "@/lib/client/use-demo-limit";
 import type { StoredMessage } from "@/lib/repo/conversations";
-import { MARKER, type Pointer } from "@/lib/ui-types";
+import { MARKER, PRACTICE_LABELS, type Pointer, type PracticeChoice } from "@/lib/ui-types";
 import type { WaitStatus } from "@/lib/wait-steps";
 
 /** How often an open conversation looks for messages from the student's other device (the phone's photo). */
@@ -82,6 +83,26 @@ const hasProse = (m: ChatUIMessage | undefined) =>
   Boolean(m?.parts.some((p) => p.type === "text" && p.text.replace(MARKER, "").trim()));
 
 /** The server turned the request down (an HTTP error), so the message was not saved. Stream errors come later. */
+/**
+ * The board version a message on its way answers (what the student had seen when they wrote or answered), moved to the
+ * page's mark only when the server has taken the message.
+ */
+function answeredMark(set: (version: number) => void) {
+  let seen: number | null = null;
+  return {
+    sending(version: number) {
+      seen = version;
+    },
+    taken() {
+      if (seen !== null) set(seen);
+      seen = null;
+    },
+    turnedDown() {
+      seen = null;
+    },
+  };
+}
+
 const isRejection = (error: Error) => typeof (error as { statusCode?: unknown }).statusCode === "number";
 
 export default function ChatConversationPage() {
@@ -154,6 +175,11 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
   const guestDays = useGuestDays();
   // A question the demo kept stays stored until the server has taken it (src/lib/client/held-question.ts).
   const [resend] = useState(() => followResend(conversationId));
+  // The board version the student had seen when they last wrote or answered on the board, once the server took it:
+  // buttons up to it are answered (the tutor's next answer may write no step, and they would stand there still). While
+  // a message is on its way it waits in `answerMark`; turned down, the buttons it would have answered are open again.
+  const [answeredAt, setAnsweredAt] = useState(0);
+  const [answerMark] = useState(() => answeredMark(setAnsweredAt));
   const transport = useMemo(
     () =>
       new DefaultChatTransport<ChatUIMessage>({
@@ -161,7 +187,10 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
         // A successful response means the server has saved the message.
         fetch: async (input, init) => {
           const res = await fetch(input, init);
-          if (res.ok) resend.taken();
+          if (res.ok) {
+            resend.taken();
+            answerMark.taken();
+          }
           return res;
         },
         // History lives in the database, so only the newest message is sent. "Send på nytt" sends none: the server
@@ -173,7 +202,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
               : { conversationId, message: wireMessage(messages.at(-1)) },
         }),
       }),
-    [conversationId, resend]
+    [conversationId, resend, answerMark]
   );
 
   const inputRef = useRef<ChatInputHandle>(null);
@@ -188,6 +217,8 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
     gap?: Omit<ReturnedGap, "nonce">;
     /** An answer in a gap on the board v2: turned down, it stays in the gap and the reason is said on the board. */
     canvasGap?: boolean;
+    /** «Prøv en lignende»: kept as the press itself when the demo is used up, never as text to send. */
+    practice?: HeldQuestion["practice"];
   } | null>(null);
   // The board v2 (TAVLE_V2=1, told by the server with the conversation): the player shows its steps in pace.
   const boardV2 = Boolean(initial.board);
@@ -236,6 +267,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
     onError: (err) => {
       const sent = lastSend.current;
       lastSend.current = null;
+      answerMark.turnedDown();
       if (!isRejection(err)) {
         resend.unanswered();
         return;
@@ -247,7 +279,13 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
       if (code === DEMO_USED_UP && demo) {
         // The question isn't lost: it is shown as not sent, and kept for when the demo has answers again.
         const question: HeldQuestion | null = sent
-          ? { text: sent.text, imageId: sent.imageId ?? undefined, pointer: sent.pointer ?? undefined, limit: demo }
+          ? {
+              text: sent.text,
+              imageId: sent.imageId ?? undefined,
+              pointer: sent.pointer ?? undefined,
+              ...(sent.practice ? { practice: sent.practice } : {}),
+              limit: demo,
+            }
           : null;
         let stored = true;
         if (question) {
@@ -287,6 +325,9 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
 
   /** A question that was kept goes back where it was written, with its photo and what it pointed at. */
   const giveBack = useCallback(async (question: HeldQuestion) => {
+    // A kept «Prøv en lignende» comes back as the offer's own button (still on the latest answer), so pressing it again
+    // makes the practice task: its label never goes into the input as a question.
+    if (question.practice) return clearHeld(conversationId);
     resend.givenBack();
     inputRef.current?.restore(question.text);
     if (question.pointer) setPointer(question.pointer);
@@ -302,7 +343,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
     if (there) return attach({ previewUrl: src, imageId: question.imageId, uploading: false });
     attach(null);
     setUploadError("Bildet er ikke lagret lenger. Legg det ved på nytt.");
-  }, [attach, resend, setUploadError]);
+  }, [attach, resend, setUploadError, conversationId]);
   const demoLimit = useDemoLimit(conversationId, giveBack);
   const [aiConnected, setAiConnected] = useState<boolean | null>(null);
 
@@ -487,6 +528,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
       setProgress(null);
       player.hurry();
       setChosen(null);
+      answerMark.sending(player.snap.played);
       setGapNotice(null);
       const parts: ChatUIMessage["parts"] = [];
       if (image?.imageId) parts.push({ type: "data-image", data: image.imageId });
@@ -497,6 +539,9 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
         setBoardPoint(null);
         setPointReset((n) => n + 1);
       } else if (pointer) parts.push({ type: "data-pointer", data: pointer });
+      // The answer gap the student sees: a final answer typed here is checked in it, if it is still the open one.
+      const shownGap = boardV2 && !image?.imageId && !boardPoint && !pointer ? shownGapKey(player.snap.view) : undefined;
+      if (shownGap) parts.push({ type: "data-lukenokkel", data: shownGap });
       parts.push({ type: "text", text });
       lastSend.current = { text, imageId: image?.imageId ?? null, pointer };
       busyRef.current = true;
@@ -505,7 +550,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
       clearImage();
       setPointer(null);
     },
-    [image, pointer, boardPoint, messages.length, sendMessage, clearError, clearImage, resend, demoLimit, player]
+    [image, pointer, boardPoint, boardV2, messages.length, sendMessage, clearError, clearImage, resend, demoLimit, player, answerMark]
   );
 
   /**
@@ -513,18 +558,20 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
    * answer button (sent as the student's answer). The input's draft, photo and pointer are left as they are.
    */
   const sendFromCanvas = useCallback(
-    (parts: ChatUIMessage["parts"], text: string, gap: boolean) => {
+    (parts: ChatUIMessage["parts"], text: string, gap: boolean, practice?: HeldQuestion["practice"]) => {
       clearError();
       setProgress(null);
       setGapNotice(null);
       player.hurry();
-      lastSend.current = { text, imageId: null, pointer: null, board: true, canvasGap: gap };
+      lastSend.current = { text, imageId: null, pointer: null, board: true, canvasGap: gap, ...(practice ? { practice } : {}) };
+      // A pressed answer button stays shown (pressed) until the answer comes; anything else answers the buttons.
+      if (gap) answerMark.sending(player.snap.played);
       resend.sendOther();
       busyRef.current = true;
       void sendMessage({ parts });
       if (messages.length === 0) notifyConversationsChanged();
     },
-    [clearError, player, resend, sendMessage, messages.length]
+    [clearError, player, resend, sendMessage, messages.length, answerMark]
   );
   const handleGapAnswer = useCallback(
     (gap: string, answer: string, key: string) => sendFromCanvas([{ type: "data-luke", data: { gap, answer, key } }], "", true),
@@ -543,6 +590,54 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
       ),
     [sendFromCanvas]
   );
+  // «Prøv en lignende» after a finished task: the offer on the latest answer, until the student takes it or says
+  // «Ferdig» (remembered in this browser, so a reload doesn't offer it again).
+  const offer = useMemo(() => {
+    const latest = messages.at(-1);
+    return latest?.role === "assistant" ? (latest.parts.find((p) => p.type === "data-ovelse")?.data ?? null) : null;
+  }, [messages]);
+  const doneKey = `tavla:ferdig:${conversationId}`;
+  const [practiceDone, setPracticeDone] = useState<string | null>(() => {
+    try {
+      return typeof window === "undefined" ? null : window.localStorage.getItem(doneKey);
+    } catch {
+      return null;
+    }
+  });
+  const handlePractice = useCallback(
+    (choice: PracticeChoice) => {
+      if (!offer) return;
+      const label = PRACTICE_LABELS[choice];
+      answerMark.sending(player.snap.played);
+      const practice = { choice, offer: offer.id };
+      sendFromCanvas([{ type: "data-oving", data: practice }, { type: "text", text: label }], label, false, practice);
+    },
+    [offer, sendFromCanvas, player.snap.played, answerMark]
+  );
+  // The answer buttons on the board are open while nothing has answered them: not after the student wrote or answered
+  // past them, and (after a reload) only when they belong to the latest answer.
+  const valgOpen = useMemo(() => {
+    const valg = player.snap.valg;
+    if (!valg) return false;
+    if (chosen?.version === valg.version) return true;
+    if (valg.version <= answeredAt) return false;
+    const latest = messages.at(-1);
+    if (latest?.role === "user") return false;
+    // The answer the buttons belong to, when it is known among the messages (a live answer's id is the client's).
+    const owner = player.snap.steps.get(valg.version)?.messageId;
+    const at = owner ? messages.findIndex((m) => m.id === owner) : -1;
+    return at < 0 || at === messages.length - 1;
+  }, [player.snap.valg, player.snap.steps, chosen, answeredAt, messages]);
+  const handlePracticeDone = useCallback(() => {
+    if (!offer) return;
+    setPracticeDone(offer.id);
+    try {
+      window.localStorage.setItem(doneKey, offer.id);
+    } catch {
+      // Without storage it is offered again after a reload.
+    }
+  }, [offer, doneKey]);
+
   const handleChoose = useCallback(
     (choice: string, version: number) => {
       setChosen({ version, option: choice });
@@ -715,12 +810,19 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
                 busy={isBusy || serverAnswering || settling}
                 onGapAnswer={closed ? null : handleGapAnswer}
                 onChoose={closed ? null : handleChoose}
+                valgOpen={valgOpen}
                 chosen={chosen}
                 notice={gapNotice}
                 conversationId={conversationId}
                 onPoint={closed ? null : setBoardPoint}
                 pointReset={pointReset}
                 onReadingConfirm={closed ? null : handleReadingConfirm}
+                practice={
+                  // Once the board has shown the answer's last step (nothing waiting, no «Neste»).
+                  offer && offer.id !== practiceDone && !closed && !settling && !player.snap.paused && player.snap.pending.length === 0
+                    ? { options: offer.options, onChoose: handlePractice, onDone: handlePracticeDone }
+                    : null
+                }
               />
             }
           >

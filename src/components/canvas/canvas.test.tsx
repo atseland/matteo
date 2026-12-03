@@ -334,6 +334,18 @@ describe("the gap", () => {
     expect(field()).toHaveValue("x^2*(");
   });
 
+  it("starts empty in a new gap with the same id (a new task): what was typed belongs to the gap it was typed in", () => {
+    const view = example("e1").view;
+    const { rerender } = render(<Canvas view={view} onGapSubmit={vi.fn()} />);
+    fireEvent.change(field(), { target: { value: "x^2*e^x" } });
+    const renewed: BoardView = {
+      ...view,
+      fields: view.fields.map((f) => (f.kind === "elevarbeid" ? { ...f, lines: f.lines.map((l) => (l.gap ? { ...l, gapKey: "ny-luke" } : l)) } : f)),
+    };
+    rerender(<Canvas view={renewed} onGapSubmit={vi.fn()} />);
+    expect(field()).toHaveValue("");
+  });
+
   it("waits while an answer is on its way", () => {
     const send = vi.fn();
     render(<Canvas view={example("e1").view} onGapSubmit={send} gapBusy />);

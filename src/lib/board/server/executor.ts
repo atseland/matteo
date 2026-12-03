@@ -566,7 +566,7 @@ class StepRun {
     // Each gap made is its own instance: an answer names it, so it can never fill a later gap with the same id.
     const key = randomUUID();
     field.lines.push({ source: a.uttrykk, role: field.kind === "elevarbeid" ? "elev" : "steg", check: null, gap: a.id, gapKey: key, dels: [] });
-    this.secrets.gaps[a.id] = { fasit, line: id, field: field.id, key };
+    this.secrets.gaps[a.id] = { fasit, line: id, field: field.id, key, ...(a.svar ? { final: true } : {}) };
     if (a.tekst) this.texts.push(a.tekst);
     this.enter(id, a.inn ?? "avdekk");
     this.effects.push({ op: "fokus", gap: a.id });

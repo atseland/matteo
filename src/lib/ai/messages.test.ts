@@ -96,6 +96,25 @@ describe("historyContent", () => {
   });
 });
 
+describe("the board v2's code steps in the history", () => {
+  it("tells the tutor that a right answer closed the task", () => {
+    const text = historyContent({
+      content: "Svaret mitt i luka: x^2*e^x",
+      ui: [{ kind: "luke", gap: "l", answer: "x^2*e^x", latex: "x^{2}e^{x}", verdict: "ok", closed: true }],
+    });
+    expect(text).toBe("Svaret mitt i luka: x^2*e^x\n\n[Luka l: eleven skrev x^2*e^x; CAS: lik fasit; alle lukene er løst, oppgaven er ferdig]");
+  });
+
+  it("tells the tutor what practice task code put on the board", () => {
+    const block = "[Ny oppgave: koden har tømt tavla og satt opp en lignende oppgave om produktregelen: «Deriver $f(x)=x^{3}e^{x}$.» Eleven svarer i luka l.]";
+    const text = historyContent({
+      content: "Prøv en lignende",
+      ui: [{ kind: "oving", template: "produkt-exp", level: 1, key: "x^3*e^x", task: "Deriver $f(x)=x^{3}e^{x}$.", block }],
+    });
+    expect(text).toBe(`Prøv en lignende\n\n${block}`);
+  });
+});
+
 describe("the board in the history", () => {
   const board: Board = {
     kind: "board",

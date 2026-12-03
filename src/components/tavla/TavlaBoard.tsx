@@ -12,6 +12,10 @@ import { BoardDockContext } from "./dock";
 import { followScroller } from "./reveal";
 import { prefersLessMotion } from "@/lib/client/display";
 import type { Player } from "./usePlayer";
+import { PRACTICE_LABELS, type PracticeChoice } from "@/lib/ui-types";
+
+/** After a finished task: a task like it (or a step harder), made by code, or «Ferdig» to leave it be. */
+export type PracticeControls = { options: readonly PracticeChoice[]; onChoose: (choice: PracticeChoice) => void; onDone: () => void };
 
 const ignore = () => {};
 
@@ -33,6 +37,8 @@ export function TavlaBoard({
   onPoint,
   pointReset,
   onReadingConfirm,
+  practice = null,
+  valgOpen = true,
 }: {
   player: Player;
   /** An answer is being written: gaps and buttons wait. */
@@ -51,6 +57,10 @@ export function TavlaBoard({
   pointReset: number;
   /** The student approves the reading of a photo, as corrected; null when nothing can be sent. */
   onReadingConfirm: ((field: string, reading: string, lines: string[], changed: boolean) => void) | null;
+  /** «Prøv en lignende» after the task was finished; null when it isn't offered (or the board is still playing). */
+  practice?: PracticeControls | null;
+  /** Whether the last step's answer buttons still wait for an answer (false once the student answered past them). */
+  valgOpen?: boolean;
 }) {
   const { snap, stage, next } = player;
   const dock = useContext(BoardDockContext);
@@ -115,7 +125,8 @@ export function TavlaBoard({
     toHeading.current = false;
     (heading.current ?? stage.current)?.focus({ preventScroll: false });
   }, [snap.played, snap.paused, stage]);
-  const controls = (snap.paused || snap.valg || notice) && (
+  const valg = valgOpen ? snap.valg : null;
+  const controls = (snap.paused || valg || notice || practice) && (
 
         <div className="tavla2-styring">
           {notice && (
@@ -123,21 +134,54 @@ export function TavlaBoard({
               {notice}
             </p>
           )}
-          {snap.valg && onChoose && (
+          {valg && onChoose && (
             <div role="group" aria-label="Svarvalg" className="tavla2-valg">
-              {snap.valg.options.map((option) => (
+              {valg.options.map((option) => (
                 <button
                   key={option}
                   type="button"
                   className="tavla2-knapp"
                   aria-pressed={picked === option}
                   disabled={busy || picked !== null}
-                  onClick={() => onChoose(option, snap.valg!.version)}
+                  onClick={() => onChoose(option, valg.version)}
                 >
                   {/* As the tutor writes it: words, and maths in $…$ typeset. */}
                   <BoardSentence text={option} />
                 </button>
               ))}
+            </div>
+          )}
+          {practice && !snap.paused && (
+            <div role="group" aria-label="Øv mer" className="tavla2-valg">
+              {practice.options.map((choice, i) => (
+                <button
+                  key={choice}
+                  type="button"
+                  className={`tavla2-knapp${i === 0 ? " tavla2-neste" : ""}`}
+                  disabled={busy}
+                  onClick={() => practice.onChoose(choice)}
+                >
+                  {PRACTICE_LABELS[choice]}
+                </button>
+              ))}
+              <button
+                type="button"
+                className="tavla2-knapp"
+                disabled={busy}
+                onClick={() => {
+                  practice.onDone();
+                  // The buttons go; the focus goes to what is in sight. On a phone with the board folded away, that is
+                  // «Vis tavla» (hidden by desktop CSS once the page has grown, folded or not); otherwise the board
+                  // (its sub-goal, or the board itself), once a frame has shown it again (pressing here closes an
+                  // open conversation, which hides the board until then).
+                  const layout = stage.current?.closest(".tavla2");
+                  const unfold = layout?.hasAttribute("data-folded") ? layout.querySelector<HTMLElement>(".tavla2-brett") : null;
+                  if (unfold && unfold.checkVisibility?.() !== false) return unfold.focus();
+                  requestAnimationFrame(() => (heading.current ?? stage.current)?.focus({ preventScroll: true }));
+                }}
+              >
+                Ferdig
+              </button>
             </div>
           )}
           {snap.paused && (

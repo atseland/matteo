@@ -80,7 +80,8 @@ export type BoardState = {
 };
 
 export type BoardSecrets = {
-  gaps: Record<string, { fasit: string | null; line: string; field: string; answered?: boolean; key?: string }>;
+  /** `final`: the gap is the task's answer (the tutor's `svar`), so answering it right can finish the task. */
+  gaps: Record<string, { fasit: string | null; line: string; field: string; answered?: boolean; key?: string; final?: boolean }>;
 };
 
 export const emptyBoard = (): BoardState => ({ version: 0, roles: [], fields: [], marks: [], counter: 0 });

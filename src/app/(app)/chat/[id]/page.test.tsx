@@ -190,3 +190,93 @@ describe("the board v2", () => {
     expect(fetched.filter((u) => u.endsWith("/board"))).toHaveLength(1);
   });
 });
+
+describe("practice after a finished task (board v2)", () => {
+  const OFFER = "44444444-4444-4444-8444-444444444444";
+  const answer = {
+    id: "33333333-3333-4333-8333-333333333333",
+    role: "assistant",
+    content: "Produktregelen: deriver én faktor om gangen og legg sammen.",
+    sources: [],
+    image_id: null,
+    model: null,
+    cas_calls: 0,
+    ui: [{ kind: "ovelse", id: OFFER, template: "produkt-exp", level: 1, options: ["lignende"], version: 4 }],
+    created_at: new Date().toISOString(),
+  };
+  const limit = { scope: "student" as const, limit: 40, guest: false };
+
+  /** The conversation with the offer on its latest answer; `usedUp`: the demo has no answers left today. */
+  function serve(chat: () => Promise<Response>, { usedUp = false } = {}) {
+    const sent: string[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === "/api/chat") {
+        sent.push(String(init?.body));
+        return chat();
+      }
+      if (url.includes("/messages")) return Response.json({ messages: [answer], hasMore: false, answering: false, title: "Samtale", board: true, steps: [] });
+      if (url.endsWith("/board")) return Response.json({ version: 4, view: { fields: [], marks: [], legend: [] }, steps: [] });
+      if (url === "/api/demo") return Response.json({ demo: { remaining: usedUp ? 0 : 5, dailyLimit: 40, usedUp } });
+      if (url === "/api/ai") return Response.json({ selected: "demo" });
+      return new Response(null, { status: 404 });
+    });
+    return sent;
+  }
+  const usedUp = async () => Response.json({ error: "Du har brukt dagens svar i demoen.", code: "demo_used_up", demo: limit }, { status: 429 });
+
+  it("keeps the press itself when the demo is used up, not its label as a question to type", async () => {
+    serve(usedUp);
+    render(<ChatConversationPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Prøv en lignende" }));
+    await waitFor(() => expect(readHeld(ID)).toMatchObject({ practice: { choice: "lignende", offer: OFFER } }));
+    // The input is hidden while the demo is used up, and holds nothing of it.
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { hidden: true }).value).toBe("");
+  });
+
+  it("gives a kept press back as the offer's button, which sends the practice again", async () => {
+    saveHeld(ID, { text: "Prøv en lignende", practice: { choice: "lignende", offer: OFFER }, limit });
+    let answered!: (res: Response) => void;
+    const sent = serve(() => new Promise((resolve) => (answered = resolve)));
+    render(<ChatConversationPage />);
+    const button = await screen.findByRole("button", { name: "Prøv en lignende" });
+    await waitFor(() => expect(readHeld(ID)).toBeNull());
+    expect(input().value).toBe("");
+    fireEvent.click(button);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(JSON.parse(sent[0]).message.parts).toContainEqual({ type: "data-oving", data: { choice: "lignende", offer: OFFER } });
+    await act(async () => answered(new Response("", { status: 200, headers: { "content-type": "text/event-stream" } })));
+  });
+
+  it("keeps the keyboard's focus on the board when the student says «Ferdig»", async () => {
+    serve(usedUp);
+    render(<ChatConversationPage />);
+    const done = await screen.findByRole("button", { name: "Ferdig" });
+    done.focus();
+    fireEvent.click(done);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Ferdig" })).toBeNull());
+    await waitFor(() => expect(document.activeElement?.closest(".tavla2-flate")).toBeTruthy());
+  });
+
+  it("shows the answer buttons again when the server turns the student's message down", async () => {
+    const asked = { ...answer, ui: [], content: "Hvilket tall nærmer f(x) seg?" };
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/chat") return Response.json({ error: "Du har sendt mange meldinger. Vent litt." }, { status: 429 });
+      if (url.includes("/messages")) return Response.json({ messages: [asked], hasMore: false, answering: false, title: "Samtale", board: true, steps: [] });
+      if (url.endsWith("/board")) {
+        const step = { version: 3, n: 1, si: "Hvilket tall?", colours: [], valg: ["Et bestemt tall", "Vet ikke"], messageId: asked.id };
+        return Response.json({ version: 3, view: { fields: [], marks: [], legend: [] }, steps: [step], stepId: "s3" });
+      }
+      if (url === "/api/ai") return Response.json({ selected: "demo" });
+      return new Response(null, { status: 404 });
+    });
+    render(<ChatConversationPage />);
+    await screen.findByRole("group", { name: "Svarvalg" });
+    fireEvent.change(input(), { target: { value: "Jeg vet ikke helt" } });
+    fireEvent.click(send());
+    // Turned down: the message is back in the input, and the buttons it would have answered are there again.
+    await waitFor(() => expect(input().value).toBe("Jeg vet ikke helt"));
+    expect(await screen.findByRole("group", { name: "Svarvalg" })).toBeInTheDocument();
+  });
+});

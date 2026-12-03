@@ -12,6 +12,7 @@ import type { Cas } from "../cas";
 import { checkAnswer, checkStep, definitions } from "../check";
 import { boardViewSchema } from "../content";
 import { GAP, parseExpr, toGiac } from "../expr";
+import { gapExpression } from "../gap-input";
 import { applyOps, diffViews, type BoardStep } from "../stream";
 import { addressLine } from "../terms";
 import { holdBackRoles } from "./held";
@@ -38,9 +39,12 @@ export type GapRefusal = { ok: false; reason: "lukket" | "endret" | "uleselig" |
 
 const WORDS: Record<GapVerdict, string> = { ok: "lik fasit", feil: "ikke lik fasit", uavklart: "kunne ikke avgjøre" };
 
-/** The result as the tutor reads it after the student's message. */
-export function describeGapAnswer(gap: string, answer: string, verdict: GapVerdict): string {
-  return `[Luka ${gap}: eleven skrev ${answer}; CAS: ${WORDS[verdict]}]`;
+/**
+ * The result as the tutor reads it after the student's message. `closed`: the answer closed the board's last open
+ * gap, so the task is done (the tutor sums up the rule; code offers a task like it).
+ */
+export function describeGapAnswer(gap: string, answer: string, verdict: GapVerdict, closed = false): string {
+  return `[Luka ${gap}: eleven skrev ${answer}; CAS: ${WORDS[verdict]}${closed ? "; alle lukene er løst, oppgaven er ferdig" : ""}]`;
 }
 
 /**
@@ -129,4 +133,40 @@ export async function answerGap(
   // Its own id, which a pointing names, like every step stored.
   const step: BoardStep = { id: randomUUID(), version: next.version, n: 1, si: "", colours: [], ops: [...ops, { op: "uthev", target: lineId }] };
   return { ok: true, state: next, secrets: nextSecrets, step, verdict, answer, line: lineId };
+}
+
+/**
+ * A message typed in the chat that answers the task's open answer gap: code checks it there, as if it were typed in the
+ * gap (the same board, the same closing), so the tutor never judges a final answer on its own. Only when the one open
+ * gap holds the task's answer (`svar`) for the whole right side of its line (x = □), and the message reads as maths: a
+ * bare expression, or the line's own left side = an expression, read as the gap's input reads it (0,5 and x²). `key` is
+ * the gap the student's page showed (the board may have moved on from the other device): another gap, or none, and it
+ * is an ordinary message. Null otherwise: an ordinary message.
+ */
+export function chatGapAnswer(
+  state: BoardState,
+  secrets: BoardSecrets,
+  text: string,
+  key: string | undefined
+): { gap: string; answer: string; key: string } | null {
+  const open = Object.entries(secrets.gaps).filter(([, g]) => !g.answered);
+  if (open.length !== 1) return null;
+  const [gapId, gap] = open[0];
+  if (!gap.final || !gap.key || gap.key !== key) return null;
+  const field = state.fields.find((f) => f.id === gap.field);
+  const source = field && isLineField(field) ? field.lines.find((l) => l.gap === gapId)?.source : undefined;
+  const whole = source?.replace(/\s+/g, "").match(new RegExp(`^(.+)=${GAP}$`));
+  if (!whole) return null;
+  const names = new Set(rolesOf(state).map((r) => r.family));
+  let typed = text.trim().replace(/[.!]+$/, "").trim();
+  const sides = typed.split("=");
+  if (sides.length > 2) return null;
+  if (sides.length === 2) {
+    const left = parseExpr(gapExpression(sides[0]), { names });
+    const own = parseExpr(whole[1], { names });
+    if (!left.ok || !own.ok || toGiac(left.node) !== toGiac(own.node)) return null;
+    typed = sides[1].trim();
+  }
+  typed = gapExpression(typed);
+  return gapProblem(state, secrets, gapId, typed, gap.key) ? null : { gap: gapId, answer: typed, key: gap.key };
 }

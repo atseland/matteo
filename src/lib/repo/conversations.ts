@@ -1,7 +1,8 @@
+import { writePracticeTasks, type StoredPracticeTask } from "@/lib/board/server/practice/store";
 import { attachAnswerSteps, BoardMovedError, writeBoardStep, type MessageBoardStep } from "@/lib/board/server/store";
 import { query, queryOne, withTransaction } from "@/lib/db";
 import { envInt } from "@/lib/env";
-import type { Board, Figure, MessageUi } from "@/lib/ui-types";
+import type { Board, Figure, MessageUi, PracticeChoice, PracticeOfferUi } from "@/lib/ui-types";
 import { storable, storableText } from "@/lib/validation";
 
 /**
@@ -274,6 +275,12 @@ export async function insertMessage(
      * writes nothing, when the board moved on since the step was built.
      */
     boardStep?: MessageBoardStep;
+    /**
+     * «Prøv en lignende» in this answer (board v2): the offer (in `ui`) and the tasks code made for it, written in the
+     * same transaction only while the answer wasn't stopped and the board is still the version the offer was made for;
+     * otherwise the offer is left out of `ui` and nothing of it is kept. Needs `reservedBy`.
+     */
+    practice?: { offer: PracticeOfferUi; tasks: Partial<Record<PracticeChoice, StoredPracticeTask>> };
   }
 ) {
   // Model and client text can hold NUL or half a character, which Postgres turns away; never let that lose an answer.
@@ -291,22 +298,36 @@ export async function insertMessage(
   const insert = `INSERT INTO messages (conversation_id, role, content, sources, image_id, model, cas_calls, ui)
      SELECT c.id, $3, $4, $5, $6, $7, $8, $9 FROM conversations c WHERE c.id = $1 AND c.user_id = $2
      RETURNING id`;
-  if (message.boardStep && !message.reservedBy) throw new Error("a board step needs the answer's reservation");
+  if ((message.boardStep || message.practice) && !message.reservedBy) throw new Error("a board step needs the answer's reservation");
   if (!message.reservedBy) return (await queryOne<{ id: string }>(insert, params))?.id ?? null;
 
   // With a reservation: lock the conversation row and check the reservation in the same transaction as the insert.
   // A takeover (reserveAnswer's UPDATE) waits for the lock, so a worker that has lost the reservation can't write
   // in between the check and the insert.
   return withTransaction(async (client) => {
-    const held = await client.query(
-      `SELECT 1 FROM conversations
+    const held = await client.query<{ answer_stopped: boolean }>(
+      `SELECT answer_stopped FROM conversations
        WHERE id = $1 AND user_id = $2 AND answer_request_id = $3 AND answer_expires_at > now()
        FOR UPDATE`,
       [message.conversationId, userId, message.reservedBy]
     );
     if (!held.rowCount) return null;
+    const practice = message.practice;
+    let offered = false;
+    if (practice) {
+      const board = await client.query<{ version: number }>(
+        "SELECT version FROM board_states WHERE conversation_id = $1 AND user_id = $2",
+        [message.conversationId, userId]
+      );
+      offered = !held.rows[0].answer_stopped && (board.rows[0]?.version ?? 0) === practice.offer.version;
+      // Stopped, or the board moved on: the answer is saved without the offer.
+      if (!offered) params[8] = JSON.stringify(storable((message.ui ?? []).filter((u) => u !== practice.offer)));
+    }
     const { rows } = await client.query<{ id: string }>(insert, params);
     const id = rows[0]?.id ?? null;
+    if (id && practice && offered) {
+      await writePracticeTasks(client, userId, message.conversationId, practice.offer.id, practice.offer.version, practice.tasks);
+    }
     if (id && message.boardStep) {
       const written = await writeBoardStep(client, userId, message.conversationId, { ...message.boardStep, answerId: message.reservedBy! }, id);
       // Thrown, so the message is rolled back with it.

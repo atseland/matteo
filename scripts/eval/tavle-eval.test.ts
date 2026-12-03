@@ -10,6 +10,7 @@ import {
   decideChecks,
   latestRuns,
   parseCases,
+  practiceChecks,
   reportRows,
   stepsOf,
   transcript,
@@ -30,9 +31,10 @@ const one = `  - id: e1
 `;
 
 describe("the board eval's cases", () => {
-  it("reads the repository's cases: E1–E8 and a control without the board", () => {
+  it("reads the repository's cases: E1–E8, a control without the board, and E1 with practice after it", () => {
     const cases = parseCases(readFileSync(path.join(import.meta.dirname, "../../evals/tutor-tavle.yaml"), "utf8"));
-    expect(cases.map((c) => c.eksempel)).toEqual(["E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8", "kontroll"]);
+    expect(cases.map((c) => c.eksempel)).toEqual(["E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8", "kontroll", "E1 + øving"]);
+    expect(cases.filter((c) => c.øving).map((c) => c.id)).toEqual(["e1-lignende"]);
     expect(cases.find((c) => c.id === "e0-takk")).toMatchObject({ faglig: false, forventer: { tavle: false } });
     // E3: a graph with the hole, or a table, as the rubric says; E2: the gap asks for indre' or the whole f'(x).
     expect(cases.find((c) => c.id === "e3-grenseverdi")?.forventer).toMatchObject({ handlinger: ["hull", "tabell"] });
@@ -134,6 +136,19 @@ describe("what code decides about an answer", () => {
     const none = record({ steps: [] });
     expect(await decideChecks(chatOnly, none, async () => false)).toEqual({ tavle: true });
     expect(await decideChecks(chatOnly, record(), async () => false)).toEqual({ tavle: false });
+  });
+});
+
+describe("the practice flow's checks", () => {
+  const quiet = { chat: ["Produktregelen: deriver én faktor om gangen og legg sammen."], steps: [], refused: [], ms: { done: 900 } };
+  it("pass when the task closed quietly, code offered and built a new task, and the tutor didn't solve it", () => {
+    const checks = practiceChecks({ gapsAnswered: 1, closed: true, closing: quiet, offer: "produkt-exp", task: "Deriver …", msToBoard: 40, after: { ...quiet, leaks: false } });
+    expect(Object.values(checks).every(Boolean)).toBe(true);
+  });
+  it("fail when the closing asks again with buttons, or the tutor gives the new task's answer away", () => {
+    const asks = { ...quiet, steps: [{ si: "Hvilken linje?", gjør: [], valg: ["Ja", "Nei"], accepted: true, ops: 0 }] };
+    const checks = practiceChecks({ gapsAnswered: 1, closed: true, closing: asks, offer: "produkt-exp", task: "Deriver …", msToBoard: 40, after: { ...quiet, leaks: true } });
+    expect(checks).toMatchObject({ øving_avslutning: false, øving_etter: false, øving_ny_tavle: true });
   });
 });
 
