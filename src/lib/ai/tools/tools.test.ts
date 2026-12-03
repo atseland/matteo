@@ -7,6 +7,7 @@ import { query } from "@/lib/db";
 import { hasDatabase } from "@/test/db";
 import type { Figure, Highlight, Video } from "@/lib/ui-types";
 import { branchPoints, buildFigure, parseValue, segments, viewRange } from "./graph";
+import { MAX_CAS_CALLS } from "../cas-tool";
 import { runTutorTurn } from "../tutor-turn";
 import { readArguments, runTutorTool, TUTOR_TOOLS, type TurnContext } from "./index";
 
@@ -25,6 +26,7 @@ function context(over: Partial<TurnContext> = {}) {
     place: (item) => placed.push(item),
     highlight: (h) => highlights.push(h),
     drawn: 0,
+    graphCasCalls: 0,
     ...over,
   };
   return { ctx, placed, highlights };
@@ -131,6 +133,50 @@ describe.skipIf(!existsSync(giacPath()))("buildFigure (real Giac)", () => {
     if (typeof figure === "string") throw new Error(figure);
     expect(figure.curves[0].segments).toHaveLength(2);
   });
+
+  it("counts its CAS calls in the answer's budget, and stops when the budget is spent", async () => {
+    let taken = 0;
+    const figure = await buildFigure(
+      "g1",
+      { functions: [{ expression: "x^2" }, { expression: "x" }], x: [-2, 2], points: [{ label: "P", x: 1 }] },
+      { take: () => (taken++, true) }
+    );
+    expect(typeof figure).toBe("object");
+    // One call per curve, and one for the point's value.
+    expect(taken).toBe(3);
+
+    const spent = await buildFigure("g1", { functions: [{ expression: "x^2" }], x: [-2, 2] }, { take: () => false });
+    expect(spent).toMatch(/CAS-budsjettet/);
+  });
+
+  it("shares the budget with the cas tool through the turn", async () => {
+    const { ctx } = context();
+    // 19 of 20 calls are spent by the model: the graph may take one and no more.
+    const result = await runTutorTool(
+      call("vis_graf", { funksjoner: [{ uttrykk: "x^2" }, { uttrykk: "x" }], x_min: -2, x_max: 2 }),
+      ctx,
+      MAX_CAS_CALLS - 1
+    );
+    expect(result.isError).toBe(true);
+    expect(text(result)).toMatch(/CAS-budsjettet/);
+    expect(ctx.graphCasCalls).toBe(1);
+    // The model's own cas call now sees the graph's call as spent too.
+    const cas = await runTutorTool(call("cas", { expression: "1+1" }), ctx, MAX_CAS_CALLS - 1);
+    expect(cas.isError).toBe(true);
+    expect(text(cas)).toMatch(/limit/);
+  });
+
+  it("turns a graph away when the CAS queue is full", async () => {
+    process.env.CAS_MAX_QUEUE = "1";
+    try {
+      const busy = casEval("x:=0;while(true){x:=x+1;}", 800);
+      const result = await buildFigure("g1", { functions: [{ expression: "x^2" }], x: [-2, 2] });
+      expect(result).toMatch(/busy/);
+      await busy;
+    } finally {
+      delete process.env.CAS_MAX_QUEUE;
+    }
+  }, 30_000);
 
   it("tells the model when an expression can't be drawn or a point isn't defined", async () => {
     expect(await buildFigure("g1", { functions: [{ expression: "x:=2" }], x: [0, 1] })).toMatch(/kan ikke tegnes/);

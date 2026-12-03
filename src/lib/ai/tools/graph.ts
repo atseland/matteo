@@ -6,7 +6,22 @@ import { casEval } from "@/lib/cas/giac";
 import type { Figure } from "@/lib/ui-types";
 
 const SAMPLES = 240;
+/** Deadline for one CAS call from a graph, the wait in the CAS queue included. */
 const TIMEOUT_MS = 6_000;
+
+/**
+ * The answer's CAS budget, which graph calculations share with the `cas` tool (see MAX_CAS_CALLS): `take` counts one
+ * call and says whether there was room for it.
+ */
+export type CasBudget = { take: () => boolean };
+
+class BudgetSpent extends Error {}
+
+/** One CAS call for a graph, counted in the answer's budget. */
+async function cas(expression: string, budget?: CasBudget) {
+  if (budget && !budget.take()) throw new BudgetSpent();
+  return casEval(expression, TIMEOUT_MS);
+}
 
 /** An expression in x: Giac syntax, no assignments or statements, short. Comparisons are for piecewise functions. */
 export const EXPRESSION = /^[0-9a-zA-Z+\-*/^().,_ <>=]{1,200}$/;
@@ -29,10 +44,10 @@ export function parseValue(token: string): number | null {
 }
 
 /** The function's values at evenly spaced x from `from` to `to`, or an error message for the model. */
-export async function sample(expression: string, from: number, to: number, n = SAMPLES): Promise<(number | null)[] | string> {
+export async function sample(expression: string, from: number, to: number, n = SAMPLES, budget?: CasBudget): Promise<(number | null)[] | string> {
   if (!EXPRESSION.test(expression) || /:=|;/.test(expression)) return `«${expression}» kan ikke tegnes: skriv ett uttrykk i x.`;
   const step = (to - from) / n;
-  const result = await casEval(`evalf(seq(subst(${expression},x=${from}+k*${step}),k,0,${n}),10)`, TIMEOUT_MS);
+  const result = await cas(`evalf(seq(subst(${expression},x=${from}+k*${step}),k,0,${n}),10)`, budget);
   if (!result.ok) return `CAS kunne ikke regne ut «${expression}»: ${result.message}`;
   const list = result.output.trim().replace(/^\[|\]$/g, "");
   const values = list.split(",").map(parseValue);
@@ -41,8 +56,8 @@ export async function sample(expression: string, from: number, to: number, n = S
 }
 
 /** The value of `expression` at x, or null. */
-export async function valueAt(expression: string, x: number): Promise<number | null> {
-  const result = await casEval(`evalf(subst(${expression},x=${x}),10)`, TIMEOUT_MS);
+export async function valueAt(expression: string, x: number, budget?: CasBudget): Promise<number | null> {
+  const result = await cas(`evalf(subst(${expression},x=${x}),10)`, budget);
   return result.ok ? parseValue(result.output) : null;
 }
 
@@ -103,14 +118,25 @@ export type GraphRequest = {
 };
 
 /** Build the figure, or an error message for the model. */
-export async function buildFigure(id: string, req: GraphRequest): Promise<Figure | string> {
+export async function buildFigure(id: string, req: GraphRequest, budget?: CasBudget): Promise<Figure | string> {
+  try {
+    return await drawFigure(id, req, budget);
+  } catch (error) {
+    if (error instanceof BudgetSpent) {
+      return "Du har brukt opp CAS-budsjettet for dette svaret (grafene og cas-kallene teller sammen). Svar uten flere grafer.";
+    }
+    throw error;
+  }
+}
+
+async function drawFigure(id: string, req: GraphRequest, budget?: CasBudget): Promise<Figure | string> {
   const [from, to] = req.x;
   if (!(to > from) || to - from > 1e6) return "x-intervallet må ha x_min < x_max.";
   const xs = Array.from({ length: SAMPLES + 1 }, (_, k) => from + (k * (to - from)) / SAMPLES);
   const labels = req.functions.map((f, i) => f.label || ["f", "g", "h", "p"][i] || `f${i + 1}`);
   const sampled: (number | null)[][] = [];
   for (const f of req.functions) {
-    const values = await sample(f.expression, from, to);
+    const values = await sample(f.expression, from, to, SAMPLES, budget);
     if (typeof values === "string") return values;
     sampled.push(values);
   }
@@ -120,7 +146,7 @@ export async function buildFigure(id: string, req: GraphRequest): Promise<Figure
     let y = p.y;
     if (y === undefined && p.open) {
       // A hole: the function isn't defined there, so the point is where the curve is heading (its limit).
-      const result = await casEval(`evalf(limit(${req.functions[p.on ? labels.indexOf(p.on) : 0]?.expression},x,${p.x}),10)`, TIMEOUT_MS);
+      const result = await cas(`evalf(limit(${req.functions[p.on ? labels.indexOf(p.on) : 0]?.expression},x,${p.x}),10)`, budget);
       const v = result.ok ? parseValue(result.output) : null;
       if (v === null) return `Fant ikke grenseverdien i x = ${p.x} for hullet «${p.label}». Oppgi y.`;
       y = v;
@@ -129,7 +155,7 @@ export async function buildFigure(id: string, req: GraphRequest): Promise<Figure
       const index = p.on ? labels.indexOf(p.on) : 0;
       const fn = req.functions[index];
       if (!fn) return `Punktet «${p.label}» sier at det ligger på «${p.on}», men det finnes ingen slik funksjon.`;
-      const v = await valueAt(fn.expression, p.x);
+      const v = await valueAt(fn.expression, p.x, budget);
       if (v === null) return `«${labels[index]}» er ikke definert i x = ${p.x}, så punktet «${p.label}» kan ikke tegnes der.`;
       y = v;
     }

@@ -15,8 +15,11 @@ const TOOL_TIMEOUT_MS = 8_000;
 /** Longer results are cut: a huge number or expression costs tokens and tells the model nothing. */
 export const MAX_RESULT_CHARS = 2_000;
 
-/** At most this many CAS calls per answer; later calls get an error telling the model to answer. */
-export const MAX_CAS_CALLS = 12;
+/**
+ * At most this many CAS calls per answer; later calls get an error telling the model to answer. The graphs the tutor
+ * draws (vis_graf) spend from the same budget: a graph takes one call per curve and one per point it has to compute.
+ */
+export const MAX_CAS_CALLS = 20;
 
 export const CAS_TOOL: Tool = {
   name: CAS_TOOL_NAME,
@@ -107,6 +110,8 @@ export async function runCasTool(call: ToolCall, callsSoFar: number): Promise<To
   const hint =
     result.error === "timeout"
       ? " Try a simpler expression, fsolve for numeric solutions, or reason without the CAS."
+      : result.error === "busy"
+      ? " Many students are using the CAS right now. Reason without it, or try one simple call again."
       : /Unidirectional limits are distinct/.test(result.message)
         ? " The two-sided limit does not exist because the one-sided limits differ."
         : result.error === "unavailable"

@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { Worker } from "node:worker_threads";
+import { envInt } from "@/lib/env";
 
 /**
  * Giac CAS on the server, for agents and the tutor to check mathematics instead of computing by hand.
@@ -29,8 +30,16 @@ export type CasResult =
  * - `crash`: the instance failed; it was replaced.
  * - `unavailable`: Giac is not installed (run `scripts/fetch-giac.sh`) or could not start.
  * - `input`: the expression is empty or too long.
+ * - `busy`: the queue of waiting calculations is full (`CAS_MAX_QUEUE`); the call was turned away at once.
  */
-export type CasError = "giac" | "timeout" | "crash" | "unavailable" | "input";
+export type CasError = "giac" | "timeout" | "crash" | "unavailable" | "input" | "busy";
+
+/** How many calculations may be queued or running at once; further calls are turned away at once. */
+export function maxQueue(): number {
+  return envInt("CAS_MAX_QUEUE", 8, { min: 1 });
+}
+
+type Failure = { ok: false; error: CasError; message: string; ms: number };
 
 export const MAX_EXPRESSION_LENGTH = 4000;
 export const DEFAULT_TIMEOUT_MS = 10_000;
@@ -112,22 +121,67 @@ class GiacEngine {
   private ready: Promise<void> | null = null;
   private nextId = 1;
   private tail: Promise<unknown> = Promise.resolve();
+  /** Calls queued or running. */
+  private jobs = 0;
   private pending = new Map<number, (msg: WorkerMessage) => void>();
 
-  /** Runs one expression. Calls are queued, so they never overlap. */
+  /** Runs one expression. Calls are queued, so they never overlap; `timeoutMs` covers the time in the queue too. */
   evaluate(expr: string, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<CasResult> {
-    return this.enqueue(() => this.run(expr, timeoutMs));
+    return this.enqueue(timeoutMs, (remainingMs) => this.run(expr, remainingMs));
   }
 
   /** Runs several statements in one session (see SessionResult). Queued like `evaluate`. */
   session(statements: string[], timeoutMs = DEFAULT_TIMEOUT_MS): Promise<SessionResult> {
-    return this.enqueue(() => this.runSession(statements, timeoutMs));
+    return this.enqueue(timeoutMs, (remainingMs) => this.runSession(statements, remainingMs));
   }
 
-  private enqueue<T>(job: () => Promise<T>): Promise<T> {
-    const run = this.tail.then(job);
-    this.tail = run.catch(() => undefined);
-    return run;
+  /**
+   * One call at a time. The queue is bounded: when `maxQueue()` calls are queued or running, a new one is turned
+   * away at once. The deadline starts when the call is made, so a call that waits too long gives up in the queue
+   * without ever running, and the job gets what is left of the deadline.
+   */
+  private enqueue<T>(timeoutMs: number, job: (remainingMs: number) => Promise<T>): Promise<T | Failure> {
+    if (this.jobs >= maxQueue()) {
+      return Promise.resolve<Failure>({
+        ok: false,
+        error: "busy",
+        message: "The CAS is busy: too many calculations are waiting. Try again in a moment.",
+        ms: 0,
+      });
+    }
+    this.jobs++;
+    const deadline = performance.now() + timeoutMs;
+    return new Promise<T | Failure>((resolve, reject) => {
+      let state: "waiting" | "running" | "done" = "waiting";
+      const leave = () => {
+        if (state === "done") return;
+        state = "done";
+        this.jobs--;
+      };
+      const timer = setTimeout(() => {
+        if (state !== "waiting") return;
+        leave();
+        resolve({
+          ok: false,
+          error: "timeout",
+          message: `No turn within ${timeoutMs} ms: other calculations were ahead in the queue. Nothing was run.`,
+          ms: Math.round(timeoutMs),
+        });
+      }, timeoutMs);
+      const run = this.tail.then(async () => {
+        if (state !== "waiting") return; // gave up while waiting
+        state = "running";
+        clearTimeout(timer);
+        try {
+          resolve(await job(Math.max(1, deadline - performance.now())));
+        } catch (error) {
+          reject(error);
+        } finally {
+          leave();
+        }
+      });
+      this.tail = run.catch(() => undefined);
+    });
   }
 
   /** Stop the worker (tests and scripts call this so the process can exit). */

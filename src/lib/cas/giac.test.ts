@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { casEval, getGiac, giacPath, unbalanced } from "./giac";
 
 describe("unbalanced", () => {
@@ -39,6 +39,47 @@ describe.skipIf(!existsSync(giacPath()))("Giac", () => {
     await casEval("a:=5");
     expect(await casEval("a+1")).toMatchObject({ ok: true, output: "a+1" });
   }, 60_000);
+
+  describe("the queue", () => {
+    const LOOP = "x:=0;while(true){x:=x+1;}";
+    afterEach(() => {
+      delete process.env.CAS_MAX_QUEUE;
+    });
+
+    it("turns a call away at once when the queue is full, and serves the waiting ones", async () => {
+      process.env.CAS_MAX_QUEUE = "2";
+      const running = casEval(LOOP, 1500);
+      const waiting = casEval("1+1", 30_000);
+      const started = performance.now();
+      expect(await casEval("2+2")).toMatchObject({ ok: false, error: "busy" });
+      expect(performance.now() - started).toBeLessThan(500);
+      expect(await running).toMatchObject({ ok: false, error: "timeout" });
+      expect(await waiting).toMatchObject({ ok: true, output: "2" });
+      // The places are free again.
+      expect(await casEval("3+3")).toMatchObject({ ok: true, output: "6" });
+    }, 60_000);
+
+    it("counts the time in the queue against the deadline, and does not run a call that waited too long", async () => {
+      const running = casEval(LOOP, 2500);
+      const started = performance.now();
+      // Would take no time to run, but the loop in front holds the CAS for 2.5 s.
+      const impatient = await casEval("1+1", 400);
+      expect(impatient).toMatchObject({ ok: false, error: "timeout" });
+      expect(impatient.ok ? "" : impatient.message).toMatch(/queue.*Nothing was run/);
+      expect(performance.now() - started).toBeLessThan(2000);
+      expect(await running).toMatchObject({ ok: false, error: "timeout" });
+      expect(await casEval("4+4")).toMatchObject({ ok: true, output: "8" });
+    }, 60_000);
+
+    it("gives a call that waited only what is left of its deadline to run", async () => {
+      const running = casEval(LOOP, 1000);
+      // Waits about a second, then has the rest of its 2.5 s (less the restart of Giac) for a loop of its own.
+      const second = await casEval(LOOP, 2500);
+      expect(second).toMatchObject({ ok: false, error: "timeout" });
+      expect(second.ms).toBeLessThan(3500);
+      await running;
+    }, 60_000);
+  });
 
   it("stops a computation that runs too long and recovers", async () => {
     const slow = await casEval("x:=0;while(true){x:=x+1;}", 1500);
