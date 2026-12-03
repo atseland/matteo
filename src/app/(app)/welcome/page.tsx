@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { Wordmark } from "@/components/brand/Logo";
 import { DEMO_DAILY_LIMIT, demoEnabled } from "@/lib/ai/demo";
 import { getUser } from "@/lib/http";
-import { getTutorName } from "@/lib/repo/settings";
+import { getTutorName, isWelcomed } from "@/lib/repo/settings";
 import { finishWelcome } from "./actions";
 import { WelcomeTutorName } from "./WelcomeTutorName";
 
@@ -18,6 +18,7 @@ const linkButton =
 export default async function WelcomePage() {
   const user = await getUser();
   if (!user) redirect("/login");
+  if (await isWelcomed(user.id)) redirect("/chat");
   const demo = demoEnabled();
   const tutorName = await getTutorName(user.id);
   // The name from the signup form; older accounts have the start of the e-mail address there instead.
