@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Figure } from "@/lib/ui-types";
-import { describePoint, curveName, describeGraph, fmtNumber, fmtValue, prettyExpression, sharedHoleCurve, tableXs, valueTable } from "./graph-data";
+import { curveEquation, curveName, describeGraph, describePoint, fmtNumber, fmtValue, prettyExpression, sharedHoleCurve, tableXs, valueTable } from "./graph-data";
 
 /** (x² − 4)/(x − 2): the line x + 2 with a hole in (2, 4), sampled as the server samples it. */
 const samples = (from: number, to: number) =>
@@ -120,10 +120,27 @@ describe("the table of values", () => {
 describe("the description", () => {
   it("says what the graph shows: the curve, its shape, the hole and the points", () => {
     expect(describeGraph(computed)).toEqual([
-      "Grafen viser f(x) = (x² − 4)/(x − 2), for x fra −2 til 5. y-aksen går fra 0 til 7.",
+      // The equation is left to the component that writes the legend's.
+      ["Grafen viser ", { label: "f", expression: "(x^2-4)/(x-2)" }, ", for x fra −2 til 5. y-aksen går fra 0 til 7."],
       "Kurven f stiger hele veien.",
       "Hull ved x = 2: en åpen sirkel der funksjonen ikke er definert.",
       "Markerte punkter: A (1, 3) og B (3, 5).",
+    ]);
+  });
+
+  it("names the curves as equations, or says it can't write one", () => {
+    expect(curveEquation("f", "x^2")).toBe("f(x) = x^{2}");
+    expect(curveEquation("ln(x)", "ln(x)")).toBe("\\ln(x) = \\ln(x)");
+    expect(curveEquation("f", "x^2 +")).toBeNull();
+    const curves = ["x", "x^2x", "x+1"].map((expression, i) => ({ label: "fgh"[i], expression, segments: [] }));
+    expect(describeGraph({ ...hole, curves })[0]).toEqual([
+      "Grafen viser ",
+      { label: "f", expression: "x" },
+      ", ",
+      { label: "g", expression: "x^2x" },
+      " og ",
+      { label: "h", expression: "x+1" },
+      expect.stringMatching(/^, for x fra/),
     ]);
   });
 
@@ -193,7 +210,7 @@ describe("holes and their curves", () => {
     const both: Figure = { ...two, points: [two.points[0], { label: "hull", x: 2, y: 4.1, open: true, on: "g" }] };
     expect([0, 1].map((i) => sharedHoleCurve(both, i))).toEqual(["f", "g"]);
     expect(sharedHoleCurve(two, 0)).toBeUndefined();
-    expect(describeGraph(both).filter((s) => s.startsWith("Hull")).map((s) => s.split(":")[0])).toEqual([
+    expect(describeGraph(both).filter((s): s is string => typeof s === "string" && s.startsWith("Hull")).map((s) => s.split(":")[0])).toEqual([
       "Hull på kurven f ved x = 2",
       "Hull på kurven g ved x = 2",
     ]);

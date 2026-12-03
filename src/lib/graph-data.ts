@@ -4,6 +4,7 @@
  * compute when the graph is made (src/lib/ai/tools/graph.ts). Graphs saved without such a table get one read off the
  * sampled curve instead, marked as approximate.
  */
+import { casToLatex } from "@/lib/math/cas-latex";
 import { ticks } from "@/lib/plot";
 import type { Figure } from "@/lib/ui-types";
 
@@ -39,6 +40,13 @@ export function prettyExpression(expression: string): string {
 
 /** «f(x)», or the name alone when the tutor named the curve with its variable already («ln(x)»). */
 export const curveName = (label: string) => (label.includes("(") ? label : `${label}(x)`);
+
+/** «f(x) = …» for a curve as LaTeX, or null when its name or expression isn't one casToLatex understands. */
+export function curveEquation(label: string, expression: string): string | null {
+  const name = casToLatex(curveName(label));
+  const body = casToLatex(expression);
+  return name && body ? `${name} = ${body}` : null;
+}
 
 type Shape = Pick<Figure, "x" | "points" | "lines">;
 
@@ -263,15 +271,24 @@ function shapeSentence(figure: Figure, name: string, segments: [number, number][
   return `${name} ${list(stretches.map((r) => `${verb(r.direction)} fra ${at(r.from)} til ${at(r.to)}`))}.`;
 }
 
+/** A piece of a sentence about a graph: text, or a curve to be written as its equation, as in the legend. */
+export type DescriptionPart = string | { label: string; expression: string };
+export type Sentence = string | DescriptionPart[];
+
 /** The graph in words, one sentence or short group of sentences per item. */
-export function describeGraph(figure: Figure): string[] {
-  const names = figure.curves.map((c) => `${curveName(c.label)} = ${prettyExpression(c.expression)}`);
-  const many = figure.curves.length > 1;
-  const out = [
-    `Grafen viser ${many ? list(names) : (names[0] ?? "ingen funksjon")}, for x fra ${fmtNumber(figure.x[0])} til ${fmtNumber(figure.x[1])}. ` +
-      // The y-range is usually chosen from the curve, with odd ends nobody needs to hear exactly.
-      `y-aksen går fra ${about(figure.y[0])} til ${about(figure.y[1])}.`,
+export function describeGraph(figure: Figure): Sentence[] {
+  const curves: DescriptionPart[] = figure.curves.map(({ label, expression }) => ({ label, expression }));
+  const named = curves.flatMap((c, i) => (i === 0 ? [c] : [i === curves.length - 1 ? " og " : ", ", c]));
+  const out: Sentence[] = [
+    [
+      "Grafen viser ",
+      ...(named.length ? named : ["ingen funksjon"]),
+      `, for x fra ${fmtNumber(figure.x[0])} til ${fmtNumber(figure.x[1])}. ` +
+        // The y-range is usually chosen from the curve, with odd ends nobody needs to hear exactly.
+        `y-aksen går fra ${about(figure.y[0])} til ${about(figure.y[1])}.`,
+    ],
   ];
+  const many = figure.curves.length > 1;
   figure.curves.forEach((c, i) => {
     const name = `Kurven ${c.label}${many ? ` (${STROKES[i % STROKES.length]})` : ""}`;
     out.push(shapeSentence(figure, name, c.segments));

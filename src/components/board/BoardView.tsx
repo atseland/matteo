@@ -13,10 +13,11 @@ import {
 import { COLORS, DASHES, Graph, type Plot } from "@/components/chat/Graph";
 import { PointingContext } from "@/components/chat/pointing";
 import { layoutLine, lineText, PLOT_SPOT, type Piece } from "@/lib/board";
-import { curveName, fmtNumber } from "@/lib/graph-data";
+import { fmtNumber } from "@/lib/graph-data";
 import { useTutorName } from "@/lib/client/tutor-name";
 import type { Board, BoardLine, Pointer } from "@/lib/ui-types";
 import { useGapDraft } from "./BoardContext";
+import { CasMath, CurveEquation, MathText } from "@/components/math/Math";
 import { BoardMath } from "./BoardMath";
 import { boardGraphLabel } from "./labels";
 
@@ -71,7 +72,7 @@ function Status({ line }: { line: BoardLine }) {
     return (
       <details className="tavle-sjekk text-sm">
         <summary
-          title={`Sjekket med CAS: ${line.check}`}
+          title="Vis hva som ble sjekket med CAS"
           className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-full font-semibold text-[var(--accent)] [&::-webkit-details-marker]:hidden"
         >
           <Check />
@@ -79,7 +80,7 @@ function Status({ line }: { line: BoardLine }) {
           <span className="sr-only">: vis hva som ble sjekket med CAS</span>
         </summary>
         <span className="block text-[var(--text-secondary)]">
-          Sjekket med CAS: <code className="break-all font-mono text-[var(--text-primary)]">{line.check}</code>
+          Sjekket med CAS: <CasMath expression={line.check} className="text-[var(--text-primary)]" />
         </span>
       </details>
     );
@@ -307,7 +308,9 @@ export function BoardView({
       }}
     >
       {board.title && (
-        <h3 className={`m-0 text-base font-semibold text-[var(--text-primary)] sm:text-lg${board.lines.length ? " pl-14" : ""}`}>{board.title}</h3>
+        <h3 className={`m-0 text-base font-semibold text-[var(--text-primary)] sm:text-lg${board.lines.length ? " pl-14" : ""}`}>
+          <MathText text={board.title} />
+        </h3>
       )}
       {onPoint && (
         <p className="m-0 -mt-2 text-sm text-[var(--text-secondary)] lg:hidden">Trykk hvor som helst på tavla for å vise hva du ikke forstår.</p>
@@ -317,11 +320,11 @@ export function BoardView({
         <div className="tavle-graf w-full self-center">
           <ul className="m-0 mb-1 flex list-none flex-wrap gap-x-5 gap-y-1 p-0 text-[17px]">
             {board.graph.curves.map((c, i) => (
-              <li key={c.label} className="flex items-center gap-2">
-                <svg aria-hidden="true" width="28" height="6" viewBox="0 0 28 6">
+              <li key={c.label} className="flex min-w-0 max-w-full items-center gap-2">
+                <svg aria-hidden="true" width="28" height="6" viewBox="0 0 28 6" className="shrink-0">
                   <path d="M0 3h28" stroke={COLORS[i % COLORS.length]} strokeDasharray={DASHES[i % DASHES.length]} strokeWidth="3" />
                 </svg>
-                <span className="font-[KaTeX_Math,'Times_New_Roman',serif] italic">{curveName(c.label)}</span> = {c.expression.replace(/\*/g, "·")}
+                <CurveEquation label={c.label} expression={c.expression} />
               </li>
             ))}
           </ul>
@@ -415,10 +418,14 @@ export function BoardView({
                 <Status line={line} />
                 {marks.map((m, k) => (
                   <span key={k} className="tavle-merkelapp text-sm font-medium">
-                    {m.label}
+                    <MathText text={m.label} />
                   </span>
                 ))}
-                {line.note && <span className="text-sm text-[var(--text-secondary)]">{line.note}</span>}
+                {line.note && (
+                  <span className="text-sm text-[var(--text-secondary)]">
+                    <MathText text={line.note} />
+                  </span>
+                )}
                 </div>
               </li>
             );

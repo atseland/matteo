@@ -2,21 +2,18 @@
 
 import {
   createContext,
-  useCallback,
   useContext,
-  useEffect,
   useId,
   useMemo,
-  useRef,
-  useState,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import katex from "katex";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import "katex/dist/katex.min.css";
+import { ScrollEdges } from "@/components/math/ScrollEdges";
+import { renderMath } from "@/lib/math/katex";
 import { isAllowedVideoUrl } from "@/lib/video-hosts";
 import { formulaKey, MARKER, type Figure, type Video } from "@/lib/ui-types";
 import { BoardMention } from "@/components/board/BoardMention";
@@ -81,8 +78,6 @@ export function joinLines(latex: string): string {
   if (/\\begin\{/.test(latex) || !topLevel(latex, "\\\\")) return latex;
   return latex.replace(/(\\\\\s*)+$/, "").replace(/\\\\/g, "\\qquad ").replace(/&/g, "");
 }
-
-const KATEX_OPTIONS = { throwOnError: false, strict: "ignore" } as const;
 
 /** Anything in double brackets that isn't a marker the server placed: models sometimes imitate one ("[[g1]]"). */
 const STRAY_MARKER = /\[\[[\w:.-]{1,40}\]\]/g;
@@ -162,7 +157,7 @@ const asButton = (latex: string, ask: (latex: string) => void) => ({
 function Formula({ latex, display }: { latex: string; display: boolean }) {
   const ask = useContext(AskContext);
   const html = useMemo(
-    () => katex.renderToString(display ? stackLines(latex) : latex, { ...KATEX_OPTIONS, displayMode: display }),
+    () => renderMath(display ? stackLines(latex) : latex, { displayMode: display }),
     [latex, display]
   );
   // A lone number or letter ("$4$", "$x$") is not worth a stop in the tab order; anything more can be asked about.
@@ -191,31 +186,6 @@ function Formula({ latex, display }: { latex: string; display: boolean }) {
           <span className="formel-hint-text">Spør om denne</span>
         </span>
       )}
-    </span>
-  );
-}
-
-/** A wide formula scrolls sideways; a soft shadow at an edge says there is more that way. */
-function ScrollEdges({ html }: { html: string }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const [edges, setEdges] = useState({ left: false, right: false });
-  const measure = useCallback(() => {
-    const el = ref.current;
-    if (!el) return;
-    const left = el.scrollLeft > 1;
-    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
-    setEdges((e) => (e.left === left && e.right === right ? e : { left, right }));
-  }, []);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [measure, html]);
-  return (
-    <span className="formel-scroll-wrap" data-more-left={edges.left || undefined} data-more-right={edges.right || undefined}>
-      <span ref={ref} className="formel-scroll" onScroll={measure} dangerouslySetInnerHTML={{ __html: html }} />
     </span>
   );
 }

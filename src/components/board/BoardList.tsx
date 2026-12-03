@@ -5,6 +5,7 @@ import { useTutorName } from "@/lib/client/tutor-name";
 import { lineText } from "@/lib/board";
 import type { Board, Pointer } from "@/lib/ui-types";
 import { useGapDraft } from "./BoardContext";
+import { CasMath, CurveEquation, MathText } from "@/components/math/Math";
 import { BoardMath } from "./BoardMath";
 import type { Ask } from "./BoardView";
 import { holeName, markedPoint, sharedHoleCurve } from "@/lib/graph-data";
@@ -63,7 +64,11 @@ export function BoardList({ board, onPoint, onAsk }: { board: Board; onPoint: ((
     <div className="flex flex-col gap-2.5 px-3 py-3 sm:px-5">
       <h3 className="m-0 text-lg font-semibold">Tavla som liste</h3>
       <p className="m-0 text-[15px] text-[var(--text-secondary)]">
-        {board.title ? `${board.title}. ` : ""}
+        {board.title && (
+          <>
+            <MathText text={board.title} />.{" "}
+          </>
+        )}
         {count === 1 ? "Én linje" : `${count} linjer`}, i den rekkefølgen {tutor} skrev dem.
       </p>
       <ol className="m-0 flex list-none flex-col gap-2 p-0">
@@ -98,15 +103,19 @@ export function BoardList({ board, onPoint, onAsk }: { board: Board; onPoint: ((
                     {tutor} har tusjet over{" "}
                     {m.start !== undefined ? <BoardMath latex={line.latex.slice(m.start, m.end)} /> : "linjen"}:
                   </strong>{" "}
-                  {m.label}
+                  <MathText text={m.label} />
                 </p>
               ))}
               {line.status === "riktig" && line.check && (
                 <p className="m-0 text-sm text-[var(--text-secondary)]">
-                  Sjekket med CAS: <code className="break-all font-mono text-[var(--text-primary)]">{line.check}</code>
+                  Sjekket med CAS: <CasMath expression={line.check} className="text-[var(--text-primary)]" />
                 </p>
               )}
-              {line.note && <p className="m-0 text-sm text-[var(--text-secondary)]">{line.note}</p>}
+              {line.note && (
+                <p className="m-0 text-sm text-[var(--text-secondary)]">
+                  <MathText text={line.note} />
+                </p>
+              )}
               {turn && (
                 <TurnInput
                   board={board.id}
@@ -121,7 +130,14 @@ export function BoardList({ board, onPoint, onAsk }: { board: Board; onPoint: ((
       {graph && (
         <section aria-label="Grafen på tavla" className="flex flex-col gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3">
           <p className="m-0 text-[15px]">
-            Grafen til {graph.curves.map((c) => `${c.label}(x) = ${c.expression}`).join(" og ")}, for x fra {fmt(graph.x[0])} til{" "}
+            Grafen til{" "}
+            {graph.curves.map((c, i) => (
+              <span key={c.label}>
+                {i > 0 && " og "}
+                <CurveEquation label={c.label} expression={c.expression} />
+              </span>
+            ))}
+            , for x fra {fmt(graph.x[0])} til{" "}
             {fmt(graph.x[1])}.
             {graph.lines.map((l) => ` Stiplet linje ${l.axis} = ${fmt(l.value)}${l.label ? ` (${l.label})` : ""}.`).join("")}
           </p>

@@ -65,7 +65,10 @@ describe("the board", () => {
     const ask = vi.fn<(text: string, p: Pointer) => void>();
     render(<BoardList board={board} onPoint={point} onAsk={ask} />);
     expect(screen.getByText("Linje 3 · riktig")).toBeInTheDocument();
-    expect(screen.getByText("diff(x^2,x) = 2*x").parentElement).toHaveTextContent("Sjekket med CAS: diff(x^2,x) = 2*x");
+    // The check is typeset, never shown as CAS code: (x²)' = 2x.
+    const check = screen.getByText(/Sjekket med CAS/);
+    expect(check.querySelector(".katex annotation")).toHaveTextContent("(x^{2})' = 2 x");
+    expect(check.querySelector("code")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Pek på linje 2" }));
     expect(point).toHaveBeenCalledWith({ kind: "pointer", target: "board", board: "t-1", line: 2, latex: "(u v)' = u'v + uv'" });
     fireEvent.change(screen.getByLabelText("Skriv det som mangler i linje 4"), { target: { value: "x^2 e^x" } });
@@ -77,8 +80,11 @@ describe("the board", () => {
     const unchecked: Board = { ...board, lines: [{ latex: "u' = 2x", status: "riktig" }], marks: [] };
     const { unmount } = render(<BoardView board={board} zoom={1} pointer={null} flash={null} onPoint={null} onAsk={null} />);
     const badge = screen.getByText("Riktig").closest("summary")!;
-    expect(badge).toHaveAttribute("title", "Sjekket med CAS: diff(x^2,x) = 2*x");
-    expect(badge.closest("details")).toHaveTextContent("Sjekket med CAS: diff(x^2,x) = 2*x");
+    expect(badge).toHaveAttribute("title", "Vis hva som ble sjekket med CAS");
+    const details = badge.closest("details")!;
+    expect(details).toHaveTextContent("Sjekket med CAS:");
+    expect(details.querySelector(".katex annotation")).toHaveTextContent("(x^{2})' = 2 x");
+    expect(details.querySelector("code")).toBeNull();
     unmount();
 
     const drawn = render(<BoardView board={unchecked} zoom={1} pointer={null} flash={null} onPoint={null} onAsk={null} />);

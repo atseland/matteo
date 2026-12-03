@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
-import { atX, describePoint, fmtNumber, holeCurves, holeName, isPointAt, markedPoint, sharedHoleCurve, valueTable } from "@/lib/graph-data";
+import { atX, curveName, describePoint, fmtNumber, holeCurves, holeName, isPointAt, markedPoint, prettyExpression, sharedHoleCurve, valueTable } from "@/lib/graph-data";
 import { ticks } from "@/lib/plot";
 import type { Figure, Pointer } from "@/lib/ui-types";
 
@@ -243,7 +243,7 @@ export function GraphDrawing({
   const isMarkedPoint = (index: number) => marked?.target === "point" && isPointAt(figure, index, marked);
   const markedSpot = marked?.target === "point" && !figure.points.some((_, i) => isMarkedPoint(i)) ? marked : null;
 
-  const name = figure.curves.map((c) => `${c.label}(x) = ${c.expression}`).join(", ");
+  const name = figure.curves.map((c) => `${curveName(c.label)} = ${prettyExpression(c.expression)}`).join(", ");
   const help = free
     ? ". Flytt siktet med piltastene, og trykk Enter for å peke der."
     : follows
