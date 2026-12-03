@@ -188,7 +188,7 @@ function product(id: TemplateId, topic: string, v: (level: Level, rng: Rng) => s
 // --- the templates ------------------------------------------------------------------------------------------------
 
 const TEMPLATES: Record<TemplateId, Template> = {
-  "produkt-exp": product("produkt-exp", "produktregelen", (level, rng) => (level === 3 ? `e^(${pick(rng, [2, 3, -1])}*x)` : "e^x")),
+  "produkt-exp": product("produkt-exp", "produktregelen", (level, rng) => (level === 3 ? `e^(${coef(pick(rng, [2, 3, -1]), "x")})` : "e^x")),
   "produkt-ln": product("produkt-ln", "produktregelen", (level, rng) => (level === 3 ? `ln(${pick(rng, [2, 3])}*x)` : "ln(x)")),
   "produkt-trig": product("produkt-trig", "produktregelen", (level, rng) =>
     level === 3 ? `${pick(rng, ["sin", "cos"])}(${pick(rng, [2, 3])}*x)` : `${pick(rng, ["sin", "cos"])}(x)`

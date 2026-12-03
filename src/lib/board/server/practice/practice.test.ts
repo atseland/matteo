@@ -97,6 +97,14 @@ describe("the practice templates", () => {
     expect(third.ui.key).not.toBe(again.ui.key);
   });
 
+  it("writes a coefficient of 1 or −1 as a mathematics book does: e^(−x), not e^(−1x)", async () => {
+    const last: Rng = (n) => n - 1;
+    const made = await buildPractice({ board: emptyBoard(), secrets: emptySecrets() }, { template: "produkt-exp", level: 3 }, "lignende", none, cas, last);
+    if (!made.ok) throw new Error(made.message);
+    expect(made.ui.task).toContain("e^{-x}");
+    expect(made.ui.task).not.toMatch(/(?<![\d.])1\s?x/);
+  });
+
   it("makes «Litt vanskeligere» one level up, never past the last", async () => {
     const empty = { board: emptyBoard(), secrets: emptySecrets() };
     const harder = await buildPractice(empty, { template: "kjerne-exp", level: 1 }, "vanskeligere", none, cas);
