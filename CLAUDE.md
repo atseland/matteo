@@ -8,6 +8,22 @@ Antatt oppsett er at eleven ser på laptop og jobber fra den, og at mobilen kan 
 
 Verdi for en elev som sitter alene, hjemme etter skolen er det som styrer avgjørelsene i dette prosjektet, både for agenter og utvikler.
 
+## Tavla og chatten
+
+- **Tavla er der matematikken er.** Matteo underviser på tavla slik en lærer gjør ved tavla: skriver hele utregninger, tegner grafer, tabeller og fortegnslinjer, markerer helt ned til ett ledd i et uttrykk, viser feil i elevens arbeid og avdekker steg for steg. Hvert faglig svar bruker tavla, og grafer står bare på tavla. Det dynamiske innholdet, laget med en teknisk motor og pedagogiske grep, er der verdien i appen ligger.
+- **Chatten er samtalen rundt tavla.** Korte setninger som kommenterer det som skjer på tavla, i takt med den. Ingen matematikk som hører hjemme på tavla, og så få brikker og merker som mulig.
+- **Modellen komponerer, koden regner.** Læreren bestemmer selv hva den vil vise, ut fra ferdige byggeklosser for bevegelse og visning. Koden sjekker det, regner ut alle tall eleven ser med CAS, og tegner det. Modellen skriver aldri kode, CSS eller markup.
+- **Tavleverktøyene er utvidelser i pi-harnesset og eier det de lager** (sjekk, tilstand og det som tegnes). Ventetiden er et krav: det første steget på tavla skal komme etter noen få sekunder, så ikke legg inn modellrunder eleven må vente på.
+- **Eleven kan peke hvor som helst på tavla.** Vi følger pekeren og finner hva som er der (ledd, linje, punkt, celle). Serveren slår det opp igjen i elevens egen lagrede tavle. Tastatur og skjermleser får en likeverdig måte å peke på.
+- **Ledd har roller, ikke farger.** Koden velger fargen ut fra rollen, og chatten bruker samme farge når den snakker om leddet.
+- **Koden setter og plasserer.** Modellen skriver uttrykk i CAS-syntaks med roller, og koden setter dem, gir hvert ledd en id og plasserer innholdet (to kolonner på laptop, én på mobil). Lærerens egne regnesteg sjekkes alltid med CAS; et steg CAS sier er feil, vises ikke, og et steg CAS ikke kan avgjøre, vises uten ✓. Feil markeres med fokusfarge, ring, luke og pil.
+- **Bilde av elevens ark:** avlesningen står på tavla, og eleven godkjenner den før Matteo forklarer (som Bjort, campus ADR-068). Eleven kan rette eller legge til linjer, og koden sjekker på nytt. Modellen får vite om avlesningen er bekreftet.
+- **Tempo:** tavla går i rolig takt av seg selv og stopper ved hvert delmål til eleven trykker «Neste» eller svarer. Redusert bevegelse fjerner bevegelsen, aldri uthevingen.
+- **Matematikk ser ut som i en mattebok.** Brøker vises alltid som `\dfrac`, unntatt i eksponenter og indekser. CAS-syntaks (`x^2`, `sqrt`, `exp`, `*`) vises aldri for eleven, men eleven kan skrive det selv.
+- **Ingen rødt for elevens matematikk**, verken på tavla, i luka eller ved ugyldig inndata. Bare systemfeil i chatten bruker feilfargen.
+- **Modellen skriver aldri tall, koordinater eller LaTeX på tavla**; koden regner dem ut. Giac kjører bare på serveren, aldri i elevens nettleser (GPL-3).
+- **Universell utforming:** målet er WCAG 2.2 AA.
+
 ## Regler
 
 - **Code is English.** Identifiers and code comments are in English. User-facing text is Norwegian.
@@ -16,7 +32,7 @@ Verdi for en elev som sitter alene, hjemme etter skolen er det som styrer avgjø
 - **Supporting models use the server's Opper key.** Models that never talk to the student (embeddings, reranking, decision and classification models) run on the server's own Opper key, so everyone shares one vector space and one behaviour. Send them only the text the task needs, never user identity or account data.
 - **Authorization lives in code; there is no RLS.** Every query on user data filters on the session user id. When you add a user-data query, add a DB test that proves another user can't reach the data.
 - **The AI SDK is for UI streaming only** (`createUIMessageStream` + `useChat`). Don't use it for model calls.
-- **LaTeX discipline.** The LLM outputs standard LaTeX only (`$...$`, `$$...$$`), and KaTeX renders it. No custom math rendering.
+- **LaTeX discipline.** In the chat, the LLM outputs standard LaTeX only (`$...$`, `$$...$$`), and KaTeX renders it. On the board, the LLM writes expressions in CAS syntax with roles, and code typesets them as LaTeX (addressable terms, role colours) and checks them with the CAS; the model's own LaTeX on the board is only a fallback without addressing. KaTeX renders everything, with one shared configuration (`src/lib/math/katex.ts`). No other math rendering.
 - **Check mathematics with the CAS, not by hand.** `npm run cas -- "solve(x^2-5x+6=0,x)" "diff(ln(x)^2,x)"` runs Giac with exact results and a fresh state per expression (`--json` for machine-readable output). Use it when writing or checking tasks, solutions, figure formulas and transcriptions. Giac syntax: `solve`, `fsolve`, `diff(f,x,2)`, `limit(f,x,a)`, `int(f,x,a,b)`, `factor` (polynomials; `ifactor` for integers), `normal`, `subst(f,x=2)`, `dot`, `norm`, `evalf(expr,6)`; lists in `[ ]`, `inf` for infinity, `*` always explicit (`2*e^x`). Server code uses `casEval` from `src/lib/cas/giac.ts`. Giac is GPL-3 and not in git: `npm run cas:fetch`.
 - **The knowledge graph lives in files.** `ontology/<subject>/*.yaml` (concepts, goals, annotations, excluded sources) and the local content in `data/` are the source of truth; `npm run kg:load` rebuilds the database tables from them. Change the YAML, never the tables, and run `npm run ontology:check` after. Annotations the teacher hasn't approved (no fingerprint) are drafts: `npm run kg:review` draws a sample, `npm run ontology:check -- --stamp <ids>` approves. Retrieval settings are chosen with `npm run kg:eval` (evals/retrieval-r1.yaml); run it before changing a model or weight. Give scripts that call Opper the key for that process only: `OPPER_API_KEY="$(security find-generic-password -a "$USER" -s opper -w)" npm run kg:load`.
 - **Read Next.js's own docs before writing Next.js code.** This Next.js (16) differs from what models were trained on, in APIs, conventions and file layout. The guides for the installed version are in `node_modules/next/dist/docs/`; follow them and heed deprecation notices.
