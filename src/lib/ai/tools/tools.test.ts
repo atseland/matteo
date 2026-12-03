@@ -130,6 +130,24 @@ describe.skipIf(!existsSync(giacPath()))("buildFigure (real Giac)", { timeout: 3
     expect(figure.points).toEqual([{ label: "hull", x: 2, y: 4, open: true }]);
   });
 
+  it("computes a table of values around a hole, exactly, without spending the answer's CAS budget", async () => {
+    let taken = 0;
+    const figure = await buildFigure(
+      "g1",
+      { functions: [{ expression: "(x^2-4)/(x-2)" }, { expression: "x^2" }], x: [0, 4], points: [{ label: "hull", x: 2, y: 4, open: true }] },
+      { take: () => (taken++, true) }
+    );
+    if (typeof figure === "string") throw new Error(figure);
+    expect(figure.table).toEqual({
+      x: [1.9, 1.99, 2, 2.01, 2.1],
+      values: [
+        [3.9, 3.99, null, 4.01, 4.1],
+        [3.61, 3.9601, 4, 4.0401, 4.41],
+      ],
+    });
+    expect(taken).toBe(2);
+  });
+
   it("draws a piecewise function as separate pieces", async () => {
     const figure = await buildFigure("g1", { functions: [{ expression: "piecewise(x<1, x+1, x-1)" }], x: [-2, 4] });
     if (typeof figure === "string") throw new Error(figure);

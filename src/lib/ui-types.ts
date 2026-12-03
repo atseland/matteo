@@ -18,6 +18,12 @@ export type Figure = {
   points: { label: string; x: number; y: number; open?: boolean }[];
   /** Vertical or horizontal lines, e.g. asymptotes. */
   lines: { label: string; axis: "x" | "y"; value: number }[];
+  /**
+   * A table of values around what the graph is about, computed by the CAS when the graph was made: `values[curve][row]`
+   * at `x[row]`, null where the curve is undefined. Graphs saved without it show a table read off the samples
+   * (src/lib/graph-data.ts).
+   */
+  table?: { x: number[]; values: (number | null)[][] };
 };
 
 /** An NDLA video shown in the answer. Only videos the search found can be shown. */

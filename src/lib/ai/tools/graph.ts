@@ -3,6 +3,7 @@
  * browser can draw, broken where the function is undefined, complex or jumps (an asymptote).
  */
 import { casEval } from "@/lib/cas/giac";
+import { tableXs } from "@/lib/graph-data";
 import { MAX_COORDINATE, plottable } from "@/lib/plot";
 import type { Figure } from "@/lib/ui-types";
 
@@ -118,6 +119,29 @@ export type GraphRequest = {
   title?: string;
 };
 
+/** The table is an extra: it gives up sooner than the graph itself. */
+const TABLE_TIMEOUT_MS = 4_000;
+
+/**
+ * The figure's table of values: each curve at the x values picked by `tableXs`, computed from exact fractions, in one
+ * CAS call. Not counted in the answer's CAS budget, which is for what the tutor computes. Left out if the CAS can't
+ * give it; the browser then reads a table off the samples.
+ */
+export async function tableValues(
+  expressions: string[],
+  xs: number[],
+  signal?: AbortSignal
+): Promise<NonNullable<Figure["table"]> | undefined> {
+  if (!xs.length || !expressions.length || signal?.aborted) return undefined;
+  const fraction = (x: number) => `(${Math.round(x * 1e9)})/1000000000`;
+  const cells = expressions.flatMap((e) => xs.map((x) => `subst(${e},x=${fraction(x)})`));
+  const result = await casEval(`evalf([${cells.join(",")}],10)`, TABLE_TIMEOUT_MS, signal);
+  if (!result.ok) return undefined;
+  const values = result.output.trim().replace(/^\[|\]$/g, "").split(",").map(parseValue);
+  if (values.length !== cells.length) return undefined;
+  return { x: xs, values: expressions.map((_, i) => values.slice(i * xs.length, (i + 1) * xs.length)) };
+}
+
 /** Build the figure, or an error message for the model. */
 export async function buildFigure(id: string, req: GraphRequest, budget?: CasBudget): Promise<Figure | string> {
   try {
@@ -171,6 +195,12 @@ async function drawFigure(id: string, req: GraphRequest, budget?: CasBudget): Pr
   const finite = sampled.flat().filter((v): v is number => v !== null);
   const y = req.y ?? viewRange(finite, points.map((p) => p.y));
   if (!plottable(y)) return "Verdiene er for store til å tegnes. Gi y_min og y_max, eller velg et annet x-intervall.";
+  const lines = (req.lines ?? []).map((l) => ({ label: l.label ?? "", axis: l.axis, value: l.value }));
+  const table = await tableValues(
+    req.functions.map((f) => f.expression),
+    tableXs({ x: [from, to], points, lines }),
+    budget?.signal
+  );
   return {
     kind: "figure",
     id,
@@ -179,6 +209,7 @@ async function drawFigure(id: string, req: GraphRequest, budget?: CasBudget): Pr
     y,
     curves: req.functions.map((f, i) => ({ label: labels[i], expression: f.expression, segments: segments(xs, sampled[i], y, branchPoints(f.expression)) })),
     points,
-    lines: (req.lines ?? []).map((l) => ({ label: l.label ?? "", axis: l.axis, value: l.value })),
+    lines,
+    ...(table ? { table } : {}),
   };
 }
