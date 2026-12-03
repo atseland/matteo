@@ -111,6 +111,20 @@ export function emptyAt(scene: Scene, p: Point): Hit | null {
   return { kind: "empty", paths: other ? [anchor.path, other.path] : [anchor.path], direction, rel };
 }
 
+/** How near (px) a tap a thing must be to be offered beside what was hit: half a 44 px target. */
+const CLOSE = 22;
+/** At most this many are offered. */
+const OFFERED = 6;
+
+/** What lies close to a tap, `first` before the rest: choices as big as a finger for targets packed together. */
+export function nearbyScene(scene: Scene, p: Point, first: string): string[] {
+  const near = scene.targets
+    .map((t) => ({ t, d: distance(p, t.box) }))
+    .filter((c) => c.d <= CLOSE)
+    .sort((a, b) => a.d - b.d || area(a.t.box) - area(b.t.box));
+  return [...new Set([first, ...near.map((c) => c.t.path)])].slice(0, OFFERED);
+}
+
 /** The share of a box that lies in a rectangle. */
 function shareIn(box: Rect, lasso: Rect): number {
   const w = Math.min(right(box), right(lasso)) - Math.max(box.x, lasso.x);
@@ -179,7 +193,8 @@ export function readScene(stage: Element, tree: PointTree, origin: Origin): Scen
   const anchored = new Set<string>();
   for (const [path, box] of drawn) {
     const node = tree.nodes.get(path)!;
-    if (node.kind === "felt") continue;
+    // A graph's objects are hit through the plot's geometry (spot.ts): the box of a drawn curve covers half the plot.
+    if (node.kind === "felt" || node.kind === "grafobjekt") continue;
     scene.targets.push({ path, box, leaf: !node.children.some((c) => drawn.has(c)) });
     if (node.kind === "linje" || node.kind === "rad" || node.kind === "tallpunkt" || node.kind === "intervall") {
       scene.anchors.push({ path, box });

@@ -13,10 +13,13 @@ export type Spot = { x: number; y: number };
 export type PlaneScale = { x: number; y: number };
 export type Tolerance = { point: number; curve: number };
 
-/** How near (px) a tap must be: a point or a hole wins within `point`, otherwise the nearest curve within `curve`. */
-export const TOLERANCE: Tolerance = { point: 20, curve: 24 };
+/**
+ * How near (px) a tap must be: a point or a hole wins within `point` (a 44 px target), otherwise the nearest curve
+ * within `curve`. Client and server measure with these on a plot of the same size.
+ */
+export const TOLERANCE: Tolerance = { point: 22, curve: 24 };
 
-/** The plot the server measures on, about what a board's graph is on a phone or beside a column on a laptop. */
+/** The plot measured on when none was seen (the keyboard): about a graph on a phone or beside a column. */
 export const NOMINAL_PLOT = { width: 360, height: 240 };
 
 export function scaleOf(graph: Pick<GraphView, "x" | "y">, size: { width: number; height: number } = NOMINAL_PLOT): PlaneScale {
@@ -24,20 +27,40 @@ export function scaleOf(graph: Pick<GraphView, "x" | "y">, size: { width: number
   return { x: size.width / span(graph.x), y: size.height / span(graph.y) };
 }
 
-/** The graph's functions by object id, with its parameters at their stored values. */
+/** Where across the window a curve is tried before it counts as one that can be worked out. */
+const TRIES = 100;
+
+/**
+ * The graph's functions by object id, with its parameters at their stored values. Each curve is read in the scope the
+ * tutor wrote it in: the parameters and the curves before it (gg(x) = ff(x) + 1). A curve the closed evaluator can't
+ * work out anywhere in the window (a derivative of another curve, say) is left out: see `plottable`.
+ */
 export function curveFunctions(graph: GraphView): Record<string, (v: number) => number> {
   const params: Record<string, number> = Object.fromEntries(graph.parameters.map((p) => [p.id, p.value]));
   // No prototype: ids come from the board.
   const fns: Record<string, (v: number) => number> = Object.create(null);
+  const declared: string[] = [];
   for (const o of graph.objects) {
     if (o.kind !== "kurve") continue;
-    const parsed = parseExpr(o.giac, { names: new Set(Object.keys(params)) });
+    const parsed = parseExpr(o.giac, { names: new Set([...Object.keys(params), ...declared]) });
+    declared.push(o.id);
     if (!parsed.ok) continue;
     const node = parsed.node;
-    fns[o.id] = (v) => evaluate(node, { ...params, [VARIABLE]: v }, fns);
+    // Only what was there before it, so no curve can come to call itself.
+    const earlier: Record<string, (v: number) => number> = Object.assign(Object.create(null), fns);
+    const f = (v: number) => evaluate(node, { ...params, [VARIABLE]: v }, earlier);
+    const [a, b] = graph.x;
+    for (let i = 0; i <= TRIES; i++) {
+      if (!Number.isFinite(f(a + ((b - a) * i) / TRIES))) continue;
+      fns[o.id] = f;
+      break;
+    }
   }
   return fns;
 }
+
+/** Whether a curve can be drawn and measured here; one that can't is only pointed at as a whole. */
+export const plottable = (graph: GraphView, id: string) => Object.hasOwn(curveFunctions(graph), id);
 
 export type GraphPick = { path: string; id: string; kind: GraphObjectView["kind"]; distance: number; rank: number };
 

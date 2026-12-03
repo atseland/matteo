@@ -51,7 +51,7 @@ export function DemoGraph({ field }: { field: GraphField }) {
       ))}
       {field.objects.map((o) => {
         const id = `${field.id}.${o.id}`;
-        if (o.kind === "kurve") return <path key={id} data-obj={id} d={curve(o.id)} fill="none" stroke="var(--curve-1)" strokeWidth="2.5" />;
+        if (o.kind === "kurve" && Object.hasOwn(fns, o.id)) return <path key={id} data-obj={id} d={curve(o.id)} fill="none" stroke="var(--curve-1)" strokeWidth="2.5" />;
         if (o.kind === "punkt" || o.kind === "hull")
           return <circle key={id} data-obj={id} cx={sx(o.x)} cy={sy(o.y)} r="5" fill={o.kind === "hull" ? "var(--board-bg)" : "var(--curve-1)"} stroke="var(--curve-1)" strokeWidth="2.5" />;
         return null;

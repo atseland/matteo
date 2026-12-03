@@ -1,15 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createConversation, reserveAnswer } from "@/lib/repo/conversations";
+import { createConversation, insertMessage, releaseAnswer, reserveAnswer } from "@/lib/repo/conversations";
 import { createTestUser, hasDatabase } from "@/test/db";
 import type { Tavlepeking } from "../pointing/schema";
 import { targetOf } from "../pointing/schema";
 import type { BoardStep } from "../stream";
-import { boardAtVersion, resolveBoardPointing, resolveOnBoard } from "./pointing";
+import { boardAtStep, resolveBoardPointing, resolveOnBoard } from "./pointing";
 import { emptyBoard, type BoardSecrets, type BoardState, type GraphObjectState } from "./state";
-import { saveBoardStep } from "./store";
+import { boardSteps, saveBoardStep } from "./store";
 
 const FASIT = "977*x+13";
+const STEP = "00000000-0000-4000-8000-000000000001";
 const secrets: BoardSecrets = { gaps: { svar: { fasit: FASIT, line: "e.3", field: "e" } } };
 
 const object = (view: GraphObjectState["view"]) => ({ view, def: { type: "hull", id: view.id, kurve: "f", x: 2 } }) as GraphObjectState;
@@ -49,7 +50,7 @@ const board = (version: number): BoardState => ({
   marks: [{ kind: "ring", id: "k1", target: "e.2", byCode: true }],
 });
 
-const pointing = (mål: string[], rest: Partial<Tavlepeking> = {}): Tavlepeking => ({ kind: "pointer", target: "tavle2", versjon: 1, mål: mål.map(targetOf), ...rest });
+const pointing = (mål: string[], rest: Partial<Tavlepeking> = {}): Tavlepeking => ({ kind: "pointer", target: "tavle2", versjon: 1, steg: STEP, mål: mål.map(targetOf), ...rest });
 
 describe("resolving a pointing against a board", () => {
   const resolve = (p: Tavlepeking) => resolveOnBoard(board(1), p);
@@ -107,6 +108,30 @@ describe("resolving a pointing against a board", () => {
     expect(hole.text).toBe("Eleven pekte på hullet H i grafen til f ved x = 2 i grafen g.");
   });
 
+  it("measures a spot on the plot the student saw, as the client did", () => {
+    // On a large plot 0,6 above the curve is 80 px: a miss. On the nominal one it would have been on the curve.
+    const far = resolve(pointing(["g.f"], { plan: { graf: "g", x: 1, y: 3.6, flate: { b: 1200, h: 800 } } }))!;
+    expect(far.pointing.mål).toEqual([{ id: "g" }]);
+    const near = resolve(pointing(["g"], { plan: { graf: "g", x: 1, y: 3.6, flate: { b: 300, h: 200 } } }))!;
+    expect(near.pointing.mål).toEqual([{ id: "g", sti: "g.f" }]);
+  });
+
+  it("says a number line's dot as it is drawn: filled when a stretch holds the number", () => {
+    const line = board(1);
+    line.fields.push({
+      kind: "ferdig",
+      id: "tl",
+      view: {
+        kind: "tallinje",
+        id: "tl",
+        column: "høyre",
+        points: [{ x: 2, label: "2", open: true }],
+        intervals: [{ from: 0, to: 2, openFrom: true, openTo: false }],
+      },
+    });
+    expect(resolveOnBoard(line, pointing(["tl.p1"]))!.text).toBe("Eleven pekte på punktet 2 på tallinja tl (fylt).");
+  });
+
   it("describes empty space by what it is beside", () => {
     const res = resolve(pointing(["e.2", "g"], { retning: "høyre", rel: { fx: 0.8, fy: 0.4 } }))!;
     expect(res.label).toBe("tom plass til høyre for linje 2 på arket ditt, mot grafen");
@@ -120,23 +145,33 @@ describe.skipIf(!hasDatabase)("resolving a pointing (Postgres)", () => {
   let alice: Awaited<ReturnType<typeof createTestUser>>;
   let bob: Awaited<ReturnType<typeof createTestUser>>;
   let conversation: string;
+  const ids = [randomUUID(), randomUUID()];
 
-  const step = (version: number): BoardStep => ({ version, n: version, si: "Her.", colours: [], ops: [] });
+  const step = (version: number, id: string): BoardStep => ({ id, version, n: version, si: "Her.", colours: [], ops: [] });
+  const at = (version: number, path: string, id = ids[version - 1]) => pointing([path], { versjon: version, steg: id });
+
+  /** An answer holding the conversation, and what it saves. */
+  async function answering(userId: string, conversationId: string) {
+    const answer = randomUUID();
+    const reserved = await reserveAnswer(userId, conversationId, answer, { ttlMs: 600_000, perUser: 100, everyone: 1000 });
+    if (!reserved.ok) throw new Error(reserved.reason);
+    return {
+      answer,
+      save: (from: number, state: BoardState, id: string) => saveBoardStep(userId, conversationId, { fromVersion: from, state, secrets, answerId: answer, step: step(state.version, id) }),
+    };
+  }
 
   beforeAll(async () => {
     alice = await createTestUser();
     bob = await createTestUser();
     conversation = (await createConversation(alice.id)).id;
-    const answer = randomUUID();
-    const reserved = await reserveAnswer(alice.id, conversation, answer, { ttlMs: 600_000, perUser: 100, everyone: 1000 });
-    if (!reserved.ok) throw new Error(reserved.reason);
+    const live = await answering(alice.id, conversation);
     // Version 1 has the whole board; version 2 has dropped the third line.
     const second = board(2);
     const work = second.fields[0];
     if (work.kind === "elevarbeid") work.lines.pop();
-    for (const [from, state] of [[0, board(1)], [1, second]] as const) {
-      expect(await saveBoardStep(alice.id, conversation, { fromVersion: from, state, secrets, answerId: answer, step: step(from + 1) })).toBe(true);
-    }
+    expect(await live.save(0, board(1), ids[0])).toBe(true);
+    expect(await live.save(1, second, ids[1])).toBe(true);
   });
 
   afterAll(async () => {
@@ -144,31 +179,67 @@ describe.skipIf(!hasDatabase)("resolving a pointing (Postgres)", () => {
     await bob.cleanup();
   });
 
-  it("reads the board of the version the client showed, the current or an earlier one", async () => {
-    const old = await resolveBoardPointing(alice.id, conversation, pointing(["e.3"]));
-    expect(old?.text).toContain("Linje e.3: f'(x)=2*x*e^x+□ (har luka svar)");
-    expect(JSON.stringify(old)).not.toContain("977");
-    // The line is gone from the current board, and there is no version ahead of it.
-    expect(await resolveBoardPointing(alice.id, conversation, pointing(["e.3"], { versjon: 2 }))).toBeNull();
-    expect(await resolveBoardPointing(alice.id, conversation, pointing(["e.2"], { versjon: 2 }))).not.toBeNull();
-    expect(await resolveBoardPointing(alice.id, conversation, pointing(["e.2"], { versjon: 3 }))).toBeNull();
+  it("stores the step under its own id", async () => {
+    expect((await boardSteps(alice.id, conversation)).map((s) => s.id)).toEqual(ids);
   });
 
-  it("never lets another user resolve a pointing at the board, in any version", async () => {
-    for (const versjon of [1, 2, 3]) {
-      expect(await boardAtVersion(bob.id, conversation, versjon)).toBeNull();
-      expect(await resolveBoardPointing(bob.id, conversation, pointing(["e.2"], { versjon }))).toBeNull();
+  it("reads the board of the step the client showed, the latest or an earlier one", async () => {
+    const old = await resolveBoardPointing(alice.id, conversation, at(1, "e.3"));
+    expect(old?.text).toContain("Linje e.3: f'(x)=2*x*e^x+□ (har luka svar)");
+    expect(JSON.stringify(old)).not.toContain("977");
+    // The line is gone from the later board.
+    expect(await resolveBoardPointing(alice.id, conversation, at(2, "e.3"))).toBeNull();
+    expect(await resolveBoardPointing(alice.id, conversation, at(2, "e.2"))).not.toBeNull();
+  });
+
+  it("refuses a step that doesn't match its version, or isn't there", async () => {
+    expect(await resolveBoardPointing(alice.id, conversation, at(2, "e.2", ids[0]))).toBeNull();
+    expect(await resolveBoardPointing(alice.id, conversation, at(1, "e.2", ids[1]))).toBeNull();
+    expect(await resolveBoardPointing(alice.id, conversation, at(1, "e.2", randomUUID()))).toBeNull();
+    expect(await resolveBoardPointing(alice.id, conversation, at(3, "e.2", ids[1]))).toBeNull();
+  });
+
+  it("never reads another step that took a lost step's version", async () => {
+    const own = (await createConversation(alice.id)).id;
+    const [first, lost, replaced] = [randomUUID(), randomUUID(), randomUUID()];
+    const one = await answering(alice.id, own);
+    expect(await one.save(0, board(1), first)).toBe(true);
+    expect(await insertMessage(alice.id, { conversationId: own, role: "assistant", content: "svar", reservedBy: one.answer, boardAnswer: true })).not.toBeNull();
+    await releaseAnswer(alice.id, own, one.answer);
+    // The next answer shows a step, and ends without its message.
+    const two = await answering(alice.id, own);
+    expect(await two.save(1, board(2), lost)).toBe(true);
+    expect(await resolveBoardPointing(alice.id, own, at(2, "e.2", lost))).not.toBeNull();
+    await releaseAnswer(alice.id, own, two.answer);
+    expect(await resolveBoardPointing(alice.id, own, at(2, "e.2", lost))).toBeNull();
+    // Another step takes version 2, with other maths on the same path.
+    const three = await answering(alice.id, own);
+    const other = board(2);
+    const work = other.fields[0];
+    if (work.kind === "elevarbeid") work.lines[1] = { ...work.lines[1], source: "f'(x)=5*x^7" };
+    expect(await three.save(1, other, replaced)).toBe(true);
+    expect(await resolveBoardPointing(alice.id, own, at(2, "e.2", lost))).toBeNull();
+    expect((await resolveBoardPointing(alice.id, own, at(2, "e.2", replaced)))?.text).toContain("f'(x)=5*x^7");
+    // A step id counts only in its own conversation.
+    expect(await resolveBoardPointing(alice.id, conversation, at(1, "e.2", first))).toBeNull();
+  });
+
+  it("never lets another user resolve a pointing at the board, in any step", async () => {
+    for (const version of [1, 2]) {
+      expect(await boardAtStep(bob.id, conversation, ids[version - 1], version)).toBeNull();
+      expect(await resolveBoardPointing(bob.id, conversation, at(version, "e.2"))).toBeNull();
     }
     // Nor does their own conversation reach it.
     const own = (await createConversation(bob.id)).id;
-    expect(await resolveBoardPointing(bob.id, own, pointing(["e.2"]))).toBeNull();
+    expect(await resolveBoardPointing(bob.id, own, at(1, "e.2"))).toBeNull();
     // And Alice's board is still hers.
-    expect(await boardAtVersion(alice.id, conversation, 2)).not.toBeNull();
+    expect(await boardAtStep(alice.id, conversation, ids[1], 2)).not.toBeNull();
   });
 
   it("turns away what isn't a pointing or a conversation", async () => {
-    expect(await resolveBoardPointing(alice.id, conversation, { ...pointing(["e.2"]), tekst: "x" })).toBeNull();
-    expect(await resolveBoardPointing(alice.id, "not-a-uuid", pointing(["e.2"]))).toBeNull();
-    expect(await resolveBoardPointing(alice.id, randomUUID(), pointing(["e.2"]))).toBeNull();
+    expect(await resolveBoardPointing(alice.id, conversation, { ...at(1, "e.2"), tekst: "x" })).toBeNull();
+    expect(await resolveBoardPointing(alice.id, conversation, { ...at(1, "e.2"), steg: undefined })).toBeNull();
+    expect(await resolveBoardPointing(alice.id, "not-a-uuid", at(1, "e.2"))).toBeNull();
+    expect(await resolveBoardPointing(alice.id, randomUUID(), at(1, "e.2"))).toBeNull();
   });
 });

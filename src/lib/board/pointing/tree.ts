@@ -40,7 +40,9 @@ export function signColumns(points: number): { seg: string; interval?: number; p
 export function numberLinePath(field: Extract<FieldView, { kind: "tallinje" }>, x: number): string | null {
   const point = field.points.findIndex((p) => p.x === x);
   if (point >= 0) return `${field.id}.p${point + 1}`;
-  const interval = field.intervals.findIndex((i) => i.from === x || i.to === x);
+  // Of two stretches ending there, the one the number is in.
+  const held = field.intervals.findIndex((i) => (i.from === x && !i.openFrom) || (i.to === x && !i.openTo));
+  const interval = held >= 0 ? held : field.intervals.findIndex((i) => i.from === x || i.to === x);
   return interval >= 0 ? `${field.id}.i${interval + 1}` : null;
 }
 
@@ -161,4 +163,42 @@ export function collapse(tree: PointTree, taken: ReadonlySet<string>): string[] 
   };
   tree.roots.forEach(list);
   return out;
+}
+
+/**
+ * What a target holds, as far as a pointing means it: two boards that give the same key for a path show the same thing
+ * there. Null when the path isn't on the board. Redrawing, colouring or marking a term doesn't change it; other maths
+ * on the same path does.
+ */
+export function contentKey(tree: PointTree, path: string): string | null {
+  const node = tree.nodes.get(path);
+  if (!node) return null;
+  const field = tree.view.fields.find((f) => f.id === node.field)!;
+  const held = (): unknown => {
+    switch (node.kind) {
+      case "felt":
+        return field.kind === "oppgave" || field.kind === "notat" ? field.text : null;
+      case "linje":
+      case "ledd":
+        return [node.line!.view.source || node.line!.view.align.rest, node.term?.giac ?? null];
+      case "rad":
+      case "celle":
+      case "fortegn":
+        if (field.kind === "tabell") return [field.header, field.rows[node.row!], node.col ?? null];
+        return field.kind === "fortegnslinje" ? [field.points, field.rows[node.row!], node.col ?? null] : null;
+      case "tallpunkt":
+        return field.kind === "tallinje" ? field.points[node.col!] : null;
+      case "intervall":
+        return field.kind === "tallinje" ? field.intervals[node.col!] : null;
+      case "grafobjekt":
+        return field.kind === "graf" ? [field.objects[node.col!], field.parameters] : null;
+    }
+  };
+  return JSON.stringify([field.kind, node.kind, held()]);
+}
+
+/** Everything a spot or a marker in a graph depends on; null when the field is no graph. */
+export function graphKey(tree: PointTree, id: string): string | null {
+  const field = tree.view.fields.find((f) => f.id === id);
+  return field?.kind === "graf" ? JSON.stringify([field.x, field.objects, field.parameters]) : null;
 }

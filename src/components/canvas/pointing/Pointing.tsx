@@ -4,23 +4,24 @@
  * Free pointing on the board: wrap a `Canvas` in it. One pointer listener on the whole board finds what the student
  * means (hit.ts): a tap picks the smallest term under it, another tap on the same place widens the choice, a mouse
  * drag (or, on a touch screen, a drag after «Marker») takes what it goes round, a tap in a graph is a spot in the
- * plane, and a tap beside the maths says where. The keyboard tree points at the same things. What was pointed at is
- * ringed at once and given to `onPoint` as a Tavlepeking (ids and relative places only); nothing is sent from here,
+ * plane, and a tap beside the maths says where. Under «Marker» taps tick one thing after another, confirmed with a
+ * button, so several can be taken without dragging. The keyboard tree points at the same things. What was pointed at
+ * is ringed at once and given to `onPoint` as a Tavlepeking (ids and relative places only); nothing is sent from here,
  * and hovering is never sent anywhere. The server resolves it against the stored board (lib/board/server/pointing.ts).
+ * When the board takes away or rewrites what is pointed at, the pointing is dropped and `onPoint(null)` says so.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import type { BoardView } from "@/lib/board/content";
 import { nodePhrase, pointingPhrase, spoken, type Phrase } from "@/lib/board/pointing/describe";
-import { picksAt, curveAt, type GraphView } from "@/lib/board/pointing/graph";
-import { pathOf, targetOf, type Direction, type Tavlepeking } from "@/lib/board/pointing/schema";
-import { chainOf, pointTree, type PointTree } from "@/lib/board/pointing/tree";
+import { MAX_TARGETS, pathOf, targetOf, type Direction, type Tavlepeking } from "@/lib/board/pointing/schema";
+import { chainOf, contentKey, graphKey, pointTree, type PointTree } from "@/lib/board/pointing/tree";
 import type { Point, Rect } from "../geometry";
-import { Chips, PhraseText } from "./Chips";
-import { hitScene, lassoScene, nodeBox, readScene, type PointerKind } from "./hit";
-import { KeyboardTree, type Spot } from "./KeyboardTree";
+import { Chips, HereChips, PhraseText } from "./Chips";
+import { hitScene, lassoScene, nearbyScene, nodeBox, readScene, type PointerKind } from "./hit";
+import { KeyboardTree } from "./KeyboardTree";
 import { markKeys, newMarkWords } from "./names";
-import { planeOf } from "./plot";
 import { PointLayer, useLayer, type Layered, type Place } from "./PointLayer";
+import { snapped, spotAt, type Spot } from "./spot";
 import "katex/dist/katex.min.css";
 import "./pointing.css";
 
@@ -40,10 +41,11 @@ export type PointSelection = {
 };
 
 export type PointingProps = {
-  /** The board the canvas inside draws, and its version (BoardStep.version). */
+  /** The board the canvas inside draws, and the step that made it: its version and id (BoardStep). */
   view: BoardView;
   version: number;
-  /** Called each time the student points, changes the choice or closes it (null). */
+  stepId: string;
+  /** Called each time the student points, changes the choice or closes it (null), and when the board drops it. */
   onPoint: (selection: PointSelection | null) => void;
   children: ReactNode;
   disabled?: boolean;
@@ -57,6 +59,9 @@ type Choice =
   | { kind: "empty"; paths: string[]; direction: Direction; rel: { fx: number; fy: number } }
   | { kind: "spot"; spot: Spot };
 
+/** Something ticked before a pointing of several is confirmed; `was` is what it held when ticked. */
+type Ticked = { path: string; was: string; spot?: Spot };
+
 /** A tap is shorter than this and moves less than this; anything longer that moves is a drag. */
 const TAP_MOVE = 10;
 const TAP_MS = 500;
@@ -68,13 +73,18 @@ const LASSO_MIN = 16;
 const CONTROLS = "input, textarea, select, button, a[href], label, form, summary, [data-nopoint]";
 const isControl = (target: EventTarget | null) => target instanceof Element && target.closest(CONTROLS) !== null;
 
-const round = (v: number, digits = 3) => Number(v.toFixed(digits));
+const round = (v: number) => Number(v.toFixed(3));
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const kindOf = (pointerType: string): PointerKind => (pointerType === "touch" || pointerType === "pen" ? pointerType : "mouse");
 const VIA: Record<PointerKind, PointVia> = { mouse: "mus", touch: "berøring", pen: "penn" };
 
-function pointingFor(choice: Choice, versjon: number): Tavlepeking {
-  const base = { kind: "pointer", target: "tavle2", versjon } as const;
+/** A spot as it is kept and sent, without what else lay within its reach. */
+const bare = ({ graf, x, y, sti, flate }: Spot): Spot => ({ graf, x, y, ...(sti ? { sti } : {}), ...(flate ? { flate } : {}) });
+/** A tapped spot as a pointing at one of the objects within its reach. */
+const spotFor = (spot: Spot, sti: string) => bare({ ...spot, sti });
+
+function pointingFor(choice: Choice, versjon: number, steg: string): Tavlepeking {
+  const base = { kind: "pointer", target: "tavle2", versjon, steg } as const;
   switch (choice.kind) {
     case "node":
       return { ...base, mål: [targetOf(choice.path)], ...(choice.rel ? { rel: choice.rel } : {}) };
@@ -83,8 +93,8 @@ function pointingFor(choice: Choice, versjon: number): Tavlepeking {
     case "empty":
       return { ...base, mål: choice.paths.map(targetOf), retning: choice.direction, rel: choice.rel };
     case "spot": {
-      const { graf, x, y, sti } = choice.spot;
-      return { ...base, mål: [sti ? targetOf(sti) : { id: graf }], plan: { graf, x: round(x, 4), y: round(y, 4) } };
+      const { graf, x, y, sti, flate } = choice.spot;
+      return { ...base, mål: [sti ? targetOf(sti) : { id: graf }], plan: { graf, x, y, ...(flate ? { flate } : {}) } };
     }
   }
 }
@@ -98,32 +108,27 @@ function placesOf(choice: Choice | null): Place[] {
   return pathsOf(choice).map((path) => ({ path }));
 }
 
-/** What a tap or a hovering mouse at a point of the screen is in a graph, if it is in one's plot. */
-function spotAt(stage: Element, tree: PointTree, clientX: number, clientY: number): Spot | null {
-  for (const svg of stage.querySelectorAll(".lerret svg[data-plot]")) {
-    const graph = tree.view.fields.find((f): f is GraphView => f.kind === "graf" && f.id === svg.getAttribute("data-plot"));
-    const box = svg.getBoundingClientRect();
-    if (!graph || clientX < box.left || clientX > box.right || clientY < box.top || clientY > box.bottom) continue;
-    const plane = planeOf(svg, graph);
-    if (!plane) continue;
-    const raw = plane.toPlane(clientX, clientY);
-    const at = { x: clamp(raw.x, Math.min(...graph.x), Math.max(...graph.x)), y: clamp(raw.y, Math.min(...graph.y), Math.max(...graph.y)) };
-    const pick = picksAt(graph, at, plane.scale)[0];
-    return { graf: graph.id, ...at, ...(pick ? { sti: pick.path } : {}) };
-  }
-  return null;
+/** What a choice holds, as the board shows it; null when part of it is gone. */
+function holds(tree: PointTree, choice: Choice): string | null {
+  const keys = pathsOf(choice).map((p) => contentKey(tree, p));
+  if (choice.kind === "spot") keys.push(graphKey(tree, choice.spot.graf));
+  return keys.includes(null) ? null : keys.join("\n");
 }
 
-/** Where a spot's ring is drawn: on the point or curve it is on. */
-function snapped(tree: PointTree, spot: Spot): Spot {
-  const graph = tree.view.fields.find((f): f is GraphView => f.id === spot.graf && f.kind === "graf");
-  const node = spot.sti ? tree.nodes.get(spot.sti) : undefined;
-  if (!graph || node?.kind !== "grafobjekt") return spot;
-  const o = graph.objects[node.col!];
-  if (o.kind === "punkt" || o.kind === "hull") return { ...spot, x: o.x, y: o.y };
-  const on = o.kind === "kurve" ? curveAt(graph, o.id, spot.x) : null;
-  return on ? { ...spot, y: on.y } : spot;
+/** The line, row or field that a tap in the empty space beside a node is placed against. */
+function anchorOf(tree: PointTree, path: string): string {
+  const node = tree.nodes.get(path)!;
+  if (node.line) return node.line.view.id;
+  return node.kind === "celle" || node.kind === "fortegn" ? node.parent! : node.kind === "grafobjekt" ? node.field : path;
 }
+
+/** Where beside a box (px away) the keyboard's empty space is taken to be, and where that is by default in a field. */
+const BESIDE = 16;
+const SIDE_REL: Record<Direction, { fx: number; fy: number }> = { over: { fx: 0.5, fy: 0 }, under: { fx: 0.5, fy: 1 }, venstre: { fx: 0, fy: 0.5 }, høyre: { fx: 1, fy: 0.5 } };
+const besideBox = (r: Rect, side: Direction): Point =>
+  side === "over" || side === "under"
+    ? { x: r.x + r.w / 2, y: side === "over" ? r.y - BESIDE : r.y + r.h + BESIDE }
+    : { x: side === "venstre" ? r.x - BESIDE : r.x + r.w + BESIDE, y: r.y + r.h / 2 };
 
 /** Scrolls a part of the board into view if it is out of it, or under the bar at the bottom. */
 function reveal(el: Element | null, below: number) {
@@ -134,21 +139,44 @@ function reveal(el: Element | null, below: number) {
   el.style.scrollMarginBlock = "";
 }
 
-export function Pointing({ view, version, onPoint, children, disabled = false, announceMarks = true }: PointingProps) {
+export function Pointing({ view, version, stepId, onPoint, children, disabled = false, announceMarks = true }: PointingProps) {
   const tree = useMemo(() => pointTree(view), [view]);
   const root = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   // A chip pressed with the keyboard may move to another row; the focus goes with it.
   const refocus = useRef<string | null>(null);
   const bar = useRef<HTMLDivElement>(null);
-  const [chosen, setChosen] = useState<Choice | null>(null);
-  const [marked, setMarked] = useState<string[]>([]);
+  const [chosen, setChosen] = useState<{ choice: Choice; was: string } | null>(null);
+  const [ticked, setTicked] = useState<Ticked[]>([]);
+  // What lay where the last tap under «Marker» landed.
+  const [here, setHere] = useState<{ paths: string[]; spot?: Spot & { near: string[] } } | null>(null);
   const [hover, setHover] = useState<Place | null>(null);
   const [focus, setFocus] = useState<string | null>(null);
-  const [marker, setMarker] = useState<Spot | null>(null);
+  const [placed, setPlaced] = useState<{ spot: Spot; was: string } | null>(null);
   const [marking, setMarking] = useState(false);
   const [lasso, setLasso] = useState<Rect | null>(null);
   const [said, setSaid] = useState({ n: 0, text: "" });
+  const say = useCallback((text: string) => setSaid((s) => ({ n: s.n + 1, text })), []);
+
+  // What the board has taken away or rewritten is not what was pointed at: it is dropped for good (the same path may
+  // come to hold something else), and the caller is told.
+  const [lost, setLost] = useState(0);
+  if (chosen && holds(tree, chosen.choice) !== chosen.was) {
+    setChosen(null);
+    setHere(null);
+    setLost(lost + 1);
+    say("Det du pekte på, er endret på tavla.");
+  }
+  if (ticked.some((m) => contentKey(tree, m.path) !== m.was)) {
+    setTicked(ticked.filter((m) => contentKey(tree, m.path) === m.was));
+    setHere(null);
+  }
+  if (placed && graphKey(tree, placed.spot.graf) !== placed.was) setPlaced(null);
+  const tellLost = useEffectEvent(() => onPoint(null));
+  useEffect(() => {
+    if (lost) tellLost();
+  }, [lost]);
+
   const [marks, setMarks] = useState(() => ({ view, seen: markKeys(view), n: 0, text: "" }));
   if (marks.view !== view) {
     const text = newMarkWords(view, marks.seen);
@@ -156,9 +184,14 @@ export function Pointing({ view, version, onPoint, children, disabled = false, a
     setMarks({ view, seen: markKeys(view), n: text ? marks.n + 1 : marks.n, text: text || marks.text });
   }
 
-  // A choice whose target has left the board is gone with it.
-  const choice = chosen && pathsOf(chosen).every((p) => tree.nodes.has(p)) ? chosen : null;
-  const kept = marked.filter((p) => tree.nodes.has(p));
+  const choice = chosen && holds(tree, chosen.choice) === chosen.was ? chosen.choice : null;
+  const basket = ticked.filter((m) => contentKey(tree, m.path) === m.was);
+  const kept = basket.map((m) => m.path);
+  const marker = placed && graphKey(tree, placed.spot.graf) === placed.was ? placed.spot : null;
+  // «Her» belongs to the marking, or to a spot where a graph's objects crowd.
+  const offered = here && (marking || (here.spot && chosen)) ? here.paths.filter((p) => tree.nodes.has(p)) : [];
+  // How the ticked things were ticked.
+  const tickedBy = useRef<PointVia>("mus");
 
   const drag = useRef<{ id: number; x: number; y: number; t: number; kind: PointerKind; lasso: boolean; moved: boolean; dragging: boolean; box: [number, number, number, number] } | null>(null);
   const hovering = useRef(0);
@@ -172,37 +205,70 @@ export function Pointing({ view, version, onPoint, children, disabled = false, a
   };
   const drawn = useLayer(stage, tree, layered);
 
-  const say = useCallback((text: string) => setSaid((s) => ({ n: s.n + 1, text })), []);
-
   const choose = (next: Choice, via: PointVia) => {
-    const pointing = pointingFor(next, version);
+    const pointing = pointingFor(next, version, stepId);
     const phrase = pointingPhrase(tree, pointing);
     const label = spoken(phrase);
-    setChosen(next);
-    setMarked([]);
+    setChosen({ choice: next, was: holds(tree, next)! });
+    setTicked([]);
+    setHere(null);
     setHover(null);
     say(`Du peker på ${label}.`);
     const paths = pointing.mål.map(pathOf);
     onPoint({ pointing, phrase, label, paths, hit: next.kind === "node" ? next.base : paths[0], via });
   };
 
+  /** A focus in the bar goes back to the keyboard's place on the board when what it stood on goes away. */
+  const leaveBar = () => {
+    if (bar.current?.contains(document.activeElement)) root.current?.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]')?.focus({ preventScroll: true });
+  };
+
   const clear = () => {
     if (!choice) return;
-    // The bar goes away: a focus in it goes back to the keyboard's place on the board.
-    if (bar.current?.contains(document.activeElement)) root.current?.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]')?.focus({ preventScroll: true });
+    leaveBar();
     setChosen(null);
+    setHere(null);
     say("Du peker ikke på noe lenger.");
     onPoint(null);
+  };
+
+  const setMarkMode = (on: boolean) => {
+    setMarking(on);
+    setTicked([]);
+    setHere(null);
+    say(on ? "Marker er på: trykk på det du vil ha med, ett om gangen, eller dra rundt det." : "Marker er av.");
+  };
+
+  /** Ticks a thing, or takes the tick off it. */
+  const tick = (path: string, via: PointVia, spot?: Spot) => {
+    const has = basket.some((m) => m.path === path);
+    if (!has && basket.length >= MAX_TARGETS) return say(`Du kan merke høyst ${MAX_TARGETS}.`);
+    const next = has ? basket.filter((m) => m.path !== path) : [...basket, { path, was: contentKey(tree, path)!, ...(spot ? { spot } : {}) }];
+    tickedBy.current = via;
+    setTicked(next);
+    say(`${has ? "Ikke merket" : "Merket"}: ${spoken(nodePhrase(tree, path))}. ${next.length} merket.`);
+  };
+
+  /** Points at what is ticked. */
+  const confirm = () => {
+    if (!basket.length) return;
+    const [one] = basket;
+    const next: Choice = basket.length > 1 ? { kind: "multi", paths: basket.map((m) => m.path) } : one.spot ? { kind: "spot", spot: one.spot } : { kind: "node", path: one.path, base: one.path };
+    if (bar.current?.contains(document.activeElement)) refocus.current = one.path;
+    setMarking(false);
+    choose(next, tickedBy.current);
   };
 
   useEffect(() => {
     const path = refocus.current;
     refocus.current = null;
-    if (path) bar.current?.querySelector<HTMLElement>(`[data-chip="${path}"]`)?.focus({ preventScroll: true });
+    if (!path) return;
+    const chip = bar.current?.querySelector<HTMLElement>(`[data-chip="${path}"]`) ?? bar.current?.querySelector<HTMLElement>(".peking-lukk");
+    chip?.focus({ preventScroll: true });
   }, [chosen]);
 
   // A new choice mustn't end up under the bar that comes with it.
-  const first = choice ? pathsOf(choice)[0] : null;
+  const first = kept.at(-1) ?? (choice ? pathsOf(choice)[0] : null);
   useEffect(() => {
     if (!first || !stage.current) return;
     reveal(stage.current.querySelector(`[data-t="${first}"], [data-obj="${first}"]`), bar.current?.offsetHeight ?? 0);
@@ -223,6 +289,26 @@ export function Pointing({ view, version, onPoint, children, disabled = false, a
     return { p, o, hit: hitScene(readScene(stage.current!, tree, o), p, kind) };
   };
 
+  /** A tap under «Marker»: ticks what it hits, and offers what lies close to it. */
+  const markTap = (clientX: number, clientY: number, kind: PointerKind) => {
+    const spot = spotAt(stage.current!, tree, clientX, clientY);
+    if (spot) {
+      const path = spot.sti ?? spot.graf;
+      setHere({ paths: [...new Set([path, ...spot.near, spot.graf])].slice(0, 6), spot });
+      return tick(path, VIA[kind], bare(spot));
+    }
+    const o = origin();
+    const p = { x: clientX - o.left, y: clientY - o.top };
+    const scene = readScene(stage.current!, tree, o);
+    const hit = hitScene(scene, p, kind);
+    if (hit?.kind !== "target") {
+      setHere(null);
+      return say("Det er ingenting å merke der.");
+    }
+    setHere({ paths: nearbyScene(scene, p, hit.path) });
+    tick(hit.path, VIA[kind]);
+  };
+
   /** The next wider thing than the one chosen, when the same place is tapped again. */
   const widened = (path: string, p: Point) => {
     if (choice?.kind !== "node" || choice.base !== path || !choice.at || Math.hypot(choice.at.x - p.x, choice.at.y - p.y) > SAME_PLACE) return path;
@@ -231,8 +317,13 @@ export function Pointing({ view, version, onPoint, children, disabled = false, a
   };
 
   const tap = (clientX: number, clientY: number, kind: PointerKind) => {
+    if (marking) return markTap(clientX, clientY, kind);
     const spot = spotAt(stage.current!, tree, clientX, clientY);
-    if (spot) return choose({ kind: "spot", spot }, VIA[kind]);
+    if (spot) {
+      // Where a graph's objects crowd, each of them is also a choice of its own.
+      choose({ kind: "spot", spot: bare(spot) }, VIA[kind]);
+      return setHere(spot.near.length > 1 ? { paths: spot.near.slice(0, 6), spot } : null);
+    }
     const { p, o, hit } = hitAt(clientX, clientY, kind);
     if (!hit) return;
     if (hit.kind === "empty") return choose({ kind: "empty", paths: hit.paths, direction: hit.direction, rel: hit.rel }, VIA[kind]);
@@ -250,7 +341,7 @@ export function Pointing({ view, version, onPoint, children, disabled = false, a
       const spot = spotAt(stage.current, tree, clientX, clientY);
       if (spot) return setHover(spot.sti ? snapped(tree, spot) : null);
       const { p, hit } = hitAt(clientX, clientY, "mouse");
-      setHover(hit?.kind === "target" ? { path: widened(hit.path, p) } : null);
+      setHover(hit?.kind === "target" ? { path: marking ? hit.path : widened(hit.path, p) } : null);
     });
   };
 
@@ -273,7 +364,9 @@ export function Pointing({ view, version, onPoint, children, disabled = false, a
       const kind = kindOf(e.pointerType);
       cancelAnimationFrame(hovering.current);
       setHover(null);
-      drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, kind, lasso: kind === "mouse" || marking, moved: false, dragging: false, box: [e.clientX, e.clientY, e.clientX, e.clientY] };
+      // A finger's drag is a lasso only under «Marker», and only until taps have begun to mark: then it scrolls.
+      const lassoes = kind === "mouse" || (marking && !basket.length);
+      drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, kind, lasso: lassoes, moved: false, dragging: false, box: [e.clientX, e.clientY, e.clientX, e.clientY] };
     },
     onPointerMove: (e: ReactPointerEvent) => {
       const d = drag.current;
@@ -298,6 +391,14 @@ export function Pointing({ view, version, onPoint, children, disabled = false, a
       end();
       if (d.dragging) {
         const paths = lassoScene(readScene(stage.current!, tree, origin()), tree, lassoRect(d.box));
+        if (marking && basket.length) {
+          // With things ticked already, a ring adds to them.
+          const added = paths.filter((p) => !kept.includes(p)).slice(0, MAX_TARGETS - basket.length);
+          tickedBy.current = "lasso";
+          setTicked([...basket, ...added.map((path) => ({ path, was: contentKey(tree, path)! }))]);
+          setHere(null);
+          return say(`${basket.length + added.length} merket.`);
+        }
         // One lasso at a time: the finger scrolls the board again afterwards.
         setMarking(false);
         if (paths.length === 1) choose({ kind: "node", path: paths[0], base: paths[0] }, "lasso");
@@ -311,6 +412,32 @@ export function Pointing({ view, version, onPoint, children, disabled = false, a
       cancelAnimationFrame(hovering.current);
       setHover(null);
     },
+  };
+
+  /** Empty space on a side of a node, for the keyboard: as a tap just beyond that side of its line. */
+  const beside = (path: string, direction: Direction) => {
+    const anchor = anchorOf(tree, path);
+    let rel = SIDE_REL[direction];
+    if (stage.current) {
+      const o = origin();
+      const box = nodeBox(stage.current, tree, anchor, o);
+      const field = nodeBox(stage.current, tree, anchor.split(".")[0], o);
+      if (box && field) {
+        const p = besideBox(box, direction);
+        rel = { fx: round(clamp((p.x - field.x) / (field.w || 1), 0, 1)), fy: round(clamp((p.y - field.y) / (field.h || 1), 0, 1)) };
+      }
+    }
+    choose({ kind: "empty", paths: [anchor], direction, rel }, "tastatur");
+  };
+
+  /** A chip under «Her»: another of the things where the tap landed. */
+  const offer = (path: string) => {
+    const spot = here?.spot?.near.includes(path) ? spotFor(here.spot, path) : undefined;
+    if (marking) return tick(path, "brikke", spot);
+    if (bar.current?.contains(document.activeElement)) refocus.current = path;
+    const kept = here;
+    choose(spot ? { kind: "spot", spot } : { kind: "node", path, base: path }, "brikke");
+    setHere(kept);
   };
 
   const pick = (path: string, base: string) => {
@@ -331,8 +458,13 @@ export function Pointing({ view, version, onPoint, children, disabled = false, a
       ref={root}
       className="peking"
       data-marking={(!disabled && marking) || undefined}
+      data-basket={(!disabled && marking && basket.length > 0) || undefined}
       onKeyDown={(e) => {
-        if (e.key === "Escape" && !e.defaultPrevented && !(e.target instanceof Element && e.target.matches("input, textarea"))) clear();
+        if (e.key !== "Escape" || e.defaultPrevented || (e.target instanceof Element && e.target.matches("input, textarea"))) return;
+        if (marking || basket.length) {
+          leaveBar();
+          setMarkMode(false);
+        } else clear();
       }}
     >
       {/* The canvas keeps its place in the document whether pointing is on or off, so nothing in it is made anew. */}
@@ -341,11 +473,15 @@ export function Pointing({ view, version, onPoint, children, disabled = false, a
           tree={tree}
           selected={choice ? pathsOf(choice) : []}
           marked={kept}
-          onMarked={setMarked}
+          onMarked={(paths) => {
+            tickedBy.current = "tastatur";
+            setTicked(paths.map((path) => basket.find((m) => m.path === path) ?? { path, was: contentKey(tree, path)! }));
+          }}
           onPoint={(paths) => choose(paths.length === 1 ? { kind: "node", path: paths[0], base: paths[0] } : { kind: "multi", paths }, "tastatur")}
           onSpot={(spot) => choose({ kind: "spot", spot }, "tastatur")}
+          onBeside={beside}
           onFocusNode={setFocus}
-          onMarker={setMarker}
+          onMarker={(spot) => setPlaced(spot ? { spot, was: graphKey(tree, spot.graf)! } : null)}
           onEscape={clear}
           say={say}
         />
@@ -355,44 +491,47 @@ export function Pointing({ view, version, onPoint, children, disabled = false, a
         {!disabled && <PointLayer drawn={drawn} lasso={lasso} />}
       </div>
       {!disabled && (
-        <div ref={bar} className="peking-linje" data-open={choice || focus || marking ? "" : undefined}>
+        <div ref={bar} className="peking-linje" data-open={choice || focus || marking || basket.length ? "" : undefined}>
           <div className="peking-topp">
-            <button
-              type="button"
-              className="peking-brikke peking-marker"
-              aria-pressed={marking}
-              onClick={() => {
-                setMarking(!marking);
-                say(marking ? "Marker er av." : "Marker er på: dra rundt det du lurer på.");
-              }}
-            >
+            <button type="button" className="peking-brikke peking-marker" aria-pressed={marking} onClick={() => setMarkMode(!marking)}>
               <MarkerIcon />
               Marker
             </button>
             <p className="peking-hva">
-              {marking ? (
-                "Dra rundt det du lurer på."
-              ) : marker && Number.isFinite(marker.y) ? (
+              {marker && Number.isFinite(marker.y) ? (
                 <>
-                  Markøren: <PhraseText phrase={pointingPhrase(tree, pointingFor({ kind: "spot", spot: marker }, version))} />. Enter peker.
+                  Markøren: <PhraseText phrase={pointingPhrase(tree, pointingFor({ kind: "spot", spot: marker }, version, stepId))} />. Enter peker.
                 </>
-              ) : focus && tree.nodes.has(focus) && !(choice && pathsOf(choice).includes(focus)) ? (
-                <>
-                  Enter peker på <PhraseText phrase={nodePhrase(tree, focus)} />. Mellomrom merker flere.
-                </>
+              ) : basket.length ? (
+                `${basket.length} merket.`
+              ) : marking ? (
+                "Trykk på det du vil ha med, eller dra rundt det."
               ) : choice ? (
                 <>
-                  Peker på <PhraseText phrase={pointingPhrase(tree, pointingFor(choice, version))} />
+                  Peker på <PhraseText phrase={pointingPhrase(tree, pointingFor(choice, version, stepId))} />
                 </>
               ) : null}
+              {!marker && focus && tree.nodes.has(focus) && !(choice && pathsOf(choice).includes(focus)) && (
+                <span className="peking-hint">
+                  Enter peker på <PhraseText phrase={nodePhrase(tree, focus)} />. Mellomrom merker flere, Shift og pil peker ved siden av.
+                </span>
+              )}
             </p>
-            {choice && (
+            {choice && !marking && (
               <button type="button" className="peking-brikke peking-lukk" aria-label="Slutt å peke" onClick={clear}>
                 <span aria-hidden="true">×</span>
               </button>
             )}
           </div>
-          {chips && <Chips tree={tree} {...chips} onPick={(path) => pick(path, chips.base)} />}
+          {basket.length > 0 && (
+            <div className="peking-rad">
+              <button type="button" className="peking-brikke peking-bekreft" onClick={confirm}>
+                {basket.length === 1 ? "Pek på den merkede" : `Pek på de ${basket.length} merkede`}
+              </button>
+            </div>
+          )}
+          {offered.length > 0 && <HereChips tree={tree} paths={offered} chosen={marking ? kept : choice ? pathsOf(choice) : []} onPick={offer} />}
+          {chips && !marking && <Chips tree={tree} {...chips} onPick={(path) => pick(path, chips.base)} />}
         </div>
       )}
       <p className="sr-only" aria-live="polite" data-testid="peking-sagt">

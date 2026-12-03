@@ -32,7 +32,7 @@ export function Demo({ id }: { id: string }) {
   }, [example]);
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
-      <Pointing view={example.view} version={1} onPoint={point}>
+      <Pointing view={example.view} version={1} stepId="00000000-0000-4000-8000-000000000001" onPoint={point}>
         <Canvas
           view={example.view}
           highlights={lit && example.highlight ? [example.highlight] : undefined}

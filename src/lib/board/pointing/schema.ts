@@ -35,6 +35,10 @@ const targetSchema = z
 const fraction = z.number().min(0).max(1);
 const coordinate = z.number().min(-MAX_PLANE).max(MAX_PLANE);
 
+/** Bounds a plot's size must keep: nearness is judged in pixels of it. */
+export const PLOT_SIZE = { b: [80, 4000], h: [60, 4000] } as const;
+const plotSize = z.strictObject({ b: z.number().min(PLOT_SIZE.b[0]).max(PLOT_SIZE.b[1]), h: z.number().min(PLOT_SIZE.h[0]).max(PLOT_SIZE.h[1]) });
+
 export const DIRECTIONS = ["over", "under", "venstre", "høyre"] as const;
 export type Direction = (typeof DIRECTIONS)[number];
 
@@ -44,14 +48,17 @@ export const tavlepekingSchema = z
     target: z.literal("tavle2"),
     /** The version of the board the client showed (BoardStep.version). */
     versjon: z.number().int().min(1).max(1_000_000),
+    /** The id of the step that made it (BoardStep.id): a version can come to mean another step, an id can't. */
+    steg: z.uuid(),
     /** What was hit, smallest first; a lasso gives several. */
     mål: z.array(targetSchema).min(1).max(MAX_TARGETS),
     /** Where in the box of mål[0]; for empty space, in the box of its field (clamped to it). */
     rel: z.strictObject({ fx: fraction, fy: fraction }).optional(),
     /** Only for empty space: on which side of mål[0] the student tapped. */
     retning: z.enum(DIRECTIONS).optional(),
-    /** Only in a graph: the spot in the plane. */
-    plan: z.strictObject({ graf: fieldId, x: coordinate, y: coordinate }).optional(),
+    /** Only in a graph: the spot in the plane, and the size (px) of the plot it was seen on, which is what nearness
+     * is measured against, there and on the server. Without it (the keyboard), the nominal plot. */
+    plan: z.strictObject({ graf: fieldId, x: coordinate, y: coordinate, flate: plotSize.optional() }).optional(),
   })
   .refine((p) => !p.plan || (p.mål.length === 1 && p.mål[0].id === p.plan.graf && !p.retning), "a spot in a graph points at that graph alone")
   .refine((p) => !p.retning || p.mål.length <= 2, "empty space has a nearest target and at most one on its other side");

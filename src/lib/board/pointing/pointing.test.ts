@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EXAMPLES } from "@/components/canvas/examples";
 import { chipFace, latexWords, nodePhrase, pointingPhrase, spoken } from "./describe";
-import { approx, curveAt, holeNear, picksAt, scaleOf, type GraphView } from "./graph";
+import { approx, curveAt, curveFunctions, holeNear, picksAt, plottable, scaleOf, type GraphView } from "./graph";
 import { MAX_TARGETS, tavlepekingSchema, targetOf, type Tavlepeking } from "./schema";
 import { chainOf, collapse, numberLinePath, pointTree, siblingsOf } from "./tree";
 
@@ -11,7 +11,7 @@ const e3 = pointTree(view("e3"));
 const e7 = pointTree(view("e7"));
 
 describe("the schema", () => {
-  const base = { kind: "pointer", target: "tavle2", versjon: 3, mål: [{ id: "e", sti: "e.2.h.f1-2" }] };
+  const base = { kind: "pointer", target: "tavle2", versjon: 3, steg: "00000000-0000-4000-8000-000000000003", mål: [{ id: "e", sti: "e.2.h.f1-2" }] };
 
   it("takes ids, paths, a place relative to the target and a spot in a graph", () => {
     expect(tavlepekingSchema.safeParse({ ...base, rel: { fx: 0, fy: 1 } }).success).toBe(true);
@@ -30,6 +30,9 @@ describe("the schema", () => {
     ["a spot that isn't a number", { ...base, mål: [{ id: "g" }], plan: { graf: "g", x: NaN, y: 0 } }],
     ["a spot in another graph", { ...base, mål: [{ id: "g" }], plan: { graf: "h", x: 0, y: 0 } }],
     ["version 0", { ...base, versjon: 0 }],
+    ["no step", { ...base, steg: undefined }],
+    ["a step that isn't an id", { ...base, steg: "3" }],
+    ["a plot of no size", { ...base, mål: [{ id: "g" }], plan: { graf: "g", x: 0, y: 0, flate: { b: 1, h: 1 } } }],
   ])("refuses %s", (_, sent) => {
     expect(tavlepekingSchema.safeParse(sent).success).toBe(false);
   });
@@ -59,6 +62,20 @@ describe("the tree of what can be pointed at", () => {
     expect(e7.nodes.has("n")).toBe(false);
   });
 
+  it("gives a number line's shared end to the stretch that holds it", () => {
+    const line = {
+      kind: "tallinje" as const,
+      id: "tl",
+      column: "venstre" as const,
+      points: [],
+      intervals: [
+        { from: 0, to: 2, openFrom: true, openTo: true },
+        { from: 2, to: 4, openFrom: false, openTo: true },
+      ],
+    };
+    expect(numberLinePath(line, 2)).toBe("tl.i2");
+  });
+
   it("joins leaves into what they make up", () => {
     expect(collapse(e1, new Set(["e.2.h.f1", "e.2.h.f2"]))).toEqual(["e.2.h.f1-2"]);
     expect(collapse(e1, new Set(["e.2.h.f1", "e.2.h.f2", "e.2.h.f3"]))).toEqual(["e.2.h"]);
@@ -72,7 +89,7 @@ describe("the tree of what can be pointed at", () => {
 });
 
 describe("the words", () => {
-  const phrase = (p: Partial<Tavlepeking> & Pick<Tavlepeking, "mål">, tree = e1) => spoken(pointingPhrase(tree, { kind: "pointer", target: "tavle2", versjon: 1, ...p }));
+  const phrase = (p: Partial<Tavlepeking> & Pick<Tavlepeking, "mål">, tree = e1) => spoken(pointingPhrase(tree, { kind: "pointer", target: "tavle2", versjon: 1, steg: "00000000-0000-4000-8000-000000000001", ...p }));
 
   it("names a term by P1's speech, with its line", () => {
     expect(phrase({ mål: [targetOf("e.2.h.f1-2")] })).toBe("2 x i linje 2 på arket ditt");
@@ -125,6 +142,26 @@ describe("a spot in a graph", () => {
     expect(first(2.4, 4.4 - 15 / 40)).toBe("f");
     expect(first(1, 3 - 40 / 40)).toBeNull();
     expect(first(1, 5.5)).toBeNull();
+  });
+
+  it("gives a point a 44 px target", () => {
+    expect(first(2 + 21.9 / 100, 4)).toBe("H");
+  });
+
+  it("works out a curve that uses an earlier one, and says which curves it can't", () => {
+    const dependent: GraphView = {
+      ...graph,
+      objects: [
+        { kind: "kurve", id: "ff", giac: "x^2", label: "ff" },
+        { kind: "kurve", id: "gg", giac: "ff(x)+1", label: "gg" },
+        { kind: "kurve", id: "hh", giac: "ff'(x)", label: "hh" },
+      ],
+    };
+    expect(curveAt(dependent, "gg", 1)?.y).toBe(2);
+    expect(picksAt(dependent, { x: 1, y: 2 }, scale)[0]?.id).toBe("gg");
+    expect(plottable(dependent, "gg")).toBe(true);
+    expect(plottable(dependent, "hh")).toBe(false);
+    expect(Object.keys(curveFunctions(dependent))).toEqual(["ff", "gg"]);
   });
 
   it("finds a steep curve passing close by to the side", () => {

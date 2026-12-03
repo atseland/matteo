@@ -94,3 +94,17 @@ export function Chips({ tree, selected, base, current, onPick }: ChipsProps) {
     </div>
   );
 }
+
+/** What lies where a finger tapped, each a 44 px choice to tick: under «Marker», and where a graph's objects crowd. */
+export function HereChips({ tree, paths, chosen, onPick }: { tree: PointTree; paths: readonly string[]; chosen: readonly string[]; onPick: (path: string) => void }) {
+  return (
+    <div className="peking-brikker">
+      <div className="peking-rad" role="group" aria-label="Her du trykket">
+        <span aria-hidden="true">Her:</span>
+        {paths.map((path) => (
+          <Chip key={path} tree={tree} path={path} pressed={chosen.includes(path)} onPick={onPick} />
+        ))}
+      </div>
+    </div>
+  );
+}

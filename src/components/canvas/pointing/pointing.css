@@ -20,10 +20,11 @@
   user-select: text;
 }
 .peking-scene[data-over] { cursor: pointer; }
-/* «Marker»: the next drag of a finger is a lasso, so it must not scroll. On every element: a formula that scrolls
-   sideways is a scroll container of its own, which a rule on the board alone wouldn't reach. */
-.peking[data-marking] .peking-scene,
-.peking[data-marking] .peking-scene * { touch-action: none; }
+/* «Marker»: the next drag of a finger is a lasso, so it must not scroll; once taps have marked something, it scrolls
+   again. On every element: a formula that scrolls sideways is a scroll container of its own, which a rule on the board
+   alone wouldn't reach. */
+.peking[data-marking]:not([data-basket]) .peking-scene,
+.peking[data-marking]:not([data-basket]) .peking-scene * { touch-action: none; }
 .peking[data-marking] .peking-scene { cursor: crosshair; }
 .peking[data-marking] .peking-scene .lerret { border: 2px dashed var(--accent); }
 
@@ -161,23 +162,27 @@
   .peking-gruppe > * { flex: none; }
   .peking-gruppe { flex-wrap: nowrap; }
 }
-/* «Marker» is for touch screens and narrow windows; a mouse simply drags. */
-.peking-marker { display: none; }
-@media (any-pointer: coarse), (max-width: 760px) {
-  .peking-marker {
-    display: inline-flex;
-    flex: none;
-  }
-  /* With nothing pointed at, only the button floats, at the right where lines seldom reach, and the row it stands in
-     lets taps through to the board. */
-  .peking-linje:not([data-open]) {
-    margin-top: 0.5rem;
-    pointer-events: none;
-  }
-  .peking-linje:not([data-open]) .peking-topp { justify-content: flex-end; }
-  .peking-linje:not([data-open]) .peking-hva { display: none; }
-  .peking-linje:not([data-open]) .peking-marker {
-    box-shadow: var(--shadow-input);
-    pointer-events: auto;
-  }
+/* «Marker»: mark one thing after another with taps or clicks, or drag round them. */
+.peking-marker { flex: none; }
+.peking-bekreft {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.peking-hint {
+  display: block;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+/* With nothing pointed at, only the button floats, at the right where lines seldom reach, and the row it stands in
+   lets taps through to the board. */
+.peking-linje:not([data-open]) {
+  margin-top: 0.5rem;
+  pointer-events: none;
+}
+.peking-linje:not([data-open]) .peking-topp { justify-content: flex-end; }
+.peking-linje:not([data-open]) .peking-hva { display: none; }
+.peking-linje:not([data-open]) .peking-marker {
+  box-shadow: var(--shadow-input);
+  pointer-events: auto;
 }

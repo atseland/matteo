@@ -3,9 +3,10 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { BoardView } from "@/lib/board/content";
+import { lineView, type BoardView } from "@/lib/board/content";
 import { tavlepekingSchema } from "@/lib/board/pointing/schema";
 import { pointTree } from "@/lib/board/pointing/tree";
+import { addressLine } from "@/lib/board/terms";
 import { Canvas } from "../Canvas";
 import { EXAMPLES } from "../examples";
 import type { Rect } from "../geometry";
@@ -129,14 +130,16 @@ function paint() {
   }
 }
 
-function board(id = "e1", extra: { onGapSubmit?: () => void; graph?: boolean } = {}) {
+const STEP = "00000000-0000-4000-8000-000000000004";
+
+function board(id = "e1", extra: { onGapSubmit?: () => void; graph?: boolean; area?: Rect } = {}) {
   const points: (PointSelection | null)[] = [];
   const element = (v: BoardView) => (
-    <Pointing view={v} version={4} onPoint={(s) => points.push(s)}>
+    <Pointing view={v} version={4} stepId={STEP} onPoint={(s) => points.push(s)}>
       <Canvas
         view={v}
         onGapSubmit={extra.onGapSubmit}
-        renderGraph={extra.graph ? (f) => <svg viewBox="0 0 400 240" {...plotAttributes(f.id, box(0, 0, 400, 240))} /> : undefined}
+        renderGraph={extra.graph ? (f) => <svg viewBox="0 0 400 240" {...plotAttributes(f.id, extra.area ?? box(0, 0, 400, 240))} /> : undefined}
       />
     </Pointing>
   );
@@ -176,7 +179,7 @@ describe("pointing at the board", () => {
     const b = board();
     b.tap(143, 100);
     expect(b.last()).toMatchObject({ paths: ["e.2.h.f3.e"], hit: "e.2.h.f3.e", via: "mus", label: "eksponenten x i linje 2 på arket ditt" });
-    expect(b.last().pointing).toEqual({ kind: "pointer", target: "tavle2", versjon: 4, mål: [{ id: "e", sti: "e.2.h.f3.e" }], rel: { fx: 0.5, fy: 0.417 } });
+    expect(b.last().pointing).toEqual({ kind: "pointer", target: "tavle2", versjon: 4, steg: STEP, mål: [{ id: "e", sti: "e.2.h.f3.e" }], rel: { fx: 0.5, fy: 0.417 } });
     expect(tavlepekingSchema.safeParse(b.last().pointing).success).toBe(true);
     expect(said()).toBe("Du peker på eksponenten x i linje 2 på arket ditt.");
     expect(b.drawn("selected")).toBe(1);
@@ -243,6 +246,101 @@ describe("pointing at the board", () => {
     expect(marker.getAttribute("aria-pressed")).toBe("false");
   });
 
+  it("marks one thing after another with taps under «Marker», and points when told to", () => {
+    const b = board();
+    const marker = screen.getByRole("button", { name: "Marker" });
+    fireEvent.click(marker);
+    b.tap(85, 115, "touch");
+    b.tap(143, 100, "touch");
+    expect(b.points).toEqual([]);
+    expect(b.drawn("marked")).toBe(2);
+    // The finger may scroll again once taps are what marks.
+    expect(b.container.querySelector(".peking")!.hasAttribute("data-basket")).toBe(true);
+    // Again takes it off.
+    b.tap(85, 115, "touch");
+    expect(b.drawn("marked")).toBe(1);
+    b.tap(85, 115, "touch");
+    fireEvent.click(screen.getByRole("button", { name: "Pek på de 2 merkede" }));
+    paint();
+    expect(b.last().paths).toEqual(["e.2.h.f3.e", "e.2.h.f1"]);
+    expect(marker.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("offers what lies close to a tap under «Marker» as choices to tick", () => {
+    const b = board();
+    fireEvent.click(screen.getByRole("button", { name: "Marker" }));
+    b.tap(143, 100, "touch");
+    const here = within(screen.getByRole("group", { name: "Her du trykket" }));
+    const chips = here.getAllByRole("button");
+    expect(chips.map((c) => c.getAttribute("data-chip")).slice(0, 2)).toEqual(["e.2.h.f3.e", "e.2.h.f3"]);
+    expect(chips[0].getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(chips[1]);
+    fireEvent.click(here.getAllByRole("button")[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Pek på den merkede" }));
+    expect(b.last().paths).toEqual(["e.2.h.f3"]);
+  });
+
+  it("forgets a pointing whose target the board took away or rewrote, and tells the caller", () => {
+    const b = board();
+    const v = view("e1");
+    b.tap(85, 115);
+    // The same board drawn again keeps it.
+    b.update(structuredClone(v));
+    paint();
+    expect(b.points).toHaveLength(1);
+    // The same path with other maths is not what was pointed at.
+    const rewritten = structuredClone(v);
+    const field = rewritten.fields.find((f) => f.id === "e");
+    if (field?.kind === "elevarbeid") {
+      const other = addressLine("e.2", "f'(x)=7*x*e^x");
+      if (other.ok) field.lines[1] = lineView(other.line, { role: "elev", check: "feil" });
+    }
+    b.update(rewritten);
+    paint();
+    expect(b.points).toHaveLength(2);
+    expect(b.last()).toBeNull();
+    // And it doesn't come back with the old maths.
+    b.update(v);
+    paint();
+    expect(b.points).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Slutt å peke" })).toBeNull();
+  });
+
+  it("takes a tap on an axis's numbers as the graph, not a spot in the plot", () => {
+    boxes = { g: box(0, 0, 400, 240), plot: box(0, 0, 400, 240) };
+    const b = board("e3", { graph: true, area: box(40, 0, 360, 200) });
+    b.tap(10, 100);
+    expect(b.last().pointing.plan).toBeUndefined();
+    expect(b.last().pointing.mål).toEqual([{ id: "g" }]);
+    b.tap(200, 230);
+    expect(b.last().pointing.plan).toBeUndefined();
+    // Inside the plot, with the size it was measured on.
+    b.tap(130, 100);
+    expect(b.last().pointing.plan).toMatchObject({ graf: "g", x: 1, y: 3, flate: { b: 360, h: 200 } });
+  });
+
+  it("lets each of the objects crowding a spot in a graph be chosen", () => {
+    boxes = { g: box(0, 0, 400, 240), plot: box(0, 0, 400, 240) };
+    const v = view("e3");
+    const crowded: BoardView = {
+      ...v,
+      fields: v.fields.map((f) => (f.kind === "graf" ? { ...f, objects: [...f.objects, { kind: "punkt" as const, id: "A", x: 2.1, y: 4 }] } : f)),
+    };
+    const b = board("e3", { graph: true });
+    b.update(crowded);
+    paint();
+    b.tap(201, 80);
+    expect(b.last().pointing.mål).toEqual([{ id: "g", sti: "g.H" }]);
+    const here = within(screen.getByRole("group", { name: "Her du trykket" }));
+    fireEvent.click(here.getByRole("button", { name: /^punktet A/ }));
+    expect(b.last().pointing).toMatchObject({ mål: [{ id: "g", sti: "g.A" }], plan: { graf: "g", x: 2.01, y: 4, flate: { b: 400, h: 240 } } });
+    // Under «Marker» a spot in the plane is kept as a spot.
+    fireEvent.click(screen.getByRole("button", { name: "Marker" }));
+    b.tap(100, 20);
+    fireEvent.click(screen.getByRole("button", { name: "Pek på den merkede" }));
+    expect(b.last().pointing).toMatchObject({ mål: [{ id: "g" }], plan: { graf: "g", x: 1, y: 5.5 } });
+  });
+
   it("is a tap only when short and still", () => {
     const b = board();
     fireEvent.pointerDown(b.stage, { clientX: 85, clientY: 115, pointerType: "touch", pointerId: 1, isPrimary: true, button: 0 });
@@ -267,7 +365,7 @@ describe("pointing at the board", () => {
     const points: unknown[] = [];
     const v = view("e1");
     const element = (disabled: boolean) => (
-      <Pointing view={v} version={1} onPoint={(s) => points.push(s)} disabled={disabled}>
+      <Pointing view={v} version={1} stepId={STEP} onPoint={(s) => points.push(s)} disabled={disabled}>
         <Canvas view={v} />
       </Pointing>
     );
@@ -381,6 +479,83 @@ describe("pointing with the keyboard", () => {
     expect(focused()).toBe("t.r1");
   });
 
+  it("points at the empty space on a side of what it stands on, with Shift and an arrow", () => {
+    const b = board();
+    enterTree();
+    press("ArrowDown");
+    press("ArrowRight");
+    press("ArrowDown");
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowRight", shiftKey: true });
+    paint();
+    expect(b.last().pointing).toMatchObject({ mål: [{ id: "e", sti: "e.2" }], retning: "høyre" });
+    expect(b.last()).toMatchObject({ via: "tastatur", label: "tom plass til høyre for linje 2 på arket ditt" });
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowUp", shiftKey: true });
+    expect(b.last().pointing.retning).toBe("over");
+  });
+
+  it("moves a marker off the curve into the plane, and points at a spot there", () => {
+    const b = board("e3");
+    enterTree();
+    press("Enter");
+    for (let i = 0; i < 5; i++) press("ArrowLeft");
+    for (let i = 0; i < 2; i++) {
+      fireEvent.keyDown(document.activeElement!, { key: "ArrowUp", shiftKey: true });
+      paint();
+    }
+    expect(said()).toBe("x = 1,5, y = 5: i planet");
+    press("ArrowLeft");
+    press("ArrowDown");
+    expect(said()).toBe("x = 1,4, y = 4,85: i planet");
+    press("Enter");
+    expect(b.last().pointing).toMatchObject({ mål: [{ id: "g" }], plan: { graf: "g", x: 1.4, y: 4.85 } });
+  });
+
+  it("leaves the curve from a hole at the hole's height", () => {
+    board("e3");
+    enterTree();
+    press("Enter");
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowUp", shiftKey: true });
+    paint();
+    expect(said()).toBe("x = 2, y = 4,75: i planet");
+  });
+
+  it("puts a free marker in a graph with no curve, and points at a curve it can't work out as a whole", () => {
+    const v = view("e3");
+    const bare = (objects: Extract<BoardView["fields"][number], { kind: "graf" }>["objects"]): BoardView => ({
+      ...v,
+      marks: [],
+      fields: v.fields.map((f) => (f.kind === "graf" ? { ...f, objects } : f)),
+    });
+    const b = board("e3");
+    b.update(bare([]));
+    enterTree();
+    press("Enter");
+    press("Enter");
+    expect(b.last().pointing).toMatchObject({ mål: [{ id: "g" }], plan: { graf: "g", x: 2, y: 3 } });
+    press("Escape");
+    b.update(bare([{ kind: "kurve", id: "hh", giac: "f'(x)", label: "hh" }]));
+    paint();
+    press("ArrowDown");
+    press("Enter");
+    expect(b.last().pointing.mål).toEqual([{ id: "g", sti: "g.hh" }]);
+    expect(b.last().pointing.plan).toBeUndefined();
+  });
+
+  it("drops its marker when the board takes the graph away", () => {
+    const b = board("e3");
+    enterTree();
+    press("Enter");
+    const v = view("e3");
+    b.update({ ...v, marks: [], fields: v.fields.filter((f) => f.id !== "g") });
+    paint();
+    expect(b.drawn("focus")).toBeLessThanOrEqual(1);
+    expect(screen.queryByText(/Markøren:/)).toBeNull();
+    // The keys walk the tree again.
+    act(() => (screen.getByRole("tree").querySelector('[tabindex="0"]') as HTMLElement).focus());
+    press("ArrowRight");
+    expect(focused()).toBe("r");
+  });
+
   it("puts a marker on a graph's curve, moves it along, and points where it stands", () => {
     const b = board("e3");
     enterTree();
@@ -403,8 +578,12 @@ describe("the pointing's styles", () => {
     expect(chip.slice(0, chip.indexOf("}"))).toMatch(/min-width: 44px;\s*min-height: 44px/);
   });
 
+  it("offers «Marker» to a mouse too: marking must not need a drag", () => {
+    expect(css).not.toMatch(/\.peking-marker \{ display: none; \}/);
+  });
+
   it("rings the keyboard's focus with 3 px, and lets no formula scroll while «Marker» is on", () => {
     expect(css).toMatch(/\.peking-focus \{[^}]*stroke-width: 3;/);
-    expect(css).toContain(".peking[data-marking] .peking-scene * { touch-action: none; }");
+    expect(css).toContain(".peking[data-marking]:not([data-basket]) .peking-scene * { touch-action: none; }");
   });
 });

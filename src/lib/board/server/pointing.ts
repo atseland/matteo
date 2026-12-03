@@ -1,15 +1,16 @@
 /**
  * A pointing at the board v2, resolved against the student's own stored board. The client's choice is only a hint:
- * the board of the version it showed is loaded (limited to conversations the session user owns), every target must be
+ * the board as the named step left it is loaded (limited to conversations the session user owns), every target must be
  * on it, a spot in a graph is judged again against the stored objects, and everything the tutor reads is written here
  * from that board. A gap's answer is never read (BoardSecrets is not used).
  */
 import { z } from "zod";
+import { numberLine } from "@/components/canvas/number-line";
 import { query } from "@/lib/db";
 import { POINTER_TAG } from "@/lib/ui-types";
 import type { FieldView, LineView, MarkView } from "../content";
 import { chipFace, fieldName, fieldOf, intervalEnds, latexWords, pointingPhrase, signPlace, spoken, type Phrase } from "../pointing/describe";
-import { TOLERANCE, approx, curveAt, holeNear, picksAt, scaleOf, type GraphView } from "../pointing/graph";
+import { NOMINAL_PLOT, approx, curveAt, holeNear, picksAt, plottable, scaleOf, type GraphView } from "../pointing/graph";
 import { pathOf, tavlepekingSchema, targetOf, type Direction, type Tavlepeking } from "../pointing/schema";
 import { pointTree, signColumns, type PointNode, type PointTree } from "../pointing/tree";
 import { plainLatex } from "../terms";
@@ -31,21 +32,19 @@ export type ResolvedPointing = {
 };
 
 /**
- * The board of a conversation as it stood at `version`: the current board, or an earlier step's. Null when the user
- * has no such board (it isn't theirs, the version is ahead of the board, or its step is gone).
+ * The board of a conversation as the step `stepId` left it. Null when the user has no such step (it isn't theirs, it
+ * was dropped with a lost answer) or it isn't the step of `version`: the client then saw another board.
  */
-export async function boardAtVersion(userId: string, conversationId: string, version: number): Promise<BoardState | null> {
-  if (!z.uuid().safeParse(conversationId).success) return null;
-  // loadBoard is limited to the user's own conversations, and first drops the steps of an answer that was lost.
-  const { board } = await loadBoard(userId, conversationId);
-  if (version === board.version) return version > 0 ? board : null;
-  if (version > board.version) return null;
+export async function boardAtStep(userId: string, conversationId: string, stepId: string, version: number): Promise<BoardState | null> {
+  if (!z.uuid().safeParse(conversationId).success || !z.uuid().safeParse(stepId).success) return null;
+  // First the steps of an answer that was lost are dropped (loadBoard, limited to the user's own conversations).
+  await loadBoard(userId, conversationId);
   const rows = await query<{ state: BoardState }>(
     `SELECT s.state
      FROM board_steps s
      JOIN conversations c ON c.id = s.conversation_id
-     WHERE s.conversation_id = $1 AND c.user_id = $2 AND s.version = $3`,
-    [conversationId, userId, version]
+     WHERE s.conversation_id = $1 AND c.user_id = $2 AND s.id = $3 AND s.version = $4`,
+    [conversationId, userId, stepId, version]
   );
   return rows[0] ? { ...rows[0].state, version } : null;
 }
@@ -54,23 +53,24 @@ export async function boardAtVersion(userId: string, conversationId: string, ver
 export async function resolveBoardPointing(userId: string, conversationId: string, sent: unknown): Promise<ResolvedPointing | null> {
   const parsed = tavlepekingSchema.safeParse(sent);
   if (!parsed.success) return null;
-  const state = await boardAtVersion(userId, conversationId, parsed.data.versjon);
+  const state = await boardAtStep(userId, conversationId, parsed.data.steg, parsed.data.versjon);
   return state ? resolveOnBoard(state, parsed.data) : null;
 }
 
-/** How much further than the thresholds the client's claimed graph object may lie: its plot may be drawn smaller. */
-const CLAIM_SLACK = 1.5;
-
-/** A spot in a graph, judged again: the claimed object if it is within reach, else what is found here, else the plane. */
+/**
+ * A spot in a graph, judged again with the client's own measure (the same distances, on a plot of the same size): the
+ * claimed object if it is within reach, else what is found here, else the plane.
+ */
 function judgeSpot(graph: GraphView, p: Tavlepeking): Tavlepeking | null {
   const plan = p.plan!;
-  const margin = (r: readonly [number, number]) => Math.abs(r[1] - r[0]) * 0.05;
-  const inside = (v: number, r: readonly [number, number]) => v >= Math.min(...r) - margin(r) && v <= Math.max(...r) + margin(r);
+  // Only rounding may put a spot outside the window: the plot's numbers and margins are not spots in it.
+  const inside = (v: number, r: readonly [number, number]) => {
+    const margin = Math.abs(r[1] - r[0]) * 1e-3;
+    return v >= Math.min(...r) - margin && v <= Math.max(...r) + margin;
+  };
   if (!inside(plan.x, graph.x) || !inside(plan.y, graph.y)) return null;
-  const scale = scaleOf(graph);
-  const claim = p.mål[0].sti;
-  const near = picksAt(graph, plan, scale, { point: TOLERANCE.point * CLAIM_SLACK, curve: TOLERANCE.curve * CLAIM_SLACK });
-  const found = near.find((c) => c.path === claim) ?? picksAt(graph, plan, scale)[0];
+  const near = picksAt(graph, plan, scaleOf(graph, plan.flate ? { width: plan.flate.b, height: plan.flate.h } : NOMINAL_PLOT));
+  const found = near.find((c) => c.path === p.mål[0].sti) ?? near[0];
   return { ...p, rel: undefined, mål: [found ? targetOf(found.path) : { id: graph.id }] };
 }
 
@@ -205,7 +205,9 @@ function target(state: BoardState, tree: PointTree, node: PointNode): { what: st
     case "tallpunkt": {
       if (field.kind !== "tallinje") break;
       const point = field.points[node.col!];
-      return { what: `punktet ${latexWords(point.label)} på tallinja ${field.id} (${point.open ? "åpent" : "fylt"})`, context: [], scope };
+      // The dot as it is drawn: filled when the number is in the set, also through a stretch that ends there.
+      const open = numberLine(field).marks.find((m) => m.x === point.x)?.open ?? point.open;
+      return { what: `punktet ${latexWords(point.label)} på tallinja ${field.id} (${open ? "åpent" : "fylt"})`, context: [], scope };
     }
     case "intervall": {
       if (field.kind !== "tallinje") break;
@@ -269,6 +271,7 @@ function curveList(graph: GraphView): string {
 function curveFacts(graph: GraphView, id: string, x: number): string {
   const hole = holeNear(graph, id, x);
   if (hole) return `${id} ved x = ${approx(hole.x)}: et hull (høyden skrives ikke)`;
+  if (!plottable(graph, id)) return `${id}: koden kan ikke regne ut verdier for denne kurven her`;
   const at = curveAt(graph, id, x);
   if (!at) return `${id} ved x ≈ ${approx(x)}: ikke definert`;
   return `${id} ved x ≈ ${approx(x)}: ${id}(x) ≈ ${approx(at.y)}${at.slope === null ? "" : `, ${id}'(x) ≈ ${approx(at.slope)}`}`;
