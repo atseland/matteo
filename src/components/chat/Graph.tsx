@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useContext, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import type { Figure, Pointer } from "@/lib/ui-types";
 import { PointingContext } from "./pointing";
 
@@ -46,8 +46,24 @@ function useWidth() {
 
 type Near = { label: string; x: number; y: number; px: number; py: number };
 
-/** A graph the tutor drew (vis_graf). The student can tap a marked point, or the curve, to ask about it. */
-export function Graph({ figure }: { figure: Figure }) {
+/** The drawing's coordinates, for what the board draws on top of a graph (src/components/board/). */
+export type Plot = { W: number; H: number; sx: (x: number) => number; sy: (y: number) => number; top: number; bottom: number };
+
+/**
+ * A graph the tutor drew (vis_graf). The student can tap a marked point, or the curve, to ask about it. On the board,
+ * `overlay` draws on top of it, `onPlotClick` gets a tap anywhere else in the plot, and the hint below is left out.
+ */
+export function Graph({
+  figure,
+  overlay,
+  onPlotClick,
+  hint = true,
+}: {
+  figure: Figure;
+  overlay?: (plot: Plot) => ReactNode;
+  onPlotClick?: (x: number, y: number) => void;
+  hint?: boolean;
+}) {
   const point = useContext(PointingContext);
   const [ref, W] = useWidth();
   const H = Math.round(Math.min(320, Math.max(240, W * 0.66)));
@@ -90,7 +106,15 @@ export function Graph({ figure }: { figure: Figure }) {
 
   const onCurveClick = (event: MouseEvent<SVGSVGElement>) => {
     const near = nearestOnCurve(event);
-    if (near) ask({ kind: "pointer", target: "point", figure: figure.id, label: near.label, x: near.x, y: near.y });
+    if (near) return ask({ kind: "pointer", target: "point", figure: figure.id, label: near.label, x: near.x, y: near.y });
+    if (!onPlotClick) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const px = ((event.clientX - rect.left) * W) / rect.width;
+    const py = ((event.clientY - rect.top) * H) / rect.height;
+    if (px < PAD.left || px > W - PAD.right || py < PAD.top || py > H - PAD.bottom) return;
+    const x = x0 + ((px - PAD.left) / (W - PAD.left - PAD.right)) * (x1 - x0);
+    const y = y0 + ((H - PAD.bottom - py) / (H - PAD.top - PAD.bottom)) * (y1 - y0);
+    onPlotClick(Number(x.toPrecision(3)), Number(y.toPrecision(3)));
   };
 
   return (
@@ -103,7 +127,7 @@ export function Graph({ figure }: { figure: Figure }) {
         // With points to press it is a group of buttons; an img would hide them from screen readers.
         role={point && figure.points.length > 0 ? "group" : "img"}
         aria-label={`Graf: ${figure.curves.map((c) => `${c.label}(x) = ${c.expression}`).join(", ")}`}
-        onClick={point ? onCurveClick : undefined}
+        onClick={point || onPlotClick ? onCurveClick : undefined}
         onMouseMove={point ? (e) => setHover(nearestOnCurve(e)) : undefined}
         onMouseLeave={() => setHover(null)}
       >
@@ -185,6 +209,7 @@ export function Graph({ figure }: { figure: Figure }) {
             </text>
           ) : null
         )}
+        {overlay?.({ W, H, sx, sy, top: PAD.top, bottom: H - PAD.bottom })}
         {hover && (
           <g pointerEvents="none">
             <circle cx={hover.px} cy={hover.py} r={5} fill="none" stroke="var(--text-primary)" strokeWidth={1.5} />
@@ -246,7 +271,7 @@ export function Graph({ figure }: { figure: Figure }) {
           );
         })}
       </svg>
-      {point && figure.curves.length > 0 && (
+      {hint && point && figure.curves.length > 0 && (
         <p className="mt-1 text-xs text-[var(--text-secondary)]">
           Trykk på {figure.points.length > 0 ? "et punkt eller kurven" : "kurven"} for å spørre om det.
         </p>

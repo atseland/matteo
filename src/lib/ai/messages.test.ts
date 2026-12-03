@@ -1,6 +1,6 @@
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { describe, expect, it } from "vitest";
-import type { Figure, Video } from "@/lib/ui-types";
+import type { Board, Figure, Video } from "@/lib/ui-types";
 import { friendlyModelError, historyContent, toPiMessages } from "./messages";
 
 const model = { id: "gpt-test", provider: "openai", api: "openai-responses" } as unknown as Model<Api>;
@@ -85,5 +85,36 @@ describe("historyContent", () => {
       ui: [{ kind: "pointer", target: "formula", latex: "f'(x)=2x" }],
     });
     expect(text).toBe("Hvorfor?\n\n(Eleven peker på denne formelen i samtalen: $$f'(x)=2x$$)");
+  });
+});
+
+describe("the board in the history", () => {
+  const board: Board = {
+    kind: "board",
+    id: "t-1a2b",
+    title: "Oppgave 3",
+    lines: [
+      { latex: "(u \\cdot v)' = u'v + uv'" },
+      { latex: "u' = 2x", status: "riktig" },
+      { latex: "f'(x) = 2x e^x + \\square", status: "din_tur" },
+    ],
+    marks: [{ line: 1, start: 21, end: 24, label: "Se her" }],
+  };
+
+  it("reads the board where the tutor wrote on it, line by line with statuses and marks", () => {
+    const text = historyContent({ content: "Se tavla.\n\n[[tavle:t-1a2b]]\n\nI linje 3 er det din tur.", ui: [board] });
+    expect(text).toContain("[TAVLE ved siden av samtalen, «Oppgave 3»:");
+    expect(text).toContain("linje 1: $(u \\cdot v)' = u'v + uv'$; tusj over $uv'$: «Se her»");
+    expect(text).toContain("linje 2: $u' = 2x$ (riktig, kontrollert med CAS)");
+    expect(text).toContain("linje 3: $f'(x) = 2x e^x + \\square$ (elevens tur");
+    expect(text).not.toContain("[[tavle");
+  });
+
+  it("reads what the student pointed at on the board", () => {
+    const text = historyContent({
+      content: "Hvorfor?",
+      ui: [{ kind: "pointer", target: "board", board: "t-1a2b", line: 2, latex: "u' = 2x" }],
+    });
+    expect(text).toContain("(Eleven peker på tavla, linje 2: $$u' = 2x$$)");
   });
 });

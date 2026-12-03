@@ -4,7 +4,7 @@
  * - cas: the CAS (Giac), for checking every calculation (src/lib/ai/cas-tool.ts).
  * - fagstoff, begrep, ovingsoppgaver, fasit: the knowledge graph. More content, a concept with what it builds on and
  *   its typical errors, practice tasks, and the worked solution of a task, for the tutor's eyes only.
- * - vis_graf, pek, vis_video: actions on the page. The code owns the page and the model picks from this closed list
+ * - vis_graf, pek, vis_video, tavle: actions on the page. The code owns the page and the model picks from this closed list
  *   (the Bjort model from campus). Every argument is checked here before anything reaches the student.
  */
 import type { Tool, ToolCall, ToolResultMessage } from "@earendil-works/pi-ai";
@@ -19,8 +19,9 @@ import {
   type RetrievedVideo,
 } from "@/lib/rag/retrieve";
 import type { SolutionCheck } from "@/lib/kg/build";
-import { formulaKey, type Figure, type Highlight, type Video } from "@/lib/ui-types";
+import { formulaKey, type Board, type Figure, type Highlight, type Video } from "@/lib/ui-types";
 import { CAS_TOOL, CAS_TOOL_NAME, MAX_CAS_CALLS, runCasTool } from "../cas-tool";
+import { BOARD_TOOL, buildBoard } from "./board";
 import { buildFigure, type CasBudget } from "./graph";
 
 /** What the tools can see and do during one answer. */
@@ -34,13 +35,20 @@ export type TurnContext = {
   figures: Map<string, Figure>;
   /** Videos the tutor may show: those retrieval found for this question, and those its tools find. */
   videos: Map<string, RetrievedVideo>;
-  /** Put a figure or video into the answer, where the model is in its text. */
-  place: (item: Figure | Video) => void;
+  /** Put a figure, a video or the board into the answer, where the model is in its text (the board shows beside it). */
+  place: (item: Figure | Video | Board) => void;
   highlight: (h: Highlight) => void;
   /** Graphs drawn in this answer so far. */
   drawn: number;
-  /** CAS calls the graphs of this answer have made. They share the answer's budget with the cas tool (MAX_CAS_CALLS). */
+  /**
+   * CAS calls the graphs and the board of this answer have made. They share the answer's budget with the cas tool
+   * (MAX_CAS_CALLS).
+   */
   graphCasCalls?: number;
+  /** Lines the board's CAS checks confirmed or refuted in this answer: counted in the answer's «sjekket med CAS». */
+  boardChecks?: number;
+  /** Boards written in this answer so far. */
+  boards?: number;
   /** Aborts when the answer is stopped or runs out of time: no new paid search or CAS call starts after it. */
   signal?: AbortSignal;
   /** When the answer must be done, as a `performance.now()` time: database queries of the tools stop by then. */
@@ -151,6 +159,20 @@ function allowVideos(ctx: TurnContext, videos: RetrievedVideo[]): string {
   for (const v of videos) ctx.videos.set(v.url, v);
   return videos.length ? `\n\nVIDEOER (kan vises med vis_video):\n${videos.map((v) => `- ${v.title} (fra «${v.page}»): ${v.url}`).join("\n")}` : "";
 }
+
+/** The answer's CAS budget for a tool's own CAS calls (graphs, board checks), shared with the cas tool. */
+function casBudget(ctx: TurnContext, casCallsSoFar: number): CasBudget {
+  return {
+    signal: ctx.signal,
+    take() {
+      if (ctx.signal?.aborted || casCallsSoFar + (ctx.graphCasCalls ?? 0) >= MAX_CAS_CALLS) return false;
+      ctx.graphCasCalls = (ctx.graphCasCalls ?? 0) + 1;
+      return true;
+    },
+  };
+}
+
+const MAX_BOARDS = 3;
 
 const TOOLS: { tool: Tool; run: Run }[] = [
   {
@@ -343,14 +365,7 @@ const TOOLS: { tool: Tool; run: Run }[] = [
       if (!functions.length || functions.length > 3) throw new ToolError("Gi én til tre funksjoner.");
       const id = `g${ctx.figures.size + 1}`;
       // The graph's CAS calls come out of the same budget as the model's own cas calls.
-      const budget: CasBudget = {
-        signal: ctx.signal,
-        take() {
-          if (ctx.signal?.aborted || casCallsSoFar + (ctx.graphCasCalls ?? 0) >= MAX_CAS_CALLS) return false;
-          ctx.graphCasCalls = (ctx.graphCasCalls ?? 0) + 1;
-          return true;
-        },
-      };
+      const budget = casBudget(ctx, casCallsSoFar);
       const yMin = typeof args.y_min === "number" ? args.y_min : undefined;
       const yMax = typeof args.y_max === "number" ? args.y_max : undefined;
       const figure = await buildFigure(id, {
@@ -437,6 +452,20 @@ const TOOLS: { tool: Tool; run: Run }[] = [
       if (!video) throw new ToolError("Den videoen står ikke på listen over videoer du kan vise.");
       ctx.place({ kind: "video", id: `v${[...ctx.videos.keys()].indexOf(url) + 1}`, title: video.title, url, page: video.page });
       return `Videoen «${video.title}» står nå i svaret ditt der du kalte verktøyet. Ikke skriv lenken eller noen markør for den.${nothingWritten(ctx)}`;
+    },
+  },
+  {
+    tool: BOARD_TOOL,
+    async run(args, ctx, casCallsSoFar) {
+      if ((ctx.boards ?? 0) >= MAX_BOARDS) throw new ToolError("Du har skrevet nok på tavla i dette svaret. Skriv forklaringen.");
+      if (args.graf && ctx.drawn >= MAX_FIGURES) throw new ToolError("Du har tegnet nok grafer i dette svaret. Skriv tavla uten graf.");
+      const result = await buildBoard(args, casBudget(ctx, casCallsSoFar));
+      if ("error" in result) throw new ToolError(result.error);
+      ctx.boards = (ctx.boards ?? 0) + 1;
+      ctx.boardChecks = (ctx.boardChecks ?? 0) + result.checks;
+      if (result.board.graph) ctx.drawn++;
+      ctx.place(result.board);
+      return `${result.summary}${nothingWritten(ctx)}`;
     },
   },
 ];

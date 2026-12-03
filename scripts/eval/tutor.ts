@@ -40,7 +40,7 @@ import { openrouterProvider } from "@earendil-works/pi-ai/providers/openrouter";
 import { claudeAgentProvider, subscriptionUse } from "./claude-agent";
 import { opperChatProvider } from "./opper-chat";
 import { PgCredentialStore } from "../../src/lib/ai/credential-store";
-import { toPiMessages } from "../../src/lib/ai/messages";
+import { describeBoard, toPiMessages } from "../../src/lib/ai/messages";
 import { createUserModels } from "../../src/lib/ai/providers";
 import { runTutorTool, TUTOR_TOOLS, type TurnContext } from "../../src/lib/ai/tools";
 import { runTutorTurn } from "../../src/lib/ai/tutor-turn";
@@ -48,7 +48,7 @@ import { getGiac } from "../../src/lib/cas/giac";
 import { getPool, query } from "../../src/lib/db";
 import { assembleContext, type Retrieved } from "../../src/lib/rag/context";
 import { retrieve } from "../../src/lib/rag/retrieve";
-import { marker, type Figure, type Video } from "../../src/lib/ui-types";
+import { marker, type Board, type Figure, type Video } from "../../src/lib/ui-types";
 
 const DIR = path.join(ROOT, "data/eval/tutor");
 const EVAL_USER = "eval-codex-tutor";
@@ -62,6 +62,8 @@ const Case = z.object({
   student: z.string(),
   good: z.string(),
   history: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string() })).default([]),
+  /** A photo the student sends with the message, as a path from the repository root. */
+  image: z.string().optional(),
 });
 type Case = z.infer<typeof Case>;
 
@@ -72,6 +74,7 @@ type RunRecord = {
   answer: string;
   figures: Figure[];
   videos: Video[];
+  boards?: Board[];
   tools: ToolTrace[];
   usage: { input: number; output: number; cacheRead: number; reasoning: number; cost: number; turns: number };
   ms: number;
@@ -101,7 +104,8 @@ async function readJsonl<T>(file: string): Promise<T[]> {
 }
 
 async function loadCases(): Promise<Case[]> {
-  const file = parse(await readFile(path.join(ROOT, "evals/tutor-r1.yaml"), "utf8")) as { cases: unknown[] };
+  // --file evals/<other>.yaml runs another set of situations, e.g. evals/tutor-tavle.yaml for the board.
+  const file = parse(await readFile(path.join(ROOT, arg("--file") ?? "evals/tutor-r1.yaml"), "utf8")) as { cases: unknown[] };
   return file.cases.map((c) => Case.parse(c));
 }
 
@@ -160,9 +164,13 @@ async function runOne(models: Models, config: string, c: Case, retrieved: Retrie
   const model = (await models.getAvailable(provider)).find((m) => m.id === modelId);
   if (!model) throw new Error(`no model ${modelId} at ${provider}`);
   const history = [...c.history, { role: "user" as const, content: c.student }];
-  const { system, messages } = assembleContext(retrieved, history);
+  const { system, messages } = assembleContext(retrieved, history, { mode: c.image ? "image" : "text" });
+  const image = c.image
+    ? { data: await readFile(path.join(ROOT, c.image)), mimeType: c.image.endsWith(".png") ? "image/png" : "image/jpeg" }
+    : undefined;
   const figures: Figure[] = [];
   const videos: Video[] = [];
+  const boards: Board[] = [];
   const tools: ToolTrace[] = [];
   let answer = "";
   const ctx: TurnContext = {
@@ -174,7 +182,8 @@ async function runOne(models: Models, config: string, c: Case, retrieved: Retrie
     drawn: 0,
     place: (item) => {
       if (item.kind === "figure") figures.push(item);
-      else videos.push(item);
+      else if (item.kind === "video") videos.push(item);
+      else boards.push(item);
       answer += `\n\n${marker(item)}\n\n`;
     },
     highlight: () => {},
@@ -184,14 +193,14 @@ async function runOne(models: Models, config: string, c: Case, retrieved: Retrie
     models,
     model,
     systemPrompt: system,
-    messages: toPiMessages(messages, model),
+    messages: toPiMessages(messages, model, image),
     onText: (d) => (answer += d),
     tools: TUTOR_TOOLS,
     runTool: (call, n) => runTutorTool(call, ctx, n),
     ...(effort ? { reasoning: effort } : {}),
     onToolCall: (t) => tools.push({ name: t.name, arguments: t.arguments, result: t.result.slice(0, 600), isError: t.isError }),
   });
-  return { case: c.id, config, answer, figures, videos, tools, usage: result.usage, ms: Date.now() - started, ...(result.failure ? { failure: result.failure } : {}) };
+  return { case: c.id, config, answer, figures, videos, boards, tools, usage: result.usage, ms: Date.now() - started, ...(result.failure ? { failure: result.failure } : {}) };
 }
 
 async function run() {
@@ -256,7 +265,11 @@ async function run() {
 
 /** The answer as the student sees it: figures and videos described where they stand. */
 function shown(r: RunRecord): string {
-  return r.answer.replace(/\[\[(figur|video):([a-z0-9-]+)\]\]/g, (_, kind: string, id: string) => {
+  return r.answer.replace(/\[\[(figur|video|tavle):([a-z0-9-]+)\]\]/g, (_, kind: string, id: string) => {
+    if (kind === "tavle") {
+      const b = r.boards?.find((x) => x.id === id);
+      return b ? describeBoard(b) : "";
+    }
     if (kind === "video") {
       const v = r.videos.find((x) => x.id === id);
       return v ? `[VIDEO vist: «${v.title}» fra NDLA-siden «${v.page}»]` : "";

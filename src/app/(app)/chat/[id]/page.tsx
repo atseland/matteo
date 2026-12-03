@@ -7,6 +7,7 @@ import { DefaultChatTransport } from "ai";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { BoardLayout } from "@/components/board/BoardLayout";
 import { ChatInput, type ChatInputHandle } from "@/components/chat/ChatInput";
 import { ChatTitleContext } from "@/components/chat/chat-title";
 import { highlightOnPage, PointingContext } from "@/components/chat/pointing";
@@ -288,13 +289,15 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
   }, []);
 
   const handleSend = useCallback(
-    (text: string) => {
+    // A question asked on the board (a quick question, a filled-in gap) brings what it points at.
+    (text: string, pointedAt?: Pointer) => {
       clearError();
+      const sent = pointedAt ?? pointer;
       const parts: ChatUIMessage["parts"] = [];
       if (image?.imageId) parts.push({ type: "data-image", data: image.imageId });
-      if (pointer) parts.push({ type: "data-pointer", data: pointer });
+      if (sent) parts.push({ type: "data-pointer", data: sent });
       parts.push({ type: "text", text });
-      lastSend.current = { text, imageId: image?.imageId ?? null, pointer };
+      lastSend.current = { text, imageId: image?.imageId ?? null, pointer: sent };
       busyRef.current = true;
       void sendMessage({ parts });
       if (messages.length === 0) notifyConversationsChanged();
@@ -336,7 +339,13 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
 
   return (
     <PointingContext.Provider value={needsConnection ? null : setPointer}>
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      {/* The board (tavle), beside the conversation on a laptop and behind a switch on a phone, once there is one. */}
+      <BoardLayout
+        messages={messages}
+        pointer={pointer}
+        onPoint={needsConnection ? null : setPointer}
+        onAsk={needsConnection || isBusy || serverAnswering || settling ? null : handleSend}
+      >
         {messages.length === 0 ? (
           <EmptyState onPromptClick={handleSend} needsConnection={needsConnection} />
         ) : (
@@ -379,7 +388,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
           pointer={pointer}
           onPointerClear={() => setPointer(null)}
         />
-      </div>
+      </BoardLayout>
     </PointingContext.Provider>
   );
 }

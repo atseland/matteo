@@ -409,3 +409,119 @@ g.pek-glow circle:last-of-type {
   height: max(100%, 44px);
   transform: translate(-50%, -50%);
 }
+
+/* ── The board (src/components/board/) ─────────────────────
+   The tutor's yellow marker («tusj») and the board's squared paper. --tusj-ink edges the marker, so it stands out
+   without colour too, and is dark enough for text on --tusj (WCAG AA). */
+:root {
+  --tusj: #ffe08a;
+  --tusj-ink: #7a4d00;
+  --tusj-soft: #fff6d6;
+  --board-grid: #e3e9f0;
+}
+
+/* The conversation and the board: side by side on a laptop; on a phone one at a time, behind a switch, above the input. */
+.tavle-oppsett {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: "bytt" "hoved" "input";
+}
+.tavle-bytt { grid-area: bytt; }
+.tavle-samtale,
+.tavle-panel { grid-area: hoved; }
+.tavle-input { grid-area: input; }
+.tavle-oppsett[data-tab="chat"] .tavle-panel,
+.tavle-oppsett[data-tab="board"] .tavle-samtale { display: none; }
+@media (min-width: 1024px) {
+  .tavle-oppsett {
+    grid-template-columns: minmax(360px, 2fr) minmax(0, 3fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "hoved panel" "input panel";
+  }
+  .tavle-oppsett .tavle-bytt { display: none; }
+  .tavle-oppsett[data-tab] .tavle-samtale,
+  .tavle-oppsett[data-tab] .tavle-panel { display: flex; }
+  .tavle-oppsett .tavle-panel { grid-area: panel; }
+  .tavle-oppsett[data-hidden] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "hoved" "input";
+  }
+  .tavle-oppsett[data-hidden][data-tab] .tavle-panel { display: none; }
+}
+
+.tavle-flate {
+  min-height: 100%;
+  background-color: var(--surface);
+  background-image: linear-gradient(var(--board-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--board-grid) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+.tavle-flate .tavle-uttrykk {
+  font-size: calc(1.3rem * var(--tavle-zoom, 1));
+}
+@media (min-width: 1024px) {
+  .tavle-flate .tavle-uttrykk {
+    font-size: calc(1.6rem * var(--tavle-zoom, 1));
+  }
+}
+.tavle-flate .tavle-graf {
+  max-width: calc(640px * var(--tavle-zoom, 1));
+}
+.tavle-linje {
+  padding: 2px 6px 2px 0;
+}
+.tavle-uttrykk .katex-display {
+  margin: 0 !important;
+}
+
+/* A part of a line the student can point at; the pointed-at part gets a ring. */
+.tavle-del {
+  padding: 0 6px;
+  border: 3px solid transparent;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+@media (hover: hover) {
+  .tavle-del:hover {
+    background-color: var(--surface-secondary);
+  }
+}
+.tavle-del-pekt {
+  padding-left: 3px;
+  border-color: var(--accent);
+  background-color: var(--accent-light);
+}
+
+/* The tutor's marker: over a part of a line (KaTeX \htmlClass), over a whole line, and the labels beside it. */
+.tavle-tusj {
+  padding: 0 0.2em;
+  border-radius: 6px;
+  background-color: var(--tusj);
+  outline: 2px solid var(--tusj-ink);
+}
+.tavle-tusj-linje {
+  background-color: var(--tusj-soft);
+  box-shadow: inset 4px 0 0 var(--tusj-ink);
+}
+.tavle-merkelapp {
+  padding: 4px 10px;
+  border-radius: 8px;
+  background-color: var(--tusj);
+  outline: 2px solid var(--tusj-ink);
+  color: var(--text-primary);
+}
+
+/* The gap in a «din tur» line. */
+.tavle-hull {
+  border: 2px dashed var(--tusj-ink);
+  background-color: var(--tusj-soft);
+  font-family: KaTeX_Math, "Times New Roman", serif;
+}
+.tavle-hull::placeholder {
+  color: var(--tusj-ink);
+  opacity: 1;
+}
+.tavle-liste-uttrykk {
+  font-size: 1.25rem;
+}

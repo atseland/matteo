@@ -51,6 +51,7 @@ const TOOL_STATUS: Record<string, string> = {
   fasit: "Ser på løsningsforslaget",
   vis_graf: "Tegner graf",
   vis_video: "Finner videoen",
+  tavle: "Skriver på tavla",
 };
 
 /** The tutor can answer without curriculum context, so a failing search shouldn't fail the answer. */
@@ -115,6 +116,21 @@ const pointerSchema = z.union([
     target: z.literal("point"),
     figure: z.string().regex(/^[a-z0-9-]{1,20}$/),
     label: z.string().min(1).max(40),
+    x: z.number().finite(),
+    y: z.number().finite(),
+  }),
+  z.object({
+    kind: z.literal("pointer"),
+    target: z.literal("board"),
+    board: z.string().regex(/^[a-z0-9-]{1,20}$/),
+    line: z.number().int().min(1).max(40),
+    latex: z.string().min(1).max(500),
+  }),
+  z.object({
+    kind: z.literal("pointer"),
+    target: z.literal("board-graph"),
+    board: z.string().regex(/^[a-z0-9-]{1,20}$/),
+    label: z.string().min(1).max(60),
     x: z.number().finite(),
     y: z.number().finite(),
   }),
@@ -374,7 +390,8 @@ export async function POST(request: Request) {
           place(item) {
             ui.push(item);
             if (item.kind === "figure") send({ type: "data-figure", id: item.id, data: item });
-            else send({ type: "data-video", id: item.id, data: item });
+            else if (item.kind === "video") send({ type: "data-video", id: item.id, data: item });
+            else send({ type: "data-board", id: item.id, data: item });
             emit(`\n\n${marker(item)}\n\n`);
           },
           highlight(h) {
@@ -406,10 +423,11 @@ export async function POST(request: Request) {
             if (!started) status("");
             emit(delta);
           },
-          onCasCalls: (count) => send({ type: "data-cas", id: "cas", data: count }),
+          onCasCalls: (count) => send({ type: "data-cas", id: "cas", data: count + (turn.boardChecks ?? 0) }),
         });
         failure = result.failure;
-        casCalls = result.casCalls;
+        // The board's checks of the lines it marks are CAS calls the student is told about too.
+        casCalls = result.casCalls + (turn.boardChecks ?? 0);
         if (!failure && !turnControl.signal.aborted) {
           // What the student reads next to the answer when it was cut short, or instead of an empty one.
           const hasText = answer.replace(/\[\[[^\]]*\]\]/g, "").trim().length > 0;

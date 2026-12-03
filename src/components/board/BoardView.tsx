@@ -1,0 +1,409 @@
+"use client";
+
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
+import { Graph, type Plot } from "@/components/chat/Graph";
+import { PointingContext } from "@/components/chat/pointing";
+import { layoutLine, lineText } from "@/lib/board";
+import type { Board, BoardLine, Pointer } from "@/lib/ui-types";
+import { BoardMath } from "./BoardMath";
+import { boardGraphLabel } from "./labels";
+
+/** Send a question about something on the board right away. Null while a question can't be sent. */
+export type Ask = ((text: string, pointer: Pointer) => void) | null;
+
+/** Quick questions in the popover where the student pointed. */
+const QUESTIONS = ["Hva betyr dette?", "Hvorfor blir det sånn?", "Hvordan går jeg videre?"];
+
+const GLOW_MS = 2600;
+const POPOVER_WIDTH = 264;
+
+type Popover = { pointer: Pointer; left: number; top: number };
+
+const samePointer = (a: Pointer, b: Pointer) => JSON.stringify(a) === JSON.stringify(b);
+
+/** The pointed-at spot: a numbered dot, as on the student's question. */
+function PointDot({ className = "" }: { className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-sm font-semibold text-white ${className}`}
+    >
+      1
+    </span>
+  );
+}
+
+function Check() {
+  return (
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M5 12.5l4.5 4.5L19 7" />
+    </svg>
+  );
+}
+
+/** The status the tutor gave a line. A line with an error is something to look at together: the marker, not red. */
+function Status({ status }: { status: BoardLine["status"] }) {
+  if (status === "riktig")
+    return (
+      <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--accent)]">
+        <Check />
+        Riktig
+      </span>
+    );
+  if (status === "feil") return <span className="tavle-merkelapp text-sm font-medium">Se på denne</span>;
+  if (status === "din_tur")
+    return <span className="rounded-lg bg-[var(--accent-light)] px-2.5 py-1 text-sm font-semibold text-[var(--accent-hover)]">Din tur</span>;
+  return null;
+}
+
+/** The gap in a «din tur» line, where the student writes the missing part and sends it to the tutor. */
+function Gap({ line, onSubmit }: { line: number; onSubmit: ((value: string) => void) | null }) {
+  const [value, setValue] = useState("");
+  const send = () => {
+    if (!onSubmit || !value.trim()) return;
+    onSubmit(value.trim());
+    setValue("");
+  };
+  return (
+    <span className="inline-flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+      <input
+        type="text"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter") return;
+          e.preventDefault();
+          send();
+        }}
+        placeholder="?"
+        aria-label={`Din tur: skriv det som mangler i linje ${line}, og trykk Enter for å sende`}
+        autoComplete="off"
+        spellCheck={false}
+        className="tavle-hull h-12 w-28 rounded-[10px] px-3 text-center text-[16px] text-[var(--text-primary)] sm:w-32"
+      />
+      {value.trim() && onSubmit && (
+        <button
+          type="button"
+          onClick={send}
+          className="min-h-11 rounded-full bg-[var(--accent)] px-3.5 text-sm font-medium text-white hover:bg-[var(--accent-hover)]"
+        >
+          Send
+        </button>
+      )}
+    </span>
+  );
+}
+
+/**
+ * The board as the tutor wrote it: numbered lines in KaTeX with its marks and statuses, and a graph. The student can
+ * click a line, a part of a line, or anywhere on the graph to point at it; a small popover offers quick questions.
+ */
+export function BoardView({
+  board,
+  zoom,
+  pointer,
+  flash,
+  onPoint,
+  onAsk,
+}: {
+  board: Board;
+  zoom: number;
+  pointer: Pointer | null;
+  /** Lines to light up (from «Vis på tavla»), with a counter so the same lines can be lit again. */
+  flash: { lines: number[]; nonce: number } | null;
+  /** Point at something on the board; null when pointing isn't possible (no AI account connected). */
+  onPoint: ((pointer: Pointer) => void) | null;
+  onAsk: Ask;
+}) {
+  const surface = useRef<HTMLDivElement>(null);
+  const lastDown = useRef<{ x: number; y: number; at: number } | null>(null);
+  const [popover, setPopover] = useState<Popover | null>(null);
+  // The popover belongs to the pointer it was opened for; once that is sent or removed, it is gone.
+  const open = popover && pointer && samePointer(popover.pointer, pointer) ? popover : null;
+
+  useEffect(() => {
+    if (!flash || !surface.current) return;
+    const items = flash.lines
+      .map((n) => surface.current?.querySelector<HTMLElement>(`[data-linje="${n}"]`))
+      .filter((el): el is HTMLElement => Boolean(el));
+    items[0]?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    for (const el of items) {
+      el.classList.remove("pek-glow");
+      void el.getBoundingClientRect();
+      el.classList.add("pek-glow");
+    }
+    const timer = window.setTimeout(() => items.forEach((el) => el.classList.remove("pek-glow")), GLOW_MS);
+    return () => window.clearTimeout(timer);
+  }, [flash]);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: globalThis.KeyboardEvent) => e.key === "Escape" && setPopover(null);
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [open]);
+
+  /** Point, and open the popover where the student clicked (or below the element, from the keyboard). */
+  const pointAt = (p: Pointer, element?: Element | null) => {
+    if (!onPoint) return;
+    onPoint(p);
+    const box = surface.current?.getBoundingClientRect();
+    if (!box) return;
+    const down = lastDown.current && Date.now() - lastDown.current.at < 1500 ? lastDown.current : null;
+    const rect = element?.getBoundingClientRect();
+    const x = down ? down.x : rect ? rect.left + 16 : box.left + 40;
+    const y = down ? down.y : rect ? rect.bottom : box.top + 40;
+    const left = Math.max(8, Math.min(x - box.left - 24, box.width - POPOVER_WIDTH - 8));
+    setPopover({ pointer: p, left, top: y - box.top + 14 });
+  };
+
+  const record = (e: PointerEvent) => {
+    lastDown.current = { x: e.clientX, y: e.clientY, at: Date.now() };
+  };
+
+  const linePointer = (n: number, latex: string): Pointer => ({ kind: "pointer", target: "board", board: board.id, line: n, latex });
+  const pointed = pointer && "board" in pointer && pointer.board === board.id ? pointer : null;
+
+  const graphPoint = useMemo(
+    () =>
+      onPoint
+        ? (p: Pointer) => {
+            if (p.target !== "point") return;
+            const at = document.querySelector(`[data-punkt="${CSS.escape(`${p.figure}:${p.label}`)}"]`);
+            pointAt({ kind: "pointer", target: "board-graph", board: board.id, label: p.label, x: p.x, y: p.y }, at);
+          }
+        : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- pointAt reads refs and the latest props
+    [onPoint, board.id]
+  );
+
+  const overlay = (plot: Plot) => {
+    const band = board.graph?.band;
+    const dot = pointed?.target === "board-graph" ? pointed : null;
+    return (
+      <g pointerEvents="none">
+        {band && (
+          <g>
+            <rect
+              x={plot.sx(band.from)}
+              y={plot.top}
+              width={Math.max(0, plot.sx(band.to) - plot.sx(band.from))}
+              height={plot.bottom - plot.top}
+              fill="var(--tusj)"
+              opacity={0.55}
+              style={{ mixBlendMode: "multiply" }}
+            />
+            <path
+              d={`M${plot.sx(band.from)} ${plot.top}V${plot.bottom}M${plot.sx(band.to)} ${plot.top}V${plot.bottom}`}
+              stroke="var(--tusj-ink)"
+              strokeWidth={1.5}
+              strokeDasharray="4 4"
+            />
+            {band.label && (
+              <g>
+                <rect
+                  x={(plot.sx(band.from) + plot.sx(band.to)) / 2 - (band.label.length * 7 + 16) / 2}
+                  y={plot.top + 2}
+                  width={band.label.length * 7 + 16}
+                  height={22}
+                  rx={6}
+                  fill="var(--tusj)"
+                  stroke="var(--tusj-ink)"
+                  strokeWidth={1.5}
+                />
+                <text
+                  x={(plot.sx(band.from) + plot.sx(band.to)) / 2}
+                  y={plot.top + 18}
+                  textAnchor="middle"
+                  fontSize={13}
+                  fontWeight={600}
+                  fill="var(--text-primary)"
+                >
+                  {band.label}
+                </text>
+              </g>
+            )}
+          </g>
+        )}
+        {dot && (
+          <g>
+            <circle cx={plot.sx(dot.x)} cy={plot.sy(dot.y)} r={17} fill="none" stroke="var(--accent)" strokeWidth={3} />
+            <circle cx={plot.sx(dot.x)} cy={plot.sy(dot.y)} r={13} fill="var(--accent)" stroke="var(--surface)" strokeWidth={3} />
+            <text x={plot.sx(dot.x)} y={plot.sy(dot.y) + 5} textAnchor="middle" fontSize={14} fontWeight={600} fill="#fff">
+              1
+            </text>
+          </g>
+        )}
+      </g>
+    );
+  };
+
+  return (
+    <div
+      ref={surface}
+      className="tavle-flate relative flex flex-col gap-4 px-4 py-5 sm:px-7 sm:py-7"
+      style={{ ["--tavle-zoom" as string]: zoom }}
+      onPointerDownCapture={record}
+      onClick={(e: MouseEvent) => {
+        // A click on the bare board, away from what is on it, closes the popover.
+        if (e.target === e.currentTarget) setPopover(null);
+      }}
+    >
+      {board.title && <h3 className="m-0 pl-14 text-base font-semibold text-[var(--text-primary)] sm:text-lg">{board.title}</h3>}
+
+      {board.graph && (
+        <div className="tavle-graf w-full self-center">
+          <PointingContext.Provider value={graphPoint}>
+            <Graph
+              figure={board.graph}
+              hint={false}
+              overlay={overlay}
+              onPlotClick={
+                onPoint
+                  ? (x, y) => pointAt({ kind: "pointer", target: "board-graph", board: board.id, label: "punktet", x, y })
+                  : undefined
+              }
+            />
+          </PointingContext.Provider>
+        </div>
+      )}
+
+      {board.lines.length > 0 && (
+        <ol className="m-0 flex list-none flex-col gap-3.5 p-0">
+          {board.lines.map((line, i) => {
+            const n = i + 1;
+            const marks = board.marks.filter((m) => m.line === n);
+            const pieces = layoutLine(line, marks);
+            const wholeMarked = marks.some((m) => m.start === undefined);
+            const here = pointed?.target === "board" && pointed.line === n ? pointed : null;
+            const pieceHit = here && pieces.some((p) => p.kind === "math" && p.pointable && p.source === here.latex && pieces.length > 1);
+            const whole = linePointer(n, line.latex);
+            return (
+              <li
+                key={n}
+                data-linje={n}
+                className={`tavle-linje flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl${wholeMarked ? " tavle-tusj-linje" : ""}${onPoint ? " cursor-pointer" : ""}`}
+                onClick={(e) => {
+                  if ((e.target as HTMLElement).closest("button, input, .tavle-del")) return;
+                  pointAt(whole, e.currentTarget);
+                }}
+              >
+                <button
+                  type="button"
+                  disabled={!onPoint}
+                  aria-label={`Pek på linje ${n}`}
+                  aria-pressed={Boolean(here && !pieceHit)}
+                  onClick={(e) => pointAt(whole, e.currentTarget)}
+                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border text-[15px] transition-colors ${
+                    here && !pieceHit
+                      ? "border-[var(--accent)] bg-[var(--accent)] font-semibold text-white shadow-[0_0_0_3px_var(--surface),0_0_0_6px_var(--accent)]"
+                      : "border-[var(--border-hover)] bg-[var(--surface)] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                  }`}
+                >
+                  {n}
+                </button>
+                <span className="tavle-uttrykk inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5 gap-y-1">
+                  {pieces.map((piece, j) => {
+                    if (piece.kind === "gap") {
+                      return (
+                        <Gap
+                          key={j}
+                          line={n}
+                          onSubmit={onAsk ? (value) => onAsk(`Mitt forslag til linje ${n}: ${value}`, whole) : null}
+                        />
+                      );
+                    }
+                    if (!piece.pointable || pieces.length === 1 || !onPoint) return <BoardMath key={j} latex={piece.latex} className="max-w-full overflow-x-auto" />;
+                    const target = linePointer(n, piece.source);
+                    const active = Boolean(pieceHit && here?.latex === piece.source);
+                    return (
+                      <span
+                        key={j}
+                        className={`tavle-del inline-flex items-center gap-1.5 rounded-full${active ? " tavle-del-pekt" : ""}`}
+                        onClick={(e) => pointAt(target, e.currentTarget)}
+                      >
+                        {active && <PointDot />}
+                        <BoardMath latex={piece.latex} />
+                      </span>
+                    );
+                  })}
+                </span>
+                <Status status={line.status} />
+                {marks.map((m, k) => (
+                  <span key={k} className="tavle-merkelapp text-sm font-medium">
+                    {m.label}
+                  </span>
+                ))}
+                {line.note && <span className="text-sm text-[var(--text-secondary)]">{line.note}</span>}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+
+      {open && onAsk && (
+        <div
+          role="dialog"
+          aria-label="Hva lurer du på her?"
+          className="absolute z-20 flex flex-col gap-2 rounded-2xl border border-[var(--border-hover)] bg-[var(--surface)] p-3 text-[15px] leading-snug shadow-[0_8px_24px_rgba(0,0,0,0.16)]"
+          style={{ left: open.left, top: open.top, width: POPOVER_WIDTH }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <span>
+              <strong className="font-semibold">Punkt 1</strong> · {describe(open.pointer)}
+              <br />
+              Hva lurer du på her?
+            </span>
+            <button
+              type="button"
+              aria-label="Lukk"
+              onClick={() => setPopover(null)}
+              className="hit-44 -mr-1 -mt-1 rounded-full p-1 text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
+            >
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+          </div>
+          {QUESTIONS.map((q) => (
+            <button
+              key={q}
+              type="button"
+              onClick={(e: MouseEvent | KeyboardEvent) => {
+                e.stopPropagation();
+                setPopover(null);
+                onAsk(q, open.pointer);
+              }}
+              className="min-h-11 rounded-full border border-[var(--border-hover)] bg-[var(--surface)] px-3 text-left font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-secondary)]"
+            >
+              {q}
+            </button>
+          ))}
+          <p className="m-0 text-sm text-[var(--text-secondary)]">Eller skriv spørsmålet ditt i feltet.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** What the student pointed at, in a few words for the popover. */
+function describe(p: Pointer): ReactNode {
+  if (p.target === "board")
+    return (
+      <>
+        linje {p.line}: <BoardMath latex={lineText(p.latex)} className="inline-block max-w-full overflow-x-auto align-middle" />
+      </>
+    );
+  if (p.target === "board-graph") return boardGraphLabel(p.label, p.x, p.y);
+  return null;
+}
