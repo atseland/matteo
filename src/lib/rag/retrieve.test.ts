@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { query } from "@/lib/db";
 import { hasDatabase } from "@/test/db";
-import { retrieve } from "./retrieve";
+import { retrieve, retrieveByIds } from "./retrieve";
 
 // Retrieval against the database, with a small fixture of its own under a separate subject. No Opper key is used, so
 // this covers the fallback: names in the question, the graph, and full-text search.
@@ -72,6 +72,21 @@ describe.skipIf(!hasDatabase)("retrieve", () => {
     expect(videos).toEqual([{ title: "Kjerneregelen forklart", url: "https://example.test/v", page: "Kjerneregelen" }]);
     const byText = await retrieve("hva er en vektor med lengde og retning", { subject: SUBJECT });
     expect(byText.units[0].id).toBe(id("vectors"));
+  });
+
+  it("reads units again by id, in that order, with their concepts, leaving out what isn't searchable", async () => {
+    const { units, concepts, videos } = await retrieveByIds([id("vectors"), id("film"), id("rule"), id("gone")], { subject: SUBJECT });
+    expect(units.map((u) => u.id)).toEqual([id("vectors"), id("rule")]);
+    expect(concepts.map((c) => c.id)).toContain(id("chain-rule"));
+    expect(videos).toEqual([{ title: "Kjerneregelen forklart", url: "https://example.test/v", page: "Kjerneregelen" }]);
+    // Not from another subject.
+    expect((await retrieveByIds([id("rule")], { subject: "r1" })).units).toEqual([]);
+    expect(await retrieveByIds([], { subject: SUBJECT })).toEqual({ units: [], concepts: [], videos: [] });
+  });
+
+  it("searches without calling for an embedding when told not to", async () => {
+    const { units } = await retrieve("hvordan bruker jeg kjerneregelen?", { subject: SUBJECT, embed: false });
+    expect(units[0].id).toBe(id("rule"));
   });
 
   it("returns nothing for an empty question", async () => {

@@ -11,7 +11,7 @@ import { casEval, getGiac, giacPath } from "@/lib/cas/giac";
 import { CAS_TOOL_NAME, MAX_CAS_CALLS, MAX_RESULT_CHARS, runCasTool } from "./cas-tool";
 import { DEMO_PROVIDER_ID } from "./demo";
 import type { ExtensionSession } from "./extension";
-import { MAX_TOOL_ROUNDS, runTutorTurn, turnLimits } from "./tutor-turn";
+import { MAX_TOOL_ROUNDS, runTutorTurn, turnLimits, tutorSessionKey } from "./tutor-turn";
 
 const question: Message[] = [
   { role: "user", content: "Løs x^2 - 5x + 6 = 0", timestamp: Date.now() },
@@ -392,5 +392,52 @@ describe("tutor turn with an extension", () => {
     await runTutorTurn({ models, model, systemPrompt: "s", messages: question, onText: () => {}, runTool, extensions: [session] });
     expect(runTool).not.toHaveBeenCalled();
     expect(faux.state.callCount).toBe(1);
+  });
+});
+
+describe("tutor turn: the provider's cache key and the answer's clock", () => {
+  const codex = { provider: "openai-codex", baseUrl: "https://chatgpt.com/backend-api" };
+  const openrouter = { provider: "openrouter", baseUrl: "https://openrouter.ai/api/v1" };
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("sends the session key when given, and marks the model request and the first text", async () => {
+    vi.stubEnv("BETTER_AUTH_SECRET", "test-secret");
+    const { faux, models, model } = setup();
+    const seen: (string | undefined)[] = [];
+    const reply = (_: unknown, options: { sessionId?: string } | undefined) => {
+      seen.push(options?.sessionId);
+      return fauxAssistantMessage("Hei.");
+    };
+    faux.setResponses([reply, reply]);
+    const marks: string[] = [];
+    const clock = { mark: (stage: string) => marks.push(stage) };
+    const key = tutorSessionKey("user-1", model);
+    await runTutorTurn({ models, model, systemPrompt: "test", messages: question, onText: () => {}, tools: [], sessionId: key, clock });
+    await runTutorTurn({ models, model, systemPrompt: "test", messages: question, onText: () => {}, tools: [] });
+    expect(seen[0]).toBe(key);
+    expect(seen[1]).toBeUndefined();
+    expect(marks.indexOf("modelRequest")).toBeLessThan(marks.indexOf("firstToken"));
+  });
+
+  it("keys a student's answers alike at one provider, and differently at another", () => {
+    vi.stubEnv("BETTER_AUTH_SECRET", "test-secret");
+    const key = tutorSessionKey("user-1", codex)!;
+    expect(key).toBe(tutorSessionKey("user-1", codex));
+    expect(key).not.toBe(tutorSessionKey("user-2", codex));
+    // Switching provider (or endpoint) gives a key the two can't link.
+    expect(key).not.toBe(tutorSessionKey("user-1", openrouter));
+    expect(key).not.toBe(tutorSessionKey("user-1", { ...codex, baseUrl: "https://other.test" }));
+    expect(key).not.toContain("user-1");
+    expect(key.length).toBeLessThanOrEqual(64);
+  });
+
+  it("can't be recomputed from the user id without the server's secret", () => {
+    vi.stubEnv("BETTER_AUTH_SECRET", "test-secret");
+    const key = tutorSessionKey("user-1", codex);
+    vi.stubEnv("BETTER_AUTH_SECRET", "another-secret");
+    expect(tutorSessionKey("user-1", codex)).not.toBe(key);
+    // Without a secret there is no key: never one anyone could compute from the id.
+    vi.stubEnv("BETTER_AUTH_SECRET", "");
+    expect(tutorSessionKey("user-1", codex)).toBeUndefined();
   });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { getPool } from "@/lib/db";
 import { hasDatabase } from "@/test/db";
-import { DeadlinePassedError, query, withQueryDeadline } from "./query-deadline";
+import { currentQueryDeadline, DeadlinePassedError, query, withQueryDeadline } from "./query-deadline";
 
 describe.skipIf(!hasDatabase)("query deadline (Postgres)", () => {
   it("is the plain query outside a deadline", async () => {
@@ -42,5 +42,33 @@ describe.skipIf(!hasDatabase)("query deadline (Postgres)", () => {
     await withQueryDeadline(performance.now() + 100, () => query("SELECT 1"));
     // A later plain query on the pool isn't held to the earlier deadline.
     expect(await query("SELECT pg_sleep(0.3)")).toHaveLength(1);
+  });
+
+  it("doesn't wait for a connection past the deadline, and gives back the one that comes too late", async () => {
+    const pool = getPool();
+    const held = [];
+    for (let i = 0; i < pool.options.max!; i++) held.push(await pool.connect());
+    try {
+      const started = performance.now();
+      await expect(withQueryDeadline(performance.now() + 150, () => query("SELECT 1"))).rejects.toBeInstanceOf(DeadlinePassedError);
+      expect(performance.now() - started).toBeLessThan(1_000);
+    } finally {
+      for (const client of held) client.release();
+    }
+    // The connection the late query was given is back in the pool, not leaked.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(pool.totalCount - pool.idleCount).toBe(0);
+    expect(await query<{ n: number }>("SELECT 3 AS n")).toEqual([{ n: 3 }]);
+  });
+});
+
+describe("currentQueryDeadline", () => {
+  it("is the deadline the code runs under, the nearest when nested", () => {
+    expect(currentQueryDeadline()).toBeUndefined();
+    withQueryDeadline(1000, () => {
+      expect(currentQueryDeadline()).toBe(1000);
+      withQueryDeadline(500, () => expect(currentQueryDeadline()).toBe(500));
+      withQueryDeadline(2000, () => expect(currentQueryDeadline()).toBe(1000));
+    });
   });
 });

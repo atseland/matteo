@@ -8,7 +8,8 @@ import { friendlyModelError, historyContent, toPiMessages } from "@/lib/ai/messa
 import { createUserModels, CredentialsUnreadableError, getProviderOption, resolveChatModel } from "@/lib/ai/providers";
 import { runTutorTool, TUTOR_TOOLS, type TurnContext } from "@/lib/ai/tools";
 import { startTurn } from "@/lib/ai/turns";
-import { runTutorTurn } from "@/lib/ai/tutor-turn";
+import { AnswerClock } from "@/lib/ai/answer-clock";
+import { runTutorTurn, tutorSessionKey } from "@/lib/ai/tutor-turn";
 import { openBoardSession } from "@/lib/board/server/extension";
 import { boardV2Enabled, onlyActiveTools, tutorTools } from "@/lib/board/server/flag";
 import { budgetedCas, casBudget, codeStepCas, type CasBudget } from "@/lib/board/server/budget";
@@ -38,6 +39,7 @@ import { jsonError, rateLimited, readJsonWithLimit, requireUser } from "@/lib/ht
 import { assembleContext, ROLE_LABELS, unitTitle, type Retrieved } from "@/lib/rag/context";
 import { withQueryDeadline } from "@/lib/query-deadline";
 import { retrieve } from "@/lib/rag/retrieve";
+import { previousUnitIds, retrieveForTurn, type RetrievalPlan, type TurnRetrieval } from "@/lib/rag/turn-retrieval";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { resolveBoardPointer } from "@/lib/board";
 import {
@@ -221,6 +223,8 @@ const gapStatus = (refusal: GapRefusal) => (refusal.reason === "intern" ? 500 : 
 class UserFacingError extends Error {}
 
 export async function POST(request: Request) {
+  // Where the answer's time goes, from the moment the request came in (logged as numbers only, below).
+  const clock = new AnswerClock();
   const session = await requireUser(request.headers);
   if ("response" in session) return session.response;
   const { user } = session;
@@ -268,12 +272,15 @@ export async function POST(request: Request) {
   // The student approves the reading of a photo (board v2): checked again and written on the board by code first.
   let readingSent: z.infer<typeof readingSchema> | undefined;
   let readingUi: ReadingUi | undefined;
+  // A message that follows up on the previous answer (in a gap, approving a reading, pointing at the board v2).
+  let followsUp = false;
   const [last] = "retry" in parsed.data ? await recentMessages(user.id, conversationId, 1) : [];
   if ("retry" in parsed.data) {
     if (last?.role !== "user") return jsonError(409, "Meldingen er allerede besvart.");
     imageId = last.image_id ?? undefined;
     userText = imageId && last.content === IMAGE_ONLY_PROMPT ? "" : last.content;
     pointer = last.ui.find((u): u is Pointer => u.kind === "pointer");
+    followsUp = last.ui.some((u) => u.kind === "luke" || u.kind === "avlesning" || u.kind === "peking");
   } else {
     const { message } = parsed.data;
     const rawText = message.parts
@@ -357,6 +364,22 @@ export async function POST(request: Request) {
     );
   }
 
+  // The board v2 searches off the critical path (src/lib/rag/turn-retrieval.ts): a question is searched once the answer
+  // is admitted (reserved, and within the demo's quota), while the message is saved, within a budget for the
+  // embedding. An answer that follows up on the previous one (in a gap, approving a reading, pointing at the board)
+  // builds on that answer's units instead; a photo is read first and searches nothing.
+  const retrievalPlan: RetrievalPlan =
+    imageMeta || !boardV2Enabled()
+      ? { kind: "skip" }
+      : followsUp || gapSent || readingSent || boardPointing
+        ? { kind: "reuse", unitIds: [] }
+        : userText
+          ? { kind: "search", text: userText }
+          : { kind: "skip" };
+  // Stopped when the reservation is released (a later way out, or the answer's end) and when the answer is stopped.
+  const retrievalAbort = new AbortController();
+  let earlySearch: Promise<TurnRetrieval> | undefined;
+
   // Reserve the answer before anything is saved or paid for: one conditional UPDATE decides who answers this
   // conversation, and the limits on how many answers run at once. From here the reservation is released on every
   // way out: when the turn ends below, or at once if the request is turned away or fails before it starts.
@@ -365,10 +388,13 @@ export async function POST(request: Request) {
   if (!reservation.ok) return turnedAway(reservation.reason, user.id);
   // The answer's deadline counts from here, the same moment the reservation does.
   const reservedAt = performance.now();
-  const release = () =>
-    releaseAnswer(user.id, conversationId, requestId).catch((error) =>
+  const retrievalOptions = { scope: user.id, signal: retrievalAbort.signal, deadline: reservedAt + answerTimeoutMs() };
+  const release = () => {
+    retrievalAbort.abort();
+    return releaseAnswer(user.id, conversationId, requestId).catch((error) =>
       console.error(`[chat] release failed: ${describeError(error)}`)
     );
+  };
 
   let image: StoredImage | null = null;
   // One hard CAS budget for the answer (board v2): the code step (a gap's answer, the approval of a reading) and the
@@ -432,6 +458,9 @@ export async function POST(request: Request) {
         return rateLimited(allowance.retryAfterSeconds, demoUsedUp(guest, allowance.scope), { code: DEMO_USED_UP, demo: used });
       }
     }
+
+    // Admitted: the question's search runs while the message is saved and the answer starts.
+    if (retrievalPlan.kind === "search") earlySearch = retrieveForTurn(retrievalPlan, retrievalOptions);
 
     if (gapSent && gapBoard) {
       // A code step before the model (under 0.1 s plus the CAS): a right answer goes into its line with the ✓ and
@@ -511,6 +540,7 @@ export async function POST(request: Request) {
   // work alive past the response.
   const deadline = reservedAt + answerTimeoutMs();
   const turnControl = startTurn(conversationId, { timeoutMs: Math.max(1, deadline - performance.now()) });
+  turnControl.signal.addEventListener("abort", () => retrievalAbort.abort(), { once: true });
   // Registered first, so a stop from now on reaches the turn. A stop that came earlier is in the reservation, and so
   // is a takeover after it ran out: the reservation must still be ours, or nothing starts.
   let mayStart = false;
@@ -548,6 +578,7 @@ export async function POST(request: Request) {
       let started = false;
       let failure: string | undefined;
       let casCalls = 0;
+      let usage: { input: number; cacheRead: number } | undefined;
       // The reading of a photo stands on the board, waiting for the student: the step is tied to this message.
       let readingShown = false;
       const sources: MessageSource[] = [];
@@ -565,6 +596,7 @@ export async function POST(request: Request) {
         const delta = raw.replace(/\u0000/g, "");
         if (!delta) return;
         if (!started) {
+          clock.mark("firstText");
           send({ type: "text-start", id: textId });
           started = true;
         }
@@ -619,16 +651,41 @@ export async function POST(request: Request) {
           }
           return;
         }
-        const [retrieved, tutorName] = await Promise.all([
-          userText ? retrieveSafely(userText, turnControl.signal, deadline) : NOTHING_FOUND,
-          getTutorName(user.id),
-        ]);
+        let retrieved: Retrieved;
+        let tutorName: Awaited<ReturnType<typeof getTutorName>>;
+        let recent: Awaited<ReturnType<typeof recentMessages>>;
+        let storedBoard: Awaited<ReturnType<typeof loadBoard>> | null = null;
+        if (boardV2Enabled()) {
+          // Everything the model call needs, at once: the search (already running for a question), the history, the
+          // board and the tutor's name.
+          const recentRead = recentMessages(user.id, conversationId, 10);
+          const search: Promise<TurnRetrieval> =
+            earlySearch ??
+            (retrievalPlan.kind === "reuse"
+              ? recentRead.then((r) => retrieveForTurn({ kind: "reuse", unitIds: previousUnitIds(r) }, retrievalOptions))
+              : retrieveForTurn(retrievalPlan, retrievalOptions));
+          const [found, name, history, stored] = await Promise.all([search, getTutorName(user.id), recentRead, loadBoard(user.id, conversationId)]);
+          ({ retrieved } = found);
+          clock.mark("retrievalStart", found.startedAt);
+          clock.mark("retrievalEnd", found.endedAt);
+          clock.retrieval(found.parts);
+          tutorName = name;
+          recent = history;
+          storedBoard = stored;
+        } else {
+          clock.mark("retrievalStart");
+          [retrieved, tutorName] = await Promise.all([
+            userText ? retrieveSafely(userText, turnControl.signal, deadline) : NOTHING_FOUND,
+            getTutorName(user.id),
+          ]);
+          clock.mark("retrievalEnd");
+          recent = await recentMessages(user.id, conversationId, 10);
+        }
         sources.push(
           ...retrieved.units.map((u) => ({ id: u.id, title: unitTitle(u), kind: ROLE_LABELS[u.role], url: u.sourceUrl }))
         );
         progress.retrieved(sources[0]);
 
-        const recent = await recentMessages(user.id, conversationId, 10);
         // Markers become what the student saw, and what the student pointed at is part of the question.
         const history = recent.map((m) => ({ role: m.role, content: historyContent(m) }));
         const figures = new Map(
@@ -664,19 +721,22 @@ export async function POST(request: Request) {
           },
         };
 
-        if (boardV2Enabled()) {
+        if (storedBoard) {
           budget = answerBudget;
           board = openBoardSession({
             userId: user.id,
             conversationId,
-            board: await loadBoard(user.id, conversationId),
-            emit: (event) => send({ type: "data-tavle", id: `tavle-${event.step.version}`, data: event.step }),
+            board: storedBoard,
+            emit: (event) => {
+              clock.mark("firstStep");
+              send({ type: "data-tavle", id: `tavle-${event.step.version}`, data: event.step });
+            },
             deps: {
               cas: budgetedCas(giacCas({ signal: turnControl.signal }), budget),
               budget,
               store: postgresBoardStore(user.id, conversationId),
               answerId: requestId,
-              startedAt: reservedAt,
+              startedAt: clock.t0,
               mark: (version) => {
                 sentences.push({ at: answer.length, version });
                 send({ type: "data-setninger", id: "setninger", data: [...sentences] });
@@ -715,6 +775,10 @@ export async function POST(request: Request) {
             image ? { data: image.data, mimeType: image.mime_type } : undefined
           ),
           signal: turnControl.signal,
+          clock,
+          // With the board, one key per student and provider (an HMAC) for the provider's prompt cache and connection:
+          // the fixed prefix (base prompt and the board's instructions) and the conversation so far are read from it.
+          ...(board ? { sessionId: tutorSessionKey(user.id, chatModel) } : {}),
           onText: (delta) => {
             if (delta.trim()) progress.writes();
             emit(delta);
@@ -722,11 +786,13 @@ export async function POST(request: Request) {
           onCasCalls: (count) => send({ type: "data-cas", id: "cas", data: count + (turn.boardChecks ?? 0) }),
         });
         failure = result.failure;
+        usage = result.usage;
         if (board) {
           await board.extension.settled();
           // Times, counts and fixed codes only: the reasons can quote the student's maths.
-          const { firstTextMs, firstStepMs, steps, refused, corrections } = board.extension.stats();
-          console.info(`[tavla] ${JSON.stringify({ firstTextMs, firstStepMs, steps, refused, corrections, casCalls: budget?.used() })}`);
+          const { firstTextMs, firstStepMs, firstStepLineMs, steps, refused, corrections } = board.extension.stats();
+          console.info(`[tavla] ${JSON.stringify({ firstTextMs, firstStepLineMs, firstStepMs, steps, refused, corrections, casCalls: budget?.used() })}`);
+          clock.record("firstStepLine", firstStepLineMs);
         }
         // The board's checks of the lines it marks are CAS calls the student is told about too.
         casCalls = result.casCalls + (turn.boardChecks ?? 0);
@@ -780,6 +846,9 @@ export async function POST(request: Request) {
           );
           await release();
           turnControl.end();
+          // Numbers and fixed codes only.
+          clock.mark("done");
+          console.info(clock.log({ board: Boolean(board), inputTokens: usage?.input, cachedTokens: usage?.cacheRead, failed: Boolean(failure) }));
           turnDone();
         }
       }
