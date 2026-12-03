@@ -104,3 +104,37 @@ describe("assembleContext", () => {
     expect(system).not.toContain("FAGSTOFF");
   });
 });
+
+describe("assembleContext with the board v2: the order for the prompt cache", () => {
+  const history: Message[] = [
+    { role: "user", content: "Hva er derivasjon?" },
+    { role: "assistant", content: "Stigningstallet til tangenten." },
+    { role: "user", content: "Hvordan bruker jeg kjerneregelen?" },
+  ];
+
+  it("keeps the system prompt the same whatever was found", () => {
+    const a = assembleContext(found(), history, { board: true });
+    const b = assembleContext(found({ units: [], concepts: [] }), history, { board: true });
+    expect(a.system).toBe(b.system);
+    expect(a.system).not.toContain("Kjerneregelen ›");
+    expect(a.system).toContain("<fagstoff>");
+  });
+
+  it("puts what was found at the end of the student's newest message, the earlier ones untouched", () => {
+    const { messages } = assembleContext(found({ videos: [{ title: "Video", url: "https://ndla.test/v", page: "Side" }] }), history, { board: true });
+    expect(messages.slice(0, 2)).toEqual(history.slice(0, 2));
+    const last = messages[2].content;
+    expect(last.startsWith("Hvordan bruker jeg kjerneregelen?\n\n<fagstoff>\n")).toBe(true);
+    expect(last.endsWith("</fagstoff>")).toBe(true);
+    expect(last).toContain("Kjerneregelen › Eksempel 1");
+    expect(last).toContain("Typisk feil: Glemmer den deriverte av kjernen");
+    expect(last).toContain("https://ndla.test/v");
+    // The caller's history is not changed.
+    expect(history[2].content).toBe("Hvordan bruker jeg kjerneregelen?");
+  });
+
+  it("says when nothing was found", () => {
+    const { messages } = assembleContext({ units: [], concepts: [], videos: [] }, history, { board: true });
+    expect(messages[2].content).toContain("Det finnes ikke noe fagstoff for denne meldingen.");
+  });
+});

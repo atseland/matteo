@@ -9,7 +9,9 @@ import type {
   ToolCall,
   ToolResultMessage,
 } from "@earendil-works/pi-ai";
+import { createHash } from "node:crypto";
 import { envInt } from "@/lib/env";
+import type { Stage } from "./answer-clock";
 import { CAS_TOOL, CAS_TOOL_NAME, runCasTool } from "./cas-tool";
 import { DEMO_PROVIDER_ID } from "./demo";
 import { extendSystemPrompt, type ExtensionHost, type ExtensionSession } from "./extension";
@@ -73,6 +75,15 @@ function estimateInputTokens(systemPrompt: string, conversation: Message[], tool
   return Math.ceil(text.length / 3);
 }
 
+/**
+ * The key a student's answers share at the provider (runTutorTurn's `sessionId`): the same for every answer of one
+ * student, so the fixed prefix and the conversation so far are read from the provider's prompt cache. A hash, so the
+ * provider never sees our user id.
+ */
+export function tutorSessionKey(userId: string): string {
+  return `matteo-${createHash("sha256").update(`tutor-session\0${userId}`).digest("base64url").slice(0, 32)}`;
+}
+
 /** The tutor's reasoning effort when the caller doesn't choose one. */
 export const DEFAULT_REASONING: ThinkingLevel = "medium";
 
@@ -96,6 +107,8 @@ export async function runTutorTurn({
   reasoning = DEFAULT_REASONING,
   limits: limitOverrides,
   extensions = [],
+  sessionId,
+  clock,
 }: {
   models: Models;
   model: Model<Api>;
@@ -117,6 +130,13 @@ export async function runTutorTurn({
    * extensions existed: the same system prompt, messages and text.
    */
   extensions?: readonly ExtensionSession[];
+  /**
+   * A stable key for the provider's prompt cache and connection (pi's `sessionId`: OpenAI's prompt_cache_key, and the
+   * Codex transport keeps its connection open for the next request with the same key). Not sent when undefined.
+   */
+  sessionId?: string;
+  /** Marks when the first model request is sent and its first text arrives (src/lib/ai/answer-clock.ts). */
+  clock?: { mark(stage: Stage): unknown };
 }): Promise<TutorTurnResult> {
   const limits = { ...turnLimits(model), ...limitOverrides };
   if (extensions.length > 0) {
@@ -176,6 +196,7 @@ export async function runTutorTurn({
         abort: () => messageAbort?.abort(),
         signal: signal ?? new AbortController().signal,
       };
+      clock?.mark("modelRequest");
       const events = models.streamSimple(
         model,
         { systemPrompt, messages: conversation, tools },
@@ -184,6 +205,7 @@ export async function runTutorTurn({
           signal: messageAbort ? (signal ? AbortSignal.any([signal, messageAbort.signal]) : messageAbort.signal) : signal,
           maxTokens,
           ...(mustAnswer && tools.length > 0 ? { toolChoice: "none" as const } : {}),
+          ...(sessionId ? { sessionId } : {}),
         }
       );
 
@@ -192,6 +214,7 @@ export async function runTutorTurn({
       let written = "";
       let abortedByExtension = false;
       for await (const event of events) {
+        if (event.type === "text_delta") clock?.mark("firstToken");
         if (event.type === "text_delta" && textOwner) {
           written += event.delta;
           textOwner.textDelta(event.delta, host);

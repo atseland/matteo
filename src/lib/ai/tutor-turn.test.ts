@@ -11,7 +11,7 @@ import { casEval, getGiac, giacPath } from "@/lib/cas/giac";
 import { CAS_TOOL_NAME, MAX_CAS_CALLS, MAX_RESULT_CHARS, runCasTool } from "./cas-tool";
 import { DEMO_PROVIDER_ID } from "./demo";
 import type { ExtensionSession } from "./extension";
-import { MAX_TOOL_ROUNDS, runTutorTurn, turnLimits } from "./tutor-turn";
+import { MAX_TOOL_ROUNDS, runTutorTurn, turnLimits, tutorSessionKey } from "./tutor-turn";
 
 const question: Message[] = [
   { role: "user", content: "Løs x^2 - 5x + 6 = 0", timestamp: Date.now() },
@@ -392,5 +392,33 @@ describe("tutor turn with an extension", () => {
     await runTutorTurn({ models, model, systemPrompt: "s", messages: question, onText: () => {}, runTool, extensions: [session] });
     expect(runTool).not.toHaveBeenCalled();
     expect(faux.state.callCount).toBe(1);
+  });
+});
+
+describe("tutor turn: the provider's cache key and the answer's clock", () => {
+  it("sends the session key when given, and marks the model request and the first text", async () => {
+    const { faux, models, model } = setup();
+    const seen: (string | undefined)[] = [];
+    const reply = (_: unknown, options: { sessionId?: string } | undefined) => {
+      seen.push(options?.sessionId);
+      return fauxAssistantMessage("Hei.");
+    };
+    faux.setResponses([reply, reply]);
+    const marks: string[] = [];
+    const clock = { mark: (stage: string) => marks.push(stage) };
+    await runTutorTurn({ models, model, systemPrompt: "test", messages: question, onText: () => {}, tools: [], sessionId: tutorSessionKey("user-1"), clock });
+    await runTutorTurn({ models, model, systemPrompt: "test", messages: question, onText: () => {}, tools: [] });
+    expect(seen[0]).toBe(tutorSessionKey("user-1"));
+    expect(seen[1]).toBeUndefined();
+    expect(marks).toContain("modelRequest");
+    expect(marks.indexOf("modelRequest")).toBeLessThan(marks.indexOf("firstToken"));
+  });
+
+  it("keys a student's answers alike, without the user id", () => {
+    const key = tutorSessionKey("user-1");
+    expect(key).toBe(tutorSessionKey("user-1"));
+    expect(key).not.toBe(tutorSessionKey("user-2"));
+    expect(key).not.toContain("user-1");
+    expect(key.length).toBeLessThanOrEqual(64);
   });
 });
