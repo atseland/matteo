@@ -1,31 +1,34 @@
 "use client";
 
 import { useRef } from "react";
-import { validateImageFile, type ImageValidationError } from "@/lib/images";
+import { prepareImage } from "@/lib/client/prepare-image";
+import { ALLOWED_IMAGE_TYPES, HEIC_TYPES, validateImageFile, type ImageValidationError } from "@/lib/images";
 
 type Props = {
   onFileSelect: (file: File) => void;
   onError: (error: ImageValidationError) => void;
   disabled?: boolean;
+  /** Shrink the photo in the browser first (longest side 1600 px, JPEG) and take HEIC: the board v2's photo flow. */
+  prepare?: boolean;
 };
 
-export function ImageUpload({ onFileSelect, onError, disabled }: Props) {
+export function ImageUpload({ onFileSelect, onError, disabled, prepare = false }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
 
-  function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  async function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const chosen = e.target.files?.[0];
+    // Reset input so same file can be selected again
+    if (inputRef.current) {
+      inputRef.current.value = "";
+    }
+    if (!chosen) return;
 
-    const error = validateImageFile(file);
+    const file = prepare ? await prepareImage(chosen) : chosen;
+    const error = validateImageFile(file, { heic: prepare });
     if (error) {
       onError(error);
     } else {
       onFileSelect(file);
-    }
-
-    // Reset input so same file can be selected again
-    if (inputRef.current) {
-      inputRef.current.value = "";
     }
   }
 
@@ -34,7 +37,7 @@ export function ImageUpload({ onFileSelect, onError, disabled }: Props) {
       <input
         ref={inputRef}
         type="file"
-        accept="image/jpeg,image/png,image/webp"
+        accept={[...ALLOWED_IMAGE_TYPES, ...(prepare ? [...HEIC_TYPES, ".heic", ".heif"] : [])].join(",")}
         onChange={handleChange}
         className="hidden"
       />

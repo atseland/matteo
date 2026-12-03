@@ -48,6 +48,8 @@ type Props = {
   onImageSelect: (file: File) => void;
   onImageClear: () => void;
   onImageError: (message: string) => void;
+  /** Shrink photos in the browser and take HEIC (the board v2). */
+  prepareImages?: boolean;
   imagePreviewUrl: string | null;
   uploading?: boolean;
   /** What is said meanwhile, when it isn't an upload. */
@@ -71,6 +73,7 @@ export function ChatInput({
   onImageSelect,
   onImageClear,
   onImageError,
+  prepareImages,
   imagePreviewUrl,
   uploading,
   uploadingText,
@@ -193,6 +196,7 @@ export function ChatInput({
           onFileSelect={onImageSelect}
           onError={(error) => onImageError(error.message)}
           disabled={disabled || uploading}
+          prepare={prepareImages}
         />
 
         {/* Textarea. 16px or more: iOS zooms in on inputs with smaller text. */}

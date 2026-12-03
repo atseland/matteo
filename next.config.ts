@@ -1,8 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // Loaded from node_modules at runtime instead of bundled: pi-ai lazy-loads provider SDKs with dynamic imports.
-  serverExternalPackages: ["@earendil-works/pi-ai"],
+  // Loaded from node_modules at runtime instead of bundled: pi-ai lazy-loads provider SDKs with dynamic imports, and
+  // heic-decode carries libheif as WebAssembly.
+  serverExternalPackages: ["@earendil-works/pi-ai", "heic-decode"],
   // Don't let `next dev` write AGENTS.md; the project's agent rules live in CLAUDE.md.
   agentRules: false,
   poweredByHeader: false,
