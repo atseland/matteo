@@ -11,6 +11,8 @@ const AUTH_ERRORS: Record<string, string> = {
   PASSWORD_TOO_LONG: "Passordet er for langt.",
   INVALID_EMAIL: "Ugyldig e-postadresse.",
   INVALID_TOKEN: "Lenken er ugyldig eller utløpt. Be om en ny.",
+  EMAIL_NOT_VERIFIED: "Bekreft e-postadressen din først. Vi har sendt deg en ny lenke, så sjekk innboksen (og søppelposten).",
+  SIGNUP_LIMIT_REACHED: "Det er for mange nye kontoer i dag. Prøv igjen i morgen.",
 };
 
 export function authErrorMessage(error: { code?: string; message?: string; status?: number }): string {

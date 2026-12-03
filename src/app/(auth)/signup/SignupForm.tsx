@@ -2,19 +2,21 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { AuthCard, Field, FormError, SubmitButton, TextLink } from "@/components/auth/AuthCard";
+import { AuthCard, Field, FormError, FormNotice, SubmitButton, TextLink } from "@/components/auth/AuthCard";
 import { authClient, authErrorMessage } from "@/lib/auth-client";
 import { APP_INTRO, PASSWORD_RULE, validateEmail, validatePassword } from "@/lib/auth-forms";
 
 type Errors = { email?: string | null; password?: string | null };
 
-export function SignupForm({ demo }: { demo: boolean }) {
+export function SignupForm({ demo, verifyEmail }: { demo: boolean; verifyEmail: boolean }) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<Errors>({});
   const [error, setError] = useState<{ message: string; accountExists: boolean } | null>(null);
   const [pending, setPending] = useState(false);
+  // Set when the account needs its e-mail address confirmed before the first login.
+  const [checkMail, setCheckMail] = useState<string | null>(null);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -29,6 +31,8 @@ export function SignupForm({ demo }: { demo: boolean }) {
       email: address,
       password,
       name: address.split("@")[0],
+      // Where the confirmation link leads once it has been opened.
+      callbackURL: "/settings?welcome=1",
     });
     if (error) {
       setError({
@@ -38,9 +42,33 @@ export function SignupForm({ demo }: { demo: boolean }) {
       setPending(false);
       return;
     }
+    if (verifyEmail) {
+      setCheckMail(address);
+      setPending(false);
+      return;
+    }
     // New users see how to get started (the demo, or connecting an AI account) before their first chat.
     router.replace("/settings?welcome=1");
     router.refresh();
+  }
+
+  if (checkMail) {
+    return (
+      <AuthCard
+        title="Sjekk e-posten din"
+        intro={APP_INTRO}
+        footer={
+          <p>
+            Bekreftet? <TextLink href="/login">Logg inn</TextLink>
+          </p>
+        }
+      >
+        <FormNotice>
+          Vi har sendt en lenke til {checkMail}. Åpne den for å bekrefte adressen, så er du i gang. Finner du den ikke,
+          sjekk søppelposten. Lenken virker i én time.
+        </FormNotice>
+      </AuthCard>
+    );
   }
 
   return (
