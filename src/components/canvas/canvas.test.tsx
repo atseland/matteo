@@ -419,3 +419,14 @@ describe("the tutor's maths on the board", () => {
     expect(container).not.toHaveTextContent("rootof");
   });
 });
+
+describe("a graph object's element", () => {
+  it("is found by its path, capitals and all (g.A), and a path that is none finds nothing", () => {
+    const root = document.createElement("div");
+    root.innerHTML = '<section data-obj="g" data-graph=""><svg><circle data-obj="g.A"></circle></svg></section>';
+    expect(elementFor(root, "g.A")?.getAttribute("data-obj")).toBe("g.A");
+    // Not drawn on its own: the graph.
+    expect(elementFor(root, "g.B2")?.getAttribute("data-obj")).toBe("g");
+    expect(elementFor(root, 'g"] *')).toBeNull();
+  });
+});

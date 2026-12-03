@@ -39,4 +39,22 @@ describe("curves the browser draws", () => {
     expect(drawn.length).toBeGreaterThanOrEqual(2);
     expect(drawable(f, [-2, 2])).toBe(true);
   });
+
+  it("reads a curve that calls an earlier one (gg = ff(x) + 1) in later steps and in the window", async () => {
+    const step = parseStep(
+      JSON.parse(
+        `{"si":"To grafer.","gjør":[{"type":"graf","x":[-2,2]},{"type":"funksjon","id":"ff","uttrykk":"x^2"},{"type":"funksjon","id":"gg","uttrykk":"ff(x)+10"},{"type":"punkt","id":"P","x":1,"på":"gg"}]}`
+      )
+    );
+    if (!step.ok) throw new Error(step.message);
+    const out = await executeStep(emptyBoard(), emptySecrets(), step.step, cas, { earlier: [], n: 1 });
+    if (!out.ok) throw new Error(out.message);
+    const field = out.view.fields[0];
+    if (field.kind !== "graf") throw new Error(field.kind);
+    expect(field.objects.find((o) => o.id === "P")).toMatchObject({ x: 1, y: 11 });
+    // The window holds gg, which lies above ff by 10.
+    expect(field.y[1]).toBeGreaterThan(12);
+    // The browser reads it the same way: the earlier curve, and only that.
+    expect(curveFunctions(field.objects, {}).gg(1)).toBe(11);
+  });
 });

@@ -128,6 +128,12 @@ describe.skipIf(!existsSync(giacPath()))("the board extension (faux model, real 
     expect(JSON.stringify(t.steps)).not.toMatch(/fasit/);
     expect(t.state.secrets.gaps.l).toMatchObject({ fasit: "x^2*e^x", line: "e.3" });
     expect(t.store.steps).toHaveLength(4);
+    // Each step carries the id it was stored under: what a pointing names (a version can be used again).
+    expect(new Set(t.steps.map((s) => s.id)).size).toBe(4);
+    for (const [i, step] of t.steps.entries()) {
+      expect(step.id).toMatch(/^[0-9a-f-]{36}$/);
+      expect(t.store.steps[i].id).toBe(step.id);
+    }
     expect(t.store.current.board.version).toBe(4);
   }, 60_000);
 

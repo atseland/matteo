@@ -7,6 +7,7 @@
  * to a gap that has since been replaced is turned away.
  * Code says no sentence of its own: the tutor's sentence comes after, with the result in the student's message.
  */
+import { randomUUID } from "node:crypto";
 import type { Cas } from "../cas";
 import { checkAnswer, checkStep, definitions } from "../check";
 import { boardViewSchema } from "../content";
@@ -104,6 +105,7 @@ export async function answerGap(
   if (!boardViewSchema.safeParse(after).success) return { ok: false, reason: "intern", message: "Svaret kunne ikke vises på tavla." };
   const ops = diffViews(before, after);
   if (JSON.stringify(applyOps(before, ops)) !== JSON.stringify(after)) return { ok: false, reason: "intern", message: "Svaret kunne ikke vises på tavla." };
-  const step: BoardStep = { version: next.version, n: 1, si: "", colours: [], ops: [...ops, { op: "uthev", target: lineId }] };
+  // Its own id, which a pointing names, like every step stored.
+  const step: BoardStep = { id: randomUUID(), version: next.version, n: 1, si: "", colours: [], ops: [...ops, { op: "uthev", target: lineId }] };
   return { ok: true, state: next, secrets: nextSecrets, step, verdict, answer, line: lineId };
 }

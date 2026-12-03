@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { BoardTex } from "@/components/canvas/BoardTex";
 import type { GraphField } from "@/components/canvas";
+import { plotAttributes } from "@/components/canvas/pointing";
 import type { GraphObjectView } from "@/lib/board/content";
 import { curveFunctions, sampleCurve } from "@/lib/board/curves";
 import { fmtNumber } from "@/lib/graph-data";
@@ -149,7 +150,15 @@ export function BoardGraph({ field }: { field: GraphField }) {
   const curves = field.objects.filter((o): o is Extract<GraphObjectView, { kind: "kurve" }> => o.kind === "kurve");
   return (
     <div ref={ref} className="tavla-graf">
-      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Graf, x fra ${fmtNumber(x0)} til ${fmtNumber(x1)}`}>
+      <svg
+        width={W}
+        height={H}
+        viewBox={`0 0 ${W} ${H}`}
+        role="img"
+        aria-label={`Graf, x fra ${fmtNumber(x0)} til ${fmtNumber(x1)}`}
+        // The plot's window (field.x × field.y) in viewBox units: free pointing maps a tap through it to the plane.
+        {...plotAttributes(field.id, { x: PAD.left, y: PAD.top, w: W - PAD.left - PAD.right, h: H - PAD.top - PAD.bottom })}
+      >
         <defs>
           <clipPath id={`${field.id}-klipp`}>
             <rect x={PAD.left} y={PAD.top} width={W - PAD.left - PAD.right} height={H - PAD.top - PAD.bottom} />

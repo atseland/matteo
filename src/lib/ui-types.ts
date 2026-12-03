@@ -1,3 +1,4 @@
+import type { Phrase } from "@/lib/board/pointing/describe";
 /**
  * What the tutor's tools show on the page, and what the student points at. The code owns the page: the model picks
  * from a closed list of actions (src/lib/ai/tools/page.ts), the server checks and fills them in, and these shapes are
@@ -114,7 +115,13 @@ export type Sentence = { at: number; version: number | null };
  * Persisted with a message (messages.ui). Figures, videos and boards sit in the text as [[figur:id]], [[video:id]]
  * and [[tavle:id]].
  */
-export type MessageUi = Figure | Video | Board | Pointer | GapAnswerUi | SentencesUi;
+export type MessageUi = Figure | Video | Board | Pointer | GapAnswerUi | SentencesUi | BoardPointingUi;
+
+/**
+ * What the student pointed at on the board v2, as the server resolved it against the stored board: «Peker på …» for
+ * the student's message (`phrase`), the targets' paths (lit on the board), and what the tutor reads (`block`).
+ */
+export type BoardPointingUi = { kind: "peking"; phrase: Phrase; paths: string[]; block: string };
 
 /** A highlight the tutor asks for: a formula already in the conversation, or a graph (and a point on it). Not stored. */
 export type Highlight = { target: "formula"; latex: string } | { target: "figure"; figure: string; point?: string };

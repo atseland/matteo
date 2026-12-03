@@ -12,7 +12,8 @@ import { loadBoard } from "./store";
 /** A step as the chat needs it after a reload: no operations (the board comes whole). */
 export type StepSummary = Pick<BoardStep, "version" | "n" | "si" | "colours" | "overskrift" | "valg"> & { messageId: string | null };
 
-export type BoardHistory = { version: number; view: BoardView; steps: StepSummary[] };
+/** `stepId`: the id of the step that made the board as it stands (what a pointing names), null for an empty board. */
+export type BoardHistory = { version: number; view: BoardView; steps: StepSummary[]; stepId: string | null };
 
 export function summarize(step: BoardStep & { messageId: string | null }): StepSummary {
   return {
@@ -44,7 +45,17 @@ export async function boardHistory(userId: string, conversationId: string): Prom
      LIMIT $4`,
     [conversationId, userId, board.version, OPEN_STEPS]
   );
-  return { version: board.version, view: boardView(board), steps: rows.reverse().map((r) => summarize({ ...r.step, messageId: null })) };
+  const made = await query<{ id: string }>(
+    `SELECT s.id FROM board_steps s JOIN conversations c ON c.id = s.conversation_id
+     WHERE s.conversation_id = $1 AND c.user_id = $2 AND s.version = $3`,
+    [conversationId, userId, board.version]
+  );
+  return {
+    version: board.version,
+    view: boardView(board),
+    steps: rows.reverse().map((r) => summarize({ ...r.step, messageId: null })),
+    stepId: made[0]?.id ?? null,
+  };
 }
 
 /** What the steps of some messages said (a page of the chat), in a conversation the user owns; oldest first. */

@@ -8,7 +8,7 @@ import type {
 } from "@earendil-works/pi-ai";
 import type { Message } from "@/lib/rag/context";
 import { describeGapAnswer } from "@/lib/board/server/answer";
-import { describePointer, MARKER, type Board, type BoardLine, type Figure, type GapAnswerUi, type MessageUi, type Pointer, type Video } from "@/lib/ui-types";
+import { describePointer, MARKER, type Board, type BoardLine, type Figure, type BoardPointingUi, type GapAnswerUi, type MessageUi, type Pointer, type Video } from "@/lib/ui-types";
 
 /** A graph as the model reads it in the history. The id lets it point at the graph again with `pek`. */
 function describeFigure(f: Figure): string {
@@ -77,6 +77,9 @@ export function historyContent(message: { content: string; ui: MessageUi[] }): s
   const pointed = ui.find((u): u is Pointer => u.kind === "pointer");
   const gap = ui.find((u): u is GapAnswerUi => u.kind === "luke");
   const withGap = gap ? `${content}\n\n${describeGapAnswer(gap.gap, gap.answer, gap.verdict)}` : content;
+  // What the student pointed at on the board v2, as the server wrote it from the stored board.
+  const board = ui.find((u): u is BoardPointingUi => u.kind === "peking");
+  if (board) return `${withGap}\n\n${board.block}`;
   return pointed ? `${withGap}\n\n${describePointer(pointed)}` : withGap;
 }
 

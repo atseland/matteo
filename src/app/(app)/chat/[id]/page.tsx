@@ -20,6 +20,7 @@ import { useGuestDays } from "@/components/guest/GuestContext";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { TavlaChatContext, type TavlaChat } from "@/components/tavla/chat";
 import { TavlaBoard } from "@/components/tavla/TavlaBoard";
+import type { PointSelection } from "@/components/canvas/pointing";
 import { TavlaLayout } from "@/components/tavla/TavlaLayout";
 import { fetchBoard, usePlayer } from "@/components/tavla/usePlayer";
 import type { BoardHistory } from "@/lib/board/server/history";
@@ -129,7 +130,8 @@ function wireMessage(message: ChatUIMessage | undefined) {
   if (!message) return message;
   return {
     ...message,
-    parts: message.parts.map((part) => {
+    // «Peker på …» is only for showing: the server writes its own from the stored board.
+    parts: message.parts.filter((part) => part.type !== "data-peking").map((part) => {
       if (part.type !== "data-pointer" || part.data.target !== "board") return part;
       const { latex, ...reference } = part.data;
       void latex;
@@ -185,6 +187,9 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
   const player = usePlayer(conversationId, boardV2, boardHistory, pageSteps);
   const [chosen, setChosen] = useState<{ version: number; option: string } | null>(null);
   const [gapNotice, setGapNotice] = useState<string | null>(null);
+  // Free pointing on the board v2: what the student points at, sent with the next question.
+  const [boardPoint, setBoardPoint] = useState<PointSelection | null>(null);
+  const [pointReset, setPointReset] = useState(0);
   const [returnedGap, setReturnedGap] = useState<ReturnedGap | null>(null);
   const [progress, setProgress] = useState<WaitStatus | null>(null);
   // What the student points at in an answer (a formula, a point on a graph), sent with the next question.
@@ -217,6 +222,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
       if (part.type === "data-pek") highlightOnPage(part.data);
       if (part.type === "data-status") setProgress(part.data);
       if (part.type === "data-tavle") player.receive(part.data);
+      if (part.type === "data-tavlepek") player.light(part.data);
     },
     onError: (err) => {
       const sent = lastSend.current;
@@ -475,7 +481,13 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
       setGapNotice(null);
       const parts: ChatUIMessage["parts"] = [];
       if (image?.imageId) parts.push({ type: "data-image", data: image.imageId });
-      if (pointer) parts.push({ type: "data-pointer", data: pointer });
+      // What is pointed at on the board v2 goes as ids (the server finds it again); «Peker på …» shows in the message.
+      if (boardPoint) {
+        parts.push({ type: "data-pointer", data: boardPoint.pointing });
+        parts.push({ type: "data-peking", data: { phrase: boardPoint.phrase, paths: boardPoint.paths } });
+        setBoardPoint(null);
+        setPointReset((n) => n + 1);
+      } else if (pointer) parts.push({ type: "data-pointer", data: pointer });
       parts.push({ type: "text", text });
       lastSend.current = { text, imageId: image?.imageId ?? null, pointer };
       busyRef.current = true;
@@ -484,7 +496,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
       clearImage();
       setPointer(null);
     },
-    [image, pointer, messages.length, sendMessage, clearError, clearImage, resend, demoLimit, player]
+    [image, pointer, boardPoint, messages.length, sendMessage, clearError, clearImage, resend, demoLimit, player]
   );
 
   /**
@@ -665,6 +677,9 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
                 onChoose={closed ? null : handleChoose}
                 chosen={chosen}
                 notice={gapNotice}
+                conversationId={conversationId}
+                onPoint={closed ? null : setBoardPoint}
+                pointReset={pointReset}
               />
             }
           >

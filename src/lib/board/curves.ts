@@ -9,14 +9,18 @@ import { evaluate, parseExpr, VARIABLE } from "./expr";
 export type CurveFunctions = Record<string, (v: number) => number>;
 
 export function curveFunctions(objects: readonly GraphObjectView[], params: Readonly<Record<string, number>>): CurveFunctions {
-  const fns: CurveFunctions = {};
-  const names = new Set([...Object.keys(params), ...objects.filter((o) => o.kind === "kurve").map((o) => o.id)]);
+  // No prototype: ids come from the board.
+  const fns: CurveFunctions = Object.create(null);
+  const declared: string[] = [];
   for (const o of objects) {
     if (o.kind !== "kurve") continue;
-    const parsed = parseExpr(o.giac, { names });
+    // In the scope it was written in: the parameters and the curves before it, so none can come to call itself.
+    const parsed = parseExpr(o.giac, { names: new Set([...Object.keys(params), ...declared]) });
+    declared.push(o.id);
     if (!parsed.ok) continue;
     const node = parsed.node;
-    fns[o.id] = (v) => evaluate(node, { ...params, [VARIABLE]: v }, fns);
+    const earlier: CurveFunctions = Object.assign(Object.create(null), fns);
+    fns[o.id] = (v) => evaluate(node, { ...params, [VARIABLE]: v }, earlier);
   }
   return fns;
 }

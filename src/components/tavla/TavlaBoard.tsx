@@ -1,16 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, type ComponentType, type RefObject } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { Canvas, type GraphField } from "@/components/canvas";
 import { gapPreview } from "@/components/canvas/gap-preview";
+import { Pointing, type PointSelection } from "@/components/canvas/pointing";
 import { BoardGraph } from "./BoardGraph";
 import type { Player } from "./usePlayer";
 
-/**
- * Where free pointing (built separately) hooks in: a layer drawn over the canvas, given the stage it covers and the
- * board's version, which the server resolves a pointer against. It calls its own `onPoint(selection)`.
- */
-export type PointLayer = ComponentType<{ stage: RefObject<HTMLDivElement | null>; version: number }>;
+const ignore = () => {};
 
 const renderGraph = (field: GraphField) => <BoardGraph field={field} />;
 
@@ -26,7 +23,9 @@ export function TavlaBoard({
   onChoose,
   chosen,
   notice,
-  pointLayer: Pointing,
+  conversationId,
+  onPoint,
+  pointReset,
 }: {
   player: Player;
   /** An answer is being written: gaps and buttons wait. */
@@ -38,7 +37,11 @@ export function TavlaBoard({
   chosen: { version: number; option: string } | null;
   /** Why the last answer in a gap wasn't taken, in calm words. */
   notice: string | null;
-  pointLayer?: PointLayer;
+  /** Free pointing: what the student points at (null: let go), for their next question; null when nothing can be asked. */
+  conversationId: string;
+  onPoint: ((selection: PointSelection | null) => void) | null;
+  /** Changed when a pointing was sent with a question: it is let go on the board. */
+  pointReset: number;
 }) {
   const { snap, stage, next } = player;
   const names = snap.view.legend.map((l) => l.name);
@@ -51,6 +54,9 @@ export function TavlaBoard({
       if (line?.gapKey) onGapAnswer?.(gap, answer, line.gapKey);
     },
     [onGapAnswer, names, snap.view]
+  );
+  const canvas = (
+    <Canvas view={snap.view} highlights={snap.highlights} onGapSubmit={onGapAnswer ? submit : undefined} gapBusy={busy} renderGraph={renderGraph} label="Tavla" />
   );
   const upcoming = snap.paused ? snap.pending[0]?.overskrift : undefined;
   const picked = chosen && snap.valg && chosen.version === snap.valg.version ? chosen.option : null;
@@ -76,8 +82,23 @@ export function TavlaBoard({
         </p>
       )}
       <div ref={stage} tabIndex={-1} className="tavla2-scene" data-version={snap.played}>
-        <Canvas view={snap.view} highlights={snap.highlights} onGapSubmit={onGapAnswer ? submit : undefined} gapBusy={busy} renderGraph={renderGraph} label="Tavla" />
-        {Pointing && <Pointing stage={stage} version={snap.played} />}
+        {snap.stepId && snap.played > 0 ? (
+          // Free pointing over the whole canvas: what is pointed at names this board's step (its version and id), and
+          // the server finds it again in the student's own stored board.
+          <Pointing
+            key={conversationId}
+            view={snap.view}
+            version={snap.played}
+            stepId={snap.stepId}
+            onPoint={onPoint ?? ignore}
+            disabled={!onPoint}
+            resetKey={pointReset}
+          >
+            {canvas}
+          </Pointing>
+        ) : (
+          canvas
+        )}
       </div>
       {(snap.paused || snap.valg || notice) && (
         <div className="tavla2-styring">

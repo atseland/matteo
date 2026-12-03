@@ -686,9 +686,10 @@ class StepRun {
   private scope(g: GraphField, upTo?: number): Scope {
     const params = new Map(g.parameters.map((p) => [p.id, p.value]));
     const defs = new Map<string, CasNode>();
+    // Each curve in the scope it was written in: the parameters and the curves before it (gg(x) = ff(x) + 1).
     for (const o of g.objects.slice(0, upTo)) {
       if (o.view.kind !== "kurve") continue;
-      const parsed = parseExpr(o.view.giac, { names: new Set(params.keys()) });
+      const parsed = parseExpr(o.view.giac, { names: new Set([...params.keys(), ...defs.keys()]) });
       if (parsed.ok) defs.set(o.view.id, parsed.node);
     }
     return { params, defs };

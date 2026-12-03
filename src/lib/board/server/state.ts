@@ -10,7 +10,7 @@ import { addressLine, lineId } from "../terms";
 import { parseRoles, type Role } from "../roles";
 import { lineView, roleLegend, texLineView, type BoardView, type FieldView, type GraphObjectView, type LineView, type MarkView } from "../content";
 import type { Action, BoardCounts } from "../lang";
-import { evaluate, parseExpr, VARIABLE } from "../expr";
+import { curveFunctions } from "../curves";
 
 export type Column = "venstre" | "høyre";
 
@@ -158,18 +158,12 @@ export function boardCounts(state: BoardState): BoardCounts {
   };
 }
 
-/** The graph's functions, closed, for sampling: f(x) with the graph's parameters. */
+/** The graph's functions, closed, for sampling: f(x) with the graph's parameters, read as the board draws them. */
 export function graphFunctions(graph: Extract<FieldState, { kind: "graf" }>): Record<string, (v: number) => number> {
-  const scope = Object.fromEntries(graph.parameters.map((p) => [p.id, p.value]));
-  const fns: Record<string, (v: number) => number> = {};
-  for (const o of graph.objects) {
-    if (o.view.kind !== "kurve") continue;
-    const parsed = parseExpr(o.view.giac, { names: new Set(Object.keys(scope)) });
-    if (!parsed.ok) continue;
-    const node = parsed.node;
-    fns[o.view.id] = (v) => evaluate(node, { ...scope, [VARIABLE]: v }, fns);
-  }
-  return fns;
+  return curveFunctions(
+    graph.objects.map((o) => o.view),
+    Object.fromEntries(graph.parameters.map((p) => [p.id, p.value]))
+  );
 }
 
 /** A y window that shows the curves and points: the middle 90 % of the sampled values, with a margin. */

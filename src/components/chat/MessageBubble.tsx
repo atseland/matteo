@@ -4,6 +4,7 @@ import { useTutorName } from "@/lib/client/tutor-name";
 import Image from "next/image";
 import { useContext, useId, useMemo, useRef, useState } from "react";
 import { BoardTex } from "@/components/canvas/BoardTex";
+import { PhraseText } from "@/components/canvas/pointing";
 import { gapPreview } from "@/components/canvas/gap-preview";
 import { stepsOf, TavlaChatContext, type TavlaChat } from "@/components/tavla/chat";
 import { chunksOf, shownChunks } from "@/components/tavla/timeline";
@@ -26,6 +27,7 @@ export function MessageBubble({ message }: { message: ChatUIMessage }) {
   const casCalls = message.parts.find((p) => p.type === "data-cas")?.data ?? 0;
   const pointer = message.parts.find((p) => p.type === "data-pointer")?.data;
   const gap = message.parts.find((p) => p.type === "data-luke")?.data;
+  const boardPointing = message.parts.find((p) => p.type === "data-peking")?.data;
   const figures = new Map<string, Figure>();
   const videos = new Map<string, Video>();
   for (const p of message.parts) {
@@ -38,7 +40,12 @@ export function MessageBubble({ message }: { message: ChatUIMessage }) {
       <div className="flex justify-end animate-fade-in">
         <div className="max-w-[88%] rounded-[20px_20px_6px_20px] bg-[var(--user-bubble)] px-4 py-2.5 sm:max-w-[80%] sm:px-[18px] sm:py-3">
           {imageId && <UploadedImage src={`/api/images/${imageId}`} />}
-          {pointer && <PointerChip pointer={pointer} />}
+          {pointer && pointer.target !== "tavle2" && <PointerChip pointer={pointer} />}
+          {boardPointing && (
+            <p className="lerret-farger m-0 mb-1 text-[0.9375rem] text-[var(--text-secondary)]">
+              Peker på <PhraseText phrase={boardPointing.phrase} />
+            </p>
+          )}
           {gap ? (
             <GapAnswer answer={gap} />
           ) : text && (

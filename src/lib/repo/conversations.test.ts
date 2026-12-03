@@ -379,15 +379,27 @@ describe.skipIf(!hasDatabase)("conversation repository (Postgres)", () => {
       const users = await Promise.all([1, 2, 3, 4, 5, 6].map(() => createTestUser()));
       try {
         const conversations = await Promise.all(users.map((u) => createConversation(u.id)));
-        // Reservations by other users in the database count too, so the limit is relative to what is there now.
-        const [{ n }] = await query<{ n: string }>(
-          "SELECT count(*) AS n FROM conversations WHERE answer_request_id IS NOT NULL AND answer_expires_at > now()"
-        );
+        // Reservations by other users in the database count too, so the limit is relative to what is there now. Other
+        // test files reserve and release meanwhile: an attempt during which theirs changed is let go and made again.
+        const others = async () =>
+          Number(
+            (
+              await query<{ n: string }>(
+                "SELECT count(*) AS n FROM conversations WHERE answer_request_id IS NOT NULL AND answer_expires_at > now() AND user_id <> ALL($1)",
+                [users.map((u) => u.id)]
+              )
+            )[0].n
+          );
         const room = 3;
-        const own = { ttlMs: 60_000, perUser: 5, everyone: Number(n) + room };
-        const results = await Promise.all(
-          users.map((u, i) => reserveAnswer(u.id, conversations[i].id, randomUUID(), own))
-        );
+        let results: Awaited<ReturnType<typeof reserveAnswer>>[] = [];
+        for (let attempt = 0; attempt < 10; attempt++) {
+          const n = await others();
+          const own = { ttlMs: 60_000, perUser: 5, everyone: n + room };
+          const ids = users.map(() => randomUUID());
+          results = await Promise.all(users.map((u, i) => reserveAnswer(u.id, conversations[i].id, ids[i], own)));
+          if ((await others()) === n) break;
+          await Promise.all(users.map((u, i) => releaseAnswer(u.id, conversations[i].id, ids[i])));
+        }
         expect(results.filter((r) => r.ok)).toHaveLength(room);
         expect(results.filter((r) => !r.ok).every((r) => !r.ok && r.reason === "global_limit")).toBe(true);
       } finally {

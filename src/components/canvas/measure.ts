@@ -2,6 +2,7 @@
  * Reads boxes off the drawn board. Marks go round the ink: KaTeX's element boxes include struts and hidden helpers,
  * so a term's box is the union of its glyphs and rules. Called from a frame callback, never while rendering.
  */
+import { TARGET_PATH } from "@/lib/board/content";
 import { ROLE_STYLES } from "@/lib/board/palette";
 import { ROLE_SLOTS, type RoleSlot } from "@/lib/board/roles";
 import { TERM_PATH } from "@/lib/math/katex";
@@ -100,7 +101,8 @@ function tooWide(line: Element): boolean {
 
 /** The element a path names: a term, a line or a cell; a field; or, for something in a graph, the graph. */
 export function elementFor(root: Element, path: string): Element | null {
-  if (!TERM_PATH.test(path)) return null;
+  // A term path, or a graph object by the tutor's own id (g.A): neither can hold anything a selector reads.
+  if (!TERM_PATH.test(path) && !TARGET_PATH.test(path)) return null;
   const field = path.split(".")[0];
   return root.querySelector(`[data-t="${path}"]`) ?? root.querySelector(`[data-obj="${path}"]`) ?? root.querySelector(`[data-graph][data-obj="${field}"]`);
 }

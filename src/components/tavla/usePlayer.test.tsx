@@ -13,7 +13,7 @@ const step = (version: number, n: number, extra: Partial<BoardStep> = {}): Board
   ops: [task(`o${version}`, `Oppgave ${version}`)],
   ...extra,
 });
-const EMPTY = { version: 0, view: { fields: [], marks: [], legend: [] }, steps: [] };
+const EMPTY = { version: 0, view: { fields: [], marks: [], legend: [] }, steps: [], stepId: null };
 
 let reduce = false;
 beforeEach(() => {
@@ -100,7 +100,7 @@ describe("the board's player", () => {
     const { result } = renderHook(() => usePlayer("c", true, EMPTY));
     act(() => result.current.receive(step(1, 1)));
     await settle(10);
-    const stored = { version: 3, view: { fields: [task("x", "Fra mobilen").field], marks: [], legend: [] }, steps: [] };
+    const stored = { version: 3, view: { fields: [task("x", "Fra mobilen").field], marks: [], legend: [] }, steps: [], stepId: null };
     globalThis.fetch = vi.fn(async () => new Response(JSON.stringify(stored))) as never;
     await act(async () => {
       await result.current.refresh();
@@ -114,7 +114,7 @@ describe("the board's player", () => {
   });
 
   it("fetches the board when a step comes that doesn't follow the one shown, instead of drawing on the wrong board", async () => {
-    const stored = { version: 6, view: { fields: [task("o6", "Seks").field], marks: [], legend: [] }, steps: [] };
+    const stored = { version: 6, view: { fields: [task("o6", "Seks").field], marks: [], legend: [] }, steps: [], stepId: null };
     globalThis.fetch = vi.fn(async () => new Response(JSON.stringify(stored))) as never;
     const { result } = renderHook(() => usePlayer("c", true, { ...EMPTY, version: 2 }));
     act(() => result.current.receive(step(6, 1)));
@@ -148,7 +148,7 @@ describe("the board's player", () => {
   });
 
   it("keeps the newest board when two fetches come back out of order", async () => {
-    const board = (version: number) => ({ version, view: { fields: [task(`o${version}`, "x").field], marks: [], legend: [] }, steps: [] });
+    const board = (version: number) => ({ version, view: { fields: [task(`o${version}`, "x").field], marks: [], legend: [] }, steps: [], stepId: null });
     const delays = [300, 10];
     let call = 0;
     globalThis.fetch = vi.fn(async () => {

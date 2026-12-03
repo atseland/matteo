@@ -18,6 +18,8 @@ export type PlayerSnapshot = {
   played: number;
   /** Waiting for «Neste» before a new sub-goal. */
   paused: boolean;
+  /** The id of the step that made the board as shown (what a pointing names), null when it isn't known. */
+  stepId: string | null;
   /** The sub-goal being worked on («Finn u′ og v′»). */
   heading: string | null;
   /** The tutor's glows, while they last. */
@@ -34,7 +36,7 @@ export type PlayerSnapshot = {
   announce: string;
 };
 
-const INITIAL: PlayerSnapshot = { view: EMPTY_VIEW, played: 0, paused: false, heading: null, highlights: [], valg: null, pending: [], steps: new Map(), loaded: false, announce: "" };
+const INITIAL: PlayerSnapshot = { view: EMPTY_VIEW, played: 0, stepId: null, paused: false, heading: null, highlights: [], valg: null, pending: [], steps: new Map(), loaded: false, announce: "" };
 
 const sleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {
@@ -79,11 +81,12 @@ export async function fetchBoard(conversationId: string, timeoutMs = 15_000): Pr
   const body = (await res.json().catch(() => null)) as Partial<BoardHistory> | null;
   const view = boardViewSchema.safeParse(body?.view);
   if (!view.success || !Number.isInteger(body?.version) || !Array.isArray(body?.steps)) return null;
-  return { version: body.version!, view: view.data, steps: body.steps };
+  const stepId = typeof body?.stepId === "string" ? body.stepId : null;
+  return { version: body.version!, view: view.data, steps: body.steps, stepId };
 }
 
 /** The board as a reload finds it: drawn whole, with the last answer's sub-goal and buttons. */
-function restored(history: BoardHistory, known: Iterable<StepSummary> = []): Pick<PlayerSnapshot, "view" | "played" | "heading" | "valg"> {
+function restored(history: BoardHistory, known: Iterable<StepSummary> = []): Pick<PlayerSnapshot, "view" | "played" | "stepId" | "heading" | "valg"> {
   const steps = [...new Map([...known, ...history.steps].map((s) => [s.version, s])).values()]
     .filter((s) => s.version <= history.version)
     .sort((a, b) => a.version - b.version);
@@ -94,7 +97,7 @@ function restored(history: BoardHistory, known: Iterable<StepSummary> = []): Pic
     if (heading || s.n === 1) break;
   }
   const valg = last?.valg && last.version === history.version ? { version: history.version, options: last.valg } : null;
-  return { view: history.view, played: history.version, heading, valg };
+  return { view: history.view, played: history.version, stepId: history.stepId, heading, valg };
 }
 
 /**
@@ -168,13 +171,13 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
       const valg = step.valg ? { version: step.version, options: step.valg } : step.n === 1 ? null : current.current.valg;
       const heading = step.overskrift ?? (step.n === 1 ? null : current.current.heading);
       if (signal.aborted) {
-        update({ view, played: step.version, valg, heading, pending: pendingNow() });
+        update({ view, played: step.version, stepId: step.id ?? null, valg, heading, pending: pendingNow() });
         return;
       }
       const reduced = prefersLessMotion();
       const read = sleep(step.si.trim() ? readMs(step.si) : 0, signal);
       const entered = new Promise<void>((done) => (entering.current = { ops: step.ops, before, done }));
-      update({ view, played: step.version, valg, heading, pending: pendingNow(), announce: "" });
+      update({ view, played: step.version, stepId: step.id ?? null, valg, heading, pending: pendingNow(), announce: "" });
       await Promise.race([entered, sleep(4000, signal)]);
       const lasting: Promise<void>[] = [read];
       for (const op of step.ops) {
@@ -273,6 +276,9 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
     [enabled, run, update]
   );
 
+  /** What the student pointed at, as the server found it: lit at once (2.4 s), as the tutor's glows are. */
+  const light = useCallback((paths: readonly string[]) => paths.forEach((p) => glow(p)), [glow]);
+
   /** What the steps of a page of messages said (with the messages they go with): their sentences' colours. */
   const learn = useCallback(
     (steps: readonly StepSummary[] | undefined) => {
@@ -335,7 +341,7 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
     };
   }, []);
 
-  return useMemo(() => ({ snap, stage, receive, next, hurry, refresh, learn }), [snap, receive, next, hurry, refresh, learn]);
+  return useMemo(() => ({ snap, stage, receive, next, hurry, refresh, learn, light }), [snap, receive, next, hurry, refresh, learn, light]);
 }
 
 export type Player = ReturnType<typeof usePlayer>;

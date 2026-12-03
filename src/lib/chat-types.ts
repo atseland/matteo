@@ -3,7 +3,9 @@ import type { MessageSource } from "@/lib/repo/conversations";
 import type { WaitStatus } from "@/lib/wait-steps";
 import type { BoardStep } from "@/lib/board/stream";
 import type { StepSummary } from "@/lib/board/server/history";
-import type { Board, Figure, GapAnswerUi, Highlight, Pointer, Sentence, Video } from "@/lib/ui-types";
+import type { Board, BoardPointingUi, Figure, GapAnswerUi, Highlight, Pointer, Sentence, Video } from "@/lib/ui-types";
+import type { Phrase } from "@/lib/board/pointing/describe";
+import type { Tavlepeking } from "@/lib/board/pointing/schema";
 
 /** Message type shared by the chat API stream and useChat on the client. */
 export type ChatUIMessage = UIMessage<
@@ -25,8 +27,8 @@ export type ChatUIMessage = UIMessage<
     board: Board;
     /** Something the tutor points at on the page. Transient: it lights up, and isn't kept. */
     pek: Highlight;
-    /** What the student pointed at when asking. */
-    pointer: Pointer;
+    /** What the student pointed at when asking (on the board v2: a Tavlepeking, resolved on the server). */
+    pointer: Pointer | Tavlepeking;
     /** The steps of the answer being made, while the student waits (src/lib/wait-steps.ts). Transient. */
     status: WaitStatus;
     /**
@@ -38,6 +40,10 @@ export type ChatUIMessage = UIMessage<
     luke: GapAnswerUi | { gap: string; answer: string; key: string };
     /** Where each sentence of an answer beside the board v2 starts, and the step it goes with (SentencesUi). */
     setninger: Sentence[];
+    /** What the student pointed at on the board v2: «Peker på …» in their message (sent: only `phrase` and `paths`). */
+    peking: BoardPointingUi | { phrase: Phrase; paths: string[] };
+    /** What the student pointed at, as the server found it on the stored board: lit at once. Transient. */
+    tavlepek: string[];
   }
 >;
 

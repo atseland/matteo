@@ -54,7 +54,8 @@ import {
 } from "@/lib/repo/conversations";
 import { getImage, type StoredImage } from "@/lib/repo/images";
 import { getTutorName } from "@/lib/repo/settings";
-import { marker, type Figure, type GapAnswerUi, type MessageUi, type Pointer, type Sentence } from "@/lib/ui-types";
+import { marker, type BoardPointingUi, type Figure, type GapAnswerUi, type MessageUi, type Pointer, type Sentence } from "@/lib/ui-types";
+import { resolveBoardPointing } from "@/lib/board/server/pointing";
 import { sanitizeText, storable, validateMessageLength } from "@/lib/validation";
 import { createWaitTracker } from "@/lib/wait-steps";
 
@@ -248,6 +249,7 @@ export async function POST(request: Request) {
   let gapStep: BoardStep | undefined;
   let gapWrite: MessageBoardStep | undefined;
   let gapUi: GapAnswerUi | undefined;
+  let boardPointing: BoardPointingUi | undefined;
   const [last] = "retry" in parsed.data ? await recentMessages(user.id, conversationId, 1) : [];
   if ("retry" in parsed.data) {
     if (last?.role !== "user") return jsonError(409, "Meldingen er allerede besvart.");
@@ -265,8 +267,15 @@ export async function POST(request: Request) {
     if (imagePart && !imageId) return jsonError(400, "Ugyldig bilde.");
     userText = sanitizeText(rawText).trim();
     const pointerPart = message.parts.find((p) => p.type === "data-pointer");
-    const sentPointer = pointerPart ? pointerSchema.safeParse(pointerPart.data).data : undefined;
-    if (pointerPart && !sentPointer) return jsonError(400, "Ugyldig peking.");
+    // On the board v2: free pointing, resolved against the board as the named step left it (only the user's own).
+    const onBoard = boardV2Enabled() && (pointerPart?.data as { target?: unknown } | undefined)?.target === "tavle2";
+    const sentPointer = pointerPart && !onBoard ? pointerSchema.safeParse(pointerPart.data).data : undefined;
+    if (pointerPart && !onBoard && !sentPointer) return jsonError(400, "Ugyldig peking.");
+    if (onBoard) {
+      const resolved = await resolveBoardPointing(user.id, conversationId, pointerPart!.data);
+      if (!resolved) return jsonError(400, "Fant ikke det du pekte på. Pek på nytt.");
+      boardPointing = { kind: "peking", phrase: resolved.phrase, paths: resolved.paths, block: resolved.block };
+    }
     if (sentPointer) {
       pointer = (await resolvePointer(user.id, conversationId, sentPointer)) ?? undefined;
       if (!pointer) return jsonError(400, "Fant ikke det du pekte på. Pek på nytt.");
@@ -396,7 +405,7 @@ export async function POST(request: Request) {
         role: "user",
         content: userText || IMAGE_ONLY_PROMPT,
         imageId: image?.id ?? null,
-        ui: [...(pointer ? [pointer] : []), ...(gapUi ? [gapUi] : [])],
+        ui: [...(pointer ? [pointer] : []), ...(gapUi ? [gapUi] : []), ...(boardPointing ? [boardPointing] : [])],
         reservedBy: requestId,
         ...(gapWrite ? { boardStep: gapWrite } : {}),
       }).catch((error: unknown) => {
@@ -492,6 +501,8 @@ export async function POST(request: Request) {
         send({ type: "data-model", data: modelLabel });
         // The code step for an answer in a gap comes first, before anything the model writes.
         if (gapStep) send({ type: "data-tavle", id: `tavle-${gapStep.version}`, data: gapStep });
+        // What the student pointed at lights up at once, as the server found it.
+        if (boardPointing) send({ type: "data-tavlepek", data: boardPointing.paths, transient: true });
         progress.start({ text: Boolean(userText), photo: Boolean(image) });
         const [retrieved, tutorName] = await Promise.all([
           userText ? retrieveSafely(userText, turnControl.signal, deadline) : NOTHING_FOUND,

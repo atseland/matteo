@@ -140,8 +140,8 @@ export async function writeBoardStep(
   // Nothing was written: the board moved on, or the conversation isn't the user's.
   if (written.rowCount !== 1) return false;
   await client.query(
-    `INSERT INTO board_steps (conversation_id, answer_id, n, version, step, state, secrets, message_id)
-     SELECT c.id, $3, $4, $5, $6, $7, $8, $9 FROM conversations c WHERE c.id = $1 AND c.user_id = $2`,
+    `INSERT INTO board_steps (id, conversation_id, answer_id, n, version, step, state, secrets, message_id)
+     SELECT coalesce($10::uuid, gen_random_uuid()), c.id, $3, $4, $5, $6, $7, $8, $9 FROM conversations c WHERE c.id = $1 AND c.user_id = $2`,
     [
       conversationId,
       userId,
@@ -152,6 +152,7 @@ export async function writeBoardStep(
       JSON.stringify(input.state),
       JSON.stringify(input.secrets),
       messageId,
+      input.step.id ?? null,
     ]
   );
   return true;
@@ -167,8 +168,8 @@ export async function boardSteps(
   messageId?: string,
   limit?: number
 ): Promise<(BoardStep & { messageId: string | null })[]> {
-  const rows = await query<{ step: BoardStep; message_id: string | null }>(
-    `SELECT s.step, s.message_id
+  const rows = await query<{ id: string; step: BoardStep; message_id: string | null }>(
+    `SELECT s.id, s.step, s.message_id
      FROM board_steps s
      JOIN conversations c ON c.id = s.conversation_id
      WHERE s.conversation_id = $1 AND c.user_id = $2 AND ($3::uuid IS NULL OR s.message_id = $3)
@@ -176,7 +177,7 @@ export async function boardSteps(
      LIMIT $4`,
     [conversationId, userId, messageId ?? null, limit ?? null]
   );
-  return rows.reverse().map((r) => ({ ...r.step, messageId: r.message_id }));
+  return rows.reverse().map((r) => ({ ...r.step, id: r.id, messageId: r.message_id }));
 }
 
 /** The store for one conversation of one user. */
