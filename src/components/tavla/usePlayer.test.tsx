@@ -124,6 +124,42 @@ describe("the board's player", () => {
     expect(result.current.snap.view.fields.map((f) => f.id)).toEqual(["o6"]);
   });
 
+  it("redraws from the stored board when a step comes at a version it has shown, made by another step (a dropped answer)", async () => {
+    const A = "00000000-0000-4000-8000-00000000000a";
+    const B = "00000000-0000-4000-8000-00000000000b";
+    const { result } = renderHook(() => usePlayer("c", true, EMPTY));
+    act(() => result.current.receive(step(1, 1, { id: A })));
+    await settle(3000);
+    expect(result.current.snap.stepId).toBe(A);
+    // The answer that drew step 1 was dropped; a new answer's first step has the same version, and another id.
+    const stored = { version: 1, view: { fields: [task("ny", "Ny").field], marks: [], legend: [] }, steps: [], stepId: B };
+    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify(stored))) as never;
+    act(() => result.current.receive(step(1, 1, { id: B, ops: [task("ny", "Ny")] })));
+    await settle(10);
+    expect(globalThis.fetch).toHaveBeenCalled();
+    expect(result.current.snap.stepId).toBe(B);
+    expect(result.current.snap.view.fields.map((f) => f.id)).toEqual(["ny"]);
+    // The step after it follows on the right board.
+    act(() => result.current.receive(step(2, 2)));
+    await settle(3000);
+    expect(result.current.snap.view.fields.map((f) => f.id)).toEqual(["ny", "o2"]);
+  });
+
+  it("takes a fetched board at the version it shows when another step made it", async () => {
+    const A = "00000000-0000-4000-8000-00000000000a";
+    const B = "00000000-0000-4000-8000-00000000000b";
+    const { result } = renderHook(() =>
+      usePlayer("c", true, { version: 2, view: { fields: [task("gammel", "Gammel").field], marks: [], legend: [] }, steps: [], stepId: A })
+    );
+    const stored = { version: 2, view: { fields: [task("ny", "Ny").field], marks: [], legend: [] }, steps: [], stepId: B };
+    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify(stored))) as never;
+    await act(async () => {
+      await result.current.refresh();
+    });
+    expect(result.current.snap.stepId).toBe(B);
+    expect(result.current.snap.view.fields.map((f) => f.id)).toEqual(["ny"]);
+  });
+
   it("never takes focus from the student's input for a new gap, and says it instead", async () => {
     const composer = document.createElement("textarea");
     document.body.append(composer);
