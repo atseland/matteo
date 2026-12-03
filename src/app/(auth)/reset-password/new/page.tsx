@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { AuthCard, Field, FormError, SubmitButton, TextLink } from "@/components/auth/AuthCard";
 import { authClient, authErrorMessage } from "@/lib/auth-client";
-import { PASSWORD_RULE, validatePassword } from "@/lib/auth-forms";
+import { passwordRuleProgress, validatePassword } from "@/lib/auth-forms";
 
 function NewPasswordForm({ onDone }: { onDone: () => void }) {
   const params = useSearchParams();
@@ -43,7 +43,7 @@ function NewPasswordForm({ onDone }: { onDone: () => void }) {
         name="password"
         type="password"
         autoComplete="new-password"
-        hint={PASSWORD_RULE}
+        hint={passwordRuleProgress(password)}
         value={password}
         onChange={(e) => setPassword(e.target.value)}
         error={passwordError}
@@ -68,7 +68,7 @@ export default function NewPasswordPage() {
       >
         <Link
           href="/login?reset=1"
-          className="flex min-h-11 w-full items-center justify-center rounded-xl bg-[var(--text-primary)] py-2.5 text-[15px] font-medium text-[var(--surface)] hover:opacity-90"
+          className="flex min-h-[3.25rem] w-full items-center justify-center rounded-full bg-[var(--accent)] px-5 text-[1.0625rem] font-semibold text-[var(--on-accent)] hover:bg-[var(--accent-hover)]"
         >
           Logg inn
         </Link>

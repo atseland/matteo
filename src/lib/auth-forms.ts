@@ -10,6 +10,12 @@ export const MAX_PASSWORD_LENGTH = 128;
 
 export const PASSWORD_RULE = `Minst ${MIN_PASSWORD_LENGTH} tegn.`;
 
+/** The rule, with how far the student has come while typing: "Minst 8 tegn. Du har skrevet 6." */
+export function passwordRuleProgress(password: string): string {
+  const n = password.length;
+  return n > 0 && n < MIN_PASSWORD_LENGTH ? `${PASSWORD_RULE} Du har skrevet ${n}.` : PASSWORD_RULE;
+}
+
 /** One line on the login and signup pages about what the app is, for a first visit. */
 export const APP_INTRO =
   "Mattehjelp for R1: still spørsmål, få forklart det du står fast på, og send bilde av utregningen din fra mobilen.";
@@ -19,7 +25,8 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export function validateEmail(email: string): string | null {
   const value = email.trim();
   if (!value) return "Skriv inn e-postadressen din.";
-  if (!EMAIL_PATTERN.test(value)) return "Sjekk e-postadressen. Den skal se slik ut: navn@eksempel.no";
+  if (!value.includes("@")) return "E-postadressen mangler @. Skriv den slik: navn@skole.no";
+  if (!EMAIL_PATTERN.test(value)) return "Sjekk e-postadressen. Den skal se slik ut: navn@skole.no";
   return null;
 }
 

@@ -8,9 +8,10 @@ import {
   type Models,
 } from "@earendil-works/pi-ai";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
+import { queryOne } from "@/lib/db";
 import { envInt } from "@/lib/env";
 import { opperConfigured } from "@/lib/opper";
-import { checkRateLimit, type RateLimitResult } from "@/lib/rate-limit";
+import { checkRateLimit, windowStart, type RateLimitResult } from "@/lib/rate-limit";
 
 /**
  * The demo tutor: students who haven't connected an AI account get gpt-6.1-terra (the tutor eval's choice,
@@ -95,4 +96,27 @@ export async function takeDemoAnswer(
   }
   const all = await checkRateLimit("demo:everyone", DEMO_TOTAL_DAILY_LIMIT, DAY_MS);
   return all.allowed ? all : { ...all, scope: "everyone" };
+}
+
+/** Today's count under a demo key; reading it takes nothing. */
+async function countedToday(key: string): Promise<number> {
+  const row = await queryOne<{ count: number }>(
+    "SELECT count FROM rate_limits WHERE key = $1 AND window_start = to_timestamp($2 / 1000.0)",
+    [key, windowStart(Date.now(), DAY_MS)]
+  );
+  return row?.count ?? 0;
+}
+
+/** How many of today's demo answers the student has left (the sidebar's «Demo: N av M svar igjen i dag»). */
+export async function demoAnswersLeft(userId: string, dailyLimit = DEMO_DAILY_LIMIT): Promise<number> {
+  return Math.max(0, dailyLimit - (await countedToday(`demo:${userId}`)));
+}
+
+/**
+ * Whether all students together have had today's demo answers, whatever one student has left; for a guest, also
+ * whether all guests together have had theirs.
+ */
+export async function demoUsedUpForEveryone({ guest = false }: { guest?: boolean } = {}): Promise<boolean> {
+  if ((await countedToday("demo:everyone")) >= DEMO_TOTAL_DAILY_LIMIT) return true;
+  return guest && (await countedToday("demo:guests")) >= GUEST_TOTAL_DAILY_LIMIT;
 }

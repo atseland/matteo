@@ -2,50 +2,57 @@
 
 import { useTutorName } from "@/lib/client/tutor-name";
 import Link from "next/link";
+import { LogoMark } from "@/components/brand/Logo";
 
-const EXAMPLE_PROMPTS = [
+/** What the student sends when choosing a suggestion, and how it looks on the button (maths in the maths font). */
+const EXAMPLE_PROMPTS: { text: string; label: React.ReactNode }[] = [
   {
     // Checking one's own work: the answer is wrong (the product rule gives 2x·eˣ + x²·eˣ).
     text: "Jeg deriverte x²·eˣ og fikk 2x·eˣ. Har jeg gjort det riktig?",
-    icon: (
-      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M9 11l3 3 8-8" />
-        <path d="M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
-      </svg>
+    label: (
+      <>
+        Jeg deriverte <M>
+          <i>x</i>²·<i>e</i>
+          <sup>
+            <i>x</i>
+          </sup>
+        </M>{" "}
+        og fikk <M>
+          2<i>x</i>·<i>e</i>
+          <sup>
+            <i>x</i>
+          </sup>
+        </M>
+        . Har jeg gjort det riktig?
+      </>
     ),
   },
-  {
-    text: "Hva er kjerneregelen, og hvordan bruker jeg den?",
-    icon: (
-      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="12" cy="12" r="10" />
-        <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
-        <line x1="12" y1="17" x2="12.01" y2="17" />
-      </svg>
-    ),
-  },
+  { text: "Hva er kjerneregelen, og hvordan bruker jeg den?", label: "Hva er kjerneregelen, og hvordan bruker jeg den?" },
   {
     text: "Hvordan løser jeg likningen e²ˣ = 5?",
-    icon: (
-      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
-      </svg>
+    label: (
+      <>
+        Hvordan løser jeg likningen <M>
+          <i>e</i>
+          <sup>
+            2<i>x</i>
+          </sup>{" "}
+          = 5
+        </M>
+        ?
+      </>
     ),
   },
   {
-    text: "Hvordan finner jeg grenseverdien når x går mot 2 i (x² − 4)/(x − 2)?",
-    icon: (
-      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <line x1="8" y1="6" x2="21" y2="6" />
-        <line x1="8" y1="12" x2="21" y2="12" />
-        <line x1="8" y1="18" x2="21" y2="18" />
-        <line x1="3" y1="6" x2="3.01" y2="6" />
-        <line x1="3" y1="12" x2="3.01" y2="12" />
-        <line x1="3" y1="18" x2="3.01" y2="18" />
-      </svg>
-    ),
+    text: "Hva er egentlig en grenseverdi? Jeg skjønner ikke lim.",
+    label: "Hva er egentlig en grenseverdi? Jeg skjønner ikke lim.",
   },
 ];
+
+/** Maths in running text, outside KaTeX. */
+function M({ children }: { children: React.ReactNode }) {
+  return <span className="font-math text-[1.125em] leading-none">{children}</span>;
+}
 
 type Props = {
   onPromptClick: (text: string) => void;
@@ -56,67 +63,74 @@ export function EmptyState({ onPromptClick, needsConnection }: Props) {
   const tutor = useTutorName();
   if (needsConnection) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-4 px-4 text-center">
-        <h2 className="text-2xl font-semibold tracking-tight">Koble til AI-kontoen din</h2>
-        <p className="max-w-md text-sm leading-relaxed text-[var(--text-secondary)]">
-          {tutor} bruker din egen AI-konto. Logg inn med ChatGPT, eller bruk en API-nøkkel
-          fra Gemini (gratis nivå), Anthropic eller OpenRouter.
-        </p>
-        <Link
-          href="/settings"
-          className="rounded-xl bg-[var(--text-primary)] px-4 py-2.5 text-sm font-medium text-[var(--surface)] hover:opacity-90"
-        >
-          Koble til
-        </Link>
+      <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto px-4 py-10 sm:px-6">
+        <div className="flex w-full max-w-[47.5rem] flex-col items-start gap-4">
+          <LogoMark size={56} strokeWidth={2.2} />
+          <h2 className="text-[2rem] font-semibold leading-tight tracking-tight sm:text-[2.5rem]">
+            Koble til AI-kontoen din
+          </h2>
+          <p className="max-w-[60ch] text-[1.0625rem] text-[var(--text-secondary)]">
+            {tutor} svarer med din egen AI-konto. Logg inn med ChatGPT eller OpenRouter, eller lim inn en API-nøkkel
+            fra Google Gemini (gratis nivå), Anthropic eller OpenAI. Vi viser deg stegene.
+          </p>
+          <Link
+            href="/settings#tilkoblinger"
+            className="inline-flex min-h-[3.25rem] items-center rounded-full bg-[var(--accent)] px-6 text-[1.0625rem] font-semibold text-[var(--on-accent)] hover:bg-[var(--accent-hover)]"
+          >
+            Koble til
+          </Link>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-8 px-4">
-      <div className="text-center">
-        <h2
-          className="text-2xl font-semibold tracking-tight sm:text-3xl"
-          style={{ color: "var(--text-primary)" }}
-        >
-          Hva kan jeg hjelpe deg med?
-        </h2>
-      </div>
+    <div className="flex flex-1 flex-col items-center overflow-y-auto px-4 pb-6 pt-8 sm:px-6 sm:pt-10 md:justify-center">
+      <div className="flex w-full max-w-[47.5rem] flex-col gap-7">
+        <div className="flex flex-col gap-4">
+          <LogoMark size={56} strokeWidth={2.2} />
+          <h2 className="text-[2rem] font-semibold leading-[1.15] tracking-tight sm:text-[2.5rem]">
+            Hva kan jeg hjelpe deg med?
+          </h2>
+        </div>
 
-      <div className="grid w-full max-w-2xl grid-cols-1 gap-2 sm:grid-cols-2">
-        {EXAMPLE_PROMPTS.map((prompt) => (
-          <button
-            key={prompt.text}
-            onClick={() => onPromptClick(prompt.text)}
-            className="group flex items-start gap-3 rounded-2xl border px-4 py-3.5 text-left text-sm transition-all"
-            style={{
-              borderColor: "var(--border)",
-              color: "var(--text-secondary)",
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.borderColor = "var(--border-hover)";
-              e.currentTarget.style.background = "var(--surface-secondary)";
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.borderColor = "var(--border)";
-              e.currentTarget.style.background = "transparent";
-            }}
-          >
-            <span
-              className="mt-0.5 shrink-0"
-              style={{ color: "var(--text-tertiary)" }}
-            >
-              {prompt.icon}
-            </span>
-            <span className="leading-relaxed">{prompt.text}</span>
-          </button>
-        ))}
-      </div>
+        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2" aria-label="Forslag til spørsmål">
+          {EXAMPLE_PROMPTS.map((prompt) => (
+            <li key={prompt.text} className="flex">
+              <button
+                type="button"
+                onClick={() => onPromptClick(prompt.text)}
+                className="min-h-[4.75rem] w-full rounded-2xl border border-[var(--border-hover)] bg-[var(--surface)] px-[18px] py-3.5 text-left text-[var(--text-primary)] transition-colors hover:border-[var(--text-primary)] hover:bg-[var(--surface-secondary)]"
+              >
+                {prompt.label}
+              </button>
+            </li>
+          ))}
+        </ul>
 
-      <ul className="max-w-2xl space-y-1.5 text-center text-sm leading-relaxed text-[var(--text-secondary)]">
-        <li>Lurer du på noe i et svar? Trykk på en formel eller et punkt på en graf for å spørre om akkurat det.</li>
-        <li>Regner du på papir? Ta bilde av utregningen med mobilen og send det i samme samtale.</li>
-      </ul>
+        <div className="grid grid-cols-1 gap-3 text-[0.9375rem] sm:grid-cols-2">
+          <div className="flex items-start gap-3 rounded-2xl bg-[var(--surface-secondary)] px-4 py-3.5">
+            <svg width="24" height="24" viewBox="0 0 20 20" aria-hidden="true" className="shrink-0">
+              <circle cx="10" cy="10" r="8" fill="none" stroke="var(--accent)" strokeWidth="2" />
+              <circle cx="10" cy="10" r="3" fill="var(--accent)" />
+            </svg>
+            <p>
+              <strong className="font-semibold">Pek på det du lurer på.</strong> Trykk på en formel eller et punkt på en
+              graf i et svar, og spør om akkurat det.
+            </p>
+          </div>
+          <div className="flex items-start gap-3 rounded-2xl bg-[var(--surface-secondary)] px-4 py-3.5">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0">
+              <rect x="7" y="2.5" width="10" height="19" rx="2.5" />
+              <path d="M11 18h2" />
+            </svg>
+            <p>
+              <strong className="font-semibold">Regnet på papir?</strong> Ta bilde av utregningen med mobilen, og send
+              det i denne samtalen. Åpne samme samtale på mobilen, så kommer bildet inn her.
+            </p>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

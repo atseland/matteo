@@ -5,7 +5,7 @@ import { useState } from "react";
 import { AuthCard, Field, FormError, FormNotice, SubmitButton, TextLink } from "@/components/auth/AuthCard";
 import { GuestEntry } from "@/components/guest/GuestEntry";
 import { authClient, authErrorMessage } from "@/lib/auth-client";
-import { APP_INTRO, PASSWORD_RULE, validateEmail, validatePassword } from "@/lib/auth-forms";
+import { APP_INTRO, passwordRuleProgress, validateEmail, validatePassword } from "@/lib/auth-forms";
 
 type Errors = { email?: string | null; password?: string | null };
 
@@ -20,6 +20,7 @@ export function SignupForm({
   guestDays?: number | null;
 }) {
   const router = useRouter();
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<Errors>({});
@@ -40,7 +41,8 @@ export function SignupForm({
     const { error } = await authClient.signUp.email({
       email: address,
       password,
-      name: address.split("@")[0],
+      // The name is for «Velkommen, Ida»; without one, the start of the address stands in.
+      name: name.trim().slice(0, 100) || address.split("@")[0],
       // Where the confirmation link leads once it has been opened.
       callbackURL: "/login?verified=1",
     });
@@ -57,8 +59,8 @@ export function SignupForm({
       setPending(false);
       return;
     }
-    // New users see how to get started (the demo, or connecting an AI account) before their first chat.
-    router.replace("/settings?welcome=1");
+    // New students see «Kom i gang» (the demo, or connecting an AI account) before their first chat: /chat sends them.
+    router.replace("/chat");
     router.refresh();
   }
 
@@ -99,7 +101,16 @@ export function SignupForm({
         </>
       }
     >
-      <form onSubmit={handleSubmit} noValidate className="space-y-4">
+      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-6">
+        <Field
+          label="Navn"
+          name="name"
+          type="text"
+          autoComplete="name"
+          maxLength={100}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
         <Field
           label="E-post"
           name="email"
@@ -107,7 +118,13 @@ export function SignupForm({
           autoComplete="email"
           inputMode="email"
           value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            // A fixed mistake stops being shown at once.
+            if (errors.email && !validateEmail(e.target.value)) setErrors((v) => ({ ...v, email: null }));
+          }}
+          // Said under the field as soon as the student moves on, not first when they press the button.
+          onBlur={() => email.trim() && setErrors((v) => ({ ...v, email: validateEmail(email) }))}
           error={errors.email}
         />
         <Field
@@ -115,9 +132,12 @@ export function SignupForm({
           name="password"
           type="password"
           autoComplete="new-password"
-          hint={PASSWORD_RULE}
+          hint={passwordRuleProgress(password)}
           value={password}
-          onChange={(e) => setPassword(e.target.value)}
+          onChange={(e) => {
+            setPassword(e.target.value);
+            if (errors.password && !validatePassword(e.target.value, "new")) setErrors((v) => ({ ...v, password: null }));
+          }}
           error={errors.password}
         />
         <FormError message={error?.message ?? null}>

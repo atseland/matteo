@@ -5,6 +5,9 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { AiSettingsResponse } from "@/app/api/ai/route";
 import type { StartedLogin } from "@/lib/ai/chatgpt-login";
 import { LOGIN_FAILURES, OPENROUTER_SUGGESTED_LIMIT_USD, type LoginFailure } from "@/lib/ai/login-results";
+import type { ConnectIntent } from "@/lib/connect-intent";
+import { useTutorName } from "@/lib/client/tutor-name";
+import { SavedTick } from "./SavedTick";
 
 type Provider = AiSettingsResponse["providers"][number];
 type PendingLogin = StartedLogin & { providerId: string };
@@ -22,12 +25,16 @@ export function AiSettings({
   welcome,
   loginResult,
   recommended,
+  connect,
 }: {
   welcome: boolean;
   loginResult?: "ok" | LoginFailure;
   /** The recommended model per provider: the tutor eval's choice. */
   recommended: Record<string, string>;
+  /** The way the student chose to connect on «Kom i gang»: opened once the page has loaded. */
+  connect?: ConnectIntent;
 }) {
+  const tutor = useTutorName();
   const [data, setData] = useState<AiSettingsResponse | null>(null);
   const [error, setError] = useState<string | null>(
     loginResult && loginResult !== "ok" ? LOGIN_FAILURES[loginResult] : null
@@ -36,7 +43,9 @@ export function AiSettings({
     loginResult === "ok" ? "Tilkoblet! Du kan begynne å chatte." : null
   );
   const [cardMessage, setCardMessage] = useState<CardMessage | null>(null);
-  const [panel, setPanel] = useState<OpenPanel>(null);
+  const [panel, setPanel] = useState<OpenPanel>(
+    connect === "openrouter" ? { providerId: "openrouter", kind: "confirm-redirect" } : null
+  );
   const [login, setLogin] = useState<PendingLogin | null>(null);
   const [modelStatus, setModelStatus] = useState<{ kind: "saved" | "error"; text: string } | null>(null);
   const savedTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -55,8 +64,19 @@ export function AiSettings({
 
   // A sign-in result is shown once: drop it from the address so a reload doesn't show it again.
   useEffect(() => {
-    if (loginResult) window.history.replaceState(null, "", "/settings");
-  }, [loginResult]);
+    if (loginResult || connect) window.history.replaceState(null, "", "/settings");
+  }, [loginResult, connect]);
+
+  // From «Kom i gang»: go to the way the student chose, once the providers have loaded. The address alone never starts
+  // a login (anyone can link to it, and a new login replaces a pending one); that takes a press on the button.
+  const connectHandled = useRef(false);
+  useEffect(() => {
+    if (!connect || !data || connectHandled.current) return;
+    connectHandled.current = true;
+    const card = connect === "chatgpt" ? document.getElementById("provider-card-openai") : null;
+    (card ?? document.getElementById("tilkoblinger"))?.scrollIntoView({ block: card ? "center" : "start" });
+    card?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
+  }, [connect, data]);
 
   function clearMessages() {
     setError(null);
@@ -178,37 +198,20 @@ export function AiSettings({
   const selectedValue = data.selected ? `${data.selected.providerId}::${data.selected.modelId}` : "";
 
   return (
-    <div className="space-y-10">
+    <div className="flex flex-col gap-10">
       {unreadable.length > 0 && (
-        <p role="alert" className="rounded-xl bg-[var(--error-bg)] px-4 py-3 text-sm text-[var(--error)]">
+        <p role="alert" className="rounded-2xl bg-[var(--error-bg)] px-4 py-3 text-[var(--error)]">
           Vi kan ikke lese {unreadable.map((p) => p.name).join(" og ")}-tilkoblingen din akkurat nå. Koble til på nytt
           under, så fungerer den igjen.
         </p>
       )}
-      {connected.length === 0 && unreadable.length === 0 && demo && (
-        <div className="rounded-2xl bg-[var(--accent-light)] px-5 py-4 text-[15px] leading-relaxed text-[var(--accent-hover)]">
-          <p>
-            {welcome && <strong>Velkommen! </strong>}
-            Du kan begynne å chatte med en gang. Det er gratis, med opptil {demo.dailyLimit} svar om dagen.
-          </p>
-          <Link
-            href="/chat"
-            className="mt-3 inline-flex min-h-11 items-center rounded-xl bg-[var(--accent-hover)] px-4 text-sm font-medium text-white hover:opacity-90"
-          >
-            Begynn å chatte
-          </Link>
-          <p className="mt-3 text-sm">
-            Har du ChatGPT Plus eller Pro? Logg inn under, så får du samme lærer uten grensen.
-          </p>
-        </div>
-      )}
       {connected.length === 0 && unreadable.length === 0 && !demo && (
-        <div className="rounded-2xl bg-[var(--accent-light)] px-5 py-4 text-[15px] leading-relaxed text-[var(--accent-hover)]">
+        <div className="rounded-2xl bg-[var(--accent-light)] px-5 py-4 text-[var(--accent-text)]">
           <p>
             {welcome && <strong>Velkommen! </strong>}
             Før du kan chatte, må du koble til en AI som kan svare deg. Det tar et par minutter.
           </p>
-          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-[0.9375rem]">
             <li>Har du ChatGPT Plus eller Pro? Trykk «Logg inn med ChatGPT» under.</li>
             <li>Ellers: Google Gemini har et gratis nivå. Lag en nøkkel hos Google og lim den inn.</li>
           </ul>
@@ -216,7 +219,7 @@ export function AiSettings({
       )}
 
       {notice && (
-        <p role="status" className="rounded-xl bg-[var(--accent-light)] px-4 py-3 text-sm text-[var(--accent-hover)]">
+        <p role="status" className="rounded-2xl bg-[var(--accent-light)] px-4 py-3 text-[var(--accent-text)]">
           {notice}{" "}
           <Link href="/chat" className="font-medium underline">
             Gå til chatten
@@ -224,21 +227,23 @@ export function AiSettings({
         </p>
       )}
       {error && (
-        <p role="alert" className="rounded-xl bg-[var(--error-bg)] px-4 py-3 text-sm text-[var(--error)]">
+        <p role="alert" className="rounded-2xl bg-[var(--error-bg)] px-4 py-3 text-[var(--error)]">
           {error}
         </p>
       )}
 
       {connected.length > 0 && (
-        <section>
-          <h2 id="model-heading" className="text-base font-semibold">Modell</h2>
-          <p id="model-help" className="mt-1 text-sm text-[var(--text-secondary)]">
-            Den anbefalte modellen forklarte best i testene våre. Andre kan være raskere eller grundigere.
+        <section className="flex flex-col gap-2.5">
+          <h2 id="model-heading" className="text-[1.375rem] font-semibold">
+            Hvilken AI skal svare?
+          </h2>
+          <p id="model-help" className="text-[var(--text-secondary)]">
+            Du kan velge mellom modellene fra kontoene du har koblet til. Den anbefalte forklarte best i testene våre.
           </p>
           <select
             aria-labelledby="model-heading"
             aria-describedby="model-help model-status"
-            className="mt-3 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-base pointer-fine:text-[15px]"
+            className="h-12 w-full max-w-[26.25rem] rounded-xl border border-[var(--border-hover)] bg-[var(--surface)] px-3 text-[max(16px,1rem)] text-[var(--text-primary)]"
             value={selectedValue}
             onChange={(e) => void selectModel(e.target.value)}
           >
@@ -257,71 +262,83 @@ export function AiSettings({
           <p
             id="model-status"
             role={modelStatus?.kind === "error" ? "alert" : "status"}
-            className={`mt-2 min-h-5 text-sm ${modelStatus?.kind === "error" ? "text-[var(--error)]" : "text-[var(--accent)]"}`}
+            className={`flex min-h-6 items-center gap-2 text-[0.9375rem] ${modelStatus?.kind === "error" ? "text-[var(--error)]" : ""}`}
           >
-            {modelStatus && (modelStatus.kind === "saved" ? `✓ ${modelStatus.text}` : modelStatus.text)}
+            {modelStatus?.kind === "saved" && <SavedTick />}
+            {modelStatus?.text}
           </p>
         </section>
       )}
 
-      <section>
-        <h2 className="text-base font-semibold">{connected.length > 0 ? "Tilkoblinger" : demo ? "Bruk din egen AI-konto (valgfritt)" : "Koble til en AI"}</h2>
-        <ul className="mt-3 space-y-3">
+      <section id="tilkoblinger" aria-labelledby="connections-heading" className="flex scroll-mt-6 flex-col gap-3">
+        <div>
+          <h2 id="connections-heading" className="text-[1.375rem] font-semibold">
+            Tilkoblinger
+          </h2>
+          <p className="mt-1 text-[var(--text-secondary)]">
+            {demo
+              ? `Valgfritt. Uten tilkobling får du ${demo.dailyLimit} svar hver dag. Har du ChatGPT Plus eller Pro, får du samme lærer uten grensen.`
+              : connected.length > 0
+                ? `Kontoene ${tutor} kan svare deg med.`
+                : `Koble til en AI-konto, så kan ${tutor} svare deg.`}
+          </p>
+        </div>
+        <ul className="flex flex-col gap-3">
           {data.providers.map((provider) => {
             const message = cardMessage?.providerId === provider.id ? cardMessage : null;
             const titleId = `provider-${provider.id}`;
             return (
-              <li key={provider.id} className="rounded-2xl border border-[var(--border)] px-5 py-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <p id={titleId} className="font-medium">
+              <li key={provider.id} id={`provider-card-${provider.id}`} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-[18px] py-4">
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+                  <div className="min-w-0 flex-[1_1_17.5rem]">
+                    <h3 id={titleId} className="text-[1.0625rem] font-semibold">
                       {provider.name}
-                    </p>
-                    <p className="mt-0.5 text-sm text-[var(--text-secondary)]">{provider.description}</p>
+                    </h3>
+                    <p className="text-[0.9375rem] text-[var(--text-secondary)]">{provider.description}</p>
+                    <ConnectionBadge connection={provider.connection} unreadable={provider.unreadable} />
                   </div>
-                  <ConnectionBadge connection={provider.connection} unreadable={provider.unreadable} />
-                </div>
 
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {provider.oauthLabel && (
-                    <Button
-                      describedBy={titleId}
-                      onClick={() =>
-                        provider.loginKind === "redirect"
-                          ? openPanel({ providerId: provider.id, kind: "confirm-redirect" })
-                          : void startLogin(provider)
-                      }
-                      primary={!provider.connection || provider.unreadable}
-                    >
-                      {provider.oauthLabel}
-                    </Button>
-                  )}
-                  {!provider.devOnly && (
-                    <Button
-                      describedBy={titleId}
-                      onClick={() =>
-                        openPanel(
-                          panel?.providerId === provider.id && panel.kind === "key"
-                            ? null
-                            : { providerId: provider.id, kind: "key" }
-                        )
-                      }
-                      primary={!provider.oauthLabel && (!provider.connection || provider.unreadable)}
-                    >
-                      {provider.connection === "api_key" ? "Bytt API-nøkkel" : "Bruk API-nøkkel"}
-                    </Button>
-                  )}
-                  {provider.connection && (
-                    <Button describedBy={titleId} onClick={() => void disconnect(provider)}>
-                      Koble fra
-                    </Button>
-                  )}
+                  <div className="flex flex-wrap gap-2">
+                    {provider.oauthLabel && (
+                      <Button
+                        describedBy={titleId}
+                        onClick={() =>
+                          provider.loginKind === "redirect"
+                            ? openPanel({ providerId: provider.id, kind: "confirm-redirect" })
+                            : void startLogin(provider)
+                        }
+                        primary={!provider.connection || provider.unreadable}
+                      >
+                        {provider.oauthLabel}
+                      </Button>
+                    )}
+                    {!provider.devOnly && (
+                      <Button
+                        describedBy={titleId}
+                        onClick={() =>
+                          openPanel(
+                            panel?.providerId === provider.id && panel.kind === "key"
+                              ? null
+                              : { providerId: provider.id, kind: "key" }
+                          )
+                        }
+                        primary={!provider.oauthLabel && (!provider.connection || provider.unreadable)}
+                      >
+                        {provider.connection === "api_key" ? "Bytt API-nøkkel" : "Lim inn API-nøkkel"}
+                      </Button>
+                    )}
+                    {provider.connection && (
+                      <Button describedBy={titleId} onClick={() => void disconnect(provider)}>
+                        Koble fra
+                      </Button>
+                    )}
+                  </div>
                 </div>
 
                 {message && (
                   <p
                     role={message.kind === "error" ? "alert" : "status"}
-                    className={`mt-3 text-sm ${message.kind === "error" ? "text-[var(--error)]" : "text-[var(--accent)]"}`}
+                    className={`mt-3 text-[0.9375rem] ${message.kind === "error" ? "text-[var(--error)]" : "text-[var(--accent-text)]"}`}
                   >
                     {message.text}
                     {message.kind === "notice" && provider.connection && (
@@ -357,9 +374,15 @@ export function AiSettings({
             );
           })}
         </ul>
-        <p className="mt-4 text-xs leading-relaxed text-[var(--text-secondary)]">
-          Nøkler og innlogginger lagres kryptert og brukes bare til dine egne spørsmål. Bruken betales hos
-          leverandøren, under deres vilkår.
+        <details className="group rounded-2xl bg-[var(--surface-secondary)] px-[18px]">
+          <summary className="flex min-h-12 cursor-pointer items-center font-semibold">Hva er en API-nøkkel?</summary>
+          <p className="pb-3.5">
+            En lang kode som gir {tutor} lov til å bruke AI-kontoen din. Du lager den hos leverandøren, for eksempel
+            OpenAI eller Google, og limer den inn her. Bruken betales hos leverandøren, under deres vilkår.
+          </p>
+        </details>
+        <p className="text-sm text-[var(--text-secondary)]">
+          Nøkler og innlogginger lagres kryptert og brukes bare til dine egne spørsmål.
         </p>
       </section>
     </div>
@@ -368,17 +391,14 @@ export function AiSettings({
 
 function ConnectionBadge({ connection, unreadable }: { connection: Provider["connection"]; unreadable: boolean }) {
   if (unreadable) {
-    return (
-      <span className="rounded-full bg-[var(--error-bg)] px-2.5 py-1 text-xs font-medium text-[var(--error)]">
-        Må kobles til på nytt
-      </span>
-    );
+    return <p className="mt-1.5 text-[0.9375rem] font-medium text-[var(--error)]">Må kobles til på nytt</p>;
   }
   if (!connection) return null;
   return (
-    <span className="rounded-full bg-[var(--accent-light)] px-2.5 py-1 text-xs font-medium text-[var(--accent-hover)]">
-      {connection === "oauth" ? "Innlogget" : "Tilkoblet med nøkkel"}
-    </span>
+    <p className="mt-1.5 flex items-center gap-1.5 text-[0.9375rem] font-medium">
+      <SavedTick />
+      {connection === "oauth" ? "Innlogget" : "Koblet til med API-nøkkel"}
+    </p>
   );
 }
 
@@ -404,10 +424,10 @@ function Button({
       onClick={onClick}
       disabled={disabled}
       aria-describedby={describedBy}
-      className={`min-h-10 rounded-xl px-3.5 py-2 text-sm font-medium disabled:opacity-50 pointer-coarse:min-h-11 ${
+      className={`min-h-11 rounded-full px-4 font-medium transition-colors disabled:opacity-50 ${
         primary
-          ? "bg-[var(--text-primary)] text-[var(--surface)] hover:opacity-90"
-          : "border border-[var(--border)] text-[var(--text-primary)] hover:bg-[var(--surface-secondary)]"
+          ? "bg-[var(--accent)] font-semibold text-[var(--on-accent)] hover:bg-[var(--accent-hover)]"
+          : "border border-[var(--border-hover)] bg-[var(--surface)] text-[var(--text-primary)] hover:bg-[var(--surface-secondary)]"
       }`}
     >
       {children}
@@ -431,7 +451,7 @@ function ApiKeyForm({
 
   return (
     <form
-      className="mt-4 space-y-2 rounded-xl bg-[var(--surface-secondary)] p-4"
+      className="mt-4 space-y-2 rounded-xl bg-[var(--surface-secondary)] p-4 text-[0.9375rem]"
       onSubmit={async (e) => {
         e.preventDefault();
         setPending(true);
@@ -439,10 +459,10 @@ function ApiKeyForm({
         setPending(false);
       }}
     >
-      <label htmlFor={id} className="block text-sm font-medium">
+      <label htmlFor={id} className="block font-medium">
         API-nøkkel for {provider.name}
       </label>
-      <p className="text-sm text-[var(--text-secondary)]">
+      <p className="text-[var(--text-secondary)]">
         <a href={provider.apiKeyUrl} target="_blank" rel="noreferrer" className="text-[var(--accent)] underline">
           Hent en nøkkel her
         </a>{" "}
@@ -458,12 +478,12 @@ function ApiKeyForm({
         placeholder={provider.apiKeyPlaceholder}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${id}-error` : undefined}
-        className={`w-full rounded-xl border bg-[var(--surface)] px-3.5 py-2.5 font-mono text-base pointer-fine:text-sm ${
-          error ? "border-[var(--error)]" : "border-[var(--border)]"
+        className={`h-12 w-full rounded-xl bg-[var(--surface)] px-3.5 font-mono text-[max(16px,1rem)] ${
+          error ? "border-2 border-[var(--error)]" : "border border-[var(--border-hover)]"
         }`}
       />
       {error && (
-        <p id={`${id}-error`} role="alert" className="text-sm text-[var(--error)]">
+        <p id={`${id}-error`} role="alert" className="text-[var(--error)]">
           {error}
         </p>
       )}
@@ -480,8 +500,8 @@ function ApiKeyForm({
 /** What happens on OpenRouter's (English) pages, before the student is sent there. */
 function OpenRouterNote({ onContinue, onCancel }: { onContinue: () => void; onCancel: () => void }) {
   return (
-    <div className="mt-4 space-y-3 rounded-xl bg-[var(--surface-secondary)] p-4 text-sm leading-relaxed">
-      <p className="font-medium">Før du går videre</p>
+    <div className="mt-4 space-y-3 rounded-xl bg-[var(--surface-secondary)] p-4 text-[0.9375rem] leading-relaxed">
+      <p className="font-semibold">Før du går videre</p>
       <ul className="list-disc space-y-1 pl-5">
         <li>Du sendes til openrouter.ai, en egen tjeneste. Siden er på engelsk.</li>
         <li>Der lager du en konto eller logger inn.</li>
@@ -525,8 +545,8 @@ function LoginPanel({
   }
 
   return (
-    <div className="mt-4 space-y-3 rounded-xl bg-[var(--surface-secondary)] p-4 text-sm leading-relaxed">
-      <p className="font-medium">Logg inn med ChatGPT i fire steg</p>
+    <div className="mt-4 space-y-3 rounded-xl bg-[var(--surface-secondary)] p-4 text-[0.9375rem] leading-relaxed">
+      <p className="font-semibold">Logg inn med ChatGPT i fire steg</p>
       <ol className="list-decimal space-y-2 pl-5">
         <li>
           <a
@@ -577,7 +597,7 @@ function LoginPanel({
             spellCheck={false}
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? `code-${login.id}-error` : undefined}
-            className="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 font-mono text-base pointer-fine:text-xs"
+            className="h-12 min-w-0 flex-1 rounded-xl border border-[var(--border-hover)] bg-[var(--surface)] px-3 font-mono text-[max(16px,1rem)] pointer-fine:text-sm"
           />
           {canPaste && <Button onClick={() => void paste()}>Lim inn</Button>}
         </div>
