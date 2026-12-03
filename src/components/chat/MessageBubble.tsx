@@ -2,16 +2,21 @@
 
 import { useTutorName } from "@/lib/client/tutor-name";
 import Image from "next/image";
-import { useId, useRef, useState } from "react";
+import { useContext, useId, useMemo, useRef, useState } from "react";
+import { BoardTex } from "@/components/canvas/BoardTex";
+import { gapPreview } from "@/components/canvas/gap-preview";
+import { TavlaChatContext } from "@/components/tavla/chat";
+import { shownText } from "@/components/tavla/timeline";
 import type { ChatUIMessage } from "@/lib/chat-types";
 import type { MessageSource } from "@/lib/repo/conversations";
 import type { Figure, Video } from "@/lib/ui-types";
-import { MarkdownRenderer } from "./MarkdownRenderer";
+import { MarkdownRenderer, RoleColoursContext } from "./MarkdownRenderer";
 import { AnswerIdContext } from "./pointing";
 import { PointerChip } from "./PointerChip";
 import { shortSources, SourceReferences } from "./SourceReferences";
 
 export function MessageBubble({ message }: { message: ChatUIMessage }) {
+  const tavla = useContext(TavlaChatContext);
   const text = message.parts
     .map((p) => (p.type === "text" ? p.text : ""))
     .join("");
@@ -20,6 +25,7 @@ export function MessageBubble({ message }: { message: ChatUIMessage }) {
   const model = message.parts.find((p) => p.type === "data-model")?.data;
   const casCalls = message.parts.find((p) => p.type === "data-cas")?.data ?? 0;
   const pointer = message.parts.find((p) => p.type === "data-pointer")?.data;
+  const gap = message.parts.find((p) => p.type === "data-luke")?.data;
   const figures = new Map<string, Figure>();
   const videos = new Map<string, Video>();
   for (const p of message.parts) {
@@ -33,7 +39,9 @@ export function MessageBubble({ message }: { message: ChatUIMessage }) {
         <div className="max-w-[88%] rounded-[20px_20px_6px_20px] bg-[var(--user-bubble)] px-4 py-2.5 sm:max-w-[80%] sm:px-[18px] sm:py-3">
           {imageId && <UploadedImage src={`/api/images/${imageId}`} />}
           {pointer && <PointerChip pointer={pointer} />}
-          {text && (
+          {gap ? (
+            <GapAnswer answer={gap} />
+          ) : text && (
             <p className="whitespace-pre-wrap text-[var(--text-primary)]">
               <span className="sr-only">Du: </span>
               {text}
@@ -44,6 +52,12 @@ export function MessageBubble({ message }: { message: ChatUIMessage }) {
     );
   }
 
+  if (tavla) {
+    // The board v2: the newest answer's sentences come as the board shows their steps.
+    const shown = message.id === tavla.latestId ? shownText(text, tavla.pending) : text;
+    if (!shown.trim()) return null;
+    return <BoardAnswer text={shown} colours={tavla.colours} sources={sources} model={model} casCalls={casCalls} />;
+  }
   if (!text) return null;
   return (
     // An answer just streamed in has the page's own id until the stored copy replaces it.
@@ -85,6 +99,53 @@ function Answer({
     >
       <div className="min-w-0">
         <MarkdownRenderer content={text} figures={figures} videos={videos} pointable yourTurn />
+      </div>
+      {(casCalls > 0 || hasSources) && (
+        <footer className="flex flex-col gap-2.5 border-t border-[var(--border)] pt-4">
+          {casCalls > 0 && <CasCheck model={model} />}
+          <SourceReferences sources={sources} />
+        </footer>
+      )}
+    </article>
+  );
+}
+
+/** The student's answer in a gap, as maths: the board shows where it went and what the CAS found. */
+function GapAnswer({ answer }: { answer: { answer: string; latex?: string } }) {
+  const latex = useMemo(() => ("latex" in answer && answer.latex ? answer.latex : gapPreview(answer.answer)), [answer]);
+  return (
+    <p className="text-[var(--text-primary)]">
+      <span className="sr-only">Du: </span>
+      Svar i luka: {latex ? <BoardTex latex={latex} display={false} from="code" /> : <span>(kan ikke vises)</span>}
+    </p>
+  );
+}
+
+/**
+ * The tutor's answer beside the board v2: short sentences that go with the board, the maths in them in the roles'
+ * colours, and the same footer. Nothing to point at here (the board is where the maths is).
+ */
+function BoardAnswer({
+  text,
+  colours,
+  sources,
+  model,
+  casCalls,
+}: {
+  text: string;
+  colours: ReadonlyMap<string, string>;
+  sources: MessageSource[];
+  model?: string | null;
+  casCalls: number;
+}) {
+  const tutor = useTutorName();
+  const hasSources = shortSources(sources).length > 0;
+  return (
+    <article aria-label={`Svar fra ${tutor}`} className="flex min-w-0 max-w-full flex-col gap-4 animate-fade-in" data-model={model || undefined}>
+      <div className="rollefarger min-w-0" aria-live="polite">
+        <RoleColoursContext.Provider value={colours}>
+          <MarkdownRenderer content={text} />
+        </RoleColoursContext.Provider>
       </div>
       {(casCalls > 0 || hasSources) && (
         <footer className="flex flex-col gap-2.5 border-t border-[var(--border)] pt-4">

@@ -134,6 +134,12 @@ function remarkInlineDisplayMath() {
 
 const TRIVIAL = /^\s*(-?[\d.,]+|[a-zA-Z])\s*$/;
 
+/**
+ * The board v2's role colours for the maths in the chat's sentences, by the LaTeX as written ($u'$ → "u'"): a formula
+ * that names a role gets the role's slot (data-r), and so the same colour and sign as on the board.
+ */
+export const RoleColoursContext = createContext<ReadonlyMap<string, string> | null>(null);
+
 /** How a formula asks: set when the student can point at formulas in this answer. */
 const AskContext = createContext<((latex: string) => void) | null>(null);
 
@@ -164,7 +170,9 @@ function Formula({ latex, display }: { latex: string; display: boolean }) {
   const pointable = ask && (display || !TRIVIAL.test(latex));
   const { pointer, clear } = useContext(PointedContext);
   const pointed = Boolean(pointable) && pointer?.target === "formula" && formulaKey(pointer.latex) === formulaKey(latex);
+  const slot = useContext(RoleColoursContext)?.get(latex);
   const props = {
+    ...(slot && !display ? { "data-r": slot } : {}),
     "data-formel": formulaKey(latex),
     "data-latex": latex,
     // Asked again about the formula already pointed at, it lets go: the button is pressed or not.
