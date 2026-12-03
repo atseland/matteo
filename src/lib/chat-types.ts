@@ -51,5 +51,9 @@ export type LoadedConversation<M> = {
 
 /** Error body returned when the user has not connected an AI provider. */
 export const AI_NOT_CONNECTED = "ai_not_connected";
+/** Error code: today's demo answers are used up; the body says which limit (`demo`, a DemoLimitInfo). */
+export const DEMO_USED_UP = "demo_used_up";
+/** Which of the demo's daily limits turned a question down (see takeDemoAnswer), and the student's own daily number. */
+export type DemoLimitInfo = { scope: "student" | "guests" | "everyone"; limit: number; guest: boolean };
 /** Error code: this photo is already in the conversation, so the message is a repeat of one that arrived. */
 export const ALREADY_SENT = "already_sent";

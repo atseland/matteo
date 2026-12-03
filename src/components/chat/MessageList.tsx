@@ -5,8 +5,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { LoadingDots } from "@/components/ui/LoadingDots";
 import { prefersLessMotion } from "@/lib/client/display";
 import type { ChatUIMessage } from "@/lib/chat-types";
+import type { HeldQuestion } from "@/lib/client/held-question";
 import { MARKER } from "@/lib/ui-types";
 import type { WaitStatus } from "@/lib/wait-steps";
+import { HeldMessage } from "./DemoLimit";
 import { MessageBubble } from "./MessageBubble";
 import { PointingTip } from "./PointingTip";
 import { WaitingSteps } from "./WaitingSteps";
@@ -18,6 +20,8 @@ type Props = {
    * otherwise dots, with what it is doing if there is something to say.
    */
   waiting?: { label?: string; progress?: WaitStatus; compact?: boolean } | null;
+  /** The student's question that wasn't sent (the demo is used up). */
+  held?: HeldQuestion | null;
   /** An answer is being written: the last one isn't finished. */
   writing?: boolean;
   /** The last message is the student's and has no answer: offer to send it again. */
@@ -36,7 +40,7 @@ const pointable = (m: ChatUIMessage) =>
   m.role === "assistant" &&
   m.parts.some((p) => p.type === "data-figure" || (p.type === "text" && p.text.replace(MARKER, "").includes("$$")));
 
-export function MessageList({ messages, waiting, onRetry, older, writing }: Props) {
+export function MessageList({ messages, waiting, onRetry, older, held, writing }: Props) {
   const tutor = useTutorName();
   // The tip about pointing stands above the newest finished answer that has something to point at.
   const tipAt = messages.findLast((m, i) => pointable(m) && !(writing && i === messages.length - 1))?.id;
@@ -101,6 +105,17 @@ export function MessageList({ messages, waiting, onRetry, older, writing }: Prop
     }
   }, [messages, position, waiting]);
 
+  // A question that wasn't sent is shown last, and the notice below takes room from the list: bring it into view.
+  useEffect(() => {
+    if (!held) return;
+    follow.current = false;
+    const frame = requestAnimationFrame(() => {
+      const box = scrollRef.current;
+      box?.scrollTo({ top: box.scrollHeight, behavior: "instant" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [held, messages.length]);
+
   useEffect(() => {
     const box = scrollRef.current;
     if (!box) return;
@@ -137,6 +152,7 @@ export function MessageList({ messages, waiting, onRetry, older, writing }: Prop
             </div>
           )
         )}
+        {held && <HeldMessage held={held} />}
         {waiting?.progress ? (
           <WaitingSteps status={waiting.progress} compact={waiting.compact} />
         ) : (

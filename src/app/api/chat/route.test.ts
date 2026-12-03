@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { query } from "@/lib/db";
-import { ALREADY_SENT } from "@/lib/chat-types";
+import { DEMO_DAILY_LIMIT } from "@/lib/ai/demo";
+import { ALREADY_SENT, DEMO_USED_UP } from "@/lib/chat-types";
 import { createConversation, hasImageMessage, insertMessage, listMessages, reserveAnswer } from "@/lib/repo/conversations";
 import { insertImage } from "@/lib/repo/images";
+import { windowStart } from "@/lib/rate-limit";
 import { createTestUser, hasDatabase } from "@/test/db";
 
 const session = vi.hoisted(() => ({ user: { id: "", email: "", name: "" } }));
@@ -56,5 +58,36 @@ describe.skipIf(!hasDatabase)("POST /api/chat with a photo that already arrived"
     expect(await hasImageMessage(alice.id, alice.conversationId, alice.imageId)).toBe(true);
     expect(await hasImageMessage(bob.id, alice.conversationId, alice.imageId)).toBe(false);
     expect((await send(bob.id, alice.conversationId, alice.imageId)).status).toBe(404);
+  });
+});
+
+describe.skipIf(!hasDatabase)("POST /api/chat when today's demo answers are used up", () => {
+  let user: Awaited<ReturnType<typeof createTestUser>>;
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    await query("DELETE FROM rate_limits WHERE key = ANY($1)", [[`chat:${user.id}`, `demo:${user.id}`]]);
+    await user.cleanup();
+  });
+
+  it("says which limit it was, and saves nothing", async () => {
+    // The key is never used: the question is turned down before any model is called.
+    vi.stubEnv("TUTOR_DEMO", "1");
+    vi.stubEnv("OPPER_API_KEY", "op-test");
+    vi.stubEnv("DEV_CODEX_LOGIN", "");
+    user = await createTestUser();
+    const conversation = await createConversation(user.id);
+    await query("INSERT INTO rate_limits (key, window_start, count) VALUES ($1, to_timestamp($2 / 1000.0), $3)", [
+      `demo:${user.id}`,
+      windowStart(Date.now(), 24 * 60 * 60 * 1000),
+      DEMO_DAILY_LIMIT,
+    ]);
+    session.user = { id: user.id, email: "", name: "" };
+    const message = { role: "user", parts: [{ type: "text", text: "Hva gjør jeg nå?" }] };
+    const res = await POST(
+      new Request("http://app.test/api/chat", { method: "POST", body: JSON.stringify({ conversationId: conversation.id, message }) })
+    );
+    expect(res.status).toBe(429);
+    expect(await res.json()).toMatchObject({ code: DEMO_USED_UP, demo: { scope: "student", limit: DEMO_DAILY_LIMIT, guest: false } });
+    expect((await listMessages(user.id, conversation.id)).messages).toHaveLength(0);
   });
 });

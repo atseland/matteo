@@ -11,11 +11,12 @@ import { BoardLayout } from "@/components/board/BoardLayout";
 import { ChatInput, type ChatInputHandle } from "@/components/chat/ChatInput";
 import { ChatHeaderActionsContext, ChatTitleContext } from "@/components/chat/chat-title";
 import { highlightOnPage, PointedContext, PointingContext } from "@/components/chat/pointing";
+import { DemoLimitNotice } from "@/components/chat/DemoLimit";
 import { EmptyState } from "@/components/chat/EmptyState";
 import { MessageList } from "@/components/chat/MessageList";
 import { SendFromPhoneButton, SendFromPhoneDialog } from "@/components/chat/phone/SendFromPhone";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
-import { AI_NOT_CONNECTED, type ChatUIMessage, type LoadedConversation } from "@/lib/chat-types";
+import { AI_NOT_CONNECTED, DEMO_USED_UP, type ChatUIMessage, type LoadedConversation } from "@/lib/chat-types";
 import {
   loadOlderMessages,
   mergeNewest,
@@ -23,7 +24,9 @@ import {
   parseChatError,
   toUIMessage,
 } from "@/lib/client/conversations";
+import { clearHeld, saveHeld, type HeldQuestion } from "@/lib/client/held-question";
 import { createSerial } from "@/lib/client/serial";
+import { useDemoLimit } from "@/lib/client/use-demo-limit";
 import type { StoredMessage } from "@/lib/repo/conversations";
 import { MARKER, type Pointer } from "@/lib/ui-types";
 import type { WaitStatus } from "@/lib/wait-steps";
@@ -164,7 +167,22 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
     onError: (err) => {
       const sent = lastSend.current;
       lastSend.current = null;
-      if (!sent || !isRejection(err)) return;
+      if (!isRejection(err)) return;
+      const { code, demo } = parseChatError(err);
+      if (code === DEMO_USED_UP && demo) {
+        // The question isn't lost: it is shown as not sent, and kept for when the demo has answers again.
+        const question: HeldQuestion | null = sent
+          ? { text: sent.text, imageId: sent.imageId ?? undefined, pointer: sent.pointer ?? undefined, limit: demo }
+          : null;
+        if (question) {
+          setMessages((current) => (current.at(-1)?.role === "user" ? current.slice(0, -1) : current));
+          saveHeld(conversationId, question);
+        }
+        demoLimit.reached(demo, question);
+        notifyConversationsChanged();
+        return;
+      }
+      if (!sent) return;
       // Not saved: take the message out of the conversation and put it back in the input, to shorten or send later.
       setMessages((current) => (current.at(-1)?.role === "user" ? current.slice(0, -1) : current));
       if (sent.board) {
@@ -178,6 +196,19 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
     },
   });
   const [uploadError, setUploadError] = useState<string | null>(null);
+
+  /** A question that was kept goes back where it was written, with its photo and what it pointed at. */
+  const giveBack = useCallback(async (question: HeldQuestion) => {
+    inputRef.current?.restore(question.text);
+    if (question.pointer) setPointer(question.pointer);
+    if (!question.imageId) return;
+    const src = `/api/images/${question.imageId}`;
+    // A photo that was never sent is cleaned up after a day or so.
+    const there = await fetch(src, { method: "HEAD" }).then((res) => res.ok, () => true);
+    if (there) setImage({ previewUrl: src, imageId: question.imageId, uploading: false });
+    else setUploadError("Bildet er ikke lagret lenger. Legg det ved på nytt.");
+  }, [setUploadError]);
+  const demoLimit = useDemoLimit(conversationId, giveBack);
   const [aiConnected, setAiConnected] = useState<boolean | null>(null);
 
   // The answer is written on the server even when this page wasn't there to receive it (a reload, the other device).
@@ -335,11 +366,13 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
     setImage((current) =>
       current?.previewUrl === previewUrl ? { ...current, imageId: id, uploading: false } : current
     );
-  }, []);
+  }, [setUploadError]);
 
   const handleSend = useCallback(
     (text: string) => {
       clearError();
+      clearHeld(conversationId);
+      demoLimit.clear();
       setProgress(null);
       const parts: ChatUIMessage["parts"] = [];
       if (image?.imageId) parts.push({ type: "data-image", data: image.imageId });
@@ -352,7 +385,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
       clearImage();
       setPointer(null);
     },
-    [image, pointer, messages.length, sendMessage, clearError, clearImage]
+    [image, pointer, messages.length, sendMessage, clearError, clearImage, conversationId, demoLimit]
   );
 
   /**
@@ -406,32 +439,40 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
       ? { label: `${tutor} skriver fortsatt på svaret` }
       : null;
   const unanswered = last?.role === "user" && !isBusy && !serverAnswering && !settling;
+  const { limit, held } = demoLimit;
+  // Nothing can be asked: no AI account, or today's demo answers are used up.
+  const closed = needsConnection || Boolean(limit);
   const pointed = useMemo(() => ({ pointer, clear: () => setPointer(null) }), [pointer]);
+  const latestSources = useMemo(() => {
+    const parts = messages.findLast((m) => m.parts.some((p) => p.type === "data-sources"))?.parts;
+    return parts?.find((p) => p.type === "data-sources")?.data ?? [];
+  }, [messages]);
 
   return (
-    <PointingContext.Provider value={needsConnection ? null : setPointer}>
+    <PointingContext.Provider value={closed ? null : setPointer}>
       <PointedContext.Provider value={pointed}>
       {/* The board (tavle), beside the conversation on a laptop and behind a switch on a phone, once there is one. */}
       <BoardLayout
         messages={messages}
         pointer={pointer}
-        onPoint={needsConnection ? null : setPointer}
-        onAsk={needsConnection || isBusy || serverAnswering || settling ? null : handleBoardAsk}
+        onPoint={closed ? null : setPointer}
+        onAsk={closed || isBusy || serverAnswering || settling ? null : handleBoardAsk}
         busy={isBusy || serverAnswering}
       >
-        {messages.length === 0 ? (
+        {messages.length === 0 && !held ? (
           <EmptyState onPromptClick={handleSend} needsConnection={needsConnection} onSendFromPhone={openPhone} />
         ) : (
           <MessageList
             messages={messages}
             waiting={waiting}
+            held={held}
             writing={isBusy || serverAnswering}
             older={hasOlder ? { loading: loadingOlderState, failed: olderError, onLoad: () => void showOlder() } : undefined}
-            onRetry={unanswered && !chatError && !needsConnection ? handleRetry : undefined}
+            onRetry={unanswered && (!chatError || chatError.code === DEMO_USED_UP) && !closed ? handleRetry : undefined}
           />
         )}
 
-        {chatError && (
+        {chatError && chatError.code !== DEMO_USED_UP && (
           <div className="mx-auto w-full max-w-3xl px-4 pb-2 sm:px-6">
             <ErrorMessage
               message={chatError.message}
@@ -446,22 +487,28 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
           </div>
         )}
 
-        <ChatInput
-          ref={inputRef}
-          onSend={handleSend}
-          onStop={handleStop}
-          onImageSelect={handleImageSelect}
-          onImageClear={clearImage}
-          onImageError={setUploadError}
-          imagePreviewUrl={image?.previewUrl ?? null}
-          uploading={image?.uploading ?? false}
-          uploadError={uploadError}
-          disabled={needsConnection}
-          answering={(isBusy || serverAnswering) && !settling}
-          sendBlocked={settling}
-          pointer={pointer}
-          onPointerClear={() => setPointer(null)}
-        />
+        <div className="min-w-0">
+          {limit && <DemoLimitNotice limit={limit} held={Boolean(held)} sources={latestSources} />}
+          {/* Hidden, not removed: what the student has written stays in it. */}
+          <div hidden={Boolean(limit)}>
+            <ChatInput
+              ref={inputRef}
+              onSend={handleSend}
+              onStop={handleStop}
+              onImageSelect={handleImageSelect}
+              onImageClear={clearImage}
+              onImageError={setUploadError}
+              imagePreviewUrl={image?.previewUrl ?? null}
+              uploading={image?.uploading ?? false}
+              uploadError={uploadError}
+              disabled={needsConnection}
+              answering={(isBusy || serverAnswering) && !settling}
+              sendBlocked={settling}
+              pointer={pointer}
+              onPointerClear={() => setPointer(null)}
+            />
+          </div>
+        </div>
       </BoardLayout>
 
       {/* A modal: its place in the tree doesn't matter for the layout. */}

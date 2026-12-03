@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DemoResponse } from "@/app/api/demo/route";
+import { clearAllHeld } from "@/lib/client/held-question";
 import { Wordmark } from "@/components/brand/Logo";
 import { authClient } from "@/lib/auth-client";
 import {
@@ -193,6 +194,8 @@ export function Sidebar({ onClose }: Props) {
 
   async function handleLogout() {
     await authClient.signOut();
+    // Questions kept for later belong to the one who logs out.
+    clearAllHeld();
     router.replace("/login");
     router.refresh();
   }

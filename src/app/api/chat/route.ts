@@ -2,14 +2,21 @@ import { randomUUID } from "node:crypto";
 import { createUIMessageStream, createUIMessageStreamResponse } from "ai";
 import { after } from "next/server";
 import { z } from "zod";
-import { createDemoModels, demoEnabled, takeDemoAnswer } from "@/lib/ai/demo";
+import { createDemoModels, DEMO_DAILY_LIMIT, demoEnabled, takeDemoAnswer } from "@/lib/ai/demo";
 import { friendlyModelError, historyContent, toPiMessages } from "@/lib/ai/messages";
 import { createUserModels, CredentialsUnreadableError, getProviderOption, resolveChatModel } from "@/lib/ai/providers";
 import { runTutorTool, TUTOR_TOOLS, type TurnContext } from "@/lib/ai/tools";
 import { startTurn } from "@/lib/ai/turns";
 import { runTutorTurn } from "@/lib/ai/tutor-turn";
 import { describeError, describeModelFailure } from "@/lib/chat-log";
-import { AI_NOT_CONNECTED, ALREADY_SENT, MAX_MESSAGE_LENGTH, type ChatUIMessage } from "@/lib/chat-types";
+import {
+  AI_NOT_CONNECTED,
+  ALREADY_SENT,
+  DEMO_USED_UP,
+  MAX_MESSAGE_LENGTH,
+  type ChatUIMessage,
+  type DemoLimitInfo,
+} from "@/lib/chat-types";
 import { envInt } from "@/lib/env";
 import { guestAnswerLimit } from "@/lib/guest/config";
 import { jsonError, rateLimited, readJsonWithLimit, requireUser } from "@/lib/http";
@@ -319,7 +326,12 @@ export async function POST(request: Request) {
       const allowance = await takeDemoAnswer(user.id, guest ? { guestDailyLimit: guestAnswerLimit() } : undefined);
       if (!allowance.allowed) {
         await release();
-        return rateLimited(allowance.retryAfterSeconds, demoUsedUp(guest, allowance.scope));
+        const used: DemoLimitInfo = {
+          scope: allowance.scope ?? "student",
+          limit: guest ? guestAnswerLimit() : DEMO_DAILY_LIMIT,
+          guest,
+        };
+        return rateLimited(allowance.retryAfterSeconds, demoUsedUp(guest, allowance.scope), { code: DEMO_USED_UP, demo: used });
       }
     }
 

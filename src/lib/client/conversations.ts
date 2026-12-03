@@ -1,5 +1,5 @@
 import type { Conversation, StoredMessage } from "@/lib/repo/conversations";
-import type { ChatUIMessage, LoadedConversation } from "@/lib/chat-types";
+import type { ChatUIMessage, DemoLimitInfo, LoadedConversation } from "@/lib/chat-types";
 
 /** Fired when the conversation list may have changed (new chat, new title, deletion). */
 export const CONVERSATIONS_CHANGED = "conversations:changed";
@@ -79,10 +79,10 @@ export async function loadOlderMessages(
 }
 
 /** Parse an error from useChat. HTTP errors carry the JSON body as the message. */
-export function parseChatError(error: Error): { message: string; code?: string } {
+export function parseChatError(error: Error): { message: string; code?: string; demo?: DemoLimitInfo } {
   try {
     const body = JSON.parse(error.message);
-    if (typeof body?.error === "string") return { message: body.error, code: body.code };
+    if (typeof body?.error === "string") return { message: body.error, code: body.code, demo: body.demo };
   } catch {
     // Stream errors are plain text already.
   }

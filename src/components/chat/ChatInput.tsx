@@ -13,6 +13,7 @@ import {
   type Ref,
 } from "react";
 import { MAX_MESSAGE_LENGTH } from "@/lib/chat-types";
+import { withRestored } from "@/lib/client/held-question";
 import type { Pointer } from "@/lib/ui-types";
 import { ImageUpload } from "./ImageUpload";
 import { PointerChip } from "./PointerChip";
@@ -84,7 +85,7 @@ export function ChatInput({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const coarse = useCoarsePointer();
 
-  useImperativeHandle(ref, () => ({ restore: (text) => setInput(text) }), []);
+  useImperativeHandle(ref, () => ({ restore: (text) => setInput((draft) => withRestored(draft, text)) }), []);
 
   // On a laptop, a new or opened conversation is ready to type in. Not on a phone, where it would pop up the keyboard.
   useEffect(() => {
