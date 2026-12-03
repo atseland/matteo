@@ -1,0 +1,135 @@
+{
+ "title": "Eksempel: Likningen e²ˣ = 5",
+ "messages": [
+  {
+   "role": "user",
+   "content": "Hvordan løser jeg likningen e^(2x) = 5? Skriv det gjerne på tavla."
+  },
+  {
+   "role": "assistant",
+   "content": "\n\n[[tavle:t-3a9cc039]]\n\nI linje 2 tar vi den naturlige logaritmen på begge sider. Da bevarer vi likheten.\n\nLogaritmen $\\ln$ og eksponentialfunksjonen med grunntall $e$ opphever hverandre: $\\ln(e^a)=a$.\n\n**Din tur:** Bruk regelen til å fylle inn venstresiden i linje 3.",
+   "sources": [
+    {
+     "id": "ndla-27342#oppgave-2/h",
+     "title": "Logaritme- og eksponentiallikninger › Oppgave 2 › h)",
+     "kind": "oppgave",
+     "url": "https://ndla.no/r/matematikk-r1/logaritme--og-eksponentiallikninger/a84f91482a"
+    },
+    {
+     "id": "ndla-27342#oppgave-2/g",
+     "title": "Logaritme- og eksponentiallikninger › Oppgave 2 › g)",
+     "kind": "oppgave",
+     "url": "https://ndla.no/r/matematikk-r1/logaritme--og-eksponentiallikninger/a84f91482a"
+    },
+    {
+     "id": "ndla-27428#oppgave-3/f",
+     "title": "Eksponentiallikninger › Oppgave 3 › f)",
+     "kind": "oppgave",
+     "url": "https://ndla.no/r/matematikk-r1/eksponentiallikninger/0b346db86e"
+    },
+    {
+     "id": "ndla-27428#oppgave-3/e",
+     "title": "Eksponentiallikninger › Oppgave 3 › e)",
+     "kind": "oppgave",
+     "url": "https://ndla.no/r/matematikk-r1/eksponentiallikninger/0b346db86e"
+    }
+   ],
+   "model": "openai-codex/gpt-6.1-terra",
+   "casCalls": 0,
+   "ui": [
+    {
+     "id": "t-3a9cc039",
+     "kind": "board",
+     "lines": [
+      {
+       "latex": "e^{2x}=5"
+      },
+      {
+       "latex": "\\ln\\left(e^{2x}\\right)=\\ln 5"
+      },
+      {
+       "latex": "\\square=\\ln 5",
+       "status": "din_tur"
+      }
+     ],
+     "marks": [
+      {
+       "end": 22,
+       "line": 2,
+       "label": "Bruk at ln og e opphever hverandre",
+       "start": 0
+      }
+     ],
+     "title": "Løs eksponentiallikningen"
+    }
+   ]
+  },
+  {
+   "role": "user",
+   "content": "Jeg får 2x = ln 5. Hva gjør jeg nå?"
+  },
+  {
+   "role": "assistant",
+   "content": "\n\n[[tavle:t-25f2e86b]]\n\nJa, det stemmer! I linje 3 står $x$ ganget med 2. For å få $x$ alene deler du **begge sider** av likningen på 2.\n\n**Din tur:** Hva får du på høyresiden i linje 4?",
+   "sources": [
+    {
+     "id": "ndla-26661#oppgave-6",
+     "title": "Logaritmesetningene. Forenkling av logaritmeuttrykk › Oppgave 6",
+     "kind": "oppgave",
+     "url": "https://ndla.no/r/matematikk-r1/logaritmesetningene-forenkling-av-logaritmeuttrykk/6868fc37e6"
+    },
+    {
+     "id": "ndla-27428#oppgave-3/f",
+     "title": "Eksponentiallikninger › Oppgave 3 › f)",
+     "kind": "oppgave",
+     "url": "https://ndla.no/r/matematikk-r1/eksponentiallikninger/0b346db86e"
+    },
+    {
+     "id": "ndla-27428#oppgave-3/e",
+     "title": "Eksponentiallikninger › Oppgave 3 › e)",
+     "kind": "oppgave",
+     "url": "https://ndla.no/r/matematikk-r1/eksponentiallikninger/0b346db86e"
+    },
+    {
+     "id": "ndla-26661#oppgave-4/h",
+     "title": "Logaritmesetningene. Forenkling av logaritmeuttrykk › Oppgave 4 › h)",
+     "kind": "oppgave",
+     "url": "https://ndla.no/r/matematikk-r1/logaritmesetningene-forenkling-av-logaritmeuttrykk/6868fc37e6"
+    }
+   ],
+   "model": "openai-codex/gpt-6.1-terra",
+   "casCalls": 2,
+   "ui": [
+    {
+     "id": "t-25f2e86b",
+     "kind": "board",
+     "lines": [
+      {
+       "latex": "e^{2x}=5"
+      },
+      {
+       "latex": "\\ln\\left(e^{2x}\\right)=\\ln 5"
+      },
+      {
+       "note": "Din forenkling",
+       "latex": "2x=\\ln 5"
+      },
+      {
+       "latex": "x=\\square",
+       "status": "din_tur"
+      }
+     ],
+     "marks": [
+      {
+       "end": 2,
+       "line": 3,
+       "label": "Del begge sider på 2",
+       "start": 0
+      }
+     ],
+     "title": "Løs eksponentiallikningen"
+    }
+   ]
+  }
+ ]
+}

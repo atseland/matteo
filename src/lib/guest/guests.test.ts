@@ -106,17 +106,31 @@ describe.skipIf(!hasDatabase)("guests (Postgres)", () => {
 
       expect(await getUser(guest.headers)).toMatchObject({ id: guest.id, isAnonymous: true });
       const { conversations } = await listConversations(guest.id);
-      expect(conversations.map((c) => c.title)).toEqual([
-        "Eksempel: Hva er en grenseverdi?",
-        "Eksempel: Kjerneregelen",
-        "Eksempel: Sjekk av utregning på bilde",
-      ]);
-      const { messages } = await listMessages(guest.id, conversations[0].id);
-      expect(messages.map((m) => m.role)).toEqual(["user", "assistant", "user", "assistant"]);
-      expect(messages[1].ui).toContainEqual(expect.objectContaining({ kind: "figure" }));
-      expect(messages[1].cas_calls).toBeGreaterThan(0);
-      const photo = (await listMessages(guest.id, conversations[2].id)).messages[0];
-      expect((await getImage(guest.id, photo.image_id!))?.mime_type).toBe("image/jpeg");
+      const examples = await loadExampleConversations();
+      expect(conversations.map((c) => c.title)).toEqual(examples.map((e) => e.title));
+      expect(conversations[0].title).toBe("Eksempel: Grenseverdier");
+      // Each conversation is the fixture as the chat would have stored it: boards, graphs with their tables, pointers,
+      // the CAS count, the sources and the photo, so the page shows it as it showed the live answers.
+      for (const [i, example] of examples.entries()) {
+        const { messages } = await listMessages(guest.id, conversations[i].id);
+        expect(messages).toHaveLength(example.messages.length);
+        for (const [j, stored] of messages.entries()) {
+          const fixture = example.messages[j];
+          expect(stored).toMatchObject({
+            role: fixture.role,
+            content: fixture.content,
+            ui: fixture.ui ?? [],
+            sources: fixture.sources ?? [],
+            model: fixture.model ?? null,
+            cas_calls: fixture.casCalls ?? 0,
+          });
+          if (fixture.image) {
+            const image = await getImage(guest.id, stored.image_id!);
+            expect(image?.mime_type).toBe(fixture.image.mimeType);
+            expect(Buffer.from(image!.data).equals(fixture.image.data)).toBe(true);
+          } else expect(stored.image_id).toBeNull();
+        }
+      }
     });
 
     it("counts guests per client address, and doesn't let a made-up list of addresses start a new count", async () => {
