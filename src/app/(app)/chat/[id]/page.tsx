@@ -18,8 +18,10 @@ import { MessageList } from "@/components/chat/MessageList";
 import { SendFromPhoneButton, SendFromPhoneDialog } from "@/components/chat/phone/SendFromPhone";
 import { useGuestDays } from "@/components/guest/GuestContext";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
+import { historyCount } from "@/components/tavla/caption";
 import { TavlaChatContext, type TavlaChat } from "@/components/tavla/chat";
 import { TavlaBoard } from "@/components/tavla/TavlaBoard";
+import { TavlaCaption } from "@/components/tavla/TavlaCaption";
 import type { PointSelection } from "@/components/canvas/pointing";
 import { TavlaLayout } from "@/components/tavla/TavlaLayout";
 import { boardIsEmpty, fetchBoard, usePlayer } from "@/components/tavla/usePlayer";
@@ -600,6 +602,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
   const { limit, held } = demoLimit;
   // Nothing can be asked: no AI account, or today's demo answers are used up.
   const closed = needsConnection || Boolean(limit);
+  const retry = unanswered && (!chatError || chatError.code === DEMO_USED_UP) && !closed ? handleRetry : undefined;
   const pointed = useMemo(() => ({ pointer, clear: () => setPointer(null) }), [pointer]);
   const tavlaChat = useMemo<TavlaChat | null>(
     () =>
@@ -630,7 +633,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
           heldStored={demoLimit.stored}
           writing={isBusy || serverAnswering}
           older={hasOlder ? { loading: loadingOlderState, failed: olderError, onLoad: () => void showOlder() } : undefined}
-          onRetry={unanswered && (!chatError || chatError.code === DEMO_USED_UP) && !closed ? handleRetry : undefined}
+          onRetry={retry}
           revealed={boardV2 ? player.snap.played : undefined}
         />
       )}
@@ -685,6 +688,19 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
           <InlineBoards messages={messages}>
           <TavlaLayout
             empty={boardIsEmpty(player.snap)}
+            count={historyCount(messages)}
+            more={hasOlder}
+            sending={isBusy}
+            caption={
+              <TavlaCaption
+                messages={messages}
+                waiting={waiting}
+                writing={isBusy || serverAnswering}
+                held={held}
+                heldStored={demoLimit.stored}
+                onRetry={retry}
+              />
+            }
             board={
               <TavlaBoard
                 player={player}
