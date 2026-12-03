@@ -31,21 +31,19 @@ import { existsSync, mkdtempSync } from "node:fs";
 import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { createModels, type Models, type ThinkingLevel } from "@earendil-works/pi-ai";
-import { openaiCodexProvider } from "@earendil-works/pi-ai/providers/openai-codex";
+import { createModels, type Models } from "@earendil-works/pi-ai";
 import { parse } from "yaml";
 import { z } from "zod";
 import { ROOT } from "../env";
 import { openrouterProvider } from "@earendil-works/pi-ai/providers/openrouter";
 import { claudeAgentProvider, subscriptionUse } from "./claude-agent";
+import { deleteEvalUser, parseConfig, subscriptionModels } from "./subscription";
 import { opperChatProvider } from "./opper-chat";
-import { PgCredentialStore } from "../../src/lib/ai/credential-store";
 import { describeBoard, toPiMessages } from "../../src/lib/ai/messages";
-import { createUserModels } from "../../src/lib/ai/providers";
 import { runTutorTool, TUTOR_TOOLS, type TurnContext } from "../../src/lib/ai/tools";
 import { runTutorTurn } from "../../src/lib/ai/tutor-turn";
 import { getGiac } from "../../src/lib/cas/giac";
-import { getPool, query } from "../../src/lib/db";
+import { getPool } from "../../src/lib/db";
 import { assembleContext, type Retrieved } from "../../src/lib/rag/context";
 import { retrieve } from "../../src/lib/rag/retrieve";
 import { marker, type Board, type Figure, type Video } from "../../src/lib/ui-types";
@@ -104,7 +102,7 @@ async function readJsonl<T>(file: string): Promise<T[]> {
 }
 
 async function loadCases(): Promise<Case[]> {
-  // --file evals/<other>.yaml runs another set of situations, e.g. evals/tutor-tavle.yaml for the board.
+  // --file evals/<other>.yaml runs another set of situations, e.g. evals/tutor-tavle-v1.yaml for the old board.
   const file = parse(await readFile(path.join(ROOT, arg("--file") ?? "evals/tutor-r1.yaml"), "utf8")) as { cases: unknown[] };
   return file.cases.map((c) => Case.parse(c));
 }
@@ -121,43 +119,7 @@ async function retrievals(cases: Case[]): Promise<Map<string, Retrieved>> {
   return new Map(Object.entries(cached));
 }
 
-/** Models from the developer's ChatGPT subscription, through the Codex CLI's login (access token only). */
-async function subscriptionModels(): Promise<Models> {
-  const auth = JSON.parse(await readFile(path.join(os.homedir(), ".codex/auth.json"), "utf8"));
-  const access: string = auth.tokens.access_token;
-  const claims = JSON.parse(Buffer.from(access.split(".")[1], "base64url").toString());
-  if (claims.exp * 1000 < Date.now() + 60 * 60 * 1000) throw new Error("The Codex login expires within the hour; run codex once to renew it.");
-  await query(`DELETE FROM "user" WHERE id = $1`, [EVAL_USER]);
-  await query(`INSERT INTO "user" (id, name, email, "emailVerified") VALUES ($1, 'Eval', $2, false)`, [EVAL_USER, `${EVAL_USER}@example.test`]);
-  await new PgCredentialStore(EVAL_USER).modify("openai-codex", async () => ({
-    type: "oauth",
-    access,
-    refresh: "",
-    expires: claims.exp * 1000 - 10 * 60 * 1000,
-    accountId: claims["https://api.openai.com/auth"]?.chatgpt_account_id,
-  }));
-  const models = createUserModels(EVAL_USER) as Models & { setProvider: (p: unknown) => void };
-  models.setProvider(openaiCodexProvider());
-  return models;
-}
-
-const isClaude = (config: string) => config.startsWith("claude-");
 const RATE_LIMITED = /\b429\b|rate.?limit|capacity/i;
-
-/**
- * A configuration is `<model>[:<effort>]`. The model says where it runs: `or/<id>` through OpenRouter, `op/<id>`
- * through Opper (both with a key for the process: OPENROUTER_API_KEY, OPPER_API_KEY), `claude-…` through the Claude
- * subscription, anything else through the ChatGPT subscription. OpenRouter ids may contain a colon (`…:free`), so the
- * effort is only the last part when it names one.
- */
-function parseConfig(config: string): { provider: string; modelId: string; effort?: ThinkingLevel } {
-  const match = /^(.*):(minimal|low|medium|high|xhigh)$/.exec(config);
-  const model = match ? match[1] : config;
-  const effort = match ? (match[2] as ThinkingLevel) : undefined;
-  if (model.startsWith("or/")) return { provider: "openrouter", modelId: model.slice(3), effort };
-  if (model.startsWith("op/")) return { provider: "opper", modelId: model.slice(3), effort };
-  return { provider: isClaude(model) ? "claude-agent" : "openai-codex", modelId: model, effort };
-}
 
 async function runOne(models: Models, config: string, c: Case, retrieved: Retrieved): Promise<RunRecord> {
   const { provider, modelId, effort } = parseConfig(config);
@@ -228,7 +190,7 @@ async function run() {
   );
   console.log(`${jobs.length} answers to get (${configs.join(", ")}, ${cases.length} cases)`);
   const providers = new Set(configs.map((c) => parseConfig(c).provider));
-  const models = providers.has("openai-codex") ? await subscriptionModels() : createModels();
+  const models = providers.has("openai-codex") ? await subscriptionModels(EVAL_USER) : createModels();
   const set = (p: unknown) => (models as Models & { setProvider: (p: unknown) => void }).setProvider(p);
   if (providers.has("claude-agent")) set(claudeAgentProvider());
   if (providers.has("openrouter")) set(openrouterProvider());
@@ -259,7 +221,7 @@ async function run() {
     };
     await Promise.all(Array.from({ length: concurrency }, worker));
   } finally {
-    await query(`DELETE FROM "user" WHERE id = $1`, [EVAL_USER]);
+    await deleteEvalUser(EVAL_USER);
   }
 }
 
