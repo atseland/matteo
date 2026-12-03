@@ -1,5 +1,6 @@
 import { freeDiskMb } from "@/lib/disk";
 import { envInt } from "@/lib/env";
+import { guestImageQuotas } from "@/lib/guest/config";
 import { requireUser, jsonError, rateLimited, readBodyWithLimit } from "@/lib/http";
 import { detectImageType, MAX_IMAGE_BYTES } from "@/lib/images";
 import { ImageProcessingError, processImage } from "@/lib/image-processing";
@@ -89,6 +90,8 @@ async function handleUpload(request: Request) {
   const result = await insertImage(user.id, processed.mimeType, processed.data, {
     userBytes: envInt("IMAGE_USER_QUOTA_MB", 200, { min: 1 }) * MB,
     totalBytes: envInt("IMAGE_TOTAL_QUOTA_MB", 4000, { min: 1 }) * MB,
+    // Guests have their own, smaller room.
+    ...(user.isAnonymous ? guestImageQuotas() : {}),
   });
   if (!result.ok) {
     return result.reason === "user_quota"

@@ -12,6 +12,7 @@ import { runTutorTurn } from "@/lib/ai/tutor-turn";
 import { describeError, describeModelFailure } from "@/lib/chat-log";
 import { AI_NOT_CONNECTED, MAX_MESSAGE_LENGTH, type ChatUIMessage } from "@/lib/chat-types";
 import { envInt } from "@/lib/env";
+import { guestAnswerLimit } from "@/lib/guest/config";
 import { jsonError, rateLimited, readJsonWithLimit, requireUser } from "@/lib/http";
 import { assembleContext, ROLE_LABELS, unitTitle, type Retrieved } from "@/lib/rag/context";
 import { withQueryDeadline } from "@/lib/query-deadline";
@@ -120,6 +121,21 @@ const pointerSchema = z.union([
   }),
 ]);
 
+/** What a student in the demo can do when it stops: sign in with ChatGPT, or, for a guest, create an account. */
+const demoWayOn = (guest: boolean) => (guest ? "lag en gratis konto" : "logg inn med ChatGPT under Innstillinger");
+
+/** Why the demo has no answer left today, and what to do about it. */
+function demoUsedUp(guest: boolean, scope: "student" | "everyone" | undefined) {
+  const what =
+    scope === "everyone"
+      ? "Demoen har brukt opp dagens svar for alle."
+      : guest
+        ? "Du har brukt dagens svar som gjest."
+        : "Du har brukt dagens svar i demoen.";
+  const way = demoWayOn(guest);
+  return `${what} ${way[0].toUpperCase()}${way.slice(1)} for å fortsette, eller kom tilbake i morgen.`;
+}
+
 /** Error whose message is safe to show the student. */
 class UserFacingError extends Error {}
 
@@ -127,6 +143,7 @@ export async function POST(request: Request) {
   const session = await requireUser(request.headers);
   if ("response" in session) return session.response;
   const { user } = session;
+  const guest = Boolean(user.isAnonymous);
 
   const body = await readJsonWithLimit(request, MAX_BODY_BYTES);
   if (body === "too_large") return jsonError(413, "Meldingen er for stor.");
@@ -247,15 +264,10 @@ export async function POST(request: Request) {
     }
 
     if (demo) {
-      const allowance = await takeDemoAnswer(user.id);
+      const allowance = await takeDemoAnswer(user.id, guest ? guestAnswerLimit() : undefined);
       if (!allowance.allowed) {
         await release();
-        return rateLimited(
-          allowance.retryAfterSeconds,
-          allowance.scope === "everyone"
-            ? "Demoen har brukt opp dagens svar for alle. Logg inn med ChatGPT under Innstillinger for å fortsette, eller kom tilbake i morgen."
-            : "Du har brukt dagens svar i demoen. Logg inn med ChatGPT under Innstillinger for å fortsette, eller kom tilbake i morgen."
-        );
+        return rateLimited(allowance.retryAfterSeconds, demoUsedUp(guest, allowance.scope));
       }
     }
 
@@ -419,7 +431,7 @@ export async function POST(request: Request) {
           } else if (!hasText) {
             emit(
               result.costLimited
-                ? "Jeg rakk ikke å svare, fordi dagens demogrense for kostnad ble nådd. Prøv igjen senere, eller logg inn med ChatGPT under Innstillinger."
+                ? `Jeg rakk ikke å svare, fordi dagens demogrense for kostnad ble nådd. Prøv igjen senere, eller ${demoWayOn(guest)}.`
                 : result.truncated
                   ? "Svaret ble for langt og ble avkortet før jeg fikk skrevet noe. Prøv å spørre om en liten del av gangen."
                   : "Jeg kom ikke frem til et svar denne gangen. Prøv å spørre på nytt, gjerne med litt andre ord."
@@ -467,7 +479,7 @@ export async function POST(request: Request) {
         console.error(`[chat] model call failed: ${describeModelFailure(chatModel.provider, chatModel.id, failure)}`);
         throw new UserFacingError(
           demo
-            ? "Demoen svarer ikke akkurat nå. Prøv igjen om litt, eller logg inn med ChatGPT under Innstillinger."
+            ? `Demoen svarer ikke akkurat nå. Prøv igjen om litt, eller ${demoWayOn(guest)}.`
             : friendlyModelError(failure, providerName)
         );
       }

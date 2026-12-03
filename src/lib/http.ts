@@ -1,7 +1,9 @@
 import { headers } from "next/headers";
 import { auth, emailVerificationRequired } from "@/lib/auth";
+import { GUEST_CONNECT_MESSAGE, GUEST_ERRORS } from "@/lib/guest/messages";
 
-export type SessionUser = { id: string; email: string; name: string };
+/** `isAnonymous`: a guest, who tries Matteo without an account (src/lib/guest/). */
+export type SessionUser = { id: string; email: string; name: string; isAnonymous?: boolean | null };
 
 export const UNVERIFIED_EMAIL_MESSAGE = "Bekreft e-postadressen din først. Sjekk innboksen for lenken vi sendte.";
 
@@ -13,6 +15,10 @@ async function sessionUser(requestHeaders?: Headers) {
   return session?.user ?? null;
 }
 
+/** A guest has no address to confirm. */
+const unconfirmed = (user: { emailVerified: boolean; isAnonymous?: boolean | null }) =>
+  emailVerificationRequired() && !user.emailVerified && !user.isAnonymous;
+
 /**
  * The signed-in user, or null. Pass request headers in route handlers.
  *
@@ -22,7 +28,7 @@ async function sessionUser(requestHeaders?: Headers) {
  */
 export async function getUser(requestHeaders?: Headers): Promise<SessionUser | null> {
   const user = await sessionUser(requestHeaders);
-  if (user && requestHeaders && emailVerificationRequired() && !user.emailVerified) return null;
+  if (user && requestHeaders && unconfirmed(user)) return null;
   return user;
 }
 
@@ -32,10 +38,22 @@ export async function requireUser(
 ): Promise<{ user: SessionUser } | { response: Response }> {
   const user = await sessionUser(requestHeaders);
   if (!user) return { response: jsonError(401, "Du må logge inn.") };
-  if (emailVerificationRequired() && !user.emailVerified) {
+  if (unconfirmed(user)) {
     return { response: jsonError(403, UNVERIFIED_EMAIL_MESSAGE, { code: "EMAIL_NOT_VERIFIED" }) };
   }
   return { user };
+}
+
+/**
+ * Like requireUser, but not for guests: for what needs a real account, such as storing an AI credential. A guest gets
+ * a 403.
+ */
+export async function requireAccountUser(
+  requestHeaders: Headers
+): Promise<{ user: SessionUser } | { response: Response }> {
+  const session = await requireUser(requestHeaders);
+  if ("response" in session || !session.user.isAnonymous) return session;
+  return { response: jsonError(403, GUEST_CONNECT_MESSAGE, { code: GUEST_ERRORS.notAllowed.code }) };
 }
 
 export function jsonError(status: number, message: string, extra?: Record<string, unknown>) {

@@ -49,7 +49,8 @@ async function route(request: NextRequest) {
     // A cookie can outlive its session (expired, or revoked by a password reset). The pages send such a student to
     // /login, so sending them on from here without checking would loop; this check runs only on these two pages.
     const session = await auth.api.getSession({ headers: request.headers }).catch(() => null);
-    if (session) {
+    // A guest may open both pages, to create an account or log in.
+    if (session && !session.user.isAnonymous) {
       const next = safeNextPath(request.nextUrl.searchParams.get("next")) ?? "/chat";
       return NextResponse.redirect(new URL(next, request.url));
     }

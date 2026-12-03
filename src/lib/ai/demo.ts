@@ -19,8 +19,8 @@ import { checkRateLimit, type RateLimitResult } from "@/lib/rate-limit";
  * unless TUTOR_DEMO=1. A student who signs in with ChatGPT gets the same model on their own subscription.
  *
  * Only the conversation goes to Opper, never the student's identity. Answers are capped per student per day
- * (TUTOR_DEMO_DAILY_LIMIT) and for everyone together (TUTOR_DEMO_TOTAL_DAILY_LIMIT), since the owner pays for them
- * and anyone can sign up.
+ * (TUTOR_DEMO_DAILY_LIMIT; guests have their own, lower one) and for everyone together
+ * (TUTOR_DEMO_TOTAL_DAILY_LIMIT), since the owner pays for them and anyone can sign up.
  */
 
 export const DEMO_PROVIDER_ID = "opper";
@@ -75,13 +75,14 @@ export function createDemoModels(): { models: Models; model: Model<Api> } {
 }
 
 /**
- * Counts one demo answer for the student and for everyone; refused once the student has had today's, or all students
- * together have (per calendar day, UTC). `scope` says which limit refused it.
+ * Counts one demo answer for the student and for everyone; refused once the student has had today's (`dailyLimit`),
+ * or all students together have (per calendar day, UTC). `scope` says which limit refused it.
  */
 export async function takeDemoAnswer(
-  userId: string
+  userId: string,
+  dailyLimit = DEMO_DAILY_LIMIT
 ): Promise<RateLimitResult & { scope?: "student" | "everyone" }> {
-  const own = await checkRateLimit(`demo:${userId}`, DEMO_DAILY_LIMIT, DAY_MS);
+  const own = await checkRateLimit(`demo:${userId}`, dailyLimit, DAY_MS);
   if (!own.allowed) return { ...own, scope: "student" };
   const all = await checkRateLimit("demo:everyone", DEMO_TOTAL_DAILY_LIMIT, DAY_MS);
   return all.allowed ? all : { ...all, scope: "everyone" };
