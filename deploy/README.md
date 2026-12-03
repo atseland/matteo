@@ -141,8 +141,9 @@ Tailscale. It is set up from [`hermes/`](hermes/) in a checkout on hermes (`~/AT
 Both services listen on 127.0.0.1 and are reachable only in the tailnet, through `tailscale serve --bg --tcp 8000
 tcp://127.0.0.1:8000` (and 3001 for Kuma). The tailnet policy (`maskin/tailscale/policy.hujson`) lets the VPS reach
 port 8000 on hermes and nothing else. The VPS's side is `/etc/matteo/offsite.env` (root, 0600: `RESTIC_REPOSITORY`,
-`RESTIC_PASSWORD`); hermes has the repository password in `~/.config/matteo-backup/restic-password`. **Keep a copy of
-that password in your password manager**: without it the off-site copies can't be read.
+`RESTIC_PASSWORD`); hermes has the repository password in `~/.config/matteo-backup/restic-password`. A copy is in the Mac mini's
+keychain (`security find-generic-password -a "$USER" -s matteo-restic -w`): without the password the off-site copies
+can't be read.
 
 When hermes is off or offline, the off-site step fails (the local backup is unaffected) and Kuma sends an alert.
 
