@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Highlight } from "@/components/canvas";
 import type { BoardView } from "@/lib/board/content";
-import type { BoardHistory, StepSummary } from "@/lib/board/server/history";
+import type { BoardHistory, BoardResume, StepSummary } from "@/lib/board/server/history";
 import { applyOps, boardStepSchema, EMPTY_VIEW, type BoardOp, type BoardStep } from "@/lib/board/stream";
 import { boardViewSchema } from "@/lib/board/content";
 import { prefersLessMotion } from "@/lib/client/display";
 import { playEntrances } from "./blocks";
+import { revealTarget } from "./reveal";
 import { motionStore, sweep } from "./motion";
 import { GLOW_MS, readMs, STEP_GAP_MS, stopsBefore } from "./timeline";
 
@@ -20,6 +21,8 @@ export type PlayerSnapshot = {
   paused: boolean;
   /** The id of the step that made the board as shown (what a pointing names), null when it isn't known. */
   stepId: string | null;
+  /** What the last step shown wrote or pointed at (reveal.ts), by its version: brought into view while the student follows. */
+  reveal: { version: number; target: string } | null;
   /** The sub-goal being worked on («Finn u′ og v′»). */
   heading: string | null;
   /** The tutor's glows, while they last. */
@@ -42,7 +45,7 @@ export type PlayerSnapshot = {
  */
 export const boardIsEmpty = (snap: Pick<PlayerSnapshot, "view" | "paused" | "valg">) => !snap.view.fields.length && !snap.paused && !snap.valg;
 
-const INITIAL: PlayerSnapshot = { view: EMPTY_VIEW, played: 0, stepId: null, paused: false, heading: null, highlights: [], valg: null, pending: [], steps: new Map(), loaded: false, announce: "" };
+const INITIAL: PlayerSnapshot = { view: EMPTY_VIEW, played: 0, stepId: null, reveal: null, paused: false, heading: null, highlights: [], valg: null, pending: [], steps: new Map(), loaded: false, announce: "" };
 
 const sleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {
@@ -68,6 +71,12 @@ function changedObjects(before: BoardView, ops: readonly BoardOp[], graph: strin
 /** Whether an element takes typing: focus never leaves one for the board. */
 const editable = (el: Element) => el.matches("input, textarea, select, [contenteditable]:not([contenteditable='false'])");
 
+/** What a step brings into view, by its version. */
+const shown = (before: BoardView, step: BoardStep) => {
+  const target = revealTarget(before, step.ops);
+  return target ? { version: step.version, target } : null;
+};
+
 const summary = (s: BoardStep, messageId: string | null = null): StepSummary => ({
   version: s.version,
   n: s.n,
@@ -88,7 +97,34 @@ export async function fetchBoard(conversationId: string, timeoutMs = 15_000): Pr
   const view = boardViewSchema.safeParse(body?.view);
   if (!view.success || !Number.isInteger(body?.version) || !Array.isArray(body?.steps)) return null;
   const stepId = typeof body?.stepId === "string" ? body.stepId : null;
-  return { version: body.version!, view: view.data, steps: body.steps, stepId };
+  return { version: body.version!, view: view.data, steps: body.steps, stepId, resume: resumeOf(body?.resume) };
+}
+
+/** A stop to resume at, validated whole (the board before it, and every step after it), or null. */
+function resumeOf(raw: unknown): BoardResume | null {
+  const r = raw as Partial<BoardResume> | null | undefined;
+  if (!r || !Number.isInteger(r.from) || typeof r.stepId !== "string" || !Array.isArray(r.steps) || !r.steps.length) return null;
+  const view = boardViewSchema.safeParse(r.view);
+  const steps = r.steps.map((s) => boardStepSchema.safeParse(s));
+  if (!view.success || steps.some((s) => !s.success)) return null;
+  return { from: r.from!, view: view.data, stepId: r.stepId, steps: steps.map((s) => s.data!) };
+}
+
+/** How far this browser has seen the board of a conversation (a step's version): past a stop, a reload doesn't stop again. */
+const seenKey = (conversationId: string) => `tavla:vist:${conversationId}`;
+function seenOf(conversationId: string): number {
+  try {
+    return Number(window.localStorage.getItem(seenKey(conversationId)) ?? -1);
+  } catch {
+    return -1;
+  }
+}
+
+/** The stop a reload starts at: the last answer's, unless this browser went past it already. */
+function stopOf(conversationId: string, history: BoardHistory | null | undefined): BoardResume | null {
+  const resume = history?.resume;
+  if (!resume || seenOf(conversationId) >= resume.steps[0].version) return null;
+  return resume;
 }
 
 /** The board as a reload finds it: drawn whole, with the last answer's sub-goal and buttons. */
@@ -113,9 +149,13 @@ function restored(history: BoardHistory, known: Iterable<StepSummary> = []): Pic
  * the server on load (`refresh`). Reduced motion removes the motion, never the glows: they stay as long.
  */
 export function usePlayer(conversationId: string, enabled: boolean, initial?: BoardHistory | null, pageSteps: readonly StepSummary[] = []) {
+  // A reload at a «Neste» stop stops there again: the board up to it, and the rest waiting (see BoardResume).
+  const [stop] = useState(() => stopOf(conversationId, initial));
   const [snap, setSnap] = useState<PlayerSnapshot>(() => {
     const steps = new Map([...pageSteps, ...(initial?.steps ?? [])].map((s) => [s.version, s]));
-    return initial ? { ...INITIAL, ...restored(initial, pageSteps), steps, loaded: true } : { ...INITIAL, steps };
+    if (!initial) return { ...INITIAL, steps };
+    const from = stop ? { ...initial, version: stop.from, view: stop.view, stepId: stop.stepId } : initial;
+    return { ...INITIAL, ...restored(from, pageSteps), steps, loaded: true };
   });
   const current = useRef(snap);
   const update = useCallback((patch: Partial<PlayerSnapshot>) => {
@@ -189,13 +229,13 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
       for (const v of shownIds.current.keys()) if (v >= step.version) shownIds.current.delete(v);
       if (step.id) shownIds.current.set(step.version, step.id);
       if (signal.aborted) {
-        update({ view, played: step.version, stepId: step.id ?? null, valg, heading, pending: pendingNow() });
+        update({ view, played: step.version, stepId: step.id ?? null, reveal: shown(before, step), valg, heading, pending: pendingNow() });
         return;
       }
       const reduced = prefersLessMotion();
       const read = sleep(step.si.trim() ? readMs(step.si) : 0, signal);
       const entered = new Promise<void>((done) => (entering.current = { ops: step.ops, before, done }));
-      update({ view, played: step.version, stepId: step.id ?? null, valg, heading, pending: pendingNow(), announce: "" });
+      update({ view, played: step.version, stepId: step.id ?? null, reveal: shown(before, step), valg, heading, pending: pendingNow(), announce: "" });
       await Promise.race([entered, sleep(4000, signal)]);
       const lasting: Promise<void>[] = [read];
       for (const op of step.ops) {
@@ -273,7 +313,7 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
           continue;
         }
         if (stopsBefore(step) && !fast.current.signal.aborted) {
-          update({ paused: true, announce: `Tavla venter. Trykk «Neste» for neste delmål: ${step.overskrift}.` });
+          update({ paused: true, pending: pendingNow(), announce: `Tavla venter. Trykk «Neste» for neste delmål: ${step.overskrift}.` });
           await new Promise<void>((resolve) => (proceed.current = resolve));
           proceed.current = null;
           update({ paused: false, announce: "" });
@@ -361,10 +401,24 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
     if (queue.current.length) void run();
   }, [enabled, fetchNewest, run, take, update]);
 
-  // Restored with the conversation when the page had it; otherwise fetched now.
+  // Restored with the conversation when the page had it; otherwise fetched now. At a stop, the rest waits in the queue.
   useEffect(() => {
     if (!initial) void refresh();
-  }, [initial, refresh]);
+    else if (stop && !queue.current.length) {
+      queue.current = [...stop.steps];
+      void run();
+    }
+  }, [initial, refresh, stop, run]);
+
+  // How far the student has seen the board, for a reload (seenOf).
+  useEffect(() => {
+    if (!enabled || !snap.loaded) return;
+    try {
+      window.localStorage.setItem(seenKey(conversationId), String(snap.played));
+    } catch {
+      // Private mode: a reload shows the board whole.
+    }
+  }, [conversationId, enabled, snap.loaded, snap.played]);
 
   useEffect(() => {
     const all = timers.current;

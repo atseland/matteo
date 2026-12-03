@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { prefersLessMotion } from "@/lib/client/display";
 import type { Board } from "@/lib/ui-types";
 import { useBoards } from "./BoardContext";
 import { BoardView } from "./BoardView";
@@ -56,17 +57,24 @@ function Mention({ board, show, expanded }: { board: Board; show: (lines?: numbe
 function InlineMention({ board }: { board: Board }) {
   const [flash, setFlash] = useState<{ lines: number[]; nonce: number } | null>(null);
   const nonce = useRef(0);
+  const opened = useRef<HTMLDivElement>(null);
+  // Opened, it comes into view under its answer.
+  useEffect(() => {
+    if (!flash) return;
+    const frame = requestAnimationFrame(() => opened.current?.scrollIntoView({ block: "nearest", behavior: prefersLessMotion() ? "auto" : "smooth" }));
+    return () => cancelAnimationFrame(frame);
+  }, [flash]);
   return (
     <>
       <Mention board={board} expanded={flash !== null} show={(lines = []) => setFlash({ lines, nonce: ++nonce.current })} />
       {flash && (
-        <div data-board-inline="" className="not-prose my-3 overflow-x-auto rounded-xl border border-[var(--border)] bg-[var(--surface)]">
+        <div ref={opened} data-board-inline="" className="not-prose my-3 overflow-x-auto rounded-xl border border-[var(--border)] bg-[var(--surface)]">
           <div className="flex justify-end px-2 pt-2">
             <button type="button" className={chip} onClick={() => setFlash(null)}>
               Skjul tavla
             </button>
           </div>
-          <BoardView board={board} zoom={1} pointer={null} flash={flash} onPoint={null} onAsk={null} />
+          <BoardView board={board} zoom={1} pointer={null} flash={flash} onPoint={null} onAsk={null} readOnly />
         </div>
       )}
     </>

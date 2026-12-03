@@ -68,3 +68,12 @@ describe("an answer beside the board v2", () => {
     expect(document.querySelector("iframe")).not.toBeNull();
   });
 });
+
+describe("the student's message beside the board v2", () => {
+  it("typesets an answer button's maths as it was shown on the button", () => {
+    const pressed: ChatUIMessage = { id: "u1", role: "user", parts: [{ type: "text", text: "$4$" }] };
+    show(pressed, { latestId: null, played: 0, steps: new Map() });
+    expect(document.querySelector(".katex")).not.toBeNull();
+    expect(screen.queryByText("$4$")).toBeNull();
+  });
+});

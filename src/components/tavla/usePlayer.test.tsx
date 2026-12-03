@@ -235,4 +235,31 @@ describe("the board's player", () => {
     expect(result.current.snap.announce).toMatch(/luke/i);
     stage.remove();
   });
+
+  it("stops again after a reload where the last answer waits for «Neste», unless this browser went past it", async () => {
+    const whole = { version: 3, view: { fields: [task("o1", "1").field, task("o2", "2").field, task("o3", "3").field], marks: [], legend: [] }, steps: [], stepId: null };
+    const stopAt = step(3, 3, { overskrift: "Sett sammen", id: "33333333-3333-4333-8333-333333333333" });
+    const resume = {
+      from: 2,
+      view: { fields: [task("o1", "1").field, task("o2", "2").field], marks: [], legend: [] },
+      stepId: "22222222-2222-4222-8222-222222222222",
+      steps: [stopAt],
+    };
+    window.localStorage.clear();
+    const { result, unmount } = renderHook(() => usePlayer("c", true, { ...whole, resume }));
+    await settle(10);
+    expect(result.current.snap.played).toBe(2);
+    expect(result.current.snap.paused).toBe(true);
+    expect(result.current.snap.view.fields.map((f) => f.id)).toEqual(["o1", "o2"]);
+    act(() => result.current.next());
+    await settle(10);
+    expect(result.current.snap.played).toBe(3);
+    expect(result.current.snap.stepId).toBe(stopAt.id);
+    unmount();
+    // Past it once: the next reload shows the board whole.
+    const again = renderHook(() => usePlayer("c", true, { ...whole, resume }));
+    await settle(10);
+    expect(again.result.current.snap.played).toBe(3);
+    expect(again.result.current.snap.paused).toBe(false);
+  });
 });

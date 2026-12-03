@@ -49,8 +49,8 @@
   padding: 0.5rem 0.75rem 0.75rem;
 }
 .tavla2[data-folded] .tavla2-innhold { display: none; }
-/* Folded while the board waits for «Neste»: the canvas folds away, the controls stay, or nothing could go on. */
-.tavla2[data-folded] .tavla2-innhold:has(.tavla2-neste) { display: block; }
+/* Folded while the board waits for «Neste» or an answer button: the canvas folds away, the controls stay (in the
+   dock), or nothing could go on. */
 .tavla2[data-folded] .tavla2-scene { display: none; }
 /* The pointing bar, under what scrolls the board, so it never covers it. While something is pointed at, the board's
    part grows to make room; the conversation keeps its least height. */
@@ -68,7 +68,8 @@
 .tavla2-dokk .peking-linje[data-open] { max-height: min(32dvh, 18rem); }
 .tavla2-tavle:has(.peking-linje[data-open]) { max-height: 78dvh; }
 .tavla2:has(.peking-linje[data-open]) .tavla2-samtale { min-height: 9.5rem; }
-.tavla2[data-folded] .tavla2-dokk { display: none; }
+.tavla2[data-folded] .tavla2-dokk:not(:has(.tavla2-styring)) { display: none; }
+.tavla2[data-folded] .tavla2-dokk > :not(.tavla2-styring) { display: none; }
 .tavla2-samtale {
   display: flex;
   flex: 1 1 0;
@@ -125,16 +126,16 @@
   font-size: 1rem;
   color: var(--text-primary);
 }
+/* In the dock, under what scrolls: it takes room of its own and never covers a line. */
 .tavla2-styring {
-  position: sticky;
-  bottom: 0;
-  z-index: 3;
+  width: 100%;
+  max-width: 72rem;
+  margin: 0 auto;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
   padding: 0.5rem 0;
-  background: var(--background, var(--surface));
 }
 .tavla2-valg { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .tavla2-knapp {
@@ -180,7 +181,9 @@
 .tavla-kurve[data-r] { stroke: currentColor; }
 .tavla-punkt circle { fill: currentColor; }
 .tavla-punkt:not([data-r]) circle { fill: var(--text-primary); }
-.tavla-hull { fill: var(--board-bg, var(--surface)); stroke: var(--text-primary); stroke-width: 2; }
+.tavla-hull circle { fill: var(--board-bg, var(--surface)); stroke: var(--text-primary); stroke-width: 2; }
+.tavla-hull text { fill: var(--text-primary); font-size: 14px; font-weight: 600; }
+.tavla-akser .tavla-aksenavn { fill: var(--text-primary); font-family: KaTeX_Math, "Times New Roman", serif; font-style: italic; font-size: 16px; }
 .tavla-linje,
 .tavla-segment line { stroke: var(--text-primary); stroke-width: 2; }
 .tavla-linje[data-r],

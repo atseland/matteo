@@ -91,3 +91,16 @@ export function claimProblem(texts: readonly string[], state: BoardState): strin
 export function claimsCorrect(text: string): boolean {
   return statements(text).some((s) => WHOLE.some((re) => re.test(s)) || new RegExp(LINE.source, "i").test(s));
 }
+
+/**
+ * Whether a text names the CAS to the student: the student is told that Matteo has checked something (or that it
+ * holds), never by what. The CAS is the code's tool, and a name the student would have to look up.
+ */
+export function casMention(texts: readonly string[]): string | null {
+  for (const text of texts) {
+    if (/(?<![\p{L}\p{N}])CAS(?![\p{L}\p{N}])/iu.test(text)) {
+      return `«${text.slice(0, 80)}» nevner CAS for eleven. Si at du har sjekket det, eller bare at det holder`;
+    }
+  }
+  return null;
+}

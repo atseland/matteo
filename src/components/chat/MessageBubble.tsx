@@ -3,7 +3,7 @@
 import { useTutorName } from "@/lib/client/tutor-name";
 import Image from "next/image";
 import { useContext, useId, useMemo, useRef, useState } from "react";
-import { BoardTex } from "@/components/canvas/BoardTex";
+import { BoardSentence, BoardTex } from "@/components/canvas/BoardTex";
 import { PhraseText } from "@/components/canvas/pointing";
 import { gapPreview } from "@/components/canvas/gap-preview";
 import { stepsOf, TavlaChatContext, type TavlaChat } from "@/components/tavla/chat";
@@ -51,7 +51,8 @@ export function MessageBubble({ message }: { message: ChatUIMessage }) {
           ) : text && (
             <p className="whitespace-pre-wrap text-[var(--text-primary)]">
               <span className="sr-only">Du: </span>
-              {text}
+              {/* Beside the board v2 an answer button's $…$ (what the student pressed) is typeset, as it was shown. */}
+              {tavla ? <BoardSentence text={text} /> : text}
             </p>
           )}
         </div>
@@ -160,9 +161,11 @@ function BoardAnswer({
     <article aria-label={`Svar fra ${tutor}`} className="flex min-w-0 max-w-full flex-col gap-3 animate-fade-in" data-model={model || undefined}>
       <div className="rollefarger flex min-w-0 flex-col gap-3" aria-live="polite">
         {chunks.map((chunk, i) => (
-          <RoleColoursContext.Provider key={i} value={colours(chunk.version)}>
-            <MarkdownRenderer content={chunk.text} figures={figures} videos={videos} />
-          </RoleColoursContext.Provider>
+          <div key={i} data-sentence="">
+            <RoleColoursContext.Provider value={colours(chunk.version)}>
+              <MarkdownRenderer content={chunk.text} figures={figures} videos={videos} />
+            </RoleColoursContext.Provider>
+          </div>
         ))}
       </div>
       {count > 0 && (
