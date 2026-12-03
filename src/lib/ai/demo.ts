@@ -19,8 +19,9 @@ import { checkRateLimit, type RateLimitResult } from "@/lib/rate-limit";
  * unless TUTOR_DEMO=1. A student who signs in with ChatGPT gets the same model on their own subscription.
  *
  * Only the conversation goes to Opper, never the student's identity. Answers are capped per student per day
- * (TUTOR_DEMO_DAILY_LIMIT) and for everyone together (TUTOR_DEMO_TOTAL_DAILY_LIMIT), since the owner pays for them
- * and anyone can sign up.
+ * (TUTOR_DEMO_DAILY_LIMIT; guests have their own, lower one), for all guests together
+ * (TUTOR_GUEST_TOTAL_DAILY_LIMIT, so they can't use up the students' share) and for everyone together
+ * (TUTOR_DEMO_TOTAL_DAILY_LIMIT), since the owner pays for them and anyone can sign up.
  */
 
 export const DEMO_PROVIDER_ID = "opper";
@@ -30,6 +31,8 @@ const DEMO_MODEL_ID = process.env.TUTOR_DEMO_MODEL || "azure:eu/gpt-6.1-terra";
 export const DEMO_DAILY_LIMIT = envInt("TUTOR_DEMO_DAILY_LIMIT", 40);
 /** Demo answers per day for all students together: about USD 0.0024 each, so 400 is about a dollar a day. */
 export const DEMO_TOTAL_DAILY_LIMIT = envInt("TUTOR_DEMO_TOTAL_DAILY_LIMIT", 400);
+/** Demo answers per day for all guests together; they also count towards the total above. */
+export const GUEST_TOTAL_DAILY_LIMIT = envInt("TUTOR_GUEST_TOTAL_DAILY_LIMIT", 200);
 
 export function demoEnabled(): boolean {
   return process.env.TUTOR_DEMO === "1" && opperConfigured();
@@ -76,13 +79,20 @@ export function createDemoModels(): { models: Models; model: Model<Api> } {
 
 /**
  * Counts one demo answer for the student and for everyone; refused once the student has had today's, or all students
- * together have (per calendar day, UTC). `scope` says which limit refused it.
+ * together have (per calendar day, UTC). A guest has their own daily limit (`guestDailyLimit`) and also counts towards
+ * the one all guests share. `scope` says which limit refused it.
  */
 export async function takeDemoAnswer(
-  userId: string
-): Promise<RateLimitResult & { scope?: "student" | "everyone" }> {
-  const own = await checkRateLimit(`demo:${userId}`, DEMO_DAILY_LIMIT, DAY_MS);
+  userId: string,
+  { guestDailyLimit }: { guestDailyLimit?: number } = {}
+): Promise<RateLimitResult & { scope?: "student" | "guests" | "everyone" }> {
+  const own = await checkRateLimit(`demo:${userId}`, guestDailyLimit ?? DEMO_DAILY_LIMIT, DAY_MS);
   if (!own.allowed) return { ...own, scope: "student" };
+  // Before everyone's count, so a guest who is refused here uses none of it.
+  if (guestDailyLimit !== undefined) {
+    const guests = await checkRateLimit("demo:guests", GUEST_TOTAL_DAILY_LIMIT, DAY_MS);
+    if (!guests.allowed) return { ...guests, scope: "guests" };
+  }
   const all = await checkRateLimit("demo:everyone", DEMO_TOTAL_DAILY_LIMIT, DAY_MS);
   return all.allowed ? all : { ...all, scope: "everyone" };
 }

@@ -3,12 +3,22 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AuthCard, Field, FormError, FormNotice, SubmitButton, TextLink } from "@/components/auth/AuthCard";
+import { GuestEntry } from "@/components/guest/GuestEntry";
 import { authClient, authErrorMessage } from "@/lib/auth-client";
 import { APP_INTRO, PASSWORD_RULE, validateEmail, validatePassword } from "@/lib/auth-forms";
 
 type Errors = { email?: string | null; password?: string | null };
 
-export function SignupForm({ demo, verifyEmail }: { demo: boolean; verifyEmail: boolean }) {
+export function SignupForm({
+  demo,
+  verifyEmail,
+  guestDays = null,
+}: {
+  demo: boolean;
+  verifyEmail: boolean;
+  /** Set when the app can be tried without an account: how long a guest's data is kept. */
+  guestDays?: number | null;
+}) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -81,9 +91,12 @@ export function SignupForm({ demo, verifyEmail }: { demo: boolean; verifyEmail: 
           : "Det er gratis å registrere seg. Etterpå kobler du til en AI-konto, for eksempel ChatGPT, som svarer deg."
       }
       footer={
-        <p>
-          Har du allerede konto? <TextLink href="/login">Logg inn</TextLink>
-        </p>
+        <>
+          <p>
+            Har du allerede konto? <TextLink href="/login">Logg inn</TextLink>
+          </p>
+          {guestDays !== null && <GuestEntry days={guestDays} variant="link" />}
+        </>
       }
     >
       <form onSubmit={handleSubmit} noValidate className="space-y-4">

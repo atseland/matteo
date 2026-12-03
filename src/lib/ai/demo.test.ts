@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { query } from "@/lib/db";
 import { createTestUser, hasDatabase } from "@/test/db";
-import { createDemoModels, DEMO_DAILY_LIMIT, DEMO_PROVIDER_ID, DEMO_TOTAL_DAILY_LIMIT, demoEnabled, takeDemoAnswer } from "./demo";
+import { createDemoModels, DEMO_DAILY_LIMIT, DEMO_PROVIDER_ID, DEMO_TOTAL_DAILY_LIMIT, demoEnabled, GUEST_TOTAL_DAILY_LIMIT, takeDemoAnswer } from "./demo";
 
 describe("demo tutor", () => {
   afterEach(() => vi.unstubAllEnvs());
@@ -50,13 +50,13 @@ describe.skipIf(!hasDatabase)("demo tutor's daily answers (Postgres)", () => {
   let bob: Awaited<ReturnType<typeof createTestUser>>;
 
   beforeAll(async () => {
-    await query("DELETE FROM rate_limits WHERE key = 'demo:everyone'");
+    await query("DELETE FROM rate_limits WHERE key = ANY($1)", [["demo:everyone", "demo:guests"]]);
     alice = await createTestUser();
     bob = await createTestUser();
   });
 
   afterAll(async () => {
-    await query("DELETE FROM rate_limits WHERE key = ANY($1)", [[`demo:${alice.id}`, `demo:${bob.id}`, "demo:everyone"]]);
+    await query("DELETE FROM rate_limits WHERE key = ANY($1)", [[`demo:${alice.id}`, `demo:${bob.id}`, "demo:everyone", "demo:guests"]]);
     await alice.cleanup();
     await bob.cleanup();
   });
@@ -71,5 +71,19 @@ describe.skipIf(!hasDatabase)("demo tutor's daily answers (Postgres)", () => {
   it("stops everyone's demo answers once the day's total is used, whoever signed up", async () => {
     await query("UPDATE rate_limits SET count = $1 WHERE key = 'demo:everyone'", [DEMO_TOTAL_DAILY_LIMIT]);
     expect(await takeDemoAnswer(bob.id)).toMatchObject({ allowed: false, scope: "everyone" });
+  });
+
+  it("stops all guests once their shared share is used, leaving the students' answers", async () => {
+    await query("DELETE FROM rate_limits WHERE key = ANY($1)", [[`demo:${bob.id}`, "demo:everyone", "demo:guests"]]);
+    const guest = { guestDailyLimit: 15 };
+    expect((await takeDemoAnswer(alice.id + "-guest", guest)).allowed).toBe(true);
+    await query("UPDATE rate_limits SET count = $1 WHERE key = 'demo:guests'", [GUEST_TOTAL_DAILY_LIMIT]);
+    // Another guest, with all of their own answers left.
+    expect(await takeDemoAnswer(bob.id, guest)).toMatchObject({ allowed: false, scope: "guests" });
+    // The refused guest used none of everyone's total, and a student is still answered.
+    expect((await takeDemoAnswer(bob.id)).allowed).toBe(true);
+    const [total] = await query<{ count: number }>("SELECT count FROM rate_limits WHERE key = 'demo:everyone'");
+    expect(total.count).toBe(2);
+    await query("DELETE FROM rate_limits WHERE key = $1", [`demo:${alice.id}-guest`]);
   });
 });

@@ -11,6 +11,14 @@
 !src
 !src/**
 
+# The guests' ready-made example conversations, read at runtime
+!data
+data/*
+!data/showcase
+data/showcase/*
+!data/showcase/*.json
+!data/showcase/*.jpg
+
 # Migrations, run from the image by scripts/db/migrate.ts (which needs scripts/env.ts and src/lib/db.ts)
 !db
 db/*

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AuthCard, Field, FormError, FormNotice, SubmitButton, TextLink } from "@/components/auth/AuthCard";
+import { GuestEntry } from "@/components/guest/GuestEntry";
 import { authClient, authErrorMessage } from "@/lib/auth-client";
 import { APP_INTRO, validateEmail, validatePassword } from "@/lib/auth-forms";
 
@@ -12,10 +13,13 @@ export function LoginForm({
   next,
   passwordReset,
   emailVerified = false,
+  guestDays = null,
 }: {
   next: string | null;
   passwordReset: boolean;
   emailVerified?: boolean;
+  /** Set when the app can be tried without an account: how long a guest's data is kept. */
+  guestDays?: number | null;
 }) {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -84,6 +88,7 @@ export function LoginForm({
         <FormError message={error} />
         <SubmitButton pending={pending}>{pending ? "Logger inn..." : "Logg inn"}</SubmitButton>
       </form>
+      {guestDays !== null && <GuestEntry days={guestDays} />}
     </AuthCard>
   );
 }

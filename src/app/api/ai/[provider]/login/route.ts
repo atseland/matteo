@@ -1,7 +1,7 @@
 import { startChatGPTLogin } from "@/lib/ai/chatgpt-login";
 import { startOpenRouterLogin } from "@/lib/ai/openrouter-login";
 import { getProviderOption } from "@/lib/ai/providers";
-import { requireUser, jsonError, rateLimited } from "@/lib/http";
+import { requireAccountUser, jsonError, rateLimited } from "@/lib/http";
 import { checkRateLimit } from "@/lib/rate-limit";
 
 /**
@@ -9,7 +9,7 @@ import { checkRateLimit } from "@/lib/rate-limit";
  * the redirect URL to /api/ai/login/[id]; OpenRouter returns to /api/ai/openrouter/callback by itself.
  */
 export async function POST(request: Request, ctx: RouteContext<"/api/ai/[provider]/login">) {
-  const session = await requireUser(request.headers);
+  const session = await requireAccountUser(request.headers);
   if ("response" in session) return session.response;
   const { user } = session;
 
