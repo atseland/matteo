@@ -1,5 +1,5 @@
 import type { LoadedConversation } from "@/lib/chat-types";
-import { getUser, isUuid, jsonError } from "@/lib/http";
+import { requireUser, isUuid, jsonError } from "@/lib/http";
 import { getConversation, listMessages, type StoredMessage } from "@/lib/repo/conversations";
 
 /**
@@ -7,8 +7,9 @@ import { getConversation, listMessages, type StoredMessage } from "@/lib/repo/co
  * before that one; `?limit=` asks for fewer.
  */
 export async function GET(request: Request, ctx: RouteContext<"/api/conversations/[id]/messages">) {
-  const user = await getUser(request.headers);
-  if (!user) return jsonError(401, "Unauthorized");
+  const session = await requireUser(request.headers);
+  if ("response" in session) return session.response;
+  const { user } = session;
 
   const { id } = await ctx.params;
   const conversation = isUuid(id) ? await getConversation(user.id, id) : null;

@@ -60,12 +60,21 @@ function base(): string {
  */
 export type BeforeAttempt = () => Promise<boolean>;
 
-async function post<T>(url: string, body: unknown, timeoutMs: number, beforeAttempt?: BeforeAttempt): Promise<T> {
+async function post<T>(
+  url: string,
+  body: unknown,
+  timeoutMs: number,
+  beforeAttempt?: BeforeAttempt,
+  signal?: AbortSignal
+): Promise<T> {
   const key = process.env.OPPER_API_KEY;
   if (!key) throw new OpperError("OPPER_API_KEY is not set");
   let lastError: unknown;
   for (let attempt = 0; attempt < RETRIES; attempt++) {
-    if (attempt > 0) await new Promise((r) => setTimeout(r, 500 * 2 ** attempt + Math.random() * 250));
+    // Aborted (the answer was stopped or ran out of time): no further attempt is made, and none is billed.
+    if (signal?.aborted) throw new OpperError("Opper call not made: aborted", undefined, "aborted");
+    if (attempt > 0) await sleep(500 * 2 ** attempt + Math.random() * 250, signal);
+    if (signal?.aborted) throw new OpperError("Opper call not made: aborted", undefined, "aborted");
     if (beforeAttempt && !(await beforeAttempt())) {
       throw new OpperError("Opper call not made: the paid-call budget is used up", undefined, "budget_exhausted");
     }
@@ -74,7 +83,7 @@ async function post<T>(url: string, body: unknown, timeoutMs: number, beforeAtte
         method: "POST",
         headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: signal ? AbortSignal.any([AbortSignal.timeout(timeoutMs), signal]) : AbortSignal.timeout(timeoutMs),
       });
       if (response.ok) return (await response.json()) as T;
       // The body isn't kept: it can echo the request. Only the status and a short error code are.
@@ -87,11 +96,20 @@ async function post<T>(url: string, body: unknown, timeoutMs: number, beforeAtte
       // Rate limits and server errors are worth another try; a bad request is not.
       if (response.status !== 429 && response.status < 500) throw lastError;
     } catch (error) {
+      if (signal?.aborted) throw new OpperError("Opper call aborted", undefined, "aborted");
       if (error instanceof OpperError && error.status && error.status !== 429 && error.status < 500) throw error;
       lastError = error;
     }
   }
   throw lastError instanceof Error ? lastError : new OpperError(String(lastError));
+}
+
+/** Wait `ms`, or less if `signal` aborts. */
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener("abort", () => (clearTimeout(timer), resolve()), { once: true });
+  });
 }
 
 const EMBED_BATCH = 64;
@@ -101,7 +119,8 @@ export async function embed(
   model: string,
   texts: string[],
   timeoutMs = 60_000,
-  beforeAttempt?: BeforeAttempt
+  beforeAttempt?: BeforeAttempt,
+  signal?: AbortSignal
 ): Promise<number[][]> {
   const out: number[][] = [];
   for (let i = 0; i < texts.length; i += EMBED_BATCH) {
@@ -110,7 +129,8 @@ export async function embed(
       `${base()}/embeddings`,
       { model, input: batch },
       timeoutMs,
-      beforeAttempt
+      beforeAttempt,
+      signal
     );
     if (data.length !== batch.length) throw new OpperError(`expected ${batch.length} embeddings, got ${data.length}`);
     for (const item of [...data].sort((a, b) => a.index - b.index)) out.push(item.embedding);
@@ -125,14 +145,16 @@ export async function rerank(
   documents: string[],
   topN = documents.length,
   timeoutMs = 15_000,
-  beforeAttempt?: BeforeAttempt
+  beforeAttempt?: BeforeAttempt,
+  signal?: AbortSignal
 ): Promise<{ index: number; score: number }[]> {
   if (documents.length === 0) return [];
   const { results } = await post<{ results: { index: number; relevance_score: number }[] }>(
     `${OPPER_API}/v3/rerank`,
     { model, query, documents, top_n: topN },
     timeoutMs,
-    beforeAttempt
+    beforeAttempt,
+    signal
   );
   return results.map((r) => ({ index: r.index, score: r.relevance_score }));
 }
@@ -146,7 +168,7 @@ export type ChatMessage = { role: "system" | "user" | "assistant"; content: stri
 export async function complete(
   model: string,
   messages: ChatMessage[],
-  options: { maxTokens?: number; temperature?: number; timeoutMs?: number } = {}
+  options: { maxTokens?: number; temperature?: number; timeoutMs?: number; signal?: AbortSignal } = {}
 ): Promise<{ text: string; cost: number; finishReason: string }> {
   const result = await post<{
     choices: { message: { content: string | null }; finish_reason?: string }[];
@@ -159,7 +181,9 @@ export async function complete(
       max_tokens: options.maxTokens ?? 1000,
       ...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
     },
-    options.timeoutMs ?? 120_000
+    options.timeoutMs ?? 120_000,
+    undefined,
+    options.signal
   );
   const choice = result.choices[0];
   return { text: choice?.message.content ?? "", cost: result.cost ?? 0, finishReason: choice?.finish_reason ?? "" };

@@ -8,6 +8,7 @@
  *   (the Bjort model from campus). Every argument is checked here before anything reaches the student.
  */
 import type { Tool, ToolCall, ToolResultMessage } from "@earendil-works/pi-ai";
+import { describeError } from "@/lib/chat-log";
 import { query } from "@/lib/db";
 import { formatConcepts, formatUnits, unitTitle } from "@/lib/rag/context";
 import {
@@ -163,7 +164,7 @@ const TOOLS: { tool: Tool; run: Run }[] = [
       },
     },
     async run(args, ctx) {
-      const { units, concepts, videos } = await retrieve(str(args, "sporsmal"), { subject: ctx.subject, limit: 4 });
+      const { units, concepts, videos } = await retrieve(str(args, "sporsmal"), { subject: ctx.subject, limit: 4, signal: ctx.signal });
       if (!units.length) return "Fant ikke noe fagstoff om dette.";
       return [concepts.length ? `BEGREPER:\n${formatConcepts(concepts)}` : "", `FAGSTOFF:\n${formatUnits(units)}`]
         .filter(Boolean)
@@ -462,7 +463,8 @@ export async function runTutorTool(call: ToolCall, ctx: TurnContext, casCallsSoF
     return reply(await tool.run(readArguments(call.arguments as Args, tool.tool.parameters), ctx, casCallsSoFar), false);
   } catch (error) {
     if (error instanceof ToolError) return reply(error.message, true);
-    console.error(`[tool ${call.name}]`, error);
+    if (ctx.signal?.aborted) return reply("The answer was stopped. Do not call more tools.", true);
+    console.error(`[tool ${call.name}] failed: ${describeError(error)}`);
     return reply("Verktøyet feilet. Svar uten det.", true);
   }
 }

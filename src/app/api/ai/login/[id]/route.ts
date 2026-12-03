@@ -1,13 +1,14 @@
 import { z } from "zod";
 import { cancelChatGPTLogin, completeChatGPTLogin, LoginError } from "@/lib/ai/chatgpt-login";
-import { getUser, isUuid, jsonError, readJsonWithLimit } from "@/lib/http";
+import { requireUser, isUuid, jsonError, readJsonWithLimit } from "@/lib/http";
 
 const codeSchema = z.object({ code: z.string().trim().min(1).max(4000) });
 
 /** Finish a sign-in with the redirect URL the user copied from the address bar. */
 export async function POST(request: Request, ctx: RouteContext<"/api/ai/login/[id]">) {
-  const user = await getUser(request.headers);
-  if (!user) return jsonError(401, "Unauthorized");
+  const session = await requireUser(request.headers);
+  if ("response" in session) return session.response;
+  const { user } = session;
 
   const { id } = await ctx.params;
   if (!isUuid(id)) return jsonError(404, "Innloggingen finnes ikke lenger. Start på nytt.");
@@ -25,8 +26,9 @@ export async function POST(request: Request, ctx: RouteContext<"/api/ai/login/[i
 }
 
 export async function DELETE(request: Request, ctx: RouteContext<"/api/ai/login/[id]">) {
-  const user = await getUser(request.headers);
-  if (!user) return jsonError(401, "Unauthorized");
+  const session = await requireUser(request.headers);
+  if ("response" in session) return session.response;
+  const { user } = session;
 
   const { id } = await ctx.params;
   if (isUuid(id)) await cancelChatGPTLogin(user.id, id);

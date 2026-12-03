@@ -45,6 +45,38 @@ describe("Opper errors", () => {
     }
   });
 
+  it("makes no call, and asks no budget, once the answer is aborted", async () => {
+    vi.stubEnv("OPPER_API_KEY", "op-secret");
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const stopped = new AbortController();
+    stopped.abort();
+    let asked = 0;
+    const error = await embed("m", ["x"], 1000, async () => (asked++, true), stopped.signal).catch((e) => e);
+    expect(describeOpperError(error)).toBe("OpperError status=none code=aborted");
+    expect(asked).toBe(0);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("stops retrying when aborted during the wait between attempts", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubEnv("OPPER_API_KEY", "op-secret");
+      const fetchMock = vi.fn(async () => new Response("{}", { status: 503 }));
+      vi.stubGlobal("fetch", fetchMock);
+      const stopped = new AbortController();
+      const outcome = embed("m", ["x"], 1000, undefined, stopped.signal).catch((e) => e);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      stopped.abort();
+      await vi.advanceTimersByTimeAsync(10);
+      expect(describeOpperError(await outcome)).toBe("OpperError status=none code=aborted");
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("describes other errors by their type only", () => {
     expect(describeOpperError(new TypeError("fetch failed: https://api.opper.ai?key=op-secret"))).toBe("TypeError");
     expect(describeOpperError("text")).toBe("string");

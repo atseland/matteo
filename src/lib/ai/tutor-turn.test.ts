@@ -280,6 +280,37 @@ describe("stopping an answer", () => {
   });
 });
 
+describe("an answer that is aborted while tools are called", () => {
+  it("starts no further tool call and no further model turn", async () => {
+    const { faux, models, model } = setup();
+    const stopped = new AbortController();
+    faux.setResponses([
+      fauxAssistantMessage(
+        [fauxToolCall("a", {}), fauxToolCall("b", {}), fauxToolCall("c", {})],
+        { stopReason: "toolUse" }
+      ),
+      fauxAssistantMessage("skal ikke komme"),
+    ]);
+    const ran: string[] = [];
+    const result = await runTutorTurn({
+      models,
+      model,
+      systemPrompt: "test",
+      messages: question,
+      signal: stopped.signal,
+      onText: () => {},
+      runTool: async (call) => {
+        ran.push(call.name);
+        stopped.abort(); // the deadline passes during the first tool
+        return { role: "toolResult", toolCallId: call.id, toolName: call.name, content: [], isError: false, timestamp: 0 };
+      },
+    });
+    expect(ran).toEqual(["a"]);
+    expect(faux.state.callCount).toBe(1);
+    expect(result.failure).toBeUndefined();
+  });
+});
+
 describe("runCasTool guards", () => {
   const call = (name: string, args: Record<string, unknown>) => fauxToolCall(name, args as never);
 

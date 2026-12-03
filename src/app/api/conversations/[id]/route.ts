@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { getUser, isUuid, jsonError, readJsonWithLimit } from "@/lib/http";
+import { requireUser, isUuid, jsonError, readJsonWithLimit } from "@/lib/http";
 import { deleteConversation, MAX_TITLE_LENGTH, renameConversation } from "@/lib/repo/conversations";
 import { sanitizeText } from "@/lib/validation";
 
@@ -12,8 +12,9 @@ const renameSchema = z.object({
 
 /** Rename a conversation. */
 export async function PATCH(request: Request, ctx: RouteContext<"/api/conversations/[id]">) {
-  const user = await getUser(request.headers);
-  if (!user) return jsonError(401, "Unauthorized");
+  const session = await requireUser(request.headers);
+  if ("response" in session) return session.response;
+  const { user } = session;
 
   const { id } = await ctx.params;
   if (!isUuid(id)) return jsonError(404, "Conversation not found");
@@ -35,8 +36,9 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/conversati
 }
 
 export async function DELETE(request: Request, ctx: RouteContext<"/api/conversations/[id]">) {
-  const user = await getUser(request.headers);
-  if (!user) return jsonError(401, "Unauthorized");
+  const session = await requireUser(request.headers);
+  if ("response" in session) return session.response;
+  const { user } = session;
 
   const { id } = await ctx.params;
   const result = isUuid(id) ? await deleteConversation(user.id, id) : "not_found";

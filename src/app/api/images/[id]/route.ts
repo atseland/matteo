@@ -1,9 +1,10 @@
-import { getUser, isUuid, jsonError } from "@/lib/http";
+import { requireUser, isUuid, jsonError } from "@/lib/http";
 import { getImage } from "@/lib/repo/images";
 
 export async function GET(request: Request, ctx: RouteContext<"/api/images/[id]">) {
-  const user = await getUser(request.headers);
-  if (!user) return jsonError(401, "Unauthorized");
+  const session = await requireUser(request.headers);
+  if ("response" in session) return session.response;
+  const { user } = session;
 
   const { id } = await ctx.params;
   const image = isUuid(id) ? await getImage(user.id, id) : null;

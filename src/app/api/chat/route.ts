@@ -5,14 +5,14 @@ import { z } from "zod";
 import { CAS_TOOL_NAME } from "@/lib/ai/cas-tool";
 import { createDemoModels, demoEnabled, takeDemoAnswer } from "@/lib/ai/demo";
 import { friendlyModelError, historyContent, toPiMessages } from "@/lib/ai/messages";
-import { createUserModels, getProviderOption, resolveChatModel } from "@/lib/ai/providers";
+import { createUserModels, CredentialsUnreadableError, getProviderOption, resolveChatModel } from "@/lib/ai/providers";
 import { runTutorTool, TUTOR_TOOLS, type TurnContext } from "@/lib/ai/tools";
 import { startTurn } from "@/lib/ai/turns";
 import { runTutorTurn } from "@/lib/ai/tutor-turn";
-import { describeError, describeFailure } from "@/lib/chat-log";
+import { describeError, describeModelFailure } from "@/lib/chat-log";
 import { AI_NOT_CONNECTED, MAX_MESSAGE_LENGTH, type ChatUIMessage } from "@/lib/chat-types";
 import { envInt } from "@/lib/env";
-import { getUser, jsonError, rateLimited, readJsonWithLimit } from "@/lib/http";
+import { jsonError, rateLimited, readJsonWithLimit, requireUser } from "@/lib/http";
 import { assembleContext, ROLE_LABELS, unitTitle, type Retrieved } from "@/lib/rag/context";
 import { retrieve } from "@/lib/rag/retrieve";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -52,11 +52,16 @@ const TOOL_STATUS: Record<string, string> = {
 };
 
 /** The tutor can answer without curriculum context, so a failing search shouldn't fail the answer. */
-async function retrieveSafely(text: string): Promise<Retrieved> {
+async function retrieveSafely(text: string, signal: AbortSignal): Promise<Retrieved> {
+  // Stopped or out of time: nothing is searched, or paid for, any more, and the answer doesn't wait for the search.
+  if (signal.aborted) return NOTHING_FOUND;
+  const aborted = new Promise<Retrieved>((resolve) =>
+    signal.addEventListener("abort", () => resolve(NOTHING_FOUND), { once: true })
+  );
   try {
-    return await retrieve(text);
+    return await Promise.race([retrieve(text, { signal }), aborted]);
   } catch (error) {
-    console.error(`[chat] retrieval failed: ${describeError(error)}`);
+    if (!signal.aborted) console.error(`[chat] retrieval failed: ${describeError(error)}`);
     return NOTHING_FOUND;
   }
 }
@@ -116,8 +121,9 @@ const pointerSchema = z.union([
 class UserFacingError extends Error {}
 
 export async function POST(request: Request) {
-  const user = await getUser(request.headers);
-  if (!user) return jsonError(401, "Unauthorized");
+  const session = await requireUser(request.headers);
+  if ("response" in session) return session.response;
+  const { user } = session;
 
   const body = await readJsonWithLimit(request, MAX_BODY_BYTES);
   if (body === "too_large") return jsonError(413, "Meldingen er for stor.");
@@ -174,7 +180,19 @@ export async function POST(request: Request) {
   if (!userText && !imageMeta) return jsonError(400, "Meldingen er tom.");
 
   let models = createUserModels(user.id);
-  let model = await resolveChatModel(user.id, models);
+  let model;
+  try {
+    model = await resolveChatModel(user.id, models);
+  } catch (error) {
+    // The student's connection exists but can't be read (a key problem on the server): not "not connected", so the
+    // demo tutor must not take over either.
+    if (!(error instanceof CredentialsUnreadableError)) throw error;
+    console.error(`[chat] credentials unreadable: ${describeError(error)}`);
+    return Response.json(
+      { error: "Tilkoblingen din kan ikke leses akkurat nå. Prøv igjen senere, eller koble til på nytt under Innstillinger." },
+      { status: 503, headers: { "Retry-After": "60" } }
+    );
+  }
   // A student without an AI account of their own gets the demo tutor, if the server offers it.
   const demo = !model && demoEnabled();
   if (demo) ({ models, model } = createDemoModels());
@@ -306,7 +324,7 @@ export async function POST(request: Request) {
         send({ type: "data-model", data: modelLabel });
         status(image ? "Leser bildet" : "Slår opp i pensum");
         const [retrieved, tutorName] = await Promise.all([
-          userText ? retrieveSafely(userText) : NOTHING_FOUND,
+          userText ? retrieveSafely(userText, turnControl.signal) : NOTHING_FOUND,
           getTutorName(user.id),
         ]);
         if (!image) status("Tenker");
@@ -371,6 +389,22 @@ export async function POST(request: Request) {
         });
         failure = result.failure;
         casCalls = result.casCalls;
+        if (!failure && !turnControl.signal.aborted) {
+          // What the student reads next to the answer when it was cut short, or instead of an empty one.
+          const hasText = answer.replace(/\[\[[^\]]*\]\]/g, "").trim().length > 0;
+          if (result.truncated && hasText) emit("\n\n*(Svaret ble avkortet fordi det ble for langt.)*");
+          else if (result.costLimited && hasText) {
+            emit("\n\n*(Svaret ble stoppet fordi dagens demogrense for kostnad ble nådd.)*");
+          } else if (!hasText) {
+            emit(
+              result.costLimited
+                ? "Jeg rakk ikke å svare, fordi dagens demogrense for kostnad ble nådd. Prøv igjen senere, eller logg inn med ChatGPT under Innstillinger."
+                : result.truncated
+                  ? "Svaret ble for langt og ble avkortet før jeg fikk skrevet noe. Prøv å spørre om en liten del av gangen."
+                  : "Jeg kom ikke frem til et svar denne gangen. Prøv å spørre på nytt, gjerne med litt andre ord."
+            );
+          }
+        }
       } catch (error) {
         failure = error instanceof Error ? error.message : String(error);
       } finally {
@@ -409,7 +443,7 @@ export async function POST(request: Request) {
       }
       if (failure && !turnControl.signal.aborted) {
         // Only the kind of failure is logged: the provider's message can quote the student's text or a key.
-        console.error(`[chat] ${chatModel.provider}/${chatModel.id} failed: ${describeFailure(failure)}`);
+        console.error(`[chat] model call failed: ${describeModelFailure(chatModel.provider, chatModel.id, failure)}`);
         throw new UserFacingError(
           demo
             ? "Demoen svarer ikke akkurat nå. Prøv igjen om litt, eller logg inn med ChatGPT under Innstillinger."

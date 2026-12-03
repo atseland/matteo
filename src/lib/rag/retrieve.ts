@@ -71,6 +71,8 @@ export type RetrieveOptions = {
    * is used up, the search runs on text and the graph. Default true; offline evals set it to false.
    */
   budget?: boolean;
+  /** Aborts when the answer is stopped or out of time: no further paid call is made, and the search throws. */
+  signal?: AbortSignal;
 };
 
 const CANDIDATES = 40;
@@ -277,15 +279,18 @@ export async function retrieve(
     perDocument = 2,
     weights = {},
     budget = true,
+    signal,
   } = options;
+  signal?.throwIfAborted();
   const question = text.trim().slice(0, 2000);
   if (!question) return { units: [], concepts: [], videos: [] };
 
   let embedding = options.queryEmbedding ?? null;
   if (!embedding && (vector || graph) && opperConfigured()) {
     try {
-      [embedding] = await embed(model.id, [model.query(question)], 10_000, budget ? takeSupportCall : undefined);
+      [embedding] = await embed(model.id, [model.query(question)], 10_000, budget ? takeSupportCall : undefined, signal);
     } catch (error) {
+      if (signal?.aborted) throw error;
       console.error("[retrieve] embedding failed, searching without it:", describeOpperError(error));
     }
   }
@@ -307,12 +312,14 @@ export async function retrieve(
   const rows = await loadUnits(candidates);
   let ranked = candidates.map((id, i) => ({ id, score: fused[i].score }));
 
+  signal?.throwIfAborted();
   if (rerank && opperConfigured() && ranked.length > 1) {
     try {
       const docs = ranked.map((r) => rerankText(rows.get(r.id)!));
-      const scores = await rerankWith(options.rerankModel ?? RERANK_MODEL, question, docs, docs.length, 15_000, budget ? takeSupportCall : undefined);
+      const scores = await rerankWith(options.rerankModel ?? RERANK_MODEL, question, docs, docs.length, 15_000, budget ? takeSupportCall : undefined, signal);
       ranked = scores.map((s) => ({ id: ranked[s.index].id, score: s.score }));
     } catch (error) {
+      if (signal?.aborted) throw error;
       console.error("[retrieve] reranking failed, keeping the fused order:", describeOpperError(error));
     }
   }

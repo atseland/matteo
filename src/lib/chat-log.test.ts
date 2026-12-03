@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeError, describeFailure } from "./chat-log";
+import { describeError, describeFailure, describeModelFailure } from "./chat-log";
 
 describe("describeFailure", () => {
   it("gives a kind and a status, and nothing from the message", () => {
@@ -14,6 +14,21 @@ describe("describeFailure", () => {
     expect(describeFailure("fetch failed: ECONNRESET")).toBe("kind=network");
     expect(describeFailure("Something odd")).toBe("kind=other");
     expect(describeFailure(undefined)).toBe("kind=other");
+  });
+});
+
+describe("describeModelFailure", () => {
+  it("logs provider, model, status and an allow-listed code, nothing else", () => {
+    const failure = '429 {"error":{"code":"rate_limit_exceeded","message":"key sk-abc for: hva er x^2?"}}';
+    const line = describeModelFailure("opper", "gpt-6.1-terra", failure);
+    expect(line).toBe("provider=opper model=gpt-6.1-terra status=429 kind=rate_limit code=rate_limit_exceeded");
+    expect(line).not.toMatch(/sk-abc|x\^2/);
+  });
+
+  it("drops a code that isn't on the list, and odd characters in names", () => {
+    expect(describeModelFailure("a b", "m\n1", '500 {"error":{"code":"my secret code"}}')).toBe(
+      "provider=a_b model=m_1 status=500 kind=other"
+    );
   });
 });
 

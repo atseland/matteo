@@ -9,7 +9,7 @@ import {
   resolveChatModel,
   setModelPreference,
 } from "@/lib/ai/providers";
-import { getUser, jsonError, readJsonWithLimit } from "@/lib/http";
+import { requireUser, jsonError, readJsonWithLimit } from "@/lib/http";
 
 export type AiSettingsResponse = {
   providers: {
@@ -30,8 +30,9 @@ export type AiSettingsResponse = {
 
 /** Providers, connection status, selectable models and the active model. */
 export async function GET(request: Request) {
-  const user = await getUser(request.headers);
-  if (!user) return jsonError(401, "Unauthorized");
+  const session = await requireUser(request.headers);
+  if ("response" in session) return session.response;
+  const { user } = session;
 
   const models = createUserModels(user.id);
   const connected = await listConnectedProviders(user.id);
@@ -75,8 +76,9 @@ const preferenceSchema = z.object({ providerId: z.string().max(100), modelId: z.
 
 /** Choose the model used for chat. */
 export async function PUT(request: Request) {
-  const user = await getUser(request.headers);
-  if (!user) return jsonError(401, "Unauthorized");
+  const session = await requireUser(request.headers);
+  if ("response" in session) return session.response;
+  const { user } = session;
 
   const body = await readJsonWithLimit(request, 2048);
   if (body === "too_large") return jsonError(413, "Forespørselen er for stor.");

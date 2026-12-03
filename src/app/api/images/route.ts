@@ -1,6 +1,6 @@
 import { freeDiskMb } from "@/lib/disk";
 import { envInt } from "@/lib/env";
-import { getUser, jsonError, rateLimited, readBodyWithLimit } from "@/lib/http";
+import { requireUser, jsonError, rateLimited, readBodyWithLimit } from "@/lib/http";
 import { detectImageType, MAX_IMAGE_BYTES } from "@/lib/images";
 import { ImageProcessingError, processImage } from "@/lib/image-processing";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -34,8 +34,9 @@ export async function POST(request: Request) {
 }
 
 async function handleUpload(request: Request) {
-  const user = await getUser(request.headers);
-  if (!user) return jsonError(401, "Unauthorized");
+  const session = await requireUser(request.headers);
+  if ("response" in session) return session.response;
+  const { user } = session;
 
   const limit = await checkRateLimit(`image:${user.id}`, IMAGE_RATE_LIMIT);
   if (!limit.allowed) {

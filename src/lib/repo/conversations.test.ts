@@ -148,7 +148,9 @@ describe.skipIf(!hasDatabase)("conversation repository (Postgres)", () => {
   });
 
   it("gives an image's type only to its owner", async () => {
-    const imageId = await insertImage(alice.id, "image/png", Buffer.from([1, 2, 3]));
+    const inserted = await insertImage(alice.id, "image/png", Buffer.from([1, 2, 3]));
+    if (!inserted.ok) throw new Error("image not stored");
+    const imageId = inserted.id;
     expect(await getImageMeta(alice.id, imageId)).toEqual({ id: imageId, mime_type: "image/png" });
     expect(await getImageMeta(bob.id, imageId)).toBeNull();
   });

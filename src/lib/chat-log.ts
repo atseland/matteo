@@ -17,6 +17,34 @@ export function describeFailure(text: string | undefined): string {
   return `${status ? `status=${status} ` : ""}kind=${kind}`;
 }
 
+/** Error codes that may be logged. A code is written only when it is one of these, never taken from the message. */
+const KNOWN_CODES = [
+  "rate_limit_exceeded",
+  "insufficient_quota",
+  "invalid_api_key",
+  "invalid_request_error",
+  "context_length_exceeded",
+  "content_filter",
+  "model_not_found",
+  "server_error",
+  "overloaded_error",
+  "authentication_error",
+  "permission_error",
+  "budget_exhausted",
+  "usage_limit_reached",
+] as const;
+
+/**
+ * The line for a failed model call: provider, model, HTTP status, a code from the allow-list above and the kind. The
+ * provider's message and response body are never part of it.
+ */
+export function describeModelFailure(provider: string, model: string, failure: string | undefined): string {
+  const text = failure ?? "";
+  const code = KNOWN_CODES.find((c) => text.includes(c));
+  const safe = (s: string) => s.replace(/[^\w./:-]/g, "_").slice(0, 80);
+  return `provider=${safe(provider)} model=${safe(model)} ${describeFailure(failure)}${code ? ` code=${code}` : ""}`;
+}
+
 /** The type of an exception and its short error code (like "ECONNRESET"), without its message or stack. */
 export function describeError(error: unknown): string {
   if (!(error instanceof Error)) return "non-error";
