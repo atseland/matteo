@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { query } from "@/lib/db";
 import { DEMO_DAILY_LIMIT } from "@/lib/ai/demo";
-import { ALREADY_SENT, DEMO_USED_UP } from "@/lib/chat-types";
+import { AI_NOT_CONNECTED, ALREADY_SENT, DEMO_USED_UP } from "@/lib/chat-types";
 import { createConversation, hasImageMessage, insertMessage, listMessages, reserveAnswer } from "@/lib/repo/conversations";
 import { insertImage } from "@/lib/repo/images";
 import { windowStart } from "@/lib/rate-limit";
@@ -116,6 +116,64 @@ describe.skipIf(!hasDatabase)("POST /api/chat when today's demo answers are used
     );
     expect(res.status).toBe(429);
     expect(await res.json()).toMatchObject({ code: DEMO_USED_UP, demo: { scope: "student", limit: DEMO_DAILY_LIMIT, guest: false } });
+    expect((await listMessages(user.id, conversation.id)).messages).toHaveLength(0);
+  });
+});
+
+describe.skipIf(!hasDatabase)("POST /api/chat without the board v2", () => {
+  let user: Awaited<ReturnType<typeof createTestUser>>;
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    await query("DELETE FROM rate_limits WHERE key = $1", [`chat:${user.id}`]);
+    await user.cleanup();
+  });
+
+  it("ignores a gap's answer part, as it ignores any part it doesn't know", async () => {
+    vi.stubEnv("TAVLE_V2", "");
+    vi.stubEnv("TUTOR_DEMO", "");
+    vi.stubEnv("DEV_CODEX_LOGIN", "");
+    user = await createTestUser();
+    const conversation = await createConversation(user.id);
+    session.user = { id: user.id, email: "", name: "" };
+    const message = { role: "user", parts: [{ type: "data-luke", data: { gap: "l", answer: "2*x", key: "k" } }, { type: "text", text: "Hva gjør jeg nå?" }] };
+    const res = await POST(
+      new Request("http://app.test/api/chat", { method: "POST", body: JSON.stringify({ conversationId: conversation.id, message }) })
+    );
+    // The text goes on as on main: here to «connect an AI», since this student has none.
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe(AI_NOT_CONNECTED);
+  });
+});
+
+describe.skipIf(!hasDatabase)("POST /api/chat with an answer in a gap that isn't open", () => {
+  let user: Awaited<ReturnType<typeof createTestUser>>;
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    await query("DELETE FROM rate_limits WHERE key = ANY($1)", [[`chat:${user.id}`, `demo:${user.id}`]]);
+    await user.cleanup();
+  });
+
+  it("turns it away before any of the demo's answers is spent, and saves nothing", async () => {
+    // The key is never used: the answer is turned down before any model is called.
+    vi.stubEnv("TAVLE_V2", "1");
+    // Other tests hold answers meanwhile; the cap on answers at once isn't what this is about.
+    vi.stubEnv("TUTOR_MAX_ACTIVE_ANSWERS", "1000");
+    vi.stubEnv("TUTOR_DEMO", "1");
+    vi.stubEnv("OPPER_API_KEY", "op-test");
+    vi.stubEnv("DEV_CODEX_LOGIN", "");
+    user = await createTestUser();
+    const conversation = await createConversation(user.id);
+    session.user = { id: user.id, email: "", name: "" };
+    // The student's own count goes up with the shared one whenever an answer is taken (takeDemoAnswer); the shared
+    // count is also moved by other tests running meanwhile, so the student's is the one read.
+    const spent = async () => (await query<{ n: number }>("SELECT coalesce(sum(count), 0)::int AS n FROM rate_limits WHERE key = $1", [`demo:${user.id}`]))[0].n;
+    const before = await spent();
+    const message = { role: "user", parts: [{ type: "data-luke", data: { gap: "l", answer: "2*x", key: "old" } }] };
+    const res = await POST(
+      new Request("http://app.test/api/chat", { method: "POST", body: JSON.stringify({ conversationId: conversation.id, message }) })
+    );
+    expect(res.status).toBe(400);
+    expect(await spent()).toBe(before);
     expect((await listMessages(user.id, conversation.id)).messages).toHaveLength(0);
   });
 });

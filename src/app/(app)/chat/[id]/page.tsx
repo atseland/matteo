@@ -6,7 +6,7 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ReturnedGapContext, type ReturnedGap } from "@/components/board/BoardContext";
 import { BoardLayout } from "@/components/board/BoardLayout";
 import { ChatInput, type ChatInputHandle } from "@/components/chat/ChatInput";
@@ -18,6 +18,12 @@ import { MessageList } from "@/components/chat/MessageList";
 import { SendFromPhoneButton, SendFromPhoneDialog } from "@/components/chat/phone/SendFromPhone";
 import { useGuestDays } from "@/components/guest/GuestContext";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
+import { TavlaChatContext, type TavlaChat } from "@/components/tavla/chat";
+import { TavlaBoard } from "@/components/tavla/TavlaBoard";
+import type { PointSelection } from "@/components/canvas/pointing";
+import { TavlaLayout } from "@/components/tavla/TavlaLayout";
+import { fetchBoard, usePlayer } from "@/components/tavla/usePlayer";
+import type { BoardHistory } from "@/lib/board/server/history";
 import { AI_NOT_CONNECTED, ALREADY_SENT, DEMO_USED_UP, type ChatUIMessage, type LoadedConversation } from "@/lib/chat-types";
 import {
   loadOlderMessages,
@@ -42,9 +48,12 @@ const LOAD_TIMEOUT_MS = 15_000;
 /** Give up waiting for a stopped answer to be saved after this. */
 const SETTLE_MS = 20_000;
 
-type Loaded = LoadedConversation<ChatUIMessage>;
+type Loaded = LoadedConversation<ChatUIMessage> & { boardHistory?: BoardHistory | null };
 
-async function loadConversation(id: string): Promise<Loaded | "not_found" | null> {
+/** How long opening a conversation waits for its board; after that the chat opens and the board comes when it comes. */
+const BOARD_WAIT_MS = 1_500;
+
+async function loadConversation(id: string, withBoard = false): Promise<Loaded | "not_found" | null> {
   const res = await fetch(`/api/conversations/${id}/messages`, {
     cache: "no-store",
     signal: AbortSignal.timeout(LOAD_TIMEOUT_MS),
@@ -52,7 +61,10 @@ async function loadConversation(id: string): Promise<Loaded | "not_found" | null
   if (!res) return null;
   if (!res.ok) return res.status === 404 ? "not_found" : null;
   const body: LoadedConversation<StoredMessage> = await res.json();
-  return { ...body, messages: body.messages.map(toUIMessage) };
+  // With the board v2 (and only then), the board usually comes with the conversation, so the page is laid out once,
+  // with the board in it; it holds the conversation up for at most a moment (the player fetches it itself otherwise).
+  const boardHistory = withBoard && body.board ? await fetchBoard(id, BOARD_WAIT_MS) : null;
+  return { ...body, messages: body.messages.map(toUIMessage), boardHistory };
 }
 
 /** What the student sees of a list of messages, to tell whether a fetched copy differs from the one on screen. */
@@ -75,7 +87,7 @@ export default function ChatConversationPage() {
 
   useEffect(() => {
     let cancelled = false;
-    void loadConversation(id).then((loaded) => {
+    void loadConversation(id, true).then((loaded) => {
       if (cancelled) return;
       if (!loaded || loaded === "not_found") return setNotFound(true);
       setInitial({ ...loaded, id });
@@ -118,7 +130,8 @@ function wireMessage(message: ChatUIMessage | undefined) {
   if (!message) return message;
   return {
     ...message,
-    parts: message.parts.map((part) => {
+    // «Peker på …» is only for showing: the server writes its own from the stored board.
+    parts: message.parts.filter((part) => part.type !== "data-peking").map((part) => {
       if (part.type !== "data-pointer" || part.data.target !== "board") return part;
       const { latex, ...reference } = part.data;
       void latex;
@@ -164,7 +177,19 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
     pointer: Pointer | null;
     board?: boolean;
     gap?: Omit<ReturnedGap, "nonce">;
+    /** An answer in a gap on the board v2: turned down, it stays in the gap and the reason is said on the board. */
+    canvasGap?: boolean;
   } | null>(null);
+  // The board v2 (TAVLE_V2=1, told by the server with the conversation): the player shows its steps in pace.
+  const boardV2 = Boolean(initial.board);
+  const [boardHistory] = useState(initial.boardHistory);
+  const [pageSteps] = useState(initial.steps);
+  const player = usePlayer(conversationId, boardV2, boardHistory, pageSteps);
+  const [chosen, setChosen] = useState<{ version: number; option: string } | null>(null);
+  const [gapNotice, setGapNotice] = useState<string | null>(null);
+  // Free pointing on the board v2: what the student points at, sent with the next question.
+  const [boardPoint, setBoardPoint] = useState<PointSelection | null>(null);
+  const [pointReset, setPointReset] = useState(0);
   const [returnedGap, setReturnedGap] = useState<ReturnedGap | null>(null);
   const [progress, setProgress] = useState<WaitStatus | null>(null);
   // What the student points at in an answer (a formula, a point on a graph), sent with the next question.
@@ -196,6 +221,8 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
       // The tutor's pek: light up what it points at. Transient, so it isn't kept in the message.
       if (part.type === "data-pek") highlightOnPage(part.data);
       if (part.type === "data-status") setProgress(part.data);
+      if (part.type === "data-tavle") player.receive(part.data);
+      if (part.type === "data-tavlepek") player.light(part.data);
     },
     onError: (err) => {
       const sent = lastSend.current;
@@ -225,6 +252,14 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
         return;
       }
       if (!sent) return;
+      // A pressed answer button that wasn't taken can be pressed again.
+      setChosen(null);
+      if (sent.canvasGap) {
+        // The answer stays typed in its gap; why it wasn't taken is said there, calmly.
+        setMessages((current) => (current.at(-1)?.role === "user" ? current.slice(0, -1) : current));
+        setGapNotice(parseChatError(err).message);
+        return;
+      }
       // Not saved: take the message out of the conversation and put it back in the input, to shorten or send later.
       setMessages((current) => (current.at(-1)?.role === "user" ? current.slice(0, -1) : current));
       if (sent.board) {
@@ -309,6 +344,13 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
     messagesRef.current = messages;
   });
 
+  const refreshBoard = useRef(player.refresh);
+  const learnSteps = useRef(player.learn);
+  useEffect(() => {
+    refreshBoard.current = player.refresh;
+    learnSteps.current = player.learn;
+  });
+
   /** Fetch the conversation and show what changed elsewhere: the other device, or an answer saved on the server. */
   const [serial] = useState(createSerial);
   const refresh = useCallback(async () => {
@@ -321,6 +363,8 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
     setServerAnswering(loaded.answering);
     if (!loaded.answering) setSettling(false);
     setTitle(loaded.title);
+    // What the board steps of these messages said: their sentences' colours, once their answers are saved.
+    if (loaded.board) learnSteps.current(loaded.steps);
     // A stopped answer is on screen before it is saved; keep it until the saved copy is there.
     // Polling fetches only the newest page; older pages the student has loaded stay, merged by message id.
     const merged = mergeNewest(messagesRef.current, loaded.messages);
@@ -329,6 +373,8 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
       setMessages(merged.messages);
       if (!merged.keptOlder) setHasOlder(loaded.hasMore);
       notifyConversationsChanged();
+      // An answer written elsewhere (the other device, or while this page was away) drew on the board too.
+      if (loaded.board) void refreshBoard.current();
     }
   }, [conversationId, setMessages]);
   // One fetch at a time: a slow, older answer must not replace what a newer one showed.
@@ -346,6 +392,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
     if (!older) return setOlderError(true);
     setOlderError(false);
     setHasOlder(older.hasMore);
+    learnSteps.current(older.steps);
     // The list may have changed while loading; the page goes in front of whatever is first now.
     setMessages((current) => {
       const have = new Set(current.map((m) => m.id));
@@ -359,9 +406,10 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
     if (wasBusy.current && !isBusy) {
       setProgress(null);
       void sync();
+      void player.refresh();
     }
     wasBusy.current = isBusy;
-  }, [isBusy, sync]);
+  }, [isBusy, sync, player]);
 
   // Look again when the student comes back to the tab, and now and then while it is open.
   useEffect(() => {
@@ -428,9 +476,18 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
       resend.send({ text, imageId: image?.imageId ?? undefined, pointer: pointer ?? undefined });
       demoLimit.clear();
       setProgress(null);
+      player.hurry();
+      setChosen(null);
+      setGapNotice(null);
       const parts: ChatUIMessage["parts"] = [];
       if (image?.imageId) parts.push({ type: "data-image", data: image.imageId });
-      if (pointer) parts.push({ type: "data-pointer", data: pointer });
+      // What is pointed at on the board v2 goes as ids (the server finds it again); «Peker på …» shows in the message.
+      if (boardPoint) {
+        parts.push({ type: "data-pointer", data: boardPoint.pointing });
+        parts.push({ type: "data-peking", data: { phrase: boardPoint.phrase, paths: boardPoint.paths } });
+        setBoardPoint(null);
+        setPointReset((n) => n + 1);
+      } else if (pointer) parts.push({ type: "data-pointer", data: pointer });
       parts.push({ type: "text", text });
       lastSend.current = { text, imageId: image?.imageId ?? null, pointer };
       busyRef.current = true;
@@ -439,7 +496,37 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
       clearImage();
       setPointer(null);
     },
-    [image, pointer, messages.length, sendMessage, clearError, clearImage, resend, demoLimit]
+    [image, pointer, boardPoint, messages.length, sendMessage, clearError, clearImage, resend, demoLimit, player]
+  );
+
+  /**
+   * The board v2: an answer typed in a gap (code checks it with the CAS before the tutor answers), or a pressed
+   * answer button (sent as the student's answer). The input's draft, photo and pointer are left as they are.
+   */
+  const sendFromCanvas = useCallback(
+    (parts: ChatUIMessage["parts"], text: string, gap: boolean) => {
+      clearError();
+      setProgress(null);
+      setGapNotice(null);
+      player.hurry();
+      lastSend.current = { text, imageId: null, pointer: null, board: true, canvasGap: gap };
+      resend.sendOther();
+      busyRef.current = true;
+      void sendMessage({ parts });
+      if (messages.length === 0) notifyConversationsChanged();
+    },
+    [clearError, player, resend, sendMessage, messages.length]
+  );
+  const handleGapAnswer = useCallback(
+    (gap: string, answer: string, key: string) => sendFromCanvas([{ type: "data-luke", data: { gap, answer, key } }], "", true),
+    [sendFromCanvas]
+  );
+  const handleChoose = useCallback(
+    (choice: string, version: number) => {
+      setChosen({ version, option: choice });
+      sendFromCanvas([{ type: "text", text: choice }], choice, false);
+    },
+    [sendFromCanvas]
   );
 
   /**
@@ -466,9 +553,10 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
   const handleRetry = useCallback(() => {
     clearError();
     setProgress(null);
+    player.hurry();
     busyRef.current = true;
     void regenerate();
-  }, [clearError, regenerate]);
+  }, [clearError, regenerate, player]);
 
   /**
    * Stop the answer. Closing the request alone doesn't stop it (answers outlive a reload), so the server is told to,
@@ -500,15 +588,106 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
   // Nothing can be asked: no AI account, or today's demo answers are used up.
   const closed = needsConnection || Boolean(limit);
   const pointed = useMemo(() => ({ pointer, clear: () => setPointer(null) }), [pointer]);
+  const tavlaChat = useMemo<TavlaChat | null>(
+    () =>
+      boardV2
+        ? {
+            latestId: messages.findLast((m) => m.role === "assistant")?.id ?? null,
+            played: player.snap.played,
+            steps: player.snap.steps,
+          }
+        : null,
+    [boardV2, messages, player.snap.played, player.snap.steps]
+  );
   const latestSources = useMemo(() => {
     const parts = messages.findLast((m) => m.parts.some((p) => p.type === "data-sources"))?.parts;
     return parts?.find((p) => p.type === "data-sources")?.data ?? [];
   }, [messages]);
 
+  // The conversation's column, the same elements with either board: the last is the input.
+  const column = [
+    <Fragment key="conversation">
+      {messages.length === 0 && !held ? (
+        <EmptyState onPromptClick={handleSend} needsConnection={needsConnection} onSendFromPhone={openPhone} />
+      ) : (
+        <MessageList
+          messages={messages}
+          waiting={waiting}
+          held={held}
+          heldStored={demoLimit.stored}
+          writing={isBusy || serverAnswering}
+          older={hasOlder ? { loading: loadingOlderState, failed: olderError, onLoad: () => void showOlder() } : undefined}
+          onRetry={unanswered && (!chatError || chatError.code === DEMO_USED_UP) && !closed ? handleRetry : undefined}
+        />
+      )}
+    </Fragment>,
+    <Fragment key="error">
+      {chatError && !(boardV2 && gapNotice) && chatError.code !== DEMO_USED_UP && (
+        <div className="mx-auto w-full max-w-3xl px-4 pb-2 sm:px-6">
+          <ErrorMessage
+            message={chatError.message}
+            action={
+              chatError.code === AI_NOT_CONNECTED
+                ? { label: "Koble til", href: "/settings" }
+                : unanswered && !rejected
+                  ? { label: "Send på nytt", onClick: handleRetry }
+                  : { label: "Lukk", onClick: clearError }
+            }
+          />
+        </div>
+      )}
+    </Fragment>,
+    <div key="input" className="min-w-0">
+        {limit && <DemoLimitNotice limit={limit} held={held} stored={demoLimit.stored} sources={latestSources} />}
+        {/* Hidden, not removed: what the student has written stays in it. */}
+        <div hidden={Boolean(limit)}>
+          <ChatInput
+            ref={inputRef}
+            onSend={handleSend}
+            onStop={handleStop}
+            onImageSelect={handleImageSelect}
+            onImageClear={clearImage}
+            onImageError={setUploadError}
+            imagePreviewUrl={image?.previewUrl ?? null}
+            uploading={image?.uploading ?? false}
+            uploadingText={image?.restoring ? "Henter bildet fra det usendte spørsmålet …" : undefined}
+            uploadError={uploadError}
+            disabled={needsConnection}
+            answering={(isBusy || serverAnswering) && !settling}
+            sendBlocked={settling}
+            pointer={pointer}
+            onPointerClear={() => setPointer(null)}
+          />
+        </div>
+      </div>,
+  ];
+
   return (
     <PointingContext.Provider value={closed ? null : setPointer}>
       <PointedContext.Provider value={pointed}>
-      {/* The board (tavle), beside the conversation on a laptop and behind a switch on a phone, once there is one. */}
+      {boardV2 ? (
+        <TavlaChatContext.Provider value={tavlaChat}>
+          <TavlaLayout
+            empty={player.snap.view.fields.length === 0}
+            board={
+              <TavlaBoard
+                player={player}
+                busy={isBusy || serverAnswering || settling}
+                onGapAnswer={closed ? null : handleGapAnswer}
+                onChoose={closed ? null : handleChoose}
+                chosen={chosen}
+                notice={gapNotice}
+                conversationId={conversationId}
+                onPoint={closed ? null : setBoardPoint}
+                pointReset={pointReset}
+              />
+            }
+          >
+            {column}
+          </TavlaLayout>
+        </TavlaChatContext.Provider>
+      ) : (
+      /* The board (tavle), beside the conversation on a laptop and behind a switch on a phone, once there is one. */
       <ReturnedGapContext.Provider value={returnedGap}>
         <BoardLayout
           messages={messages}
@@ -517,60 +696,10 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
           onAsk={closed || isBusy || serverAnswering || settling ? null : handleBoardAsk}
           busy={isBusy || serverAnswering}
         >
-          {messages.length === 0 && !held ? (
-            <EmptyState onPromptClick={handleSend} needsConnection={needsConnection} onSendFromPhone={openPhone} />
-          ) : (
-            <MessageList
-              messages={messages}
-              waiting={waiting}
-              held={held}
-              heldStored={demoLimit.stored}
-              writing={isBusy || serverAnswering}
-              older={hasOlder ? { loading: loadingOlderState, failed: olderError, onLoad: () => void showOlder() } : undefined}
-              onRetry={unanswered && (!chatError || chatError.code === DEMO_USED_UP) && !closed ? handleRetry : undefined}
-            />
-          )}
-
-          {chatError && chatError.code !== DEMO_USED_UP && (
-            <div className="mx-auto w-full max-w-3xl px-4 pb-2 sm:px-6">
-              <ErrorMessage
-                message={chatError.message}
-                action={
-                  chatError.code === AI_NOT_CONNECTED
-                    ? { label: "Koble til", href: "/settings" }
-                    : unanswered && !rejected
-                      ? { label: "Send på nytt", onClick: handleRetry }
-                      : { label: "Lukk", onClick: clearError }
-                }
-              />
-            </div>
-          )}
-
-          <div className="min-w-0">
-            {limit && <DemoLimitNotice limit={limit} held={held} stored={demoLimit.stored} sources={latestSources} />}
-            {/* Hidden, not removed: what the student has written stays in it. */}
-            <div hidden={Boolean(limit)}>
-              <ChatInput
-                ref={inputRef}
-                onSend={handleSend}
-                onStop={handleStop}
-                onImageSelect={handleImageSelect}
-                onImageClear={clearImage}
-                onImageError={setUploadError}
-                imagePreviewUrl={image?.previewUrl ?? null}
-                uploading={image?.uploading ?? false}
-                uploadingText={image?.restoring ? "Henter bildet fra det usendte spørsmålet …" : undefined}
-                uploadError={uploadError}
-                disabled={needsConnection}
-                answering={(isBusy || serverAnswering) && !settling}
-                sendBlocked={settling}
-                pointer={pointer}
-                onPointerClear={() => setPointer(null)}
-              />
-            </div>
-          </div>
+          {column}
         </BoardLayout>
       </ReturnedGapContext.Provider>
+      )}
 
       {/* A modal: its place in the tree doesn't matter for the layout. */}
       {phoneOpen && (

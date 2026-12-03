@@ -1,0 +1,143 @@
+"use client";
+
+import { useCallback, useEffect, useRef } from "react";
+import { Canvas, type GraphField } from "@/components/canvas";
+import { gapPreview } from "@/components/canvas/gap-preview";
+import { Pointing, type PointSelection } from "@/components/canvas/pointing";
+import { BoardGraph } from "./BoardGraph";
+import type { Player } from "./usePlayer";
+
+const ignore = () => {};
+
+const renderGraph = (field: GraphField) => <BoardGraph field={field} />;
+
+/**
+ * The board v2 as the student uses it: the canvas the player draws on, the sub-goal it works on, «Neste» when it
+ * stops before the next one, and the answer buttons of the last step. An answer in a gap goes to the server (code
+ * checks it with the CAS); a pressed button is sent as the student's answer.
+ */
+export function TavlaBoard({
+  player,
+  busy,
+  onGapAnswer,
+  onChoose,
+  chosen,
+  notice,
+  conversationId,
+  onPoint,
+  pointReset,
+}: {
+  player: Player;
+  /** An answer is being written: gaps and buttons wait. */
+  busy: boolean;
+  /** Null when nothing can be sent (no AI account, the demo used up). `key`: the instance of the gap answered in. */
+  onGapAnswer: ((gap: string, answer: string, key: string) => void) | null;
+  onChoose: ((choice: string, version: number) => void) | null;
+  /** The button the student pressed, by the step it belongs to, until the answer comes. */
+  chosen: { version: number; option: string } | null;
+  /** Why the last answer in a gap wasn't taken, in calm words. */
+  notice: string | null;
+  /** Free pointing: what the student points at (null: let go), for their next question; null when nothing can be asked. */
+  conversationId: string;
+  onPoint: ((selection: PointSelection | null) => void) | null;
+  /** Changed when a pointing was sent with a question: it is let go on the board. */
+  pointReset: number;
+}) {
+  const { snap, stage, next } = player;
+  const names = snap.view.legend.map((l) => l.name);
+  const submit = useCallback(
+    (gap: string, answer: string) => {
+      // What can't be read isn't sent: the gap already says so, calmly.
+      if (gapPreview(answer, names) === null) return;
+      // The answer names the gap as drawn: the instance on its line, never whatever has that id later.
+      const line = snap.view.fields.flatMap((f) => ("lines" in f ? f.lines : [])).find((l) => l.gap === gap);
+      if (line?.gapKey) onGapAnswer?.(gap, answer, line.gapKey);
+    },
+    [onGapAnswer, names, snap.view]
+  );
+  const canvas = (
+    <Canvas view={snap.view} highlights={snap.highlights} onGapSubmit={onGapAnswer ? submit : undefined} gapBusy={busy} renderGraph={renderGraph} label="Tavla" />
+  );
+  const upcoming = snap.paused ? snap.pending[0]?.overskrift : undefined;
+  const picked = chosen && snap.valg && chosen.version === snap.valg.version ? chosen.option : null;
+
+  // After «Neste» the focus goes to the new sub-goal (the button it was on is gone).
+  const heading = useRef<HTMLParagraphElement>(null);
+  const toHeading = useRef(false);
+  useEffect(() => {
+    if (!toHeading.current || snap.paused) return;
+    toHeading.current = false;
+    (heading.current ?? stage.current)?.focus({ preventScroll: false });
+  }, [snap.played, snap.paused, stage]);
+  return (
+    <div className="tavla2-flate">
+      {/* Kept in the page, so what it says is read out when it changes. */}
+      <p className="sr-only" role="status" aria-live="polite">
+        {snap.announce}
+      </p>
+      {snap.heading && (
+        <p ref={heading} tabIndex={-1} className="tavla2-delmaal">
+          <span className="sr-only">Delmål: </span>
+          {snap.heading}
+        </p>
+      )}
+      <div ref={stage} tabIndex={-1} className="tavla2-scene" data-version={snap.played}>
+        {snap.stepId && snap.played > 0 ? (
+          // Free pointing over the whole canvas: what is pointed at names this board's step (its version and id), and
+          // the server finds it again in the student's own stored board.
+          <Pointing
+            key={conversationId}
+            view={snap.view}
+            version={snap.played}
+            stepId={snap.stepId}
+            onPoint={onPoint ?? ignore}
+            disabled={!onPoint}
+            resetKey={pointReset}
+          >
+            {canvas}
+          </Pointing>
+        ) : (
+          canvas
+        )}
+      </div>
+      {(snap.paused || snap.valg || notice) && (
+        <div className="tavla2-styring">
+          {notice && (
+            <p className="tavla2-melding" role="status">
+              {notice}
+            </p>
+          )}
+          {snap.valg && onChoose && (
+            <div role="group" aria-label="Svarvalg" className="tavla2-valg">
+              {snap.valg.options.map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  className="tavla2-knapp"
+                  aria-pressed={picked === option}
+                  disabled={busy || picked !== null}
+                  onClick={() => onChoose(option, snap.valg!.version)}
+                >
+                  {option}
+                </button>
+              ))}
+            </div>
+          )}
+          {snap.paused && (
+            <button
+              type="button"
+              className="tavla2-knapp tavla2-neste"
+              onClick={() => {
+                toHeading.current = true;
+                next();
+              }}
+            >
+              Neste
+              {upcoming && <span className="tavla2-neste-hva">: {upcoming}</span>}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

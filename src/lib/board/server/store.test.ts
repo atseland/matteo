@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { query } from "@/lib/db";
 import { createConversation, insertMessage, releaseAnswer, reserveAnswer } from "@/lib/repo/conversations";
 import { createTestUser, hasDatabase } from "@/test/db";
 import type { BoardStep } from "../stream";
 import { emptyBoard, emptySecrets, type BoardState } from "./state";
 import { withTransaction } from "@/lib/db";
-import { attachAnswerSteps, boardSteps, loadBoard, saveBoardStep } from "./store";
+import { attachAnswerSteps, BoardMovedError, boardSteps, loadBoard, saveBoardStep } from "./store";
 
 const step = (version: number): BoardStep => ({ version, n: 1, si: "Her er tavla.", colours: [], ops: [{ op: "tøm" }] });
 const state = (version: number): BoardState => ({ ...emptyBoard(), version, counter: version });
@@ -28,6 +28,15 @@ describe.skipIf(!hasDatabase)("the board store (Postgres)", () => {
   beforeAll(async () => {
     alice = await createTestUser();
     bob = await createTestUser();
+  });
+
+  // The app allows few answers at once in the whole database (TUTOR_MAX_ACTIVE_ANSWERS), and other test files run
+  // meanwhile: what a test reserved is let go when it ends.
+  afterEach(async () => {
+    await query(
+      `UPDATE conversations SET answer_request_id = NULL, answer_expires_at = NULL WHERE user_id = ANY($1) AND answer_request_id IS NOT NULL`,
+      [[alice.id, bob.id]]
+    );
   });
 
   afterAll(async () => {
@@ -124,5 +133,35 @@ describe.skipIf(!hasDatabase)("the board store (Postgres)", () => {
     expect(await withTransaction((c) => attachAnswerSteps(c, bob.id, conversation, answer, message))).toBe(0);
     expect((await boardSteps(alice.id, conversation)).map((s) => s.messageId)).toEqual([null]);
     expect(await withTransaction((c) => attachAnswerSteps(c, alice.id, conversation, answer, message))).toBe(1);
+  });
+
+  it("keeps a code step saved with the student's message, even when the answer after it fails", async () => {
+    const { conversation, answer } = await reserved(alice.id);
+    const message = await insertMessage(alice.id, {
+      conversationId: conversation,
+      role: "user",
+      content: "Svaret mitt i luka: 2*x",
+      reservedBy: answer,
+      boardStep: { fromVersion: 0, state: state(1), secrets, step: step(1) },
+    });
+    expect(message).not.toBeNull();
+    // The tutor's answer never came: the step stays, tied to the student's message.
+    await releaseAnswer(alice.id, conversation, answer);
+    expect(await loadBoard(alice.id, conversation)).toEqual({ board: state(1), secrets });
+    expect((await boardSteps(alice.id, conversation)).map((s) => [s.version, s.messageId])).toEqual([[1, message]]);
+
+    // On a board that moved on meanwhile, neither the message nor the step is written.
+    const next = randomUUID();
+    expect((await reserveAnswer(alice.id, conversation, next, { ttlMs: 600_000, perUser: 100, everyone: 1000 })).ok).toBe(true);
+    await expect(
+      insertMessage(alice.id, { conversationId: conversation, role: "user", content: "x", reservedBy: next, boardStep: { fromVersion: 0, state: state(1), secrets, step: step(1) } })
+    ).rejects.toThrow(BoardMovedError);
+    expect(await query("SELECT 1 FROM messages WHERE conversation_id = $1", [conversation])).toHaveLength(1);
+    // Nor in another user's conversation.
+    expect(
+      await insertMessage(bob.id, { conversationId: conversation, role: "user", content: "x", reservedBy: next, boardStep: { fromVersion: 1, state: state(2), secrets, step: step(2) } })
+    ).toBeNull();
+    expect((await loadBoard(alice.id, conversation)).board.version).toBe(1);
+    await releaseAnswer(alice.id, conversation, next);
   });
 });

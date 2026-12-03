@@ -51,6 +51,8 @@ export type PointingProps = {
   disabled?: boolean;
   /** Says new marks aloud (aria-live). Off if the caller says them itself. */
   announceMarks?: boolean;
+  /** When it changes, what is pointed at is let go without a word (the caller has sent it with a question). */
+  resetKey?: number;
 };
 
 type Choice =
@@ -139,7 +141,7 @@ function reveal(el: Element | null, below: number) {
   el.style.scrollMarginBlock = "";
 }
 
-export function Pointing({ view, version, stepId, onPoint, children, disabled = false, announceMarks = true }: PointingProps) {
+export function Pointing({ view, version, stepId, onPoint, children, disabled = false, announceMarks = true, resetKey = 0 }: PointingProps) {
   const tree = useMemo(() => pointTree(view), [view]);
   const root = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -157,6 +159,16 @@ export function Pointing({ view, version, stepId, onPoint, children, disabled = 
   const [lasso, setLasso] = useState<Rect | null>(null);
   const [said, setSaid] = useState({ n: 0, text: "" });
   const say = useCallback((text: string) => setSaid((s) => ({ n: s.n + 1, text })), []);
+
+  // Sent with a question: the caller lets it go.
+  const [reset, setReset] = useState(resetKey);
+  if (reset !== resetKey) {
+    setReset(resetKey);
+    setChosen(null);
+    setTicked([]);
+    setHere(null);
+    setPlaced(null);
+  }
 
   // What the board has taken away or rewritten is not what was pointed at: it is dropped for good (the same path may
   // come to hold something else), and the caller is told.

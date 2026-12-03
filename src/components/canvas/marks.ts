@@ -166,7 +166,8 @@ export function drawMarks(marks: readonly MarkView[], highlights: readonly Highl
       if (!ringed) front.push({ kind: "outline", key: `c-${note.id}`, rect: grow(term, 6, 3) });
       continue;
     }
-    const d = connectorPath(box, note.rect);
+    // Never across another note's words: the notes about one line stack, and the stroke goes round those between.
+    const d = connectorPath(box, note.rect, m.notes.filter((n) => n.id !== note.id).map((n) => n.rect));
     if (d) front.push({ kind: "connector", key: `c-${note.id}`, d });
   }
 

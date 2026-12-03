@@ -13,7 +13,8 @@ const CHECK: Record<string, string> = { ok: " ✓ (holder, CAS)", feil: " — ho
 
 function lineText(field: string, l: LineState, n: number, secrets: BoardSecrets): string {
   const body = l.source ?? `tex: ${l.tex ?? ""}`;
-  const gap = l.gap ? ` (luke ${l.gap}, ${secrets.gaps[l.gap]?.answered ? "besvart" : "åpen"})` : "";
+  const tried = l.attempt ? `; elevens siste svar ${l.attempt.source} ${l.attempt.check === "feil" ? "holder ikke (CAS)" : "(CAS kunne ikke avgjøre)"}` : "";
+  const gap = l.gap ? ` (luke ${l.gap}, ${secrets.gaps[l.gap]?.answered ? "besvart" : "åpen"}${tried})` : "";
   const role = l.role === "regel" ? " (regel)" : l.role === "gitt" ? " (gitt)" : "";
   return `${lineId(field, n)}: ${body}${role}${l.check ? (CHECK[l.check] ?? "") : ""}${gap}${l.fordi ? ` [fordi: ${l.fordi}]` : ""}`;
 }

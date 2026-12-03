@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MarkView } from "@/lib/board/content";
-import { arrowHead, badgeAt, BADGE_RADIUS, connectorPath, ringBox, ringPath, routeArrow, union, type Rect } from "./geometry";
+import { arrowHead, badgeAt, BADGE_RADIUS, connectorPath, right, ringBox, ringPath, routeArrow, union, type Rect } from "./geometry";
 import { gapExpression, gapPreview } from "./gap-preview";
 import { columnRows, columnsOf, FIELD_GAP, ownerOf, placeNotes } from "./layout";
 import { drawMarks, targetPaths, type Measurement } from "./marks";
@@ -58,6 +58,32 @@ describe("the shapes", () => {
     // Far to the side with little between them: it would lie along the line.
     expect(connectorPath(rect(300, 100), rect(20, 126, 200))).toBeNull();
     expect(union([rect(0, 0, 0, 0)])).toBeNull();
+  });
+
+  it("never crosses another note on its way: beside the note between, or round it on the left", () => {
+    // Two notes stacked under one ringed line (E1: «holder ikke», then the tutor's note).
+    const line = rect(20, 100, 180, 40);
+    const first = rect(20, 150, 90, 26);
+    const second = rect(20, 186, 180, 26);
+    const crosses = (d: string, r: Rect) => {
+      const ps = numbers(d);
+      for (let i = 1; i < ps.length; i++) {
+        for (let k = 0; k <= 20; k++) {
+          const x = ps[i - 1][0] + ((ps[i][0] - ps[i - 1][0]) * k) / 20;
+          const y = ps[i - 1][1] + ((ps[i][1] - ps[i - 1][1]) * k) / 20;
+          if (x > r.x && x < right(r) && y > r.y && y < r.y + r.h) return true;
+        }
+      }
+      return false;
+    };
+    const beside = connectorPath(line, second, [first])!;
+    expect(beside).not.toBeNull();
+    expect(crosses(beside, first)).toBe(false);
+    // The note between is as wide as the one below: the stroke goes round it on the left.
+    const wide = rect(20, 150, 180, 26);
+    const round = connectorPath(line, second, [wide])!;
+    expect(round).not.toBeNull();
+    expect(crosses(round, wide)).toBe(false);
   });
 });
 

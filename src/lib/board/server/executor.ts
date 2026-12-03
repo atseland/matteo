@@ -12,9 +12,11 @@
  * - the guard: no text may give away an open gap's answer, buttons and notes show no CAS syntax, and no sentence may
  *   call the student's work right where code found a line that doesn't hold.
  */
+import { randomUUID } from "node:crypto";
 import { casToLatex } from "@/lib/math/cas-latex";
 import type { Cas } from "../cas";
 import { checkHole, checkStep, definitions, type StepCheck } from "../check";
+import { curveFunctions, drawable } from "../curves";
 import { boardViewSchema, objectPath, TARGET_PATH, type BoardView, type GraphObjectView, type MarkView } from "../content";
 import { CONSTANTS, GAP, MATH_FUNCTIONS, NOTATION_COMMANDS, freeNames, parseExpr, parseLine, toGiac, VARIABLE, walk, type CasNode } from "../expr";
 import { casSyntaxProblem, revealsAnswer, texProblem } from "../guard";
@@ -489,8 +491,10 @@ class StepRun {
       const check = await checkStep(prev, filled, this.cas, { defs: definitions(before, names), names, roles });
       if (check.status === "feil") return `med fasiten i luka holder ikke linja: ${check.detail}`;
     }
-    field.lines.push({ source: a.uttrykk, role: field.kind === "elevarbeid" ? "elev" : "steg", check: null, gap: a.id, dels: [] });
-    this.secrets.gaps[a.id] = { fasit, line: id, field: field.id };
+    // Each gap made is its own instance: an answer names it, so it can never fill a later gap with the same id.
+    const key = randomUUID();
+    field.lines.push({ source: a.uttrykk, role: field.kind === "elevarbeid" ? "elev" : "steg", check: null, gap: a.id, gapKey: key, dels: [] });
+    this.secrets.gaps[a.id] = { fasit, line: id, field: field.id, key };
     if (a.tekst) this.texts.push(a.tekst);
     this.enter(id, a.inn ?? "avdekk");
     this.effects.push({ op: "fokus", gap: a.id });
@@ -682,9 +686,10 @@ class StepRun {
   private scope(g: GraphField, upTo?: number): Scope {
     const params = new Map(g.parameters.map((p) => [p.id, p.value]));
     const defs = new Map<string, CasNode>();
+    // Each curve in the scope it was written in: the parameters and the curves before it (gg(x) = ff(x) + 1).
     for (const o of g.objects.slice(0, upTo)) {
       if (o.view.kind !== "kurve") continue;
-      const parsed = parseExpr(o.view.giac, { names: new Set(params.keys()) });
+      const parsed = parseExpr(o.view.giac, { names: new Set([...params.keys(), ...defs.keys()]) });
       if (parsed.ok) defs.set(o.view.id, parsed.node);
     }
     return { params, defs };
@@ -760,7 +765,12 @@ class StepRun {
         if (parsed.node.t === "rel") return "skriv bare uttrykket for funksjonen, uten f(x)=";
         const giac = toGiac(parsed.node);
         const label = casToLatex(`${a.id}(x)=${giac}`) ?? casToLatex(giac) ?? a.id;
-        return { kind: "kurve", id: a.id, giac, label, ...slotPart };
+        const view: GraphObjectView = { kind: "kurve", id: a.id, giac, label, ...slotPart };
+        // The browser samples the curve with the board's evaluator: what it can't draw is never shown.
+        const params = Object.fromEntries(g.parameters.map((p) => [p.id, p.value]));
+        const fns = curveFunctions([...g.objects.slice(0, index).map((o) => o.view), view], params);
+        if (!drawable(fns[a.id], g.x)) return "kurven kan ikke tegnes; skriv funksjonsuttrykket ut, uten diff, limit, int eller sum";
+        return view;
       }
       case "punkt": {
         const x = await num(a.x);

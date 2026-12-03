@@ -2,7 +2,10 @@ import type { UIMessage } from "ai";
 import type { MessageSource } from "@/lib/repo/conversations";
 import type { WaitStatus } from "@/lib/wait-steps";
 import type { BoardStep } from "@/lib/board/stream";
-import type { Board, Figure, Highlight, Pointer, Video } from "@/lib/ui-types";
+import type { StepSummary } from "@/lib/board/server/history";
+import type { Board, BoardPointingUi, Figure, GapAnswerUi, Highlight, Pointer, Sentence, Video } from "@/lib/ui-types";
+import type { Phrase } from "@/lib/board/pointing/describe";
+import type { Tavlepeking } from "@/lib/board/pointing/schema";
 
 /** Message type shared by the chat API stream and useChat on the client. */
 export type ChatUIMessage = UIMessage<
@@ -24,8 +27,8 @@ export type ChatUIMessage = UIMessage<
     board: Board;
     /** Something the tutor points at on the page. Transient: it lights up, and isn't kept. */
     pek: Highlight;
-    /** What the student pointed at when asking. */
-    pointer: Pointer;
+    /** What the student pointed at when asking (on the board v2: a Tavlepeking, resolved on the server). */
+    pointer: Pointer | Tavlepeking;
     /** The steps of the answer being made, while the student waits (src/lib/wait-steps.ts). Transient. */
     status: WaitStatus;
     /**
@@ -33,6 +36,14 @@ export type ChatUIMessage = UIMessage<
      * (src/lib/board/stream.ts). Stored in board_steps, not in the message.
      */
     tavle: BoardStep;
+    /** The student's answer in a gap on the board v2: sent as `{ gap, answer, key }`, stored and shown as GapAnswerUi. */
+    luke: GapAnswerUi | { gap: string; answer: string; key: string };
+    /** Where each sentence of an answer beside the board v2 starts, and the step it goes with (SentencesUi). */
+    setninger: Sentence[];
+    /** What the student pointed at on the board v2: «Peker på …» in their message (sent: only `phrase` and `paths`). */
+    peking: BoardPointingUi | { phrase: Phrase; paths: string[] };
+    /** What the student pointed at, as the server found it on the stored board: lit at once. Transient. */
+    tavlepek: string[];
   }
 >;
 
@@ -52,6 +63,10 @@ export type LoadedConversation<M> = {
   answering: boolean;
   /** There are older messages than these. */
   hasMore: boolean;
+  /** The board v2 is on (TAVLE_V2=1): the page lays out the canvas and plays its steps instead of the old board. */
+  board?: boolean;
+  /** With the board v2: what the board steps of these messages said (their sentences' colours, by step version). */
+  steps?: StepSummary[];
   messages: M[];
 };
 

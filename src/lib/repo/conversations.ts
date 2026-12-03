@@ -1,4 +1,4 @@
-import { attachAnswerSteps } from "@/lib/board/server/store";
+import { attachAnswerSteps, BoardMovedError, writeBoardStep, type MessageBoardStep } from "@/lib/board/server/store";
 import { query, queryOne, withTransaction } from "@/lib/db";
 import { envInt } from "@/lib/env";
 import type { Board, Figure, MessageUi } from "@/lib/ui-types";
@@ -268,6 +268,12 @@ export async function insertMessage(
      * id, are tied to this message in the same transaction. Needs `reservedBy`.
      */
     boardAnswer?: boolean;
+    /**
+     * A code step on the board v2 (an answer in a gap), written with this message in one transaction and tied to it,
+     * so the step stands whatever happens to the answer after it. Needs `reservedBy`. Throws BoardMovedError, and
+     * writes nothing, when the board moved on since the step was built.
+     */
+    boardStep?: MessageBoardStep;
   }
 ) {
   // Model and client text can hold NUL or half a character, which Postgres turns away; never let that lose an answer.
@@ -285,6 +291,7 @@ export async function insertMessage(
   const insert = `INSERT INTO messages (conversation_id, role, content, sources, image_id, model, cas_calls, ui)
      SELECT c.id, $3, $4, $5, $6, $7, $8, $9 FROM conversations c WHERE c.id = $1 AND c.user_id = $2
      RETURNING id`;
+  if (message.boardStep && !message.reservedBy) throw new Error("a board step needs the answer's reservation");
   if (!message.reservedBy) return (await queryOne<{ id: string }>(insert, params))?.id ?? null;
 
   // With a reservation: lock the conversation row and check the reservation in the same transaction as the insert.
@@ -300,6 +307,11 @@ export async function insertMessage(
     if (!held.rowCount) return null;
     const { rows } = await client.query<{ id: string }>(insert, params);
     const id = rows[0]?.id ?? null;
+    if (id && message.boardStep) {
+      const written = await writeBoardStep(client, userId, message.conversationId, { ...message.boardStep, answerId: message.reservedBy! }, id);
+      // Thrown, so the message is rolled back with it.
+      if (!written) throw new BoardMovedError();
+    }
     if (id && message.boardAnswer) await attachAnswerSteps(client, userId, message.conversationId, message.reservedBy!, id);
     return id;
   });

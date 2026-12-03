@@ -57,6 +57,12 @@ export type BoardExtensionDeps = {
   startedAt?: number;
   /** Correction rounds per answer (default 1). */
   maxCorrections?: number;
+  /**
+   * Called just before each sentence goes to the chat, with the version of the step it goes with (its own step, or
+   * the last step before it; null before the first): the route keeps where each sentence starts with the answer, so
+   * the chat shows it as the board shows that step.
+   */
+  mark?: (version: number | null) => void;
 };
 
 /** Lines and characters of the model's text one answer may have: past them, the board stops reading. */
@@ -94,7 +100,11 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
 
   const elapsed = () => (deps.startedAt === undefined ? undefined : Math.round(performance.now() - deps.startedAt));
 
-  const say = (text: string) => {
+  /** The version of the last step shown in this answer: what a sentence after it goes with. */
+  let lastVersion: number | null = null;
+
+  const say = (text: string, version: number | null) => {
+    deps.mark?.(version);
     io!.say(said ? `\n\n${text}` : text);
     said = true;
     stats.firstTextMs ??= elapsed();
@@ -126,7 +136,7 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     seen.add(key);
     // «Riktig!» before the board has the student's work: it waits until a step shows what code found.
     if (claimsCorrect(text) && !hasStudentWork(board)) held.push(text);
-    else say(text);
+    else say(text, lastVersion);
   }
 
   async function handleStep(value: unknown) {
@@ -156,9 +166,11 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     io!.state.secrets = outcome.secrets;
     accepted.push(step);
     seen.add(key);
-    if (!heldProblem) for (const t of held) say(t);
+    const version = outcome.part.version;
+    if (!heldProblem) for (const t of held) say(t, version);
     held = [];
-    say(step.si);
+    say(step.si, version);
+    lastVersion = version;
     io!.emit({ type: "step", step: part });
     stats.steps++;
     stats.firstStepMs ??= elapsed();
@@ -211,7 +223,7 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
       if (!refusal && !stopped && !info.abortedByExtension) reader?.end();
       await queue;
       // The message ended without the student's work on the board: what was held, is said.
-      if (!refusal && !stopped) for (const t of held) say(t);
+      if (!refusal && !stopped) for (const t of held) say(t, lastVersion);
       held = [];
       const r = refusal;
       const kept = lines.join("\n");

@@ -2,16 +2,22 @@
 
 import { useTutorName } from "@/lib/client/tutor-name";
 import Image from "next/image";
-import { useId, useRef, useState } from "react";
+import { useContext, useId, useMemo, useRef, useState } from "react";
+import { BoardTex } from "@/components/canvas/BoardTex";
+import { PhraseText } from "@/components/canvas/pointing";
+import { gapPreview } from "@/components/canvas/gap-preview";
+import { stepsOf, TavlaChatContext, type TavlaChat } from "@/components/tavla/chat";
+import { chunksOf, shownChunks } from "@/components/tavla/timeline";
 import type { ChatUIMessage } from "@/lib/chat-types";
 import type { MessageSource } from "@/lib/repo/conversations";
 import type { Figure, Video } from "@/lib/ui-types";
-import { MarkdownRenderer } from "./MarkdownRenderer";
+import { MarkdownRenderer, RoleColoursContext } from "./MarkdownRenderer";
 import { AnswerIdContext } from "./pointing";
 import { PointerChip } from "./PointerChip";
 import { shortSources, SourceReferences } from "./SourceReferences";
 
 export function MessageBubble({ message }: { message: ChatUIMessage }) {
+  const tavla = useContext(TavlaChatContext);
   const text = message.parts
     .map((p) => (p.type === "text" ? p.text : ""))
     .join("");
@@ -20,6 +26,8 @@ export function MessageBubble({ message }: { message: ChatUIMessage }) {
   const model = message.parts.find((p) => p.type === "data-model")?.data;
   const casCalls = message.parts.find((p) => p.type === "data-cas")?.data ?? 0;
   const pointer = message.parts.find((p) => p.type === "data-pointer")?.data;
+  const gap = message.parts.find((p) => p.type === "data-luke")?.data;
+  const boardPointing = message.parts.find((p) => p.type === "data-peking")?.data;
   const figures = new Map<string, Figure>();
   const videos = new Map<string, Video>();
   for (const p of message.parts) {
@@ -32,8 +40,15 @@ export function MessageBubble({ message }: { message: ChatUIMessage }) {
       <div className="flex justify-end animate-fade-in">
         <div className="max-w-[88%] rounded-[20px_20px_6px_20px] bg-[var(--user-bubble)] px-4 py-2.5 sm:max-w-[80%] sm:px-[18px] sm:py-3">
           {imageId && <UploadedImage src={`/api/images/${imageId}`} />}
-          {pointer && <PointerChip pointer={pointer} />}
-          {text && (
+          {pointer && pointer.target !== "tavle2" && <PointerChip pointer={pointer} />}
+          {boardPointing && (
+            <p className="lerret-farger m-0 mb-1 text-[0.9375rem] text-[var(--text-secondary)]">
+              Peker på <PhraseText phrase={boardPointing.phrase} />
+            </p>
+          )}
+          {gap ? (
+            <GapAnswer answer={gap} />
+          ) : text && (
             <p className="whitespace-pre-wrap text-[var(--text-primary)]">
               <span className="sr-only">Du: </span>
               {text}
@@ -44,6 +59,10 @@ export function MessageBubble({ message }: { message: ChatUIMessage }) {
     );
   }
 
+  if (tavla) {
+    // The board v2: the sentences come as the board shows their steps.
+    return <BoardAnswer message={message} text={text} tavla={tavla} figures={figures} videos={videos} sources={sources} model={model} />;
+  }
   if (!text) return null;
   return (
     // An answer just streamed in has the page's own id until the stored copy replaces it.
@@ -91,6 +110,68 @@ function Answer({
           {casCalls > 0 && <CasCheck model={model} />}
           <SourceReferences sources={sources} />
         </footer>
+      )}
+    </article>
+  );
+}
+
+/** The student's answer in a gap, as maths: the board shows where it went and what the CAS found. */
+function GapAnswer({ answer }: { answer: { answer: string; latex?: string } }) {
+  const latex = useMemo(() => ("latex" in answer && answer.latex ? answer.latex : gapPreview(answer.answer)), [answer]);
+  return (
+    <p className="text-[var(--text-primary)]">
+      <span className="sr-only">Du: </span>
+      Svar i luka: {latex ? <BoardTex latex={latex} display={false} from="code" /> : <span>(kan ikke vises)</span>}
+    </p>
+  );
+}
+
+/**
+ * The tutor's answer beside the board v2: short sentences that go with the board, each coming as its step is shown, the
+ * maths in each in the colours of its own step's roles. No CAS line (the board's ✓ says it), and the sources as one
+ * quiet line under the newest answer only. Nothing to point at here: the board is where the maths is.
+ */
+function BoardAnswer({
+  message,
+  text,
+  tavla,
+  figures,
+  videos,
+  sources,
+  model,
+}: {
+  message: ChatUIMessage;
+  text: string;
+  tavla: TavlaChat;
+  figures: Map<string, Figure>;
+  videos: Map<string, Video>;
+  sources: MessageSource[];
+  model?: string | null;
+}) {
+  const tutor = useTutorName();
+  const steps = stepsOf(message, tavla);
+  const sentences = message.parts.find((p) => p.type === "data-setninger")?.data ?? [];
+  const chunks = shownChunks(chunksOf(text, sentences), tavla.played);
+  const colours = (version: number | null) =>
+    new Map((steps.find((s) => s.version === version)?.colours ?? []).map((c) => [c.math.trim(), c.slot] as const));
+  const count = message.id === tavla.latestId ? shortSources(sources).length : 0;
+  if (!chunks.some((c) => c.text.trim())) return null;
+  return (
+    <article aria-label={`Svar fra ${tutor}`} className="flex min-w-0 max-w-full flex-col gap-3 animate-fade-in" data-model={model || undefined}>
+      <div className="rollefarger flex min-w-0 flex-col gap-3" aria-live="polite">
+        {chunks.map((chunk, i) => (
+          <RoleColoursContext.Provider key={i} value={colours(chunk.version)}>
+            <MarkdownRenderer content={chunk.text} figures={figures} videos={videos} />
+          </RoleColoursContext.Provider>
+        ))}
+      </div>
+      {count > 0 && (
+        <details className="text-[0.9375rem] text-[var(--text-secondary)]">
+          <summary className="min-h-11 cursor-pointer content-center">Kilder ({count})</summary>
+          <div className="pt-2">
+            <SourceReferences sources={sources} />
+          </div>
+        </details>
       )}
     </article>
   );

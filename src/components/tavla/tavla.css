@@ -1,0 +1,226 @@
+/*
+ * The conversation with the board v2 (TAVLE_V2=1): the layout, the board's controls, the graph field, and the role
+ * colours of the maths in the chat's sentences, the same as on the board (the values mirror boardCssVariables in
+ * src/lib/board/palette.ts; tavla-css.test.ts fails if they drift). Nothing here is red.
+ */
+
+/* ── Layout: board on top on a phone, board left and the conversation right on a laptop ─────── */
+.tavla2 {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.tavla2-tavle {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 58dvh;
+  border-bottom: 1px solid var(--border);
+}
+.tavla2-topp {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.25rem 0.75rem 0;
+}
+.tavla2-tittel {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.tavla2-brett {
+  min-height: 44px;
+  padding: 0 0.75rem;
+  border-radius: 999px;
+  font-size: 0.9375rem;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.tavla2-innhold {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.5rem 0.75rem 0.75rem;
+}
+.tavla2[data-folded] .tavla2-innhold { display: none; }
+.tavla2-samtale {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 12rem;
+}
+.tavla2-meldinger {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.tavla2-input { min-width: 0; }
+.tavla2[data-empty] .tavla2-tavle { display: none; }
+
+@media (min-width: 1024px) {
+  .tavla2 { flex-direction: row; }
+  .tavla2-tavle {
+    flex: 1 1 0;
+    max-height: none;
+    min-width: 0;
+    border-bottom: 0;
+    border-right: 1px solid var(--border);
+  }
+  .tavla2-topp { display: none; }
+  .tavla2-innhold {
+    flex: 1 1 0;
+    padding: 1.25rem 1.5rem 1.5rem;
+  }
+  .tavla2[data-folded] .tavla2-innhold { display: block; }
+  .tavla2-samtale { flex: 0 0 clamp(22rem, 30vw, 28rem); }
+  .tavla2[data-empty] .tavla2-samtale { flex: 1 1 0; }
+}
+
+/* ── The board's surface and its controls ─────────────────────────── */
+.tavla2-flate {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-width: 72rem;
+  margin: 0 auto;
+}
+.tavla2-scene { position: relative; min-width: 0; }
+.tavla2-delmaal {
+  margin: 0;
+  font-weight: 600;
+  font-size: 1rem;
+  color: var(--text-primary);
+}
+.tavla2-styring {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0;
+  background: var(--background, var(--surface));
+}
+.tavla2-valg { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.tavla2-knapp {
+  min-height: 44px;
+  padding: 0 1.125rem;
+  border: 1px solid var(--border-hover);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-primary);
+  font-size: 1rem;
+}
+.tavla2-knapp:hover:not(:disabled) { background: var(--surface-secondary); }
+.tavla2-knapp[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-light);
+  color: var(--accent-text);
+}
+.tavla2-knapp:disabled:not([aria-pressed="true"]) { opacity: 0.6; }
+.tavla2-neste {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+.tavla2-neste:hover:not(:disabled) { background: var(--accent-hover); }
+.tavla2-neste-hva { font-weight: 400; }
+.tavla2-melding {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+/* ── The graph field ─────────────────────────── */
+.tavla-graf svg { display: block; max-width: 100%; height: auto; overflow: visible; }
+.tavla-graf { color: var(--text-primary); }
+.tavla-rutenett line { stroke: var(--board-grid, var(--border)); stroke-width: 1; }
+.tavla-akser line { stroke: var(--text-tertiary, var(--text-secondary)); stroke-width: 1.25; }
+.tavla-akser text,
+.tavla-punkt text,
+.tavla-intervall text { fill: var(--text-secondary); font-size: 13px; }
+.tavla-punkt text { fill: var(--text-primary); font-size: 14px; font-weight: 600; }
+.tavla-kurve { fill: none; stroke: var(--curve-1); stroke-width: 2.5; stroke-linejoin: round; }
+.tavla-kurve[data-r] { stroke: currentColor; }
+.tavla-punkt circle { fill: currentColor; }
+.tavla-punkt:not([data-r]) circle { fill: var(--text-primary); }
+.tavla-hull { fill: var(--board-bg, var(--surface)); stroke: var(--text-primary); stroke-width: 2; }
+.tavla-linje,
+.tavla-segment line { stroke: var(--text-primary); stroke-width: 2; }
+.tavla-linje[data-r],
+.tavla-segment[data-r] line { stroke: currentColor; }
+.tavla-segment[data-dashed] line { stroke-dasharray: 6 4; }
+.tavla-komponent { fill: none; stroke: var(--text-secondary); stroke-width: 1.25; stroke-dasharray: 4 3; }
+.tavla-omrade { fill: var(--fokus); fill-opacity: 0.18; stroke: none; }
+.tavla-omrade[data-r] { fill: currentColor; }
+.tavla-intervall line { stroke: var(--fokus); stroke-width: 5; stroke-linecap: round; }
+.tavla-asymptote { stroke: var(--text-secondary); stroke-width: 1.5; stroke-dasharray: 6 5; }
+.tavla-graf-forklaring {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.tavla-parameter { font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+
+/* ── The role colours in the chat, as on the board ─────────────────────────── */
+.rollefarger {
+  --rolle-1: #2347c5;
+  --rolle-2: #94480a;
+  --rolle-3: #7a2fb8;
+  --rolle-4: #4d6116;
+  --fokus: #0b6e67;
+  --hjelp: #5c6862;
+  --tusj-band: #fdf0c4;
+}
+:root[data-theme="dark"] .rollefarger {
+  --rolle-1: #8fb0ff;
+  --rolle-2: #f2b25c;
+  --rolle-3: #d7b0fb;
+  --rolle-4: #c2e36a;
+  --fokus: #30b8a0;
+  --hjelp: #a3a8a2;
+  --tusj-band: #3b3622;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"], [data-theme="dark"], [data-theme="contrast"]) .rollefarger {
+    --rolle-1: #8fb0ff;
+    --rolle-2: #f2b25c;
+    --rolle-3: #d7b0fb;
+    --rolle-4: #c2e36a;
+    --fokus: #30b8a0;
+    --hjelp: #a3a8a2;
+    --tusj-band: #3b3622;
+  }
+}
+.rollefarger [data-r="1"],
+.rollefarger [data-r="1d"] { color: var(--rolle-1); }
+.rollefarger [data-r="2"],
+.rollefarger [data-r="2d"] { color: var(--rolle-2); }
+.rollefarger [data-r="3"],
+.rollefarger [data-r="3d"] { color: var(--rolle-3); }
+.rollefarger [data-r="4"],
+.rollefarger [data-r="4d"] { color: var(--rolle-4); }
+.rollefarger [data-r="fokus"],
+.rollefarger [data-r="luke"] { color: var(--fokus); }
+.rollefarger [data-r="hjelp"] { color: var(--hjelp); }
+/* The signs besides the colour (palette.ts ROLE_STYLES): a derivative is underlined, a third and fourth role overlined. */
+.rollefarger [data-r$="d"] { border-bottom: 1.5px solid currentColor; }
+.rollefarger :is([data-r="3"], [data-r="3d"]) { border-top: 1.5px dashed currentColor; }
+.rollefarger [data-r="3d"] { border-bottom-style: dashed; }
+.rollefarger :is([data-r="4"], [data-r="4d"]) { border-top: 2px dotted currentColor; }
+.rollefarger [data-r="4d"] { border-bottom: 2px dotted currentColor; }
+.rollefarger [data-r="hjelp"] { border-bottom: 1.5px dashed currentColor; }

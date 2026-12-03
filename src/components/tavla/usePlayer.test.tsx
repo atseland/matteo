@@ -1,0 +1,185 @@
+// @vitest-environment jsdom
+import { act, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { BoardStep } from "@/lib/board/stream";
+import { usePlayer } from "./usePlayer";
+
+const task = (id: string, text: string) => ({ op: "felt" as const, field: { kind: "oppgave" as const, id, column: "venstre" as const, text } });
+const step = (version: number, n: number, extra: Partial<BoardStep> = {}): BoardStep => ({
+  version,
+  n,
+  si: `Steg ${version}.`,
+  colours: [],
+  ops: [task(`o${version}`, `Oppgave ${version}`)],
+  ...extra,
+});
+const EMPTY = { version: 0, view: { fields: [], marks: [], legend: [] }, steps: [], stepId: null };
+
+let reduce = false;
+beforeEach(() => {
+  vi.useFakeTimers();
+  reduce = false;
+  window.matchMedia = ((query: string) => ({ matches: query.includes("reduce") ? reduce : false, addEventListener() {}, removeEventListener() {} })) as never;
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const settle = async (ms: number) => {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+};
+
+describe("the board's player", () => {
+  it("shows a step at once, then the next in calm pace, and stops before a new sub-goal until «Neste»", async () => {
+    const { result } = renderHook(() => usePlayer("c", true, EMPTY));
+    act(() => {
+      result.current.receive(step(1, 1, { overskrift: "Finn u′" }));
+      result.current.receive(step(2, 2));
+      result.current.receive(step(3, 3, { overskrift: "Sett sammen" }));
+    });
+    await settle(0);
+    // An answer's first step starts at once, even with a heading; its sentence waits for nothing.
+    expect(result.current.snap.played).toBe(1);
+    expect(result.current.snap.heading).toBe("Finn u′");
+    expect(result.current.snap.pending.map((s) => s.version)).toEqual([2, 3]);
+    await settle(1000);
+    expect(result.current.snap.played).toBe(1);
+    await settle(1000);
+    expect(result.current.snap.played).toBe(2);
+    await settle(5000);
+    // The new sub-goal waits.
+    expect(result.current.snap.paused).toBe(true);
+    expect(result.current.snap.played).toBe(2);
+    act(() => result.current.next());
+    await settle(0);
+    expect(result.current.snap.paused).toBe(false);
+    expect(result.current.snap.played).toBe(3);
+    expect(result.current.snap.heading).toBe("Sett sammen");
+    expect(result.current.snap.view.fields.map((f) => f.id)).toEqual(["o1", "o2", "o3"]);
+  });
+
+  it("shows the rest at once when the student answers", async () => {
+    const { result } = renderHook(() => usePlayer("c", true, EMPTY));
+    act(() => {
+      result.current.receive(step(1, 1));
+      result.current.receive(step(2, 2, { overskrift: "Neste delmål", valg: ["Ja", "Nei"] }));
+    });
+    await settle(3000);
+    expect(result.current.snap.paused).toBe(true);
+    act(() => result.current.hurry());
+    await settle(0);
+    expect(result.current.snap.played).toBe(2);
+    expect(result.current.snap.valg?.options).toEqual(["Ja", "Nei"]);
+    expect(result.current.snap.pending).toEqual([]);
+  });
+
+  it("keeps the glow for as long with reduced motion: colour, not motion", async () => {
+    reduce = true;
+    const { result } = renderHook(() => usePlayer("c", true, EMPTY));
+    act(() => result.current.receive(step(1, 1, { ops: [task("o", "Deriver"), { op: "uthev", target: "o", text: "Deriver" }] })));
+    await settle(10);
+    expect(result.current.snap.highlights).toEqual([{ id: expect.any(String), target: "o", word: "Deriver" }]);
+    await settle(2400);
+    expect(result.current.snap.highlights).toEqual([]);
+  });
+
+  it("ignores steps that don't validate, or that it has shown", async () => {
+    const { result } = renderHook(() => usePlayer("c", true, { ...EMPTY, version: 4 }));
+    act(() => {
+      result.current.receive({ version: 5, n: 1, si: "x", colours: [], ops: [{ op: "eval", code: "alert(1)" }] });
+      result.current.receive(step(3, 1));
+    });
+    await settle(10);
+    expect(result.current.snap.played).toBe(4);
+    expect(result.current.snap.pending).toEqual([]);
+  });
+
+  it("takes the stored board once what it plays is done, when it was fetched in the middle (another device)", async () => {
+    const { result } = renderHook(() => usePlayer("c", true, EMPTY));
+    act(() => result.current.receive(step(1, 1)));
+    await settle(10);
+    const stored = { version: 3, view: { fields: [task("x", "Fra mobilen").field], marks: [], legend: [] }, steps: [], stepId: null };
+    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify(stored))) as never;
+    await act(async () => {
+      await result.current.refresh();
+    });
+    // Not under the step being shown…
+    expect(result.current.snap.played).toBe(1);
+    await settle(3000);
+    // …but once it is done.
+    expect(result.current.snap.played).toBe(3);
+    expect(result.current.snap.view.fields.map((f) => f.id)).toEqual(["x"]);
+  });
+
+  it("fetches the board when a step comes that doesn't follow the one shown, instead of drawing on the wrong board", async () => {
+    const stored = { version: 6, view: { fields: [task("o6", "Seks").field], marks: [], legend: [] }, steps: [], stepId: null };
+    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify(stored))) as never;
+    const { result } = renderHook(() => usePlayer("c", true, { ...EMPTY, version: 2 }));
+    act(() => result.current.receive(step(6, 1)));
+    await settle(10);
+    expect(globalThis.fetch).toHaveBeenCalled();
+    expect(result.current.snap.played).toBe(6);
+    expect(result.current.snap.view.fields.map((f) => f.id)).toEqual(["o6"]);
+  });
+
+  it("never takes focus from the student's input for a new gap, and says it instead", async () => {
+    const composer = document.createElement("textarea");
+    document.body.append(composer);
+    composer.focus();
+    const { result } = renderHook(() => usePlayer("c", true, EMPTY));
+    act(() => result.current.receive(step(1, 1, { ops: [task("o", "Deriver"), { op: "fokus", gap: "l" }] })));
+    await settle(10);
+    expect(document.activeElement).toBe(composer);
+    expect(result.current.snap.announce).toMatch(/luke/i);
+    composer.remove();
+  });
+
+  it("says that the board waits for «Neste»", async () => {
+    const { result } = renderHook(() => usePlayer("c", true, EMPTY));
+    act(() => {
+      result.current.receive(step(1, 1));
+      result.current.receive(step(2, 2, { overskrift: "Sett sammen" }));
+    });
+    await settle(3000);
+    expect(result.current.snap.paused).toBe(true);
+    expect(result.current.snap.announce).toMatch(/Neste.*Sett sammen/);
+  });
+
+  it("keeps the newest board when two fetches come back out of order", async () => {
+    const board = (version: number) => ({ version, view: { fields: [task(`o${version}`, "x").field], marks: [], legend: [] }, steps: [], stepId: null });
+    const delays = [300, 10];
+    let call = 0;
+    globalThis.fetch = vi.fn(async () => {
+      const i = call++;
+      await new Promise((r) => setTimeout(r, delays[i]));
+      return new Response(JSON.stringify(board(i === 0 ? 2 : 3)));
+    }) as never;
+    const { result } = renderHook(() => usePlayer("c", true, EMPTY));
+    await act(async () => {
+      const first = result.current.refresh();
+      const second = result.current.refresh();
+      await vi.advanceTimersByTimeAsync(400);
+      await Promise.all([first, second]);
+    });
+    expect(result.current.snap.played).toBe(3);
+    expect(result.current.snap.view.fields.map((f) => f.id)).toEqual(["o3"]);
+  });
+
+  it("never takes focus from an input on the board either (the student typing in another gap)", async () => {
+    window.matchMedia = ((query: string) => ({ matches: query.includes("fine"), addEventListener() {}, removeEventListener() {} })) as never;
+    const stage = document.createElement("div");
+    stage.innerHTML = '<input id="typing"><div data-gap="l"><input id="new"></div>';
+    document.body.append(stage);
+    const typing = stage.querySelector<HTMLInputElement>("#typing")!;
+    typing.focus();
+    const { result } = renderHook(() => usePlayer("c", true, EMPTY));
+    (result.current.stage as { current: HTMLDivElement | null }).current = stage;
+    act(() => result.current.receive(step(1, 1, { ops: [task("o", "Deriver"), { op: "fokus", gap: "l" }] })));
+    await settle(10);
+    expect(document.activeElement).toBe(typing);
+    expect(result.current.snap.announce).toMatch(/luke/i);
+    stage.remove();
+  });
+});

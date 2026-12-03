@@ -10,7 +10,7 @@ import { addressLine, lineId } from "../terms";
 import { parseRoles, type Role } from "../roles";
 import { lineView, roleLegend, texLineView, type BoardView, type FieldView, type GraphObjectView, type LineView, type MarkView } from "../content";
 import type { Action, BoardCounts } from "../lang";
-import { evaluate, parseExpr, VARIABLE } from "../expr";
+import { curveFunctions } from "../curves";
 
 export type Column = "venstre" | "høyre";
 
@@ -23,8 +23,11 @@ export type LineState = {
   domain?: LineView["domain"];
   rel?: LineView["rel"];
   fordi?: string;
-  /** The gap's id, when the line has one. */
+  /** The gap's id, when the line has one, and the gap's instance (made with it, never reused). */
   gap?: string;
+  gapKey?: string;
+  /** The student's last answer in the gap that wasn't right (Giac), and what the CAS found: shown beside the gap. */
+  attempt?: { source: string; check: "feil" | "uavklart" };
   /** Terms marks quoted in this line: stretches of a product or sum they name stay runs (terms of their own). */
   dels: string[];
 };
@@ -65,7 +68,7 @@ export type BoardState = {
 };
 
 export type BoardSecrets = {
-  gaps: Record<string, { fasit: string | null; line: string; field: string; answered?: boolean }>;
+  gaps: Record<string, { fasit: string | null; line: string; field: string; answered?: boolean; key?: string }>;
 };
 
 export const emptyBoard = (): BoardState => ({ version: 0, roles: [], fields: [], marks: [], counter: 0 });
@@ -93,6 +96,8 @@ export function lineViews(field: Extract<FieldState, { kind: "utregning" | "elev
       ...(l.rel ? { rel: l.rel } : {}),
       ...(l.fordi ? { fordi: l.fordi } : {}),
       ...(l.gap ? { gap: l.gap } : {}),
+      ...(l.gap && l.gapKey ? { gapKey: l.gapKey } : {}),
+      ...(l.gap && l.attempt ? { attempt: { latex: casToLatex(l.attempt.source) ?? "\\text{…}", check: l.attempt.check } } : {}),
     };
     if (l.source === null) return texLineView(id, l.tex ?? "", extra);
     const addressed = addressLine(id, l.source, { roles, dels: l.dels, gap: Boolean(l.gap) });
@@ -153,18 +158,12 @@ export function boardCounts(state: BoardState): BoardCounts {
   };
 }
 
-/** The graph's functions, closed, for sampling: f(x) with the graph's parameters. */
+/** The graph's functions, closed, for sampling: f(x) with the graph's parameters, read as the board draws them. */
 export function graphFunctions(graph: Extract<FieldState, { kind: "graf" }>): Record<string, (v: number) => number> {
-  const scope = Object.fromEntries(graph.parameters.map((p) => [p.id, p.value]));
-  const fns: Record<string, (v: number) => number> = {};
-  for (const o of graph.objects) {
-    if (o.view.kind !== "kurve") continue;
-    const parsed = parseExpr(o.view.giac, { names: new Set(Object.keys(scope)) });
-    if (!parsed.ok) continue;
-    const node = parsed.node;
-    fns[o.view.id] = (v) => evaluate(node, { ...scope, [VARIABLE]: v }, fns);
-  }
-  return fns;
+  return curveFunctions(
+    graph.objects.map((o) => o.view),
+    Object.fromEntries(graph.parameters.map((p) => [p.id, p.value]))
+  );
 }
 
 /** A y window that shows the curves and points: the middle 90 % of the sampled values, with a margin. */

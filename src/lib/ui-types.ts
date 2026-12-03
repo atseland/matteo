@@ -1,3 +1,4 @@
+import type { Phrase } from "@/lib/board/pointing/describe";
 /**
  * What the tutor's tools show on the page, and what the student points at. The code owns the page: the model picks
  * from a closed list of actions (src/lib/ai/tools/page.ts), the server checks and fills them in, and these shapes are
@@ -97,10 +98,30 @@ export type Pointer =
   | { kind: "pointer"; target: "board-graph"; board: string; label: string; x: number; y: number; point?: number; open?: boolean; curve?: string };
 
 /**
+ * The student's answer in a gap on the board v2 (TAVLE_V2=1), as code checked it before the tutor answered: the
+ * answer in Giac (what the tutor reads) and as LaTeX (what the student sees in the message), and the CAS's verdict.
+ */
+export type GapAnswerUi = { kind: "luke"; gap: string; answer: string; latex: string; verdict: "ok" | "feil" | "uavklart" };
+
+/**
+ * Where each sentence of an answer beside the board v2 starts in the answer's text (`at`, in UTF-16 units), and the
+ * version of the board step it goes with (null: before the first step): the chat shows each as the board shows its
+ * step, and colours its maths by that step's roles.
+ */
+export type SentencesUi = { kind: "setninger"; segments: Sentence[] };
+export type Sentence = { at: number; version: number | null };
+
+/**
  * Persisted with a message (messages.ui). Figures, videos and boards sit in the text as [[figur:id]], [[video:id]]
  * and [[tavle:id]].
  */
-export type MessageUi = Figure | Video | Board | Pointer;
+export type MessageUi = Figure | Video | Board | Pointer | GapAnswerUi | SentencesUi | BoardPointingUi;
+
+/**
+ * What the student pointed at on the board v2, as the server resolved it against the stored board: «Peker på …» for
+ * the student's message (`phrase`), the targets' paths (lit on the board), and what the tutor reads (`block`).
+ */
+export type BoardPointingUi = { kind: "peking"; phrase: Phrase; paths: string[]; block: string };
 
 /** A highlight the tutor asks for: a formula already in the conversation, or a graph (and a point on it). Not stored. */
 export type Highlight = { target: "formula"; latex: string } | { target: "figure"; figure: string; point?: string };

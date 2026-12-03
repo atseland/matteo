@@ -13,7 +13,10 @@ import { openBoardSession } from "@/lib/board/server/extension";
 import { boardV2Enabled, onlyActiveTools, tutorTools } from "@/lib/board/server/flag";
 import { budgetedCas, casBudget, type CasBudget } from "@/lib/board/server/budget";
 import { giacCas } from "@/lib/board/server/giac";
-import { loadBoard, postgresBoardStore } from "@/lib/board/server/store";
+import { BoardMovedError, loadBoard, postgresBoardStore, type MessageBoardStep } from "@/lib/board/server/store";
+import { answerGap, MAX_GAP_ANSWER } from "@/lib/board/server/answer";
+import type { BoardStep } from "@/lib/board/stream";
+import { casToLatex } from "@/lib/math/cas-latex";
 import { CAS_TOOL_NAME, MAX_CAS_CALLS } from "@/lib/ai/cas-tool";
 import { describeError, describeModelFailure } from "@/lib/chat-log";
 import {
@@ -51,7 +54,8 @@ import {
 } from "@/lib/repo/conversations";
 import { getImage, type StoredImage } from "@/lib/repo/images";
 import { getTutorName } from "@/lib/repo/settings";
-import { marker, type Figure, type MessageUi, type Pointer } from "@/lib/ui-types";
+import { marker, type BoardPointingUi, type Figure, type GapAnswerUi, type MessageUi, type Pointer, type Sentence } from "@/lib/ui-types";
+import { resolveBoardPointing } from "@/lib/board/server/pointing";
 import { sanitizeText, storable, validateMessageLength } from "@/lib/validation";
 import { createWaitTracker } from "@/lib/wait-steps";
 
@@ -162,6 +166,14 @@ const pointerSchema = z.union([
   }),
 ]);
 
+/** The student's answer in a gap on the board v2: only which gap and what was typed; code checks it with the CAS. */
+const gapAnswerSchema = z.object({
+  gap: z.string().min(1).max(64),
+  answer: z.string().min(1).max(MAX_GAP_ANSWER),
+  /** The gap's instance, from the gap the student answered in: never a later gap with the same id. */
+  key: z.string().min(1).max(64),
+});
+
 /**
  * The pointer as it is stored and read by the tutor. A pointer at the board or at a graph is resolved from what is
  * stored in the student's own conversation; null when it names nothing there.
@@ -232,6 +244,12 @@ export async function POST(request: Request) {
   let userText: string;
   let imageId: string | undefined;
   let pointer: Pointer | undefined;
+  // An answer in a gap (board v2): checked and written on the board by code once the answer is reserved.
+  let gapSent: z.infer<typeof gapAnswerSchema> | undefined;
+  let gapStep: BoardStep | undefined;
+  let gapWrite: MessageBoardStep | undefined;
+  let gapUi: GapAnswerUi | undefined;
+  let boardPointing: BoardPointingUi | undefined;
   const [last] = "retry" in parsed.data ? await recentMessages(user.id, conversationId, 1) : [];
   if ("retry" in parsed.data) {
     if (last?.role !== "user") return jsonError(409, "Meldingen er allerede besvart.");
@@ -249,11 +267,27 @@ export async function POST(request: Request) {
     if (imagePart && !imageId) return jsonError(400, "Ugyldig bilde.");
     userText = sanitizeText(rawText).trim();
     const pointerPart = message.parts.find((p) => p.type === "data-pointer");
-    const sentPointer = pointerPart ? pointerSchema.safeParse(pointerPart.data).data : undefined;
-    if (pointerPart && !sentPointer) return jsonError(400, "Ugyldig peking.");
+    // On the board v2: free pointing, resolved against the board as the named step left it (only the user's own).
+    const onBoard = boardV2Enabled() && (pointerPart?.data as { target?: unknown } | undefined)?.target === "tavle2";
+    const sentPointer = pointerPart && !onBoard ? pointerSchema.safeParse(pointerPart.data).data : undefined;
+    if (pointerPart && !onBoard && !sentPointer) return jsonError(400, "Ugyldig peking.");
+    if (onBoard) {
+      const resolved = await resolveBoardPointing(user.id, conversationId, pointerPart!.data);
+      if (!resolved) return jsonError(400, "Fant ikke det du pekte på. Pek på nytt.");
+      boardPointing = { kind: "peking", phrase: resolved.phrase, paths: resolved.paths, block: resolved.block };
+    }
     if (sentPointer) {
       pointer = (await resolvePointer(user.id, conversationId, sentPointer)) ?? undefined;
       if (!pointer) return jsonError(400, "Fant ikke det du pekte på. Pek på nytt.");
+    }
+    // Without the board v2 a gap's part is ignored, like any part the route doesn't know.
+    const gapPart = boardV2Enabled() ? message.parts.find((p) => p.type === "data-luke") : undefined;
+    if (gapPart) {
+      const sent = gapAnswerSchema.safeParse(gapPart.data).data;
+      if (!sent || imagePart || pointerPart) return jsonError(400, "Ugyldig svar i luka.");
+      gapSent = sent;
+      // What the tutor reads is set once code has checked it; until then the message isn't empty.
+      userText = "Svaret mitt i luka.";
     }
   }
 
@@ -335,6 +369,23 @@ export async function POST(request: Request) {
       }
     }
 
+    if (gapSent) {
+      // A code step before the model (under 0.1 s plus the CAS): a right answer goes into its line with the ✓ and
+      // closes the gap; another stands beside the gap, which stays open. Checked while this answer holds the
+      // reservation, and before any of the demo's answers is spent, so a gap that isn't open costs nothing; the step
+      // is written with the student's message, on top of exactly this version, in one transaction (insertMessage).
+      const stored = await loadBoard(user.id, conversationId);
+      const result = await answerGap(stored.board, stored.secrets, gapSent.gap, gapSent.answer, gapSent.key, giacCas({ timeoutMs: 8000 }));
+      if (!result.ok) {
+        await release();
+        return jsonError(result.reason === "intern" ? 500 : result.reason === "endret" ? 409 : 400, result.message);
+      }
+      gapWrite = { fromVersion: stored.board.version, state: result.state, secrets: result.secrets, step: result.step };
+      gapStep = result.step;
+      gapUi = { kind: "luke", gap: gapSent.gap, answer: result.answer, latex: casToLatex(result.answer) ?? "", verdict: result.verdict };
+      userText = `Svaret mitt i luka: ${result.answer}`;
+    }
+
     if (demo) {
       const allowance = await takeDemoAnswer(user.id, guest ? { guestDailyLimit: guestAnswerLimit() } : undefined);
       if (!allowance.allowed) {
@@ -354,9 +405,17 @@ export async function POST(request: Request) {
         role: "user",
         content: userText || IMAGE_ONLY_PROMPT,
         imageId: image?.id ?? null,
-        ui: pointer ? [pointer] : [],
+        ui: [...(pointer ? [pointer] : []), ...(gapUi ? [gapUi] : []), ...(boardPointing ? [boardPointing] : [])],
         reservedBy: requestId,
+        ...(gapWrite ? { boardStep: gapWrite } : {}),
+      }).catch((error: unknown) => {
+        if (error instanceof BoardMovedError) return "moved" as const;
+        throw error;
       });
+      if (saved === "moved") {
+        await release();
+        return jsonError(409, "Tavla er endret siden du svarte. Se på tavla og svar på nytt.");
+      }
       if (!saved) {
         await release();
         return jsonError(404, "Fant ikke samtalen.");
@@ -423,6 +482,8 @@ export async function POST(request: Request) {
       let board: ReturnType<typeof openBoardSession> | null = null;
       // With the board, one hard CAS budget for the answer: the board's checks and the CAS tool take from it.
       let budget: CasBudget | null = null;
+      // Where each of the board's sentences starts in the answer, and the step it goes with: kept with the message.
+      const sentences: Sentence[] = [];
 
       const emit = (raw: string) => {
         // NUL can't be stored; a half character split across deltas is mended when the answer is saved.
@@ -438,6 +499,10 @@ export async function POST(request: Request) {
 
       try {
         send({ type: "data-model", data: modelLabel });
+        // The code step for an answer in a gap comes first, before anything the model writes.
+        if (gapStep) send({ type: "data-tavle", id: `tavle-${gapStep.version}`, data: gapStep });
+        // What the student pointed at lights up at once, as the server found it.
+        if (boardPointing) send({ type: "data-tavlepek", data: boardPointing.paths, transient: true });
         progress.start({ text: Boolean(userText), photo: Boolean(image) });
         const [retrieved, tutorName] = await Promise.all([
           userText ? retrieveSafely(userText, turnControl.signal, deadline) : NOTHING_FOUND,
@@ -492,6 +557,10 @@ export async function POST(request: Request) {
               store: postgresBoardStore(user.id, conversationId),
               answerId: requestId,
               startedAt: reservedAt,
+              mark: (version) => {
+                sentences.push({ at: answer.length, version });
+                send({ type: "data-setninger", id: "setninger", data: [...sentences] });
+              },
             },
           });
         }
@@ -569,6 +638,7 @@ export async function POST(request: Request) {
           await board?.extension.settled().catch(() => undefined);
           if (started) {
             send({ type: "text-end", id: textId });
+            if (sentences.length) ui.push({ kind: "setninger", segments: sentences });
             const saved = await insertMessage(user.id, {
               conversationId,
               role: "assistant",
