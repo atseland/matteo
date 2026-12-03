@@ -10,7 +10,7 @@ import { runTutorTool, TUTOR_TOOLS, type TurnContext } from "@/lib/ai/tools";
 import { startTurn } from "@/lib/ai/turns";
 import { runTutorTurn } from "@/lib/ai/tutor-turn";
 import { describeError, describeModelFailure } from "@/lib/chat-log";
-import { AI_NOT_CONNECTED, MAX_MESSAGE_LENGTH, type ChatUIMessage } from "@/lib/chat-types";
+import { AI_NOT_CONNECTED, ALREADY_SENT, MAX_MESSAGE_LENGTH, type ChatUIMessage } from "@/lib/chat-types";
 import { envInt } from "@/lib/env";
 import { guestAnswerLimit } from "@/lib/guest/config";
 import { jsonError, rateLimited, readJsonWithLimit, requireUser } from "@/lib/http";
@@ -22,6 +22,7 @@ import {
   answerTimeoutMs,
   getConversation,
   getImageMeta,
+  hasImageMessage,
   insertMessage,
   recentMessages,
   releaseAnswer,
@@ -69,6 +70,12 @@ async function retrieveSafely(text: string, signal: AbortSignal, deadline: numbe
     return NOTHING_FOUND;
   }
 }
+
+/**
+ * A photo is sent once: its id is the message's key. A phone that lost the connection and sends again must not post it
+ * twice or pay for a second answer.
+ */
+const alreadySent = () => jsonError(409, "Bildet er allerede sendt til samtalen.", { code: ALREADY_SENT });
 
 /** The answer could not be reserved: tell the student why, and when to try again where that helps. */
 async function turnedAway(reason: Exclude<ReserveResult, { ok: true }>["reason"], userId: string) {
@@ -164,6 +171,15 @@ export async function POST(request: Request) {
   const conversation = await getConversation(user.id, conversationId);
   if (!conversation) return jsonError(404, "Fant ikke samtalen.");
 
+  // Before "busy", so a repeat that comes while the first one is being answered is told it arrived. Checked again
+  // once the answer is reserved, which is what decides.
+  const sentImage =
+    "message" in parsed.data
+      ? z.uuid().safeParse(parsed.data.message.parts.find((p) => p.type === "data-image")?.data).data
+      : undefined;
+  const isRepeat = async () => Boolean(sentImage) && (await hasImageMessage(user.id, conversationId, sentImage!));
+  if (await isRepeat()) return alreadySent();
+
   // One answer at a time per conversation, also when the student writes from the phone while the laptop waits. This
   // is only the quick answer; the reservation below is what decides.
   if (conversation.answering) return turnedAway("busy", user.id);
@@ -255,6 +271,11 @@ export async function POST(request: Request) {
         await release();
         return jsonError(409, "Meldingen er allerede besvart.");
       }
+    }
+
+    if (await isRepeat()) {
+      await release();
+      return alreadySent();
     }
 
     if (imageMeta) {

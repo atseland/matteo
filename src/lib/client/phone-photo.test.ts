@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChatUIMessage } from "@/lib/chat-types";
-import { hasNewPhoto, photoIds, sendPhoto } from "./phone-photo";
+import { hasNewPhoto, photoIds, saveDraft, sendPhoto, takeDraft, uploadImage } from "./phone-photo";
 
 const photo = (id: string, image: string, role: "user" | "assistant" = "user"): ChatUIMessage => ({
   id,
@@ -52,6 +52,13 @@ describe("sendPhoto", () => {
     expect(await sendPhoto("conv", "img", "")).toEqual({ sent: false, status: 409, error: "Vent litt." });
   });
 
+  it("counts a photo the server already has as sent", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "Allerede sendt.", code: "already_sent" }, { status: 409 })));
+    const outcome = await sendPhoto("conv", "img", "");
+    expect(outcome.sent).toBe(true);
+    expect(outcome.sent && (await outcome.answer)).toBeNull();
+  });
+
   it("counts a message that was saved before the connection broke as sent", async () => {
     vi.stubGlobal(
       "fetch",
@@ -62,5 +69,33 @@ describe("sendPhoto", () => {
     );
     expect((await sendPhoto("conv", "img", "")).sent).toBe(true);
     expect((await sendPhoto("conv", "other", "")).sent).toBe(false);
+  });
+});
+
+describe("a session that ran out", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("is told apart from other failed uploads", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "Ikke logget inn." }, { status: 401 })));
+    expect(await uploadImage(new File(["x"], "a.jpg", { type: "image/jpeg" }))).toMatchObject({ status: 401 });
+  });
+
+  it("keeps the question for one return to the same conversation", () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => store.set(key, value),
+      removeItem: (key: string) => store.delete(key),
+    });
+    saveDraft("conv", "Riktig?");
+    expect(takeDraft("other")).toBeNull();
+    expect(takeDraft("conv")).toBe("Riktig?");
+    expect(takeDraft("conv")).toBeNull();
+  });
+
+  it("does without storage when the browser blocks it", () => {
+    vi.stubGlobal("sessionStorage", undefined);
+    expect(() => saveDraft("conv", "Riktig?")).not.toThrow();
+    expect(takeDraft("conv")).toBeNull();
   });
 });

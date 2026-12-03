@@ -5,7 +5,7 @@
 // The answer's stream is validated with Zod, which must not probe for eval under the page's CSP.
 import "./zod-config";
 import { DefaultChatTransport, generateId } from "ai";
-import type { ChatUIMessage, LoadedConversation } from "@/lib/chat-types";
+import { ALREADY_SENT, type ChatUIMessage, type LoadedConversation } from "@/lib/chat-types";
 import type { StoredMessage } from "@/lib/repo/conversations";
 import { parseChatError } from "./conversations";
 
@@ -22,13 +22,13 @@ export function hasNewPhoto(known: ReadonlySet<string>, messages: ChatUIMessage[
 }
 
 /** Upload a photo; the id goes into the message. */
-export async function uploadImage(file: File): Promise<{ id: string } | { error: string }> {
+export async function uploadImage(file: File): Promise<{ id: string } | { error: string; status?: number }> {
   const form = new FormData();
   form.append("file", file);
   const res = await fetch("/api/images", { method: "POST", body: form }).catch(() => null);
   const body = await res?.json().catch(() => null);
   if (res?.ok && typeof body?.id === "string") return { id: body.id };
-  return { error: body?.error ?? "Opplastingen feilet. Sjekk nettet og prøv igjen." };
+  return { error: body?.error ?? "Opplastingen feilet. Sjekk nettet og prøv igjen.", status: res?.status };
 }
 
 export type SendOutcome =
@@ -79,9 +79,36 @@ export async function sendPhoto(conversationId: string, imageId: string, text: s
   } catch (error) {
     const status = (error as { statusCode?: unknown }).statusCode;
     // The server turned it down, and said why.
-    if (typeof status === "number") return { sent: false, status, error: parseChatError(error as Error).message };
+    if (typeof status === "number") {
+      const { message, code } = parseChatError(error as Error);
+      // An earlier try arrived after all.
+      if (code === ALREADY_SENT) return { sent: true, answer: Promise.resolve(null) };
+      return { sent: false, status, error: message };
+    }
     // The connection broke. The message may have arrived all the same, and sending again would post it twice.
     if (await isSaved(conversationId, imageId)) return { sent: true, answer: Promise.resolve(null) };
     return { sent: false, error: "Fikk ikke sendt bildet. Sjekk nettet og prøv igjen." };
+  }
+}
+
+const draftKey = (conversationId: string) => `matteo:photo-draft:${conversationId}`;
+
+/** Keep the question while the student logs in again. The photo can't be kept, and is chosen again. */
+export function saveDraft(conversationId: string, question: string) {
+  try {
+    sessionStorage.setItem(draftKey(conversationId), question);
+  } catch {
+    // Storage is blocked or full: the question is typed again.
+  }
+}
+
+/** The question kept by `saveDraft`, once: null when there is none. */
+export function takeDraft(conversationId: string): string | null {
+  try {
+    const question = sessionStorage.getItem(draftKey(conversationId));
+    sessionStorage.removeItem(draftKey(conversationId));
+    return question;
+  } catch {
+    return null;
   }
 }

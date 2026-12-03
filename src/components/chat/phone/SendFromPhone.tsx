@@ -6,6 +6,7 @@ import { useGuestDays } from "@/components/guest/GuestContext";
 import { authClient } from "@/lib/auth-client";
 import type { ChatUIMessage } from "@/lib/chat-types";
 import { hasNewPhoto, photoIds } from "@/lib/client/phone-photo";
+import { returnFocus } from "@/lib/client/focus";
 import { cameraUrl } from "@/lib/phone-link";
 import { PhoneIcon } from "./icons";
 import { QrCode } from "./QrCode";
@@ -15,10 +16,12 @@ const pill =
 const primary =
   "inline-flex min-h-11 items-center justify-center rounded-full bg-[var(--accent)] px-5 font-semibold text-[var(--on-accent)] hover:bg-[var(--accent-hover)]";
 
+const HEADER_BUTTON_ID = "send-from-phone";
+
 /** In the chat's header on a laptop. */
 export function SendFromPhoneButton({ onClick }: { onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} aria-haspopup="dialog" className={pill}>
+    <button id={HEADER_BUTTON_ID} type="button" onClick={onClick} aria-haspopup="dialog" className={pill}>
       <PhoneIcon size={18} />
       Send bilde fra mobilen
     </button>
@@ -52,7 +55,7 @@ export function SendFromPhoneDialog({ conversationId, title, messages, onClose }
     dialog.showModal();
     return () => {
       dialog.close();
-      trigger?.focus();
+      returnFocus(trigger, () => document.getElementById(HEADER_BUTTON_ID));
     };
   }, []);
 

@@ -1,3 +1,4 @@
+import { envInt } from "@/lib/env";
 import { isUuid, jsonError, rateLimited, requireUser } from "@/lib/http";
 import { MailNotConfiguredError, sendMail } from "@/lib/mail";
 import { cameraUrl } from "@/lib/phone-link";
@@ -7,6 +8,10 @@ import { getOwnAddress } from "@/lib/repo/users";
 
 /** Mails with a conversation link per student per hour. */
 const PHONE_LINK_LIMIT = 5;
+
+/** Mails with a conversation link per day for everyone, so account mail (confirmation, password reset) keeps room. */
+const dailyLimit = () => envInt("PHONE_LINK_DAILY_LIMIT", 100);
+const DAY_MS = 24 * 3_600_000;
 
 const NOT_SENT = "Vi fikk ikke sendt e-posten. Prøv igjen om litt, eller bruk QR-koden.";
 
@@ -40,6 +45,12 @@ export async function POST(request: Request, ctx: RouteContext<"/api/conversatio
       limit.retryAfterSeconds,
       `Du har fått flere lenker den siste timen. Prøv igjen om ${Math.ceil(limit.retryAfterSeconds / 60)} min.`
     );
+  }
+
+  // Counted after the student's own limit, so one student's refused requests don't use up everyone's mail.
+  const everyone = await checkRateLimit("phone-link:all", dailyLimit(), DAY_MS);
+  if (!everyone.allowed) {
+    return rateLimited(everyone.retryAfterSeconds, "Vi kan ikke sende flere lenker i dag. Bruk QR-koden i stedet.");
   }
 
   try {

@@ -47,13 +47,16 @@ export function isAuthPage(pathname: string): boolean {
   return AUTH_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
 
+/** A "path" that a browser could read as another host, or that holds backslashes or control characters. */
+const isOtherHost = (path: string) => path.startsWith("//") || /[\\\u0000-\u001F\u007F]/.test(path);
+
 /**
  * Where to go after logging in, from a `next` parameter: only a relative path on this site (never "//evil.example"
  * or "/\evil.example", which browsers treat as other hosts), and never back to an auth page. Null otherwise.
  */
 export function safeNextPath(value: unknown): string | null {
   if (typeof value !== "string" || !value.startsWith("/") || value.length > 2000) return null;
-  if (value.startsWith("//") || /[\\\u0000-\u001F\u007F]/.test(value)) return null;
+  if (isOtherHost(value)) return null;
   const base = "http://matteo.invalid";
   let url: URL;
   try {
@@ -62,5 +65,7 @@ export function safeNextPath(value: unknown): string | null {
     return null;
   }
   if (url.origin !== base || isAuthPage(url.pathname)) return null;
-  return `${url.pathname}${url.search}${url.hash}`;
+  const path = `${url.pathname}${url.search}${url.hash}`;
+  // Checked again on the result: resolving dot segments can turn "/..//evil.example" into "//evil.example".
+  return isOtherHost(path) ? null : path;
 }

@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Wordmark } from "@/components/brand/Logo";
 import { authClient } from "@/lib/auth-client";
 import { MAX_MESSAGE_LENGTH } from "@/lib/chat-types";
-import { sendPhoto, uploadImage } from "@/lib/client/phone-photo";
+import { saveDraft, sendPhoto, takeDraft, uploadImage } from "@/lib/client/phone-photo";
 import { useTutorName } from "@/lib/client/tutor-name";
 import { ALLOWED_IMAGE_TYPES, validateImageFile } from "@/lib/images";
 import { isConversationId, loginForCameraPath } from "@/lib/phone-link";
@@ -42,6 +42,8 @@ export function PhoneCamera({ conversationId }: { conversationId: string }) {
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Said after logging in again in the middle of a send.
+  const [notice, setNotice] = useState<string | null>(null);
   // Counts the photos, so a late word about an earlier answer isn't shown with a new one.
   const turn = useRef(0);
 
@@ -63,6 +65,14 @@ export function PhoneCamera({ conversationId }: { conversationId: string }) {
         return setFound({ state: "failed", message: res?.status === 403 && body?.error ? body.error : "Får ikke kontakt. Sjekk nettet og prøv igjen." });
       }
       setFound({ state: "ready", title: body.title });
+      const draft = takeDraft(conversationId);
+      if (draft === null) return;
+      setQuestion(draft);
+      setNotice(
+        draft
+          ? "Du ble logget ut før bildet ble sendt. Spørsmålet ditt er tatt vare på, men du må velge bildet på nytt."
+          : "Du ble logget ut før bildet ble sendt. Velg bildet på nytt."
+      );
     })();
     return () => {
       cancelled = true;
@@ -89,6 +99,7 @@ export function PhoneCamera({ conversationId }: { conversationId: string }) {
     if (invalid) return setError(invalid.message);
     turn.current += 1;
     setError(null);
+    setNotice(null);
     setSent(false);
     setPhoto({ file, url: URL.createObjectURL(file), imageId: null });
   }
@@ -102,13 +113,16 @@ export function PhoneCamera({ conversationId }: { conversationId: string }) {
       let imageId = photo.imageId;
       if (!imageId) {
         const uploaded = await uploadImage(photo.file);
-        if ("error" in uploaded) return setError(uploaded.error);
+        if ("error" in uploaded) {
+          if (uploaded.status === 401) return logInAndReturn();
+          return setError(uploaded.error);
+        }
         imageId = uploaded.id;
         setPhoto({ ...photo, imageId });
       }
       const outcome = await sendPhoto(conversationId, imageId, question.trim());
       if (!outcome.sent) {
-        if (outcome.status === 401) return logIn();
+        if (outcome.status === 401) return logInAndReturn();
         return setError(outcome.error);
       }
       const mine = turn.current;
@@ -121,6 +135,11 @@ export function PhoneCamera({ conversationId }: { conversationId: string }) {
     } finally {
       setSending(false);
     }
+  }
+
+  function logInAndReturn() {
+    saveDraft(conversationId, question);
+    logIn();
   }
 
   async function switchAccount() {
@@ -247,6 +266,7 @@ export function PhoneCamera({ conversationId }: { conversationId: string }) {
                     type="text"
                     value={question}
                     onChange={(e) => setQuestion(e.target.value)}
+                    readOnly={sending}
                     maxLength={MAX_MESSAGE_LENGTH}
                     enterKeyHint="send"
                     placeholder="For eksempel: Har jeg derivert riktig?"
@@ -277,6 +297,11 @@ export function PhoneCamera({ conversationId }: { conversationId: string }) {
                 <p className="text-[var(--text-secondary)]">
                   Legg arket i godt lys, og få med hele utregningen. Du får se bildet før det sendes.
                 </p>
+                {notice && (
+                  <p role="status" className="rounded-2xl bg-[var(--surface-secondary)] px-4 py-3 text-[0.9375rem]">
+                    {notice}
+                  </p>
+                )}
                 {problem}
                 <div className="flex-1" />
                 <FileButton {...chooser} capture className={primary}>

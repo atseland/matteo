@@ -36,7 +36,8 @@ describe.skipIf(!hasDatabase)("POST /api/conversations/[id]/phone-link", () => {
     return { id: user.id, email: `${user.id}@example.test`, conversationId: conversation.id };
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    await query("DELETE FROM rate_limits WHERE key = 'phone-link:all'");
     vi.stubEnv("BETTER_AUTH_URL", "https://matteo.example");
     sendMail.mockClear();
   });
@@ -48,6 +49,7 @@ describe.skipIf(!hasDatabase)("POST /api/conversations/[id]/phone-link", () => {
       await query("DELETE FROM rate_limits WHERE key = $1", [`phone-link:${user.id}`]);
       await user.cleanup();
     }
+    await query("DELETE FROM rate_limits WHERE key = 'phone-link:all'");
   });
 
   it("mails the link to the student's own address", async () => {
@@ -90,6 +92,20 @@ describe.skipIf(!hasDatabase)("POST /api/conversations/[id]/phone-link", () => {
     expect(sixth.headers.get("Retry-After")).toBe("1800");
     expect(sendMail).toHaveBeenCalledTimes(5);
     expect((await ask(bob.id, bob.conversationId)).status).toBe(200);
+  });
+
+  it("stops at the day's mails for everyone, without counting a student's refused requests", async () => {
+    vi.stubEnv("PHONE_LINK_DAILY_LIMIT", "6");
+    // Noon, so the requests can't fall on both sides of an hour or a day.
+    vi.spyOn(Date, "now").mockReturnValue(new Date().setUTCHours(12, 30, 0, 0));
+    const alice = await student();
+    const bob = await student();
+    for (let i = 0; i < 7; i++) await ask(alice.id, alice.conversationId);
+    expect((await ask(bob.id, bob.conversationId)).status).toBe(200);
+    const over = await ask(bob.id, bob.conversationId);
+    expect(over.status).toBe(429);
+    expect((await over.json()).error).toContain("QR-koden");
+    expect(sendMail).toHaveBeenCalledTimes(6);
   });
 
   it("says so when the mail can't be sent", async () => {
