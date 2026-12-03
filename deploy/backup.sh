@@ -15,7 +15,13 @@
 # default 5 GiB). The dump is verified by reading the whole archive with pg_restore (not just its table of contents).
 #
 # Overrides (for testing; the defaults are production): MATTEO_COMPOSE_PROJECT, MATTEO_DB_SERVICE, MATTEO_DB_USER,
-# MATTEO_DB_NAME, MATTEO_BACKUP_DIR, MATTEO_BACKUP_KEEP_DAYS, MATTEO_BACKUP_PREFIX, MATTEO_BACKUP_MIN_FREE_BYTES.
+# MATTEO_DB_NAME, MATTEO_BACKUP_DIR, MATTEO_BACKUP_KEEP_DAYS, MATTEO_BACKUP_PREFIX, MATTEO_BACKUP_MIN_FREE_BYTES,
+# MATTEO_OFFSITE_ENV, MATTEO_SETTINGS_DIR.
+#
+# Off-site copy: when $MATTEO_OFFSITE_ENV (default /etc/matteo/offsite.env, root, 0600, with RESTIC_REPOSITORY and
+# RESTIC_PASSWORD) exists, the new dump and the server's settings (deploy/.env and deploy/db.env, which hold the
+# encryption key the stored AI credentials need) are sent to the restic repository on hermes (deploy/hermes), and
+# $DIR/offsite-last-success is updated. If that fails, the local dump stays and the run exits with an error.
 set -eu
 umask 077
 
@@ -27,6 +33,8 @@ DIR=${MATTEO_BACKUP_DIR:-/var/backups/matteo}
 KEEP_DAYS=${MATTEO_BACKUP_KEEP_DAYS:-14}
 PREFIX=${MATTEO_BACKUP_PREFIX:-matteo}
 MIN_FREE=${MATTEO_BACKUP_MIN_FREE_BYTES:-5368709120}
+OFFSITE_ENV=${MATTEO_OFFSITE_ENV:-/etc/matteo/offsite.env}
+SETTINGS_DIR=${MATTEO_SETTINGS_DIR:-/opt/matteo/deploy}
 
 mkdir -p "$DIR"
 chmod 700 "$DIR"
@@ -66,3 +74,13 @@ trap - EXIT
 date -u +%FT%TZ > "$DIR/last-success"
 find "$DIR" -name "$PREFIX-*.dump" -mtime +"$KEEP_DAYS" -delete
 echo "backup ok: $OUT ($(wc -c < "$OUT") bytes)"
+
+if [ -f "$OFFSITE_ENV" ]; then
+  # Host networking, so the container reaches hermes over the server's Tailscale interface.
+  docker run --rm --network host --env-file "$OFFSITE_ENV" \
+    -v "$DIR:/backups:ro" -v "$SETTINGS_DIR:/settings:ro" \
+    restic/restic:0.18.1 backup --quiet --host matteo-vps --tag nightly \
+    "/backups/$(basename "$OUT")" /settings/.env /settings/db.env
+  date -u +%FT%TZ > "$DIR/offsite-last-success"
+  echo "off-site copy ok"
+fi

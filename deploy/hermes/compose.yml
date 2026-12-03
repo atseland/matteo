@@ -1,0 +1,35 @@
+# Off-site backup and monitoring for Matteo, on hermes (the Linux machine at home), so neither costs anything.
+# Run from a checkout on hermes (~/ATSeland/matteo):  docker compose -f deploy/hermes/compose.yml up -d
+#
+# - rest-server keeps the restic repository the VPS sends its nightly backup to. Append-only: the VPS can add
+#   snapshots but not delete or change them, so a compromised VPS can't take the off-site copies with it. Old
+#   snapshots are removed on hermes itself (prune.sh), which has the repository password.
+# - Uptime Kuma checks https://matteo.lektorseland.no/api/health and the certificate, and gets a heartbeat from
+#   check-backup.sh when the newest off-site snapshot is fresh.
+#
+# Both listen on 127.0.0.1 only. `tailscale serve` makes them reachable in the tailnet and nowhere else (see
+# deploy/README.md); the tailnet policy lets the VPS reach port 8000 and nothing else on hermes.
+name: matteo-hermes
+
+services:
+  rest-server:
+    image: restic/rest-server:0.14.0
+    restart: unless-stopped
+    environment:
+      OPTIONS: "--append-only"
+    volumes:
+      - restic-data:/data
+    ports:
+      - "127.0.0.1:8000:8000"
+
+  uptime-kuma:
+    image: louislam/uptime-kuma:1.23.16
+    restart: unless-stopped
+    volumes:
+      - kuma-data:/app/data
+    ports:
+      - "127.0.0.1:3001:3001"
+
+volumes:
+  restic-data:
+  kuma-data:
