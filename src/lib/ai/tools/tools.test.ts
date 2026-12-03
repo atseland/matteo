@@ -191,6 +191,36 @@ describe.skipIf(!existsSync(giacPath()))("buildFigure (real Giac)", { timeout: 3
     expect(figure.curves[0].segments).toHaveLength(2);
   });
 
+  it("splits the curve at a hole, also one that stepping in floats would land beside", async () => {
+    for (const [expression, x, hole] of [
+      ["(x^2-4)/(x-2)", [0, 4], 2],
+      ["(x^2-0.49)/(x-0.7)", [0, 2.4], 0.7],
+      ["(x^2-1/9)/(x-1/3)", [-1, 3], 1 / 3],
+      ["sin(x)/x", [-5, 5], 0],
+    ] as const) {
+      const figure = await buildFigure("g1", { functions: [{ expression }], x: [...x] });
+      if (typeof figure === "string") throw new Error(figure);
+      const { segments } = figure.curves[0];
+      expect(segments, expression).toHaveLength(2);
+      expect(segments[0].at(-1)![0], expression).toBeLessThan(hole);
+      expect(segments[1][0][0], expression).toBeGreaterThan(hole);
+    }
+  });
+
+  it("splits only the curve with the named hole at it, also between two samples", async () => {
+    const figure = await buildFigure("g1", {
+      functions: [{ expression: "(x^2-1/49)/(x-1/7)" }, { expression: "x" }],
+      x: [-1, 1],
+      points: [{ label: "hull", x: 1 / 7, open: true }],
+    });
+    if (typeof figure === "string") throw new Error(figure);
+    const [holed, whole] = figure.curves.map((c) => c.segments);
+    expect(holed).toHaveLength(2);
+    expect(holed[0].at(-1)![0]).toBeLessThan(1 / 7);
+    expect(holed[1][0][0]).toBeGreaterThan(1 / 7);
+    expect(whole).toHaveLength(1);
+  });
+
   it("counts its CAS calls in the answer's budget, and stops when the budget is spent", async () => {
     let taken = 0;
     const figure = await buildFigure(

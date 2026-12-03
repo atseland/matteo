@@ -45,11 +45,15 @@ export function parseValue(token: string): number | null {
   return Number.isFinite(value) ? value : null;
 }
 
-/** The function's values at evenly spaced x from `from` to `to`, or an error message for the model. */
+/**
+ * The function's values at evenly spaced x from `from` to `to`, or an error message for the model. Each x is computed
+ * from exact fractions and only then rounded to a float: stepping in floats lands beside it (1.9999999999999998 for 2),
+ * and the CAS would then give a value where the function is undefined.
+ */
 export async function sample(expression: string, from: number, to: number, n = SAMPLES, budget?: CasBudget): Promise<(number | null)[] | string> {
   if (!EXPRESSION.test(expression) || /:=|;/.test(expression)) return `«${expression}» kan ikke tegnes: skriv ett uttrykk i x.`;
-  const step = (to - from) / n;
-  const result = await cas(`evalf(seq(subst(${expression},x=${from}+k*${step}),k,0,${n}),10)`, budget);
+  const x = `${exactNumber(from)}+k*((${exactNumber(to)})-(${exactNumber(from)}))/${n}`;
+  const result = await cas(`evalf(seq(subst(${expression},x=evalf(${x})),k,0,${n}),10)`, budget);
   if (!result.ok) return `CAS kunne ikke regne ut «${expression}»: ${result.message}`;
   const list = result.output.trim().replace(/^\[|\]$/g, "");
   const values = list.split(",").map(parseValue);
@@ -93,9 +97,9 @@ export function viewRange(values: number[], extra: number[]): [number, number] {
 const round = (v: number) => Number(v.toPrecision(4));
 
 /**
- * Split sampled values into drawable segments: break at gaps, outside the view, at jumps across the view, and where a
- * piecewise function changes branch (`breaks`; a sample exactly there is left out, since the value at the boundary is
- * the model's to mark as a point).
+ * Split sampled values into drawable segments: break at gaps, outside the view, at jumps across the view, and at
+ * `breaks`, where a piecewise function changes branch or the curve has a named hole (a sample exactly there is left out:
+ * the function has no value there, or the value at the boundary is the model's to mark as a point).
  */
 export function segments(xs: number[], ys: (number | null)[], [lo, hi]: [number, number], breaks: number[] = []): [number, number][][] {
   const out: [number, number][][] = [];
@@ -120,6 +124,11 @@ export function segments(xs: number[], ys: (number | null)[], [lo, hi]: [number,
   }
   if (current.length > 1) out.push(current);
   return out;
+}
+
+/** Where curve `i` has a named hole: its open points (a point that names no curve lies on the first one). */
+function holes(points: NonNullable<GraphRequest["points"]>, labels: string[], i: number): number[] {
+  return points.filter((p) => p.open && (p.on ? labels.indexOf(p.on) : 0) === i).map((p) => p.x);
 }
 
 export type GraphRequest = {
@@ -220,7 +229,11 @@ async function drawFigure(id: string, req: GraphRequest, budget?: CasBudget): Pr
     ...(req.title ? { title: req.title } : {}),
     x: [from, to],
     y,
-    curves: req.functions.map((f, i) => ({ label: labels[i], expression: f.expression, segments: segments(xs, sampled[i], y, branchPoints(f.expression)) })),
+    curves: req.functions.map((f, i) => ({
+      label: labels[i],
+      expression: f.expression,
+      segments: segments(xs, sampled[i], y, [...branchPoints(f.expression), ...holes(req.points ?? [], labels, i)]),
+    })),
     points,
     lines,
     ...(table ? { table } : {}),
