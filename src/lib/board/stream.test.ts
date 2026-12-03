@@ -32,4 +32,12 @@ describe("board steps as operations", () => {
     expect(boardOpSchema.safeParse({ op: "felt", field: { kind: "notat", id: "a", column: "midt", text: "x" } }).success).toBe(false);
     expect(boardOpSchema.safeParse({ op: "vent", seconds: 10 }).success).toBe(false);
   });
+
+  it("keeps the order of the fields when a field is removed and made again in the same step", () => {
+    const a = view([note("a", "1"), note("b", "2")]);
+    const b = view([note("b", "2"), note("a", "1")]);
+    expect(applyOps(a, diffViews(a, b))).toEqual(b);
+    const c = view([note("c", "3"), note("b", "2")]);
+    expect(applyOps(a, diffViews(a, c))).toEqual(c);
+  });
 });

@@ -24,6 +24,8 @@ export const boardOpSchema = z.discriminatedUnion("op", [
   /** Removes a field or a mark (and the marks on a removed field). */
   z.strictObject({ op: z.literal("fjern"), id: z.string().max(64) }),
   z.strictObject({ op: z.literal("tøm") }),
+  /** The fields and marks in this order (after a field was removed and made again in the same step). */
+  z.strictObject({ op: z.literal("ordne"), fields: z.array(z.string().max(64)).max(32), marks: z.array(z.string().max(64)).max(64) }),
   z.strictObject({ op: z.literal("forklaring"), legend: z.array(legendEntrySchema) }),
   /** A short glow on a target (2.4 s); not kept. */
   z.strictObject({ op: z.literal("uthev"), target: z.string().max(64), text: z.string().max(80).optional() }),
@@ -102,6 +104,12 @@ export function applyOps(view: BoardView, ops: readonly BoardOp[]): BoardView {
       case "forklaring":
         legend = op.legend;
         break;
+      case "ordne": {
+        const at = (ids: readonly string[], id: string) => (ids.includes(id) ? ids.indexOf(id) : ids.length);
+        fields = [...fields].sort((p, q) => at(op.fields, p.id) - at(op.fields, q.id));
+        marks = [...marks].sort((p, q) => at(op.marks, p.id) - at(op.marks, q.id));
+        break;
+      }
       default:
         break;
     }
@@ -136,5 +144,9 @@ export function diffViews(before: BoardView, after: BoardView): BoardOp[] {
     if (!old || !same(old, m)) ops.push({ op: "merke", mark: m });
   }
   if (!same(before.legend, after.legend)) ops.push({ op: "forklaring", legend: after.legend });
+  // The client keeps a replaced field where it stood; when the new board orders them otherwise, say so.
+  const applied = applyOps(before, ops);
+  const ids = (v: BoardView) => [v.fields.map((f) => f.id), v.marks.map((m) => m.id)];
+  if (!same(ids(applied), ids(after))) ops.push({ op: "ordne", fields: after.fields.map((f) => f.id), marks: after.marks.map((m) => m.id) });
   return ops;
 }
