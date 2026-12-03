@@ -4,10 +4,16 @@
  */
 import "../env";
 import { getPool } from "../../src/lib/db";
-import { deleteAllUnusedImages } from "../../src/lib/repo/images";
+import { CLEANUP_BATCH_SIZE, deleteAllUnusedImages } from "../../src/lib/repo/images";
 
 async function main() {
-  const removed = await deleteAllUnusedImages();
+  let removed = 0;
+  // Batches keep each transaction short; the cap stops a runaway loop.
+  for (let i = 0; i < 100; i++) {
+    const n = await deleteAllUnusedImages();
+    removed += n;
+    if (n < CLEANUP_BATCH_SIZE) break;
+  }
   console.log(`Removed ${removed} unused image(s).`);
   await getPool().end();
 }

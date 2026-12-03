@@ -8,7 +8,9 @@ export const MAX_OUTPUT_SIDE = 2560;
 /** PNGs (screenshots, scans) stay PNG unless that gets bigger than this; then they become JPEG. */
 const MAX_PNG_BYTES = 3 * 1024 * 1024;
 
+// A small server (2 vCPU): one libvips thread per image and no operation cache keep memory predictable.
 sharp.cache(false);
+sharp.concurrency(1);
 
 export class ImageProcessingError extends Error {}
 

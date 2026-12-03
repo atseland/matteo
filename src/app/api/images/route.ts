@@ -4,6 +4,7 @@ import { getUser, jsonError, rateLimited, readBodyWithLimit } from "@/lib/http";
 import { detectImageType, MAX_IMAGE_BYTES } from "@/lib/images";
 import { ImageProcessingError, processImage } from "@/lib/image-processing";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { UploadGate } from "@/lib/upload-gate";
 import { deleteAllUnusedImages, deleteUnusedImages, insertImage } from "@/lib/repo/images";
 
 const IMAGE_RATE_LIMIT = envInt("IMAGE_RATE_LIMIT", 20, { min: 1 });
@@ -13,8 +14,26 @@ const MB = 1024 * 1024;
 const CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
 let lastCleanup = 0;
 
+// Bounds memory on a small server: bodies and decoded pixels exist for only a few uploads at a time.
+const gate = new UploadGate(envInt("IMAGE_MAX_CONCURRENT_UPLOADS", 2, { min: 1 }), 4);
+
 /** Upload an image (multipart field "file"). Returns its id for the chat request. */
 export async function POST(request: Request) {
+  const release = await gate.acquire();
+  if (!release) {
+    return Response.json(
+      { error: "Mange laster opp bilder akkurat nå. Prøv igjen om noen sekunder." },
+      { status: 503, headers: { "Retry-After": "5" } }
+    );
+  }
+  try {
+    return await handleUpload(request);
+  } finally {
+    release();
+  }
+}
+
+async function handleUpload(request: Request) {
   const user = await getUser(request.headers);
   if (!user) return jsonError(401, "Unauthorized");
 
@@ -64,9 +83,11 @@ export async function POST(request: Request) {
     await deleteAllUnusedImages().catch((error) => console.error("Image cleanup failed", error));
   }
 
+  // Default 4000 MB: nightly full dumps are kept for 14 days on the same disk, so images (which are in every dump)
+  // must stay small enough for the dumps and the disk reserve to fit beside them.
   const result = await insertImage(user.id, processed.mimeType, processed.data, {
     userBytes: envInt("IMAGE_USER_QUOTA_MB", 200, { min: 1 }) * MB,
-    totalBytes: envInt("IMAGE_TOTAL_QUOTA_MB", 10_000, { min: 1 }) * MB,
+    totalBytes: envInt("IMAGE_TOTAL_QUOTA_MB", 4000, { min: 1 }) * MB,
   });
   if (!result.ok) {
     return result.reason === "user_quota"

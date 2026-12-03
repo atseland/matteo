@@ -61,15 +61,38 @@ export async function deleteUnusedImages(userId: string) {
   );
 }
 
-/** Remove every user's uploads older than a day that no message refers to. Returns how many were removed. */
-export async function deleteAllUnusedImages(): Promise<number> {
-  const rows = await query<{ id: string }>(
-    `DELETE FROM images i
-     WHERE i.created_at < now() - interval '1 day'
-       AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.image_id = i.id)
-     RETURNING i.id`
-  );
-  return rows.length;
+/** Most images one cleanup run removes, so a run never holds locks or the database for long. */
+export const CLEANUP_BATCH_SIZE = 500;
+
+/**
+ * Remove up to one batch of uploads older than a day that no message refers to. Returns how many were removed;
+ * a full batch means there may be more. `onlyUsers` limits the run to those users (tests); by default every
+ * user's images are considered.
+ *
+ * The candidates are locked first, and the message references are checked again in a second statement. Under
+ * READ COMMITTED that statement sees messages committed since the first. A message that is saved with the image
+ * after the lock waits for it, and then fails on the foreign key, instead of silently losing its image.
+ */
+export async function deleteAllUnusedImages(options: { onlyUsers?: string[] } = {}): Promise<number> {
+  return withTransaction(async (client) => {
+    const { rows: candidates } = await client.query<{ id: string }>(
+      `SELECT i.id FROM images i
+       WHERE i.created_at < now() - interval '1 day'
+         AND ($1::text[] IS NULL OR i.user_id = ANY($1))
+         AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.image_id = i.id)
+       LIMIT $2
+       FOR UPDATE OF i SKIP LOCKED`,
+      [options.onlyUsers ?? null, CLEANUP_BATCH_SIZE]
+    );
+    if (candidates.length === 0) return 0;
+    const { rowCount } = await client.query(
+      `DELETE FROM images i
+       WHERE i.id = ANY($1)
+         AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.image_id = i.id)`,
+      [candidates.map((c) => c.id)]
+    );
+    return rowCount ?? 0;
+  });
 }
 
 /** Load an image only if it belongs to the user. */

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { query } from "@/lib/db";
+import { getPool, query } from "@/lib/db";
 import { createTestUser, hasDatabase } from "@/test/db";
 import { deleteAllUnusedImages, getImage, insertImage } from "./images";
 
@@ -78,10 +78,37 @@ describe.skipIf(!hasDatabase)("images (Postgres)", () => {
       oldUsed,
     ]);
 
-    expect(await deleteAllUnusedImages()).toBeGreaterThanOrEqual(2);
+    expect(await deleteAllUnusedImages({ onlyUsers: [alice.id, bob.id] })).toBe(2);
     expect(await getImage(alice.id, oldA)).toBeNull();
     expect(await getImage(bob.id, oldB)).toBeNull();
     expect(await getImage(alice.id, oldUsed)).not.toBeNull();
     expect(await getImage(bob.id, recent)).not.toBeNull();
+  });
+
+  it("does not remove an old image that a message is being saved with", async () => {
+    const id = await insert(alice.id, 10);
+    await query("UPDATE images SET created_at = now() - interval '2 days' WHERE id = $1", [id]);
+    const [conversation] = await query<{ id: string }>(
+      "INSERT INTO conversations (user_id) VALUES ($1) RETURNING id",
+      [alice.id]
+    );
+    const client = await getPool().connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("INSERT INTO messages (conversation_id, role, content, image_id) VALUES ($1, 'user', 'x', $2)", [
+        conversation.id,
+        id,
+      ]);
+      // The message is not committed yet, but it holds a lock on the image.
+      expect(await deleteAllUnusedImages({ onlyUsers: [alice.id] })).toBe(0);
+      await client.query("COMMIT");
+    } finally {
+      client.release();
+    }
+    expect(await getImage(alice.id, id)).not.toBeNull();
+    const [message] = await query<{ image_id: string | null }>("SELECT image_id FROM messages WHERE conversation_id = $1", [
+      conversation.id,
+    ]);
+    expect(message.image_id).toBe(id);
   });
 });
