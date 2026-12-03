@@ -1,0 +1,206 @@
+/**
+ * The board as the server keeps it for one conversation: definitions (the Giac lines, the roles, the graph objects as
+ * the tutor wrote them) and what the CAS found about them (checks, computed values). The drawn board (BoardView) is
+ * derived from it with `boardView`, so a role bound later colours lines written earlier, and a run a mark quoted stays
+ * a term. Everything here is plain JSON: it is stored in board_states.state. The fasit of a gap is kept apart, in
+ * BoardSecrets (board_states.secrets), and never sent or described.
+ */
+import { casToLatex } from "@/lib/math/cas-latex";
+import { addressLine, lineId } from "../terms";
+import { parseRoles, type Role } from "../roles";
+import { lineView, roleLegend, texLineView, type BoardView, type FieldView, type GraphObjectView, type LineView, type MarkView } from "../content";
+import type { Action, BoardCounts } from "../lang";
+import { evaluate, parseExpr, VARIABLE } from "../expr";
+
+export type Column = "venstre" | "høyre";
+
+export type LineState = {
+  /** The line in Giac, or null for a `tex` line. */
+  source: string | null;
+  tex?: string;
+  role: LineView["role"];
+  check: LineView["check"];
+  domain?: LineView["domain"];
+  rel?: LineView["rel"];
+  fordi?: string;
+  /** The gap's id, when the line has one. */
+  gap?: string;
+  /** Terms marks quoted in this line: stretches of a product or sum they name stay runs (terms of their own). */
+  dels: string[];
+};
+
+export type GraphObjectState = {
+  /** The tutor's action, as validated: re-run when a parameter or a point moves. */
+  def: Extract<Action, { type: GraphActionType }>;
+  view: GraphObjectView;
+};
+
+export type GraphActionType = "funksjon" | "punkt" | "hull" | "linje" | "tangent" | "segment" | "vektor" | "område" | "intervall" | "asymptote" | "verdi";
+
+export type FieldState =
+  | { kind: "utregning"; id: string; column: Column; lines: LineState[] }
+  | { kind: "elevarbeid"; id: string; column: Column; lines: LineState[]; source: "bilde" | "tekst"; confirmed: boolean }
+  | {
+      kind: "graf";
+      id: string;
+      column: Column;
+      x: [number, number];
+      /** Null: code chooses the window from what is drawn. */
+      y: [number, number] | null;
+      parameters: { id: string; value: number; slider?: [number, number] }[];
+      objects: GraphObjectState[];
+    }
+  /** Fields computed once (task, table, sign chart, number line, note): stored as drawn. */
+  | { kind: "ferdig"; id: string; view: Exclude<FieldView, { kind: "utregning" | "elevarbeid" | "graf" }> };
+
+export type RoleState = { name: string; expr: string; added: boolean };
+
+export type BoardState = {
+  version: number;
+  roles: RoleState[];
+  fields: FieldState[];
+  marks: MarkView[];
+  /** For mark ids code gives. */
+  counter: number;
+};
+
+export type BoardSecrets = {
+  gaps: Record<string, { fasit: string | null; line: string; field: string; answered?: boolean }>;
+};
+
+export const emptyBoard = (): BoardState => ({ version: 0, roles: [], fields: [], marks: [], counter: 0 });
+export const emptySecrets = (): BoardSecrets => ({ gaps: {} });
+
+/** The roles as P1 reads them (slots by order of arrival). */
+export function rolesOf(state: Pick<BoardState, "roles">): Role[] {
+  if (!state.roles.length) return [];
+  return parseRoles(Object.fromEntries(state.roles.map((r) => [r.name, r.expr]))).roles.map((r) => ({
+    ...r,
+    added: state.roles.find((s) => s.name === r.name)?.added ?? false,
+  }));
+}
+
+export const isLineField = (f: FieldState): f is Extract<FieldState, { kind: "utregning" | "elevarbeid" }> =>
+  f.kind === "utregning" || f.kind === "elevarbeid";
+
+/** The line fields' lines as drawn, addressed with the board's roles and the runs marks quoted. */
+export function lineViews(field: Extract<FieldState, { kind: "utregning" | "elevarbeid" }>, roles: readonly Role[]): LineView[] {
+  return field.lines.map((l, i) => {
+    const id = lineId(field.id, i + 1);
+    const extra = {
+      role: l.role,
+      ...(l.domain ? { domain: l.domain } : {}),
+      ...(l.rel ? { rel: l.rel } : {}),
+      ...(l.fordi ? { fordi: l.fordi } : {}),
+      ...(l.gap ? { gap: l.gap } : {}),
+    };
+    if (l.source === null) return texLineView(id, l.tex ?? "", extra);
+    const addressed = addressLine(id, l.source, { roles, dels: l.dels, gap: Boolean(l.gap) });
+    // Every stored line was addressed when it was written; this is only a guard against a library change.
+    if (!addressed.ok) return texLineView(id, "\\text{…}", extra);
+    return lineView(addressed.line, { ...extra, check: l.check });
+  });
+}
+
+export function fieldView(field: FieldState, roles: readonly Role[]): FieldView {
+  switch (field.kind) {
+    case "utregning":
+      return { kind: "utregning", id: field.id, column: field.column, lines: lineViews(field, roles) };
+    case "elevarbeid":
+      return {
+        kind: "elevarbeid",
+        id: field.id,
+        column: field.column,
+        lines: lineViews(field, roles),
+        source: field.source,
+        confirmed: field.confirmed,
+      };
+    case "graf":
+      return {
+        kind: "graf",
+        id: field.id,
+        column: field.column,
+        x: field.x,
+        y: field.y ?? autoWindow(field),
+        parameters: field.parameters.map((p) => ({ id: p.id, value: p.value, ...(p.slider ? { slider: p.slider } : {}) })),
+        objects: field.objects.map((o) => o.view),
+      };
+    case "ferdig":
+      return field.view;
+  }
+}
+
+/** The board as the client draws it. */
+export function boardView(state: BoardState): BoardView {
+  const roles = rolesOf(state);
+  return {
+    fields: state.fields.map((f) => fieldView(f, roles)),
+    marks: state.marks,
+    legend: roleLegend(roles),
+  };
+}
+
+/** What the board holds, for the limits on what an action may add (lang.ts). */
+export function boardCounts(state: BoardState): BoardCounts {
+  const graphs = state.fields.filter((f): f is Extract<FieldState, { kind: "graf" }> => f.kind === "graf");
+  return {
+    fields: state.fields.length,
+    lines: Object.fromEntries(state.fields.filter(isLineField).map((f) => [f.id, f.lines.length])),
+    marks: state.marks.length,
+    arrows: state.marks.filter((m) => m.kind === "pil").length,
+    graphObjects: graphs.reduce((n, g) => n + g.objects.length, 0),
+    functions: graphs.reduce((n, g) => n + g.objects.filter((o) => o.view.kind === "kurve").length, 0),
+  };
+}
+
+/** The graph's functions, closed, for sampling: f(x) with the graph's parameters. */
+export function graphFunctions(graph: Extract<FieldState, { kind: "graf" }>): Record<string, (v: number) => number> {
+  const scope = Object.fromEntries(graph.parameters.map((p) => [p.id, p.value]));
+  const fns: Record<string, (v: number) => number> = {};
+  for (const o of graph.objects) {
+    if (o.view.kind !== "kurve") continue;
+    const parsed = parseExpr(o.view.giac, { names: new Set(Object.keys(scope)) });
+    if (!parsed.ok) continue;
+    const node = parsed.node;
+    fns[o.view.id] = (v) => evaluate(node, { ...scope, [VARIABLE]: v }, fns);
+  }
+  return fns;
+}
+
+/** A y window that shows the curves and points: the middle 90 % of the sampled values, with a margin. */
+export function autoWindow(graph: Extract<FieldState, { kind: "graf" }>): [number, number] {
+  const values: number[] = [];
+  const fns = graphFunctions(graph);
+  const [a, b] = graph.x;
+  for (const f of Object.values(fns)) {
+    for (let i = 0; i <= 120; i++) {
+      const v = f(a + ((b - a) * i) / 120);
+      if (Number.isFinite(v)) values.push(v);
+    }
+  }
+  for (const o of graph.objects) {
+    const v = o.view;
+    if (v.kind === "punkt" || v.kind === "hull") values.push(v.y);
+    if (v.kind === "linje" || v.kind === "tangent") values.push(v.through[1]);
+    if (v.kind === "segment" || v.kind === "vektor") values.push(v.from[1], v.to[1]);
+    if (v.kind === "asymptote" && v.y !== undefined) values.push(v.y);
+  }
+  if (!values.length) return [-5, 5];
+  values.sort((p, q) => p - q);
+  const lo = values[Math.floor(values.length * 0.05)];
+  const hi = values[Math.min(values.length - 1, Math.ceil(values.length * 0.95) - 1)];
+  const low = Math.min(lo, 0);
+  const high = Math.max(hi, 0);
+  const span = Math.max(high - low, 1);
+  return [round(low - span * 0.12), round(high + span * 0.12)];
+}
+
+const round = (v: number) => Number(v.toPrecision(3));
+
+/** A number as LaTeX the way a Norwegian textbook writes it: 3{,}9, −0{,}25. */
+export function numberLatex(v: number): string {
+  if (!Number.isFinite(v)) return v > 0 ? "\\infty" : v < 0 ? "-\\infty" : "\\text{udefinert}";
+  const s = String(Number(v.toPrecision(6)));
+  if (/e/i.test(s)) return casToLatex(s) ?? s;
+  return s.replace(".", "{,}");
+}
