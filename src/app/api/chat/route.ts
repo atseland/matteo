@@ -561,7 +561,7 @@ export async function POST(request: Request) {
             const saved = await saveBoardStep(user.id, conversationId, {
               fromVersion: stored.board.version,
               state: shown.state,
-              secrets: stored.secrets,
+              secrets: shown.secrets,
               answerId: requestId,
               step,
             });

@@ -124,19 +124,24 @@ function codeStep(before: BoardState, after: BoardState, si: string): BoardStep 
 }
 
 /** The reading of a photo, on the board for the student to approve. */
-export type ReadingStep = { state: BoardState; step: BoardStep; checked: CheckedLines };
+export type ReadingStep = { state: BoardState; secrets: BoardSecrets; step: BoardStep; checked: CheckedLines };
 
 /** The sentence the reading's step comes with: the chat says it as the sheet appears. */
 export const READING_SENTENCE = "Slik leste jeg arket ditt. Stemmer avlesningen?";
 
-/** Puts the lines read from a photo on the board, unconfirmed. Null when there is nothing to show. */
+/**
+ * Puts the lines read from a photo on the board, unconfirmed. A new photo is new work: the board starts afresh (the
+ * earlier steps stay in the history), so roles from an earlier explanation don't colour the new sheet, and no earlier
+ * gap stays open. Null when there is nothing to show.
+ */
 export async function readingStep(state: BoardState, raw: readonly string[], cas: Cas): Promise<ReadingStep | null> {
   const lines = raw.slice(0, MAX_READING_LINES).map((l) => l.slice(0, MAX_READING_LINE)).filter((l) => l.trim());
   if (!lines.length) return null;
-  const checked = await checkStudentLines(READING_FIELD, lines, cas, rolesOf(state));
-  const next = withReading(state, READING_FIELD, checked, false);
+  const fresh: BoardState = { ...structuredClone(state), roles: [], fields: [], marks: [] };
+  const checked = await checkStudentLines(READING_FIELD, lines, cas, []);
+  const next = withReading(fresh, READING_FIELD, checked, false);
   const step = codeStep(state, next, READING_SENTENCE);
-  return step ? { state: next, step, checked } : null;
+  return step ? { state: next, secrets: { gaps: {} }, step, checked } : null;
 }
 
 /** The reading the student can still approve: the newest photo's field, while it is unconfirmed. */
@@ -254,7 +259,8 @@ export function describeReading(
   if (holds.length) out.push(`- Disse stegene holder: ${holds.join(", ")}.`);
   if (checked.firstWrong >= 0) {
     const i = checked.firstWrong;
-    out.push(`- Første linje som ikke holder: ${at(i)} (${checked.lines[i].source}). ${checked.checks[i]?.detail ?? ""}. Koden har ringet den inn.`.replace(/\.\./g, "."));
+    // Only which line: the CAS's counterexample holds numbers the tutor shouldn't repeat.
+    out.push(`- Første linje som ikke holder: ${at(i)} (${checked.lines[i].source}). Koden har ringet den inn.`);
     const after = checked.checks.slice(i + 1).filter((c): c is StepCheck => c !== null);
     if (after.length && after.every((c) => c.status === "ok")) out.push("- Stegene etter den følger riktig av det eleven fikk der.");
   } else if (checked.checks.some((c) => c?.status === "ok") && checked.checks.every((c) => c === null || c.status === "ok")) {

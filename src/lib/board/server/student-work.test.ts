@@ -38,6 +38,19 @@ describe("the reading of a photo on the board", () => {
     expect(describeBoard(state, emptySecrets())).toContain("avlesningen er ikke bekreftet");
   });
 
+  it("starts the board afresh for a new photo: no earlier roles colour it, and no earlier gap stays open", async () => {
+    const first = await read(E1);
+    const roles = parseStep({ si: "Her er u og v.", gjør: [{ type: "roller", sett: { u: "x^2", v: "e^x" } }, { type: "luke", id: "l", i: "ark", uttrykk: "f'(x)=2*x*e^x+□", fasit: "x^2*e^x" }] });
+    if (!roles.ok) throw new Error(roles.message);
+    const explained = await executeStep(first.state, emptySecrets(), roles.step, cas, { earlier: [], n: 1 });
+    if (!explained.ok) throw new Error(explained.message);
+    const again = await readingStep(explained.state, ["g(x)=x^2+1", "g'(x)=2*x"], cas);
+    expect(again?.state.roles).toEqual([]);
+    expect(again?.secrets).toEqual({ gaps: {} });
+    expect(boardView(again!.state).legend).toEqual([]);
+    expect(applyOps(explained.view, again!.step.ops)).toEqual(boardView(again!.state));
+  });
+
   it("checks a derivative against the function given above it", async () => {
     const { lines } = await checkStudentLines("ark", ["f(x)=x^3-2*x", "f'(x)=3*x^2-2"], cas, []);
     expect(lines.map((l) => l.check)).toEqual([null, "ok"]);
