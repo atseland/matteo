@@ -10,15 +10,15 @@
  * whole as maths. Anything else is left to the tutor. The text needs no approval, unlike a photo's reading: it is what
  * the student typed.
  *
- * Code never calls a right line wrong. Roots written one by one («x = 2 og x = 3») are one solution set
- * (`x = 2 or x = 3`). Where the link between two lines is unclear, the line gets no verdict (uavklart) instead of
- * «holder ikke»: a root that is a root of the equation but not all of them, and an equation after a solved line (a new
- * task, not a step from the answer).
+ * Code never calls a line of the student's wrong here: a line gets ✓ where the CAS proves it follows from the one
+ * before, and no verdict otherwise (how the lines of a message hang together is a guess: two tasks, roots written one
+ * by one). Pointing out an error is the tutor's, with its own steps the CAS checks. Roots written one by one
+ * («x = 2 og x = 3») are read as one solution set (`x = 2 or x = 3`), so the set can get its ✓.
  */
 import { randomUUID } from "node:crypto";
-import { giac, type Cas } from "../cas";
+import type { Cas } from "../cas";
 import { boardViewSchema } from "../content";
-import { freeNames, parseLine, toCas, type CasNode } from "../expr";
+import { freeNames, parseLine, type CasNode } from "../expr";
 import { LIMITS, parseStep } from "../lang";
 import { normaliseLine, readSheetLine } from "../sheet";
 import { applyOps, diffViews, type BoardOp, type BoardStep } from "../stream";
@@ -104,48 +104,6 @@ function groupRoots(lines: readonly string[]): string[] {
   return out;
 }
 
-/** An equation that isn't in solved form: what a solved line below it solves. */
-function equationOf(line: string): { lhs: CasNode; rhs: CasNode } | null {
-  if (solvedForm(line)) return null;
-  const parsed = parseLine(line);
-  if (!parsed.ok || parsed.line.lead) return null;
-  const n = parsed.line.node;
-  return n.t === "rel" && n.xs.length === 2 && n.ops[0] === "=" ? { lhs: n.xs[0], rhs: n.xs[1] } : null;
-}
-
-/** Whether every value is a root of the equation, proved by the CAS (null: the CAS couldn't tell). */
-async function allRoots(equation: { lhs: CasNode; rhs: CasNode }, variable: string, values: readonly CasNode[], cas: Cas): Promise<boolean | null> {
-  const lhs = toCas(equation.lhs);
-  const rhs = toCas(equation.rhs);
-  const x = toCas({ t: "sym", name: variable, primes: 0 } as CasNode);
-  if (!lhs.ok || !rhs.ok || !x.ok) return null;
-  for (const v of values) {
-    const value = toCas(v);
-    if (!value.ok) return null;
-    const res = await cas(giac`simplify(subst((${lhs.text})-(${rhs.text}),${x.text}=${value.text}))`);
-    if (!res.ok) return null;
-    if (res.output.trim() !== "0") return false;
-  }
-  return true;
-}
-
-/**
- * Whether code may call line i of the student's lines wrong: a solved line is wrong only when a value isn't a root of
- * the equation above it (an incomplete set of roots is not wrong), and an equation after a solved line is a new task.
- */
-async function plainlyWrong(sources: readonly (string | null)[], i: number, cas: Cas): Promise<boolean> {
-  const line = sources[i];
-  const before = sources.slice(0, i).filter((s): s is string => s !== null);
-  if (!line || !before.length) return false;
-  const solved = solvedForm(line);
-  if (solved) {
-    const equation = [...before].reverse().map(equationOf).find(Boolean);
-    if (!equation) return false;
-    return (await allRoots(equation, solved.variable, solved.values, cas)) === false;
-  }
-  return !(equationOf(line) && solvedForm(before.at(-1)!));
-}
-
 /** The longest stretch of a run that reads as one line with an equation in it (a word or two of prose dropped). */
 function trimToLine(run: readonly string[]): string | null {
   for (let drop = 0; drop <= Math.min(2, run.length - 1); drop++) {
@@ -186,41 +144,28 @@ export async function messageWorkStep(state: BoardState, secrets: BoardSecrets, 
   if (!parsed.ok) return null;
   const outcome = await executeStep(state, secrets, parsed.step, cas, { earlier: [], n: 1 });
   if (!outcome.ok) return null;
-  const fair = await withoutDoubtfulVerdicts(state, outcome.state, outcome.part.ops, id, cas);
+  const fair = withoutWrongVerdicts(state, outcome.state, outcome.part.ops, id);
   if (!fair) return null;
   const step = { ...outcome.part, ops: fair.ops, id: randomUUID(), si: "", colours: [] };
   return {
     state: fair.state,
     secrets: outcome.secrets,
     step,
-    note: `[Koden] Elevens linjer fra meldingen står alt på tavla som ${id} (elevarbeid, sjekket som over). Skriv dem ikke av på nytt; bygg videre på dem.`,
+    note: `[Koden] Elevens linjer fra meldingen står alt på tavla som ${id} (elevarbeid). Koden har satt ✓ der CAS viser at en linje følger av linja før, og ellers ingen dom, heller ikke der en linje er feil. Skriv dem ikke av på nytt; bygg videre på dem, og vis selv hva som ikke holder.`,
   };
 }
 
 /**
- * The board after code's step with each «holder ikke» code can't stand behind made «uavklart», code's ring moved to the
- * first line still wrong (or taken away), and the step's operations made again from it. Null if it can't be drawn.
+ * The board after code's step with every «holder ikke» made «uavklart» and code's ring taken away, and the step's
+ * operations made again from it. Null if it can't be drawn.
  */
-async function withoutDoubtfulVerdicts(
-  before: BoardState,
-  after: BoardState,
-  ops: readonly BoardOp[],
-  id: string,
-  cas: Cas
-): Promise<{ state: BoardState; ops: BoardOp[] } | null> {
+function withoutWrongVerdicts(before: BoardState, after: BoardState, ops: readonly BoardOp[], id: string): { state: BoardState; ops: BoardOp[] } | null {
   const field = after.fields.find((f) => f.id === id);
   if (!field || !isLineField(field)) return null;
-  const sources = field.lines.map((l) => l.source);
-  const doubtful: number[] = [];
-  for (const [i, l] of field.lines.entries()) if (l.check === "feil" && !(await plainlyWrong(sources, i, cas))) doubtful.push(i);
-  if (!doubtful.length) return { state: after, ops: [...ops] };
+  if (!field.lines.some((l) => l.check === "feil")) return { state: after, ops: [...ops] };
   const state: BoardState = structuredClone(after);
-  const lines = (state.fields.find((f) => f.id === id) as typeof field).lines;
-  for (const i of doubtful) lines[i].check = "uavklart";
-  const ring = `kode-${id}`;
-  const wrong = lines.findIndex((l) => l.check === "feil");
-  state.marks = state.marks.filter((m) => m.id !== ring);
-  if (wrong >= 0) state.marks.push({ kind: "ring", id: ring, target: `${id}.${wrong + 1}`, byCode: true });
+  for (const l of (state.fields.find((f) => f.id === id) as typeof field).lines) if (l.check === "feil") l.check = "uavklart";
+  state.marks = state.marks.filter((m) => m.id !== `kode-${id}`);
   const start = boardView(before);
   const view = boardView(state);
   if (!boardViewSchema.safeParse(view).success) return null;

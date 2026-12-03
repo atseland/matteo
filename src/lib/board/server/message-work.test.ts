@@ -37,14 +37,15 @@ describe.skipIf(!existsSync(giacPath()))("the code step for the student's lines 
   beforeAll(() => casEval("1+1"), 60_000);
   afterAll(() => getGiac().close());
 
-  it("puts the lines on the board, checked, with code's ring on the first that doesn't hold, and tells the tutor", async () => {
+  it("puts the lines on the board, with ✓ only where the CAS proves a line, never a wrong verdict, and tells the tutor", async () => {
     const work = await messageWorkStep(emptyBoard(), emptySecrets(), "Jeg deriverte f(x) = x^2 · e^x og fikk f'(x) = 2x · e^x. Er det riktig?", giacCas());
     expect(work).not.toBeNull();
     expect(boardStepSchema.safeParse(work!.step).success).toBe(true);
     expect(work!.step).toMatchObject({ version: 1, n: 1, si: "", colours: [] });
-    expect(work!.step.ops).toContainEqual({ op: "merke", mark: { kind: "ring", id: "kode-e", target: "e.2", byCode: true } });
+    // The line doesn't follow, but code doesn't say so: pointing out the error is the tutor's, with its own checked steps.
+    expect(JSON.stringify(work!.step.ops)).not.toContain("ring");
     const e = work!.state.fields.find((f) => f.id === "e");
-    expect(e?.kind === "elevarbeid" && e.lines.map((l) => l.check)).toEqual([null, "feil"]);
+    expect(e?.kind === "elevarbeid" && e.lines.map((l) => l.check)).toEqual([null, "uavklart"]);
     expect(describeBoard(work!.state, work!.secrets)).toContain("e: elevarbeid (venstre, fra teksten)");
     expect(work!.note).toMatch(/står alt på tavla som e/);
   }, 60_000);
@@ -69,10 +70,13 @@ describe.skipIf(!existsSync(giacPath()))("the code step for the student's lines 
     expect(await verdicts("Jeg deriverte f(x) = x^3 og fikk f'(x) = 3x^2, så f'(2) = 12.")).toEqual({ checks: [null, "ok", "ok"], ring: null });
   }, 60_000);
 
-  it("keeps the verdict where a line is plainly wrong", async () => {
-    expect(await verdicts("Jeg løste x^2-5x+6=0 og fikk x = 4")).toEqual({ checks: [null, "feil"], ring: "e.2" });
-    expect(await verdicts("Jeg deriverte f(x) = x^3 og fikk f'(x) = 3x^2, så f'(2) = 6.")).toEqual({ checks: [null, "ok", "feil"], ring: "e.3" });
-    expect(await verdicts("Jeg deriverte f(x) = x^2 · e^x og fikk f'(x) = 2x · e^x.")).toEqual({ checks: [null, "feil"], ring: "e.2" });
+  it("never marks a line wrong, also where it plainly doesn't hold, and never rings one", async () => {
+    // Two tasks the student did one after the other: the second root is no root of the first equation.
+    expect(await verdicts("Jeg løste x²=4 og fikk x=2. Deretter fikk jeg x=3 fra x²=9")).toMatchObject({ ring: null });
+    expect((await verdicts("Jeg løste x²=4 og fikk x=2. Deretter fikk jeg x=3 fra x²=9")).checks).not.toContain("feil");
+    expect(await verdicts("Jeg løste x^2-5x+6=0 og fikk x = 4")).toEqual({ checks: [null, "uavklart"], ring: null });
+    expect(await verdicts("Jeg deriverte f(x) = x^3 og fikk f'(x) = 3x^2, så f'(2) = 6.")).toEqual({ checks: [null, "ok", "uavklart"], ring: null });
+    expect(await verdicts("Jeg deriverte f(x) = x^2 · e^x og fikk f'(x) = 2x · e^x.")).toEqual({ checks: [null, "uavklart"], ring: null });
   }, 60_000);
 
   it("uses a field id the board doesn't have yet, and does nothing without work", async () => {
