@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { query } from "@/lib/db";
 import { hasDatabase } from "@/test/db";
 
-const sendMail = vi.fn(async (_message: { to: string; subject: string; text: string }) => {});
+const sendMail = vi.fn<(message: { to: string; subject: string; text: string }) => Promise<void>>(async () => {});
 vi.mock("./mail", () => ({ sendMail: (message: { to: string; subject: string; text: string }) => sendMail(message) }));
 
 const KEY = "signup:everyone";
