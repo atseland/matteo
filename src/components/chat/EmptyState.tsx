@@ -4,6 +4,7 @@ import { useTutorName } from "@/lib/client/tutor-name";
 import Link from "next/link";
 import { LogoMark } from "@/components/brand/Logo";
 import { PhoneIcon } from "./phone/icons";
+import { useConversationRegion } from "@/components/tavla/chat";
 
 /** What the student sends when choosing a suggestion, and how it looks on the button (maths in the maths font). */
 const EXAMPLE_PROMPTS: { text: string; label: React.ReactNode }[] = [
@@ -64,9 +65,10 @@ type Props = {
 
 export function EmptyState({ onPromptClick, needsConnection, onSendFromPhone }: Props) {
   const tutor = useTutorName();
+  const region = useConversationRegion();
   if (needsConnection) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto px-4 py-10 sm:px-6">
+      <div {...region} className="flex flex-1 flex-col items-center justify-center overflow-y-auto px-4 py-10 sm:px-6">
         <div className="flex w-full max-w-[47.5rem] flex-col items-start gap-4">
           <LogoMark size={56} strokeWidth={2.2} />
           <h2 className="text-[2rem] font-semibold leading-tight tracking-tight sm:text-[2.5rem]">
@@ -88,7 +90,7 @@ export function EmptyState({ onPromptClick, needsConnection, onSendFromPhone }: 
   }
 
   return (
-    <div className="flex flex-1 flex-col items-center overflow-y-auto px-4 pb-6 pt-8 sm:px-6 sm:pt-10 md:justify-center">
+    <div {...region} className="flex flex-1 flex-col items-center overflow-y-auto px-4 pb-6 pt-8 sm:px-6 sm:pt-10 md:justify-center">
       <div className="flex w-full max-w-[47.5rem] flex-col gap-7">
         <div className="flex flex-col gap-4">
           <LogoMark size={56} strokeWidth={2.2} />

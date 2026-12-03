@@ -15,13 +15,17 @@ import { highlightOnPage, PointedContext, PointingContext } from "@/components/c
 import { DemoLimitNotice } from "@/components/chat/DemoLimit";
 import { EmptyState } from "@/components/chat/EmptyState";
 import { MessageList } from "@/components/chat/MessageList";
+import { PhotoPreviewProvider } from "@/components/chat/PhotoPreview";
 import { SendFromPhoneButton, SendFromPhoneDialog } from "@/components/chat/phone/SendFromPhone";
 import { useGuestDays } from "@/components/guest/GuestContext";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
+import { historyCount } from "@/components/tavla/caption";
 import { TavlaChatContext, type TavlaChat } from "@/components/tavla/chat";
 import { TavlaBoard } from "@/components/tavla/TavlaBoard";
+import { TavlaCaption } from "@/components/tavla/TavlaCaption";
 import type { PointSelection } from "@/components/canvas/pointing";
 import { TavlaLayout } from "@/components/tavla/TavlaLayout";
+import { awaitsApproval } from "@/components/tavla/useReadingReview";
 import { boardIsEmpty, fetchBoard, usePlayer } from "@/components/tavla/usePlayer";
 import type { BoardHistory } from "@/lib/board/server/history";
 import { AI_NOT_CONNECTED, ALREADY_SENT, DEMO_USED_UP, type ChatUIMessage, type LoadedConversation } from "@/lib/chat-types";
@@ -116,7 +120,12 @@ export default function ChatConversationPage() {
     );
   }
 
-  return <Conversation key={id} conversationId={id} initial={initial} />;
+  // The previews of photos stand outside the conversation's layouts: an open one outlives a pane being hidden or redrawn.
+  return (
+    <PhotoPreviewProvider key={id}>
+      <Conversation conversationId={id} initial={initial} />
+    </PhotoPreviewProvider>
+  );
 }
 
 /** `restoring`: the photo of a kept question, while the server is asked whether it still has it. */
@@ -600,6 +609,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
   const { limit, held } = demoLimit;
   // Nothing can be asked: no AI account, or today's demo answers are used up.
   const closed = needsConnection || Boolean(limit);
+  const retry = unanswered && (!chatError || chatError.code === DEMO_USED_UP) && !closed ? handleRetry : undefined;
   const pointed = useMemo(() => ({ pointer, clear: () => setPointer(null) }), [pointer]);
   const tavlaChat = useMemo<TavlaChat | null>(
     () =>
@@ -630,7 +640,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
           heldStored={demoLimit.stored}
           writing={isBusy || serverAnswering}
           older={hasOlder ? { loading: loadingOlderState, failed: olderError, onLoad: () => void showOlder() } : undefined}
-          onRetry={unanswered && (!chatError || chatError.code === DEMO_USED_UP) && !closed ? handleRetry : undefined}
+          onRetry={retry}
           revealed={boardV2 ? player.snap.played : undefined}
         />
       )}
@@ -685,6 +695,20 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
           <InlineBoards messages={messages}>
           <TavlaLayout
             empty={boardIsEmpty(player.snap)}
+            count={historyCount(messages)}
+            more={hasOlder}
+            sending={isBusy}
+            awaitsReading={!closed && awaitsApproval(player.snap.view)}
+            caption={
+              <TavlaCaption
+                messages={messages}
+                waiting={waiting}
+                writing={isBusy || serverAnswering}
+                held={held}
+                heldStored={demoLimit.stored}
+                onRetry={retry}
+              />
+            }
             board={
               <TavlaBoard
                 player={player}

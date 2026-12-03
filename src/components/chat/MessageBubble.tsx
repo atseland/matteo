@@ -1,60 +1,76 @@
 "use client";
 
 import { useTutorName } from "@/lib/client/tutor-name";
-import Image from "next/image";
-import { useContext, useId, useMemo, useRef, useState } from "react";
+import { useContext, useId, useMemo, useState } from "react";
 import { BoardSentence, BoardTex } from "@/components/canvas/BoardTex";
 import { PhraseText } from "@/components/canvas/pointing";
 import { gapPreview } from "@/components/canvas/gap-preview";
 import { stepsOf, TavlaChatContext, type TavlaChat } from "@/components/tavla/chat";
-import { chunksOf, shownChunks } from "@/components/tavla/timeline";
+import { chunksOf, shownChunks, type Chunk } from "@/components/tavla/timeline";
 import type { ChatUIMessage } from "@/lib/chat-types";
 import type { MessageSource } from "@/lib/repo/conversations";
 import type { Figure, Video } from "@/lib/ui-types";
 import { MarkdownRenderer, RoleColoursContext } from "./MarkdownRenderer";
 import { AnswerIdContext } from "./pointing";
+import { UploadedPhoto } from "./PhotoPreview";
 import { PointerChip } from "./PointerChip";
 import { shortSources, SourceReferences } from "./SourceReferences";
 
-export function MessageBubble({ message }: { message: ChatUIMessage }) {
-  const tavla = useContext(TavlaChatContext);
-  const text = message.parts
-    .map((p) => (p.type === "text" ? p.text : ""))
-    .join("");
-  const imageId = message.parts.find((p) => p.type === "data-image")?.data;
-  const sources = message.parts.find((p) => p.type === "data-sources")?.data ?? [];
-  const model = message.parts.find((p) => p.type === "data-model")?.data;
-  const casCalls = message.parts.find((p) => p.type === "data-cas")?.data ?? 0;
-  const pointer = message.parts.find((p) => p.type === "data-pointer")?.data;
-  const gap = message.parts.find((p) => p.type === "data-luke")?.data;
-  const boardPointing = message.parts.find((p) => p.type === "data-peking")?.data;
+/** What a message holds, taken out of its parts. */
+export function contentOf(message: ChatUIMessage) {
   const figures = new Map<string, Figure>();
   const videos = new Map<string, Video>();
   for (const p of message.parts) {
     if (p.type === "data-figure") figures.set(p.data.id, p.data);
     if (p.type === "data-video") videos.set(p.data.id, p.data);
   }
+  return {
+    text: message.parts.map((p) => (p.type === "text" ? p.text : "")).join(""),
+    sources: message.parts.find((p) => p.type === "data-sources")?.data ?? [],
+    model: message.parts.find((p) => p.type === "data-model")?.data,
+    figures,
+    videos,
+  };
+}
+
+/** `compact`: the student's own message as it stands over the captions on a phone, small and cut after two lines. */
+export function MessageBubble({ message, compact }: { message: ChatUIMessage; compact?: boolean }) {
+  const tavla = useContext(TavlaChatContext);
+  const { text, sources, model, figures, videos } = contentOf(message);
+  const imageId = message.parts.find((p) => p.type === "data-image")?.data;
+  const casCalls = message.parts.find((p) => p.type === "data-cas")?.data ?? 0;
+  const pointer = message.parts.find((p) => p.type === "data-pointer")?.data;
+  const gap = message.parts.find((p) => p.type === "data-luke")?.data;
+  const boardPointing = message.parts.find((p) => p.type === "data-peking")?.data;
 
   if (message.role === "user") {
     return (
-      <div className="flex justify-end animate-fade-in">
-        <div className="max-w-[88%] rounded-[20px_20px_6px_20px] bg-[var(--user-bubble)] px-4 py-2.5 sm:max-w-[80%] sm:px-[18px] sm:py-3">
-          {imageId && <UploadedImage src={`/api/images/${imageId}`} />}
-          {pointer && pointer.target !== "tavle2" && <PointerChip pointer={pointer} />}
-          {boardPointing && (
-            <p className="lerret-farger m-0 mb-1 text-[0.9375rem] text-[var(--text-secondary)]">
-              Peker på <PhraseText phrase={boardPointing.phrase} />
-            </p>
-          )}
-          {gap ? (
-            <GapAnswer answer={gap} />
-          ) : text && (
-            <p className="whitespace-pre-wrap text-[var(--text-primary)]">
-              <span className="sr-only">Du: </span>
-              {/* Beside the board v2 an answer button's $…$ (what the student pressed) is typeset, as it was shown. */}
-              {tavla ? <BoardSentence text={text} /> : text}
-            </p>
-          )}
+      <div className={compact ? "flex min-w-0" : "flex justify-end animate-fade-in"}>
+        <div
+          className={
+            compact
+              ? "flex min-w-0 max-w-full items-center gap-2 rounded-2xl bg-[var(--user-bubble)] px-3 py-1.5 text-[0.9375rem]"
+              : "max-w-[88%] rounded-[20px_20px_6px_20px] bg-[var(--user-bubble)] px-4 py-2.5 sm:max-w-[80%] sm:px-[18px] sm:py-3"
+          }
+        >
+          {imageId && <UploadedPhoto src={`/api/images/${imageId}`} small={compact} />}
+          <div className="min-w-0">
+            {pointer && pointer.target !== "tavle2" && <PointerChip pointer={pointer} />}
+            {boardPointing && (
+              <p className={`lerret-farger m-0 text-[0.9375rem] text-[var(--text-secondary)] ${compact ? "truncate" : "mb-1"}`}>
+                Peker på <PhraseText phrase={boardPointing.phrase} />
+              </p>
+            )}
+            {gap ? (
+              <GapAnswer answer={gap} />
+            ) : text && (
+              <p className={`whitespace-pre-wrap text-[var(--text-primary)]${compact ? " line-clamp-2 [overflow-wrap:anywhere]" : ""}`}>
+                <span className="sr-only">Du: </span>
+                {/* Beside the board v2 an answer button's $…$ (what the student pressed) is typeset, as it was shown. */}
+                {tavla ? <BoardSentence text={text} /> : text}
+              </p>
+            )}
+          </div>
         </div>
       </div>
     );
@@ -127,6 +143,37 @@ function GapAnswer({ answer }: { answer: { answer: string; latex?: string } }) {
   );
 }
 
+/** An answer's text cut by the board steps its sentences go with. */
+export const answerChunks = (message: ChatUIMessage, text: string) =>
+  chunksOf(text, message.parts.find((p) => p.type === "data-setninger")?.data ?? []);
+
+/** Pieces of an answer beside the board v2, the maths in each in the colours of its own step's roles. */
+export function BoardSentences({
+  message,
+  chunks,
+  tavla,
+  figures,
+  videos,
+}: {
+  message: ChatUIMessage;
+  chunks: readonly Chunk[];
+  tavla: TavlaChat;
+  figures: Map<string, Figure>;
+  videos: Map<string, Video>;
+}) {
+  const steps = stepsOf(message, tavla);
+  const colours = (version: number | null) =>
+    new Map((steps.find((s) => s.version === version)?.colours ?? []).map((c) => [c.math.trim(), c.slot] as const));
+  return chunks.map((chunk) => (
+    // Keyed by its step, so a screen reader hears only what is new.
+    <div key={chunk.version ?? "intro"} data-sentence="">
+      <RoleColoursContext.Provider value={colours(chunk.version)}>
+        <MarkdownRenderer content={chunk.text} figures={figures} videos={videos} />
+      </RoleColoursContext.Provider>
+    </div>
+  ));
+}
+
 /**
  * The tutor's answer beside the board v2: short sentences that go with the board, each coming as its step is shown, the
  * maths in each in the colours of its own step's roles. No CAS line (the board's ✓ says it), and the sources as one
@@ -150,23 +197,13 @@ function BoardAnswer({
   model?: string | null;
 }) {
   const tutor = useTutorName();
-  const steps = stepsOf(message, tavla);
-  const sentences = message.parts.find((p) => p.type === "data-setninger")?.data ?? [];
-  const chunks = shownChunks(chunksOf(text, sentences), tavla.played);
-  const colours = (version: number | null) =>
-    new Map((steps.find((s) => s.version === version)?.colours ?? []).map((c) => [c.math.trim(), c.slot] as const));
+  const chunks = shownChunks(answerChunks(message, text), tavla.played);
   const count = message.id === tavla.latestId ? shortSources(sources).length : 0;
   if (!chunks.some((c) => c.text.trim())) return null;
   return (
     <article aria-label={`Svar fra ${tutor}`} className="flex min-w-0 max-w-full flex-col gap-3 animate-fade-in" data-model={model || undefined}>
       <div className="rollefarger flex min-w-0 flex-col gap-3" aria-live="polite">
-        {chunks.map((chunk, i) => (
-          <div key={i} data-sentence="">
-            <RoleColoursContext.Provider value={colours(chunk.version)}>
-              <MarkdownRenderer content={chunk.text} figures={figures} videos={videos} />
-            </RoleColoursContext.Provider>
-          </div>
-        ))}
+        <BoardSentences message={message} chunks={chunks} tavla={tavla} figures={figures} videos={videos} />
       </div>
       {count > 0 && (
         <details className="text-[0.9375rem] text-[var(--text-secondary)]">
@@ -210,49 +247,5 @@ function CasCheck({ model }: { model?: string | null }) {
         tallene og uttrykkene i dette svaret. Forklaringen kan likevel ha feil, så si fra hvis noe virker rart.
       </p>
     </div>
-  );
-}
-
-/** The student's photo: small in the bubble, full size when tapped, so they can check that it is readable. */
-function UploadedImage({ src }: { src: string }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => dialog.current?.showModal()}
-        className="mb-2 block cursor-zoom-in rounded-2xl"
-        aria-label="Vis bildet i full størrelse"
-      >
-        <Image src={src} alt="Opplastet bilde" width={480} height={480} unoptimized className="h-auto max-h-60 w-auto rounded-2xl" />
-      </button>
-      <dialog
-        ref={dialog}
-        aria-label="Opplastet bilde"
-        // A click on the backdrop (the dialog itself, outside the image) closes it.
-        onClick={(e) => {
-          if (e.target === e.currentTarget) dialog.current?.close();
-        }}
-        className="m-auto max-h-none max-w-none bg-transparent p-0 backdrop:bg-black/80"
-      >
-        <div className="flex flex-col items-end gap-2 p-2">
-          <button
-            type="button"
-            onClick={() => dialog.current?.close()}
-            className="min-h-11 rounded-full bg-[var(--surface)] px-4 text-sm font-medium text-[var(--text-primary)]"
-          >
-            Lukk
-          </button>
-          <Image
-            src={src}
-            alt="Opplastet bilde"
-            width={2000}
-            height={2000}
-            unoptimized
-            className="h-auto max-h-[85dvh] w-auto max-w-[95vw] rounded-lg object-contain"
-          />
-        </div>
-      </dialog>
-    </>
   );
 }

@@ -33,6 +33,18 @@
   font-weight: 600;
   color: var(--text-secondary);
 }
+.tavla2-valgene { display: flex; align-items: center; gap: 0.25rem; margin-left: auto; }
+.tavla2-logg-knapp {
+  min-height: 44px;
+  padding: 0 1rem;
+  border: 1px solid var(--border-hover);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+.tavla2-logg-knapp:hover { background: var(--surface-secondary); }
 .tavla2-brett {
   min-height: 44px;
   padding: 0 0.75rem;
@@ -67,7 +79,7 @@
 }
 .tavla2-dokk .peking-linje[data-open] { max-height: min(32dvh, 18rem); }
 .tavla2-tavle:has(.peking-linje[data-open]) { max-height: 78dvh; }
-.tavla2:has(.peking-linje[data-open]) .tavla2-samtale { min-height: 9.5rem; }
+.tavla2:not([data-teksting]):has(.peking-linje[data-open]) .tavla2-samtale { min-height: 9.5rem; }
 .tavla2[data-folded] .tavla2-dokk:not(:has(.tavla2-styring)) { display: none; }
 .tavla2[data-folded] .tavla2-dokk > :not(.tavla2-styring) { display: none; }
 .tavla2-samtale {
@@ -84,8 +96,96 @@
   min-height: 0;
   min-width: 0;
 }
+.tavla2-logg {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.tavla2-logg[hidden] { display: none; }
+/* The conversation's own tab stop fills its pane: the focus ring is drawn inside it, where nothing clips it. */
+.tavla2-logg > [tabindex]:focus-visible { outline-offset: -3px; }
+/* Over the input while the board with the approval is out of sight. */
+.tavla2-til-avlesning { flex: none; display: flex; justify-content: center; padding: 0.5rem 0.75rem 0; }
 .tavla2-input { min-width: 0; }
 .tavla2[data-empty] .tavla2-tavle { display: none; }
+
+/* ── A phone: captions under the board, the conversation as its history ─────────────────────────
+   data-teksting and data-historikk are set only in the one-column layout (TavlaLayout). */
+.tavla2[data-teksting] .tavla2-tavle {
+  flex: 1 1 0;
+  max-height: none;
+}
+.tavla2[data-teksting] .tavla2-innhold { flex: 1 1 0; }
+.tavla2[data-teksting] .tavla2-samtale { flex: none; min-height: 0; }
+.tavla2[data-teksting] .tavla2-meldinger { flex: none; }
+/* Never so tall that the board is gone: sources, a video or a long list scroll here. */
+.tavla2-tekst {
+  flex: none;
+  max-height: 55%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.375rem 0.75rem;
+  border-top: 1px solid var(--border);
+}
+.tavla2-tekst-topp {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-bottom: 0.25rem;
+}
+.tavla2-du { display: flex; flex: 1 1 0; min-width: 0; }
+.tavla2-kilder {
+  flex: none;
+  min-height: 44px;
+  margin-left: auto;
+  padding: 0 0.25rem;
+  font-size: 0.9375rem;
+  color: var(--text-secondary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+/* Three lines and the top of a fourth, which says there is more to scroll to. */
+.tavla2-teksting {
+  max-height: 5.25rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--text-primary);
+}
+.tavla2-teksting > [data-sentence] + [data-sentence] { margin-top: 0.25rem; }
+.tavla2-teksting .prose { font-size: 1rem; line-height: 1.5rem; }
+/* The first step still has the tutor's direct answer over it; an answer without steps is read here whole. */
+.tavla2-teksting[data-innledning] { max-height: 7.5rem; }
+.tavla2-teksting[data-fri] { max-height: 30dvh; }
+/* A short phone: the student's own message takes one line, so the sentences get the room. */
+@media (max-height: 700px) {
+  .tavla2-du .line-clamp-2 { -webkit-line-clamp: 1; }
+  .tavla2-teksting[data-innledning] { max-height: 6.5rem; }
+  .tavla2-teksting[data-fri] { max-height: 24dvh; }
+}
+/* «Marker» stands beside the board's controls rather than on a row of its own: the board keeps the height. */
+.tavla2[data-teksting] .tavla2-dokk:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.5rem;
+  padding-bottom: 0.25rem;
+}
+.tavla2[data-teksting] .tavla2-dokk .tavla2-styring { flex: 1 1 12rem; width: auto; margin: 0; padding: 0.25rem 0; }
+.tavla2[data-teksting] .tavla2-dokk .peking-linje:not([data-open]) { flex: none; order: 1; width: auto; margin: 0 0 0 auto; }
+.tavla2[data-teksting] .tavla2-dokk .peking-linje[data-open] { order: 2; }
+/* While something is pointed at, the bar needs the room: the caption keeps two lines. */
+.tavla2[data-teksting] .tavla2-tavle:has(.peking-linje[data-open]) .tavla2-tekst-topp { display: none; }
+.tavla2[data-teksting] .tavla2-tavle:has(.peking-linje[data-open]) .tavla2-teksting { max-height: 3rem; }
+/* The history open: the board gives it the screen; «Neste» and the answers stay, and lead back to the board. */
+.tavla2[data-historikk] .tavla2-tavle { flex: none; max-height: none; }
+.tavla2[data-historikk] .tavla2-innhold,
+.tavla2[data-historikk] .tavla2-tekst,
+.tavla2[data-folded] .tavla2-tekst { display: none; }
+.tavla2[data-historikk] .tavla2-dokk:not(:has(.tavla2-styring)) { display: none; }
+.tavla2[data-historikk] .tavla2-dokk > :not(.tavla2-styring) { display: none; }
+.tavla2[data-historikk] .tavla2-samtale { min-height: 0; }
 
 @media (min-width: 1024px) {
   .tavla2 { flex-direction: row; }

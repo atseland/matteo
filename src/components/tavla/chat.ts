@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext } from "react";
+import { createContext, useContext } from "react";
 import type { StepSummary } from "@/lib/board/server/history";
 import type { ChatUIMessage } from "@/lib/chat-types";
 
@@ -12,6 +12,24 @@ import type { ChatUIMessage } from "@/lib/chat-types";
 export type TavlaChat = { latestId: string | null; played: number; steps: ReadonlyMap<number, StepSummary> };
 
 export const TavlaChatContext = createContext<TavlaChat | null>(null);
+
+/**
+ * Whether the list of messages is out of sight (a phone, with the captions under the board): it stays in the page, and
+ * shows the newest answer when it comes back into view.
+ */
+export const ConversationHiddenContext = createContext(false);
+
+/** The name of the conversation, where the layout wants what scrolls it to be a named tab stop; null elsewhere. */
+export const ConversationRegionContext = createContext<string | null>(null);
+
+/**
+ * For the element that scrolls the conversation: with the name and the tab stop on it, and not on something around
+ * it, keyboard users can scroll it (WCAG 2.1.1).
+ */
+export function useConversationRegion() {
+  const label = useContext(ConversationRegionContext);
+  return label ? ({ tabIndex: 0, role: "region", "aria-label": label } as const) : {};
+}
 
 type Said = Pick<StepSummary, "version" | "si" | "colours">;
 

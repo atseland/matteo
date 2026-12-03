@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { boardCssVariables, chroma, hue, type Theme } from "@/lib/board/palette";
 import { ROLE_SLOTS } from "@/lib/board/roles";
+import { SIDE_BY_SIDE } from "./TavlaLayout";
 
 const css = readFileSync(path.join(import.meta.dirname, "tavla.css"), "utf8");
 
@@ -52,5 +53,22 @@ describe("the board's controls («Neste», the answer buttons)", () => {
   it("stay in view on a phone while the board waits for them: the canvas folds away, the controls don't", () => {
     expect(css).toContain(".tavla2[data-folded] .tavla2-dokk:not(:has(.tavla2-styring)) { display: none; }");
     expect(css).toContain(".tavla2[data-folded] .tavla2-scene { display: none; }");
+  });
+});
+
+describe("the phone's captions", () => {
+  it("are about three lines, scrolling when longer", () => {
+    expect(css).toMatch(/\.tavla2-teksting \{[^}]*max-height: 5\.25rem;[^}]*overflow-y: auto;/);
+    expect(css).toMatch(/\.tavla2-teksting \.prose \{[^}]*line-height: 1\.5rem;/);
+  });
+
+  it("have 44 px controls", () => {
+    for (const control of [".tavla2-logg-knapp", ".tavla2-kilder"]) {
+      expect(css, control).toMatch(new RegExp(`\\${control} \\{[^}]*min-height: 44px;`));
+    }
+  });
+
+  it("break at the same width as the layout asks for", () => {
+    expect(css).toContain(`@media ${SIDE_BY_SIDE}`);
   });
 });
