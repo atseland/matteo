@@ -1,25 +1,20 @@
 "use client";
 
-import { useTutorName } from "@/lib/client/tutor-name";
-import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
-import { LoadingDots } from "@/components/ui/LoadingDots";
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef } from "react";
+import { ConversationHiddenContext } from "@/components/tavla/chat";
 import { prefersLessMotion } from "@/lib/client/display";
 import type { ChatUIMessage } from "@/lib/chat-types";
 import type { HeldQuestion } from "@/lib/client/held-question";
 import { MARKER } from "@/lib/ui-types";
-import type { WaitStatus } from "@/lib/wait-steps";
+import { AnswerWaiting, RetryNotice, type Waiting } from "./AnswerStatus";
 import { HeldMessage } from "./DemoLimit";
 import { MessageBubble } from "./MessageBubble";
 import { PointingTip } from "./PointingTip";
-import { WaitingSteps } from "./WaitingSteps";
 
 type Props = {
   messages: ChatUIMessage[];
-  /**
-   * The tutor is answering: the steps of the answer when they are streamed here (`compact` once it has text),
-   * otherwise dots, with what it is doing if there is something to say.
-   */
-  waiting?: { label?: string; progress?: WaitStatus; compact?: boolean } | null;
+  /** The tutor is answering. */
+  waiting?: Waiting | null;
   /** The student's question that wasn't sent (the demo is used up). */
   held?: HeldQuestion | null;
   /** The waiting question is stored in this browser, not only on the page. */
@@ -48,7 +43,6 @@ const pointable = (m: ChatUIMessage) =>
   m.parts.some((p) => p.type === "data-figure" || (p.type === "text" && p.text.replace(MARKER, "").includes("$$")));
 
 export function MessageList({ messages, waiting, onRetry, older, held, heldStored, writing, revealed }: Props) {
-  const tutor = useTutorName();
   // The tip about pointing stands above the newest finished answer that has something to point at.
   const tipAt = messages.findLast((m, i) => pointable(m) && !(writing && i === messages.length - 1))?.id;
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -87,6 +81,19 @@ export function MessageList({ messages, waiting, onRetry, older, held, heldStore
     position("instant");
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the list mounts
   }, []);
+
+  // Back in sight (the history opened on a phone, the board folded away): the newest answer, as when it was opened.
+  const hidden = useContext(ConversationHiddenContext);
+  const wasHidden = useRef(hidden);
+  useLayoutEffect(() => {
+    const back = wasHidden.current && !hidden;
+    wasHidden.current = hidden;
+    if (!back) return;
+    follow.current = true;
+    position("instant");
+    // Out of sight the list has no height: what older messages are measured against starts again from here.
+    edges.current.height = scrollRef.current?.scrollHeight ?? 0;
+  }, [hidden, position]);
 
   // Messages added in front: keep the same message under the student's eye by moving the scroll by what was added.
   useLayoutEffect(() => {
@@ -170,30 +177,8 @@ export function MessageList({ messages, waiting, onRetry, older, held, heldStore
           )
         )}
         {held && <HeldMessage held={held} stored={heldStored} />}
-        {waiting?.progress ? (
-          <WaitingSteps status={waiting.progress} compact={waiting.compact} />
-        ) : (
-          waiting && (
-            <div className="flex items-center gap-3" role="status" aria-live="polite">
-              <LoadingDots />
-              {waiting.label && (
-                <span className="text-sm text-[var(--text-secondary)] animate-fade-in">{waiting.label} …</span>
-              )}
-            </div>
-          )
-        )}
-        {onRetry && (
-          <div className="flex flex-wrap items-center justify-end gap-3 text-sm text-[var(--text-secondary)]">
-            <span>{tutor} svarte ikke på denne meldingen.</span>
-            <button
-              type="button"
-              onClick={onRetry}
-              className="min-h-11 rounded-full border border-[var(--border-hover)] bg-[var(--surface)] px-4 font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-secondary)]"
-            >
-              Send på nytt
-            </button>
-          </div>
-        )}
+        {waiting && <AnswerWaiting waiting={waiting} />}
+        {onRetry && <RetryNotice onRetry={onRetry} />}
       </div>
     </div>
   );

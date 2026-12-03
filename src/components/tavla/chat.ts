@@ -13,6 +13,12 @@ export type TavlaChat = { latestId: string | null; played: number; steps: Readon
 
 export const TavlaChatContext = createContext<TavlaChat | null>(null);
 
+/**
+ * Whether the list of messages is out of sight (a phone, with the captions under the board): it stays in the page, and
+ * shows the newest answer when it comes back into view.
+ */
+export const ConversationHiddenContext = createContext(false);
+
 type Said = Pick<StepSummary, "version" | "si" | "colours">;
 
 /**
