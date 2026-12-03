@@ -7,7 +7,7 @@ const E1 = [
     overskrift: "Finn u og v",
     si: "Slik leste jeg arket ditt. Her er u og v.",
     gjør: [
-      { type: "elevarbeid", id: "e", linjer: ["f(x)=x^2*e^x", "f'(x)=2*x*e^x"], kilde: "bilde" },
+      { type: "elevarbeid", id: "e", linjer: ["f(x)=x^2*e^x", "f'(x)=2*x*e^x"] },
       { type: "roller", sett: { u: "x^2", v: "e^x", "u'": "2*x", "v'": "e^x" } },
     ],
   },
@@ -30,8 +30,15 @@ const steps = (input: unknown[]): Step[] =>
 describe("the board language", () => {
   it("reads the design's E1 answer", () => {
     const parsed = steps(E1);
-    expect(parsed[0].gjør[0]).toMatchObject({ type: "elevarbeid", kilde: "bilde" });
+    expect(parsed[0].gjør[0]).toMatchObject({ type: "elevarbeid" });
     expect(answerProblem(parsed)).toBeNull();
+  });
+
+  it("leaves the photo's sheet to the upload: a step can't make student work «from the photo»", () => {
+    const photo = parseStep({ si: "x", gjør: [{ type: "elevarbeid", id: "e", linjer: ["f(x)=x^2"], kilde: "bilde" }] });
+    expect(photo.ok).toBe(false);
+    if (!photo.ok) expect(photo.message).toMatch(/bilde/);
+    expect(parseStep({ si: "x", gjør: [{ type: "elevarbeid", id: "e", linjer: ["f(x)=x^2"], kilde: "tekst" }] }).ok).toBe(true);
   });
 
   it("accepts a line as a bare expression, and a graph with the default id", () => {

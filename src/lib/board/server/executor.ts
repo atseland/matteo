@@ -495,8 +495,7 @@ class StepRun {
     this.dropOn(a.id);
     const column = COLUMN[a.plass ?? ""] ?? "venstre";
     if (student) {
-      const source = a.kilde ?? "tekst";
-      this.place({ kind: "elevarbeid", id: a.id, column, lines, source, confirmed: source !== "bilde" });
+      this.place({ kind: "elevarbeid", id: a.id, column, lines, source: "tekst", confirmed: true });
       if (firstWrong >= 0) {
         // Code, not the tutor, rings the first line that doesn't hold.
         this.state.marks.push({ kind: "ring", id: `kode-${a.id}`, target: lineId(a.id, firstWrong + 1), byCode: true });
