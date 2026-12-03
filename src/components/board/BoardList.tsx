@@ -37,7 +37,7 @@ function TurnInput({ board, line, onSubmit }: { board: string; line: number; onS
             e.preventDefault();
             send();
           }}
-          placeholder="For eksempel x^2 * e^x"
+          placeholder="Skriv svaret"
           autoComplete="off"
           spellCheck={false}
           className="h-12 min-w-0 flex-1 rounded-xl border border-[var(--border-hover)] bg-[var(--surface)] px-3 text-[16px] text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)]"

@@ -1,6 +1,6 @@
 "use client";
 
-import type { Ref } from "react";
+import { useLayoutEffect, useRef, type Ref } from "react";
 import type { Board, Pointer } from "@/lib/ui-types";
 import { BoardList } from "./BoardList";
 import { BoardView, type Ask } from "./BoardView";
@@ -73,6 +73,20 @@ export function BoardPanel({
   const zoomAt = ZOOMS.indexOf(state.zoom);
   // The tutor's own count of the steps when it gave one; otherwise which of the conversation's boards this is.
   const position = board.step ? `Steg ${board.step.n} av ${board.step.of}` : count > 1 ? `Tavle ${index + 1} av ${count}` : "";
+  // A step to the first or last board disables the button that took it: focus moves on to the other one, rather than
+  // falling to the page. The buttons stay mounted from board to board; only the board or list is drawn anew.
+  const previous = useRef<HTMLButtonElement>(null);
+  const next = useRef<HTMLButtonElement>(null);
+  const stepped = useRef<"previous" | "next" | null>(null);
+  useLayoutEffect(() => {
+    const [used, other] = stepped.current === "previous" ? [previous, next] : [next, previous];
+    if (stepped.current && used.current?.disabled) other.current?.focus({ preventScroll: true });
+    stepped.current = null;
+  }, [index]);
+  const step = (direction: "previous" | "next") => {
+    stepped.current = direction;
+    onStep(direction === "previous" ? index - 1 : index + 1);
+  };
   const listToggle = (
     <button type="button" aria-pressed={state.list} onClick={() => onState({ ...state, list: !state.list })} className={pill}>
       {!state.list && <ListIcon />}
@@ -126,7 +140,7 @@ export function BoardPanel({
         </div>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto border-y border-[var(--border)] lg:border-y-0">
+      <div key={board.id} className="min-h-0 flex-1 overflow-y-auto border-y border-[var(--border)] lg:border-y-0">
         {state.list ? (
           <BoardList board={board} onPoint={onPoint} onAsk={onAsk} />
         ) : (
@@ -137,7 +151,7 @@ export function BoardPanel({
       <footer className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 text-[15px] lg:gap-3 lg:border-t lg:border-[var(--border)] lg:px-5 lg:py-2">
         <div role="group" aria-label="Tavlene i samtalen" className="flex items-center gap-1">
           {count > 1 && (
-            <button type="button" aria-label="Forrige tavle" disabled={index <= 0} onClick={() => onStep(index - 1)} className={roundButton}>
+            <button ref={previous} type="button" aria-label="Forrige tavle" disabled={index <= 0} onClick={() => step("previous")} className={roundButton}>
               <Chevron left />
             </button>
           )}
@@ -147,7 +161,7 @@ export function BoardPanel({
             </span>
           )}
           {count > 1 && (
-            <button type="button" aria-label="Neste tavle" disabled={index >= count - 1} onClick={() => onStep(index + 1)} className={roundButton}>
+            <button ref={next} type="button" aria-label="Neste tavle" disabled={index >= count - 1} onClick={() => step("next")} className={roundButton}>
               <Chevron />
             </button>
           )}

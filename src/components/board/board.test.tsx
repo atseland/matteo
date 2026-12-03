@@ -238,4 +238,64 @@ describe("the board beside the conversation", () => {
     act(() => rerender(layout(withBoard, true)));
     expect(root.getAttribute("data-tab")).toBe("chat");
   });
+
+  const three = ["t-a", "t-b", "t-c"].map((id) => ({
+    id,
+    role: "assistant",
+    parts: [{ type: "data-board", id, data: { ...board, id } }],
+  })) as ChatUIMessage[];
+  const stepping = (messages: ChatUIMessage[], returned: ReturnedGap | null = null) => (
+    <ReturnedGapContext.Provider value={returned}>
+      <BoardLayout messages={messages} pointer={null} onPoint={null} onAsk={null} busy={false}>
+        <input aria-label="Melding" />
+      </BoardLayout>
+    </ReturnedGapContext.Provider>
+  );
+  const gap = () => screen.getByRole("textbox", { name: /linje 4/ });
+  const previous = () => screen.getByRole("button", { name: "Forrige tavle" });
+  const next = () => screen.getByRole("button", { name: "Neste tavle" });
+  const press = (button: HTMLElement) => {
+    button.focus();
+    fireEvent.click(button);
+  };
+
+  it("keeps the step buttons while stepping between boards, and moves focus off the one that gets disabled", () => {
+    render(stepping(three));
+    const [back, forward] = [previous(), next()];
+    press(back);
+    expect(previous()).toBe(back);
+    expect(document.activeElement).toBe(back);
+    press(back);
+    expect(back).toBeDisabled();
+    expect(document.activeElement).toBe(forward);
+    press(forward);
+    expect(document.activeElement).toBe(forward);
+    press(forward);
+    expect(next()).toBe(forward);
+    expect(forward).toBeDisabled();
+    expect(document.activeElement).toBe(back);
+  });
+
+  it("keeps what is typed in each board's gap, on the board and in the list", () => {
+    const { rerender } = render(stepping(three));
+    fireEvent.change(gap(), { target: { value: "tredje" } });
+    press(previous());
+    expect(gap()).toHaveValue("");
+    fireEvent.change(gap(), { target: { value: "andre" } });
+    press(next());
+    expect(gap()).toHaveValue("tredje");
+    fireEvent.click(screen.getAllByRole("button", { name: "Vis som liste" })[0]);
+    expect(gap()).toHaveValue("tredje");
+    expect(gap()).toHaveAttribute("placeholder", "Skriv svaret");
+    press(previous());
+    expect(gap()).toHaveValue("andre");
+
+    // An answer turned down comes back once: what the student then writes over it stays.
+    rerender(stepping(three, { board: "t-b", line: 4, value: "avvist", nonce: 1 }));
+    expect(gap()).toHaveValue("avvist");
+    fireEvent.change(gap(), { target: { value: "rettet" } });
+    press(next());
+    press(previous());
+    expect(gap()).toHaveValue("rettet");
+  });
 });

@@ -401,7 +401,7 @@ export function BoardView({
                         key={j}
                         type="button"
                         aria-pressed={active}
-                        className={`tavle-del inline-flex items-center gap-1.5 rounded-full text-left${active ? " tavle-del-pekt" : ""}`}
+                        className={`tavle-del hit-44 inline-flex items-center gap-1.5 rounded-full text-left${active ? " tavle-del-pekt" : ""}`}
                         onClick={(e) => pointAt(target, e.currentTarget)}
                       >
                         {active && <PointDot />}
