@@ -155,4 +155,19 @@ describe("a video in the captions", () => {
     expect(region().querySelector("iframe")).toBeNull();
     expect(region().textContent).toContain("Og til slutt.");
   });
+
+  it("shows that a caption goes on below when it is taller than its room, until it is scrolled to the end", () => {
+    render(view(1));
+    settle();
+    const box = region();
+    expect(box).not.toHaveAttribute("data-mer");
+    // A layout jsdom doesn't have: the sentences are taller than the room.
+    Object.defineProperty(box, "scrollHeight", { configurable: true, value: 200 });
+    Object.defineProperty(box, "clientHeight", { configurable: true, value: 84 });
+    fireEvent.scroll(box);
+    expect(box).toHaveAttribute("data-mer");
+    box.scrollTop = 116;
+    fireEvent.scroll(box);
+    expect(box).not.toHaveAttribute("data-mer");
+  });
 });

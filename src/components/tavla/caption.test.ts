@@ -32,6 +32,15 @@ describe("the caption under the board", () => {
     expect(captionOf(chunks, 1).current.map((c) => c.version)).toEqual([null, 1]);
   });
 
+  it("gives the first step the lead's room when what was said before it waited for the board and goes with it", () => {
+    // The direct answer waited for the first board content: the server marked it with the first step's version.
+    const waited: Chunk[] = [{ ...intro, version: 1 }, one, two];
+    expect(captionOf(waited, 1)).toMatchObject({ current: [{ ...intro, version: 1 }, one], lead: true });
+    expect(captionOf(waited, 2)).toMatchObject({ lead: false });
+    // A first step with one sentence only is an ordinary caption.
+    expect(captionOf([one, two], 1)).toMatchObject({ lead: false });
+  });
+
   it("keeps a step's sentence while the later parts of the step are drawn", () => {
     // The first step shown in three parts (versions 1–3): the later parts say nothing, so they have no piece of text.
     const parts: Chunk[] = [intro, one, { ...three, version: 4 }];

@@ -154,6 +154,11 @@
   color: var(--text-primary);
 }
 .tavla2-teksting > [data-sentence] + [data-sentence] { margin-top: 0.25rem; }
+/* More below than the room shows: the last line fades out, so the caption reads as going on (it scrolls). */
+.tavla2-teksting[data-mer] {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 1.25rem), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 1.25rem), transparent);
+}
 .tavla2-teksting .prose { font-size: 1rem; line-height: 1.5rem; }
 /* The first step still has the tutor's direct answer over it; an answer without steps is read here whole. */
 .tavla2-teksting[data-innledning] { max-height: 7.5rem; }

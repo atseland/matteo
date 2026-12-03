@@ -61,6 +61,25 @@ export function TavlaCaption({ messages, waiting, writing, held, heldStored, onR
     if (box.current) box.current.scrollTop = 0;
   }, [version, asked?.id]);
 
+  // Whether the caption goes on below its room: then it says so (it fades out at the bottom), so it never looks cut off.
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const check = () => setMore(el.scrollHeight - el.scrollTop - el.clientHeight > 2);
+    check();
+    el.addEventListener("scroll", check, { passive: true });
+    const resized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(check);
+    resized?.observe(el);
+    const changed = new MutationObserver(check);
+    changed.observe(el, { childList: true, subtree: true, characterData: true });
+    return () => {
+      el.removeEventListener("scroll", check);
+      resized?.disconnect();
+      changed.disconnect();
+    };
+  }, []);
+
   // Once the answer has begun, only what the tutor is doing now: the whole list would take the board's place.
   const busy = waiting?.progress?.steps.some((s) => s.state === "active");
   const wait: Waiting | null = waiting ? (busy ? { ...waiting, compact: true } : { label: waiting.label }) : null;
@@ -98,6 +117,7 @@ export function TavlaCaption({ messages, waiting, writing, held, heldStored, onR
         tabIndex={said ? 0 : -1}
         data-fri={caption.free || undefined}
         data-innledning={caption.lead || undefined}
+        data-mer={more || undefined}
       >
         {ready && answer && content && tavla && (
           <BoardSentences message={answer} chunks={caption.current} tavla={tavla} figures={content.figures} videos={content.videos} />
