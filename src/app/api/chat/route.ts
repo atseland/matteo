@@ -364,10 +364,10 @@ export async function POST(request: Request) {
     );
   }
 
-  // The board v2 searches off the critical path (src/lib/rag/turn-retrieval.ts): a question is searched from here, while
-  // the answer is reserved and the message saved, within a budget for the embedding. An answer that follows up on the
-  // previous one (in a gap, approving a reading, pointing at the board) builds on that answer's units instead; a photo
-  // is read first and searches nothing.
+  // The board v2 searches off the critical path (src/lib/rag/turn-retrieval.ts): a question is searched once the answer
+  // is admitted (reserved, and within the demo's quota), while the message is saved, within a budget for the
+  // embedding. An answer that follows up on the previous one (in a gap, approving a reading, pointing at the board)
+  // builds on that answer's units instead; a photo is read first and searches nothing.
   const retrievalPlan: RetrievalPlan =
     imageMeta || !boardV2Enabled()
       ? { kind: "skip" }
@@ -376,10 +376,9 @@ export async function POST(request: Request) {
         : userText
           ? { kind: "search", text: userText }
           : { kind: "skip" };
-  // Stopped with the answer (below), or never used when the request is turned away.
+  // Stopped when the reservation is released (a later way out, or the answer's end) and when the answer is stopped.
   const retrievalAbort = new AbortController();
-  const retrievalOptions = { scope: user.id, signal: retrievalAbort.signal, deadline: performance.now() + answerTimeoutMs() };
-  const earlySearch = retrievalPlan.kind === "search" ? retrieveForTurn(retrievalPlan, retrievalOptions) : undefined;
+  let earlySearch: Promise<TurnRetrieval> | undefined;
 
   // Reserve the answer before anything is saved or paid for: one conditional UPDATE decides who answers this
   // conversation, and the limits on how many answers run at once. From here the reservation is released on every
@@ -389,10 +388,13 @@ export async function POST(request: Request) {
   if (!reservation.ok) return turnedAway(reservation.reason, user.id);
   // The answer's deadline counts from here, the same moment the reservation does.
   const reservedAt = performance.now();
-  const release = () =>
-    releaseAnswer(user.id, conversationId, requestId).catch((error) =>
+  const retrievalOptions = { scope: user.id, signal: retrievalAbort.signal, deadline: reservedAt + answerTimeoutMs() };
+  const release = () => {
+    retrievalAbort.abort();
+    return releaseAnswer(user.id, conversationId, requestId).catch((error) =>
       console.error(`[chat] release failed: ${describeError(error)}`)
     );
+  };
 
   let image: StoredImage | null = null;
   // One hard CAS budget for the answer (board v2): the code step (a gap's answer, the approval of a reading) and the
@@ -456,6 +458,9 @@ export async function POST(request: Request) {
         return rateLimited(allowance.retryAfterSeconds, demoUsedUp(guest, allowance.scope), { code: DEMO_USED_UP, demo: used });
       }
     }
+
+    // Admitted: the question's search runs while the message is saved and the answer starts.
+    if (retrievalPlan.kind === "search") earlySearch = retrieveForTurn(retrievalPlan, retrievalOptions);
 
     if (gapSent && gapBoard) {
       // A code step before the model (under 0.1 s plus the CAS): a right answer goes into its line with the ✓ and
@@ -771,9 +776,9 @@ export async function POST(request: Request) {
           ),
           signal: turnControl.signal,
           clock,
-          // With the board, one key per student for the provider's prompt cache and connection: the fixed prefix
-          // (base prompt and the board's instructions) and the conversation so far are read from the cache.
-          ...(board ? { sessionId: tutorSessionKey(user.id) } : {}),
+          // With the board, one key per student and provider (an HMAC) for the provider's prompt cache and connection:
+          // the fixed prefix (base prompt and the board's instructions) and the conversation so far are read from it.
+          ...(board ? { sessionId: tutorSessionKey(user.id, chatModel) } : {}),
           onText: (delta) => {
             if (delta.trim()) progress.writes();
             emit(delta);

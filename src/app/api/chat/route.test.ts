@@ -34,6 +34,19 @@ vi.mock("@/lib/board/server/giac", async (importOriginal) => {
   };
 });
 
+// Records whether the route started a search (the calls go to the real one).
+const searches = vi.hoisted(() => ({ started: 0 }));
+vi.mock("@/lib/rag/turn-retrieval", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/rag/turn-retrieval")>();
+  return {
+    ...real,
+    retrieveForTurn: (...args: Parameters<typeof real.retrieveForTurn>) => {
+      searches.started++;
+      return real.retrieveForTurn(...args);
+    },
+  };
+});
+
 import { POST } from "./route";
 
 function send(userId: string, conversationId: string, imageId: string) {
@@ -138,6 +151,37 @@ describe.skipIf(!hasDatabase)("POST /api/chat when today's demo answers are used
     expect(res.status).toBe(429);
     expect(await res.json()).toMatchObject({ code: DEMO_USED_UP, demo: { scope: "student", limit: DEMO_DAILY_LIMIT, guest: false } });
     expect((await listMessages(user.id, conversation.id)).messages).toHaveLength(0);
+  });
+});
+
+describe.skipIf(!hasDatabase)("POST /api/chat with the board v2, turned away before it is admitted", () => {
+  let user: Awaited<ReturnType<typeof createTestUser>>;
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    await query("DELETE FROM rate_limits WHERE key = ANY($1)", [[`chat:${user.id}`, `demo:${user.id}`]]);
+    await user.cleanup();
+  });
+
+  it("sends nothing to the search when today's demo answers are used up", async () => {
+    vi.stubEnv("TAVLE_V2", "1");
+    vi.stubEnv("TUTOR_DEMO", "1");
+    vi.stubEnv("OPPER_API_KEY", "op-test");
+    vi.stubEnv("DEV_CODEX_LOGIN", "");
+    user = await createTestUser();
+    const conversation = await createConversation(user.id);
+    await query("INSERT INTO rate_limits (key, window_start, count) VALUES ($1, to_timestamp($2 / 1000.0), $3)", [
+      `demo:${user.id}`,
+      windowStart(Date.now(), 24 * 60 * 60 * 1000),
+      DEMO_DAILY_LIMIT,
+    ]);
+    session.user = { id: user.id, email: "", name: "" };
+    searches.started = 0;
+    const message = { role: "user", parts: [{ type: "text", text: "Hvordan bruker jeg kjerneregelen?" }] };
+    const res = await POST(
+      new Request("http://app.test/api/chat", { method: "POST", body: JSON.stringify({ conversationId: conversation.id, message }) })
+    );
+    expect(res.status).toBe(429);
+    expect(searches.started).toBe(0);
   });
 });
 

@@ -9,7 +9,7 @@ import type {
   ToolCall,
   ToolResultMessage,
 } from "@earendil-works/pi-ai";
-import { createHash } from "node:crypto";
+import { createHmac } from "node:crypto";
 import { envInt } from "@/lib/env";
 import type { Stage } from "./answer-clock";
 import { CAS_TOOL, CAS_TOOL_NAME, runCasTool } from "./cas-tool";
@@ -75,13 +75,24 @@ function estimateInputTokens(systemPrompt: string, conversation: Message[], tool
   return Math.ceil(text.length / 3);
 }
 
+/** The key session keys are made with: derived from the server's auth secret, for this purpose only. */
+function sessionKeySecret(): Buffer | undefined {
+  const secret = process.env.BETTER_AUTH_SECRET;
+  return secret ? createHmac("sha256", secret).update("matteo/tutor-session-key/v1").digest() : undefined;
+}
+
 /**
- * The key a student's answers share at the provider (runTutorTurn's `sessionId`): the same for every answer of one
- * student, so the fixed prefix and the conversation so far are read from the provider's prompt cache. A hash, so the
- * provider never sees our user id.
+ * The key a student's answers share at one provider (runTutorTurn's `sessionId`): the same for every answer of one
+ * student there, so the fixed prefix and the conversation so far are read from the provider's prompt cache. An HMAC
+ * with a key derived from the server's secret, over the provider, its endpoint and the user id: a provider never
+ * sees our user id, can't link a student to the key another provider gets, and nobody can compute it from an id.
+ * Undefined without the secret (no key is sent then).
  */
-export function tutorSessionKey(userId: string): string {
-  return `matteo-${createHash("sha256").update(`tutor-session\0${userId}`).digest("base64url").slice(0, 32)}`;
+export function tutorSessionKey(userId: string, model: Pick<Model<Api>, "provider" | "baseUrl">): string | undefined {
+  const secret = sessionKeySecret();
+  if (!secret) return undefined;
+  const mac = createHmac("sha256", secret).update(`${model.provider}\0${model.baseUrl}\0${userId}`).digest("base64url");
+  return `matteo-${mac.slice(0, 32)}`;
 }
 
 /** The tutor's reasoning effort when the caller doesn't choose one. */
