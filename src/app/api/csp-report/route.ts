@@ -1,10 +1,8 @@
+import { envInt } from "@/lib/env";
 import { readBodyWithLimit } from "@/lib/http";
 
 const MAX_BODY_BYTES = 8 * 1024;
-const MAX_LINES_PER_MINUTE = (() => {
-  const n = Number(process.env.CSP_REPORT_LINES_PER_MINUTE);
-  return Number.isInteger(n) && n > 0 ? n : 30;
-})();
+const MAX_LINES_PER_MINUTE = envInt("CSP_REPORT_LINES_PER_MINUTE", 30, { min: 1 });
 
 let windowStart = 0;
 let linesInWindow = 0;
@@ -29,13 +27,27 @@ function origin(value: unknown): string {
   }
 }
 
+/** Page routes as templates, so a conversation id never reaches the log; any other path gets a fixed label. */
+const ROUTES: [RegExp, string][] = [
+  [/^\/$/, "/"],
+  [/^\/chat$/, "/chat"],
+  [/^\/chat\/[^/]+$/, "/chat/[id]"],
+  [/^\/settings$/, "/settings"],
+  [/^\/login$/, "/login"],
+  [/^\/signup$/, "/signup"],
+  [/^\/reset-password$/, "/reset-password"],
+  [/^\/reset-password\/new$/, "/reset-password/new"],
+];
+
 function path(value: unknown): string {
   if (typeof value !== "string") return "-";
+  let pathname: string;
   try {
-    return new URL(value).pathname.slice(0, 100);
+    pathname = new URL(value).pathname;
   } catch {
     return "-";
   }
+  return ROUTES.find(([pattern]) => pattern.test(pathname))?.[1] ?? "other";
 }
 
 const directive = (value: unknown) => (typeof value === "string" ? value.replace(/[^\w-]/g, "").slice(0, 40) || "-" : "-");
