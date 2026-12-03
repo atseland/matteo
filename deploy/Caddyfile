@@ -1,8 +1,48 @@
 # HTTPS with a certificate from Let's Encrypt for SITE_ADDRESS (deploy/.env), in front of the app.
 {$SITE_ADDRESS} {
 	encode zstd gzip
+
 	header {
 		Strict-Transport-Security "max-age=31536000"
+		-Server
+		-X-Powered-By
 	}
-	reverse_proxy app:3000
+
+	# Access log as JSON on stdout (docker compose logs caddy), without anything secret: no cookies or authorization,
+	# and no query strings (OAuth codes and state) or reset-password paths (the token is in the path).
+	log {
+		output stdout
+		format filter {
+			wrap json
+			request>headers>Cookie delete
+			request>headers>Authorization delete
+			request>headers>Proxy-Authorization delete
+			resp_headers>Set-Cookie delete
+			request>uri regexp `^/api/auth/reset-password/[^?]*|\?.*$` ""
+		}
+	}
+
+	# Photos of work on paper: at most 10 MiB, plus the multipart framing the app allows for.
+	handle /api/images {
+		request_body {
+			max_size 11MB
+		}
+		reverse_proxy app:3000
+	}
+
+	# Better Auth buffers JSON bodies without a limit of its own.
+	handle /api/auth/* {
+		request_body {
+			max_size 64KB
+		}
+		reverse_proxy app:3000
+	}
+
+	# Everything else is small (the chat route itself stops at 64 KiB).
+	handle {
+		request_body {
+			max_size 1MB
+		}
+		reverse_proxy app:3000
+	}
 }
