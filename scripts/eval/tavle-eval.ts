@@ -144,9 +144,25 @@ export type RunRecord = {
   codeRings: number[];
   /** «[Tavla nå]» after the answer. */
   board: string;
-  ms: { retrieval: number; firstToken?: number; firstText?: number; firstStep?: number; done: number };
+  /**
+   * Milliseconds from the answer's start (as the route's clock, src/lib/ai/answer-clock.ts): retrieval is the search's
+   * whole time; embed and db its parts; modelRequest when the first model request was sent.
+   */
+  ms: {
+    retrieval: number;
+    embed?: number;
+    db?: number;
+    modelRequest?: number;
+    firstToken?: number;
+    firstText?: number;
+    firstStep?: number;
+    done: number;
+  };
+  /** How the search went: full (with the embedding), lexical (the embedding came too late), skipped, failed. */
+  search?: { mode: string; embedding?: string };
   usage: { input: number; output: number; cacheRead: number; reasoning: number; turns: number };
-  prompt: { systemChars: number; toolsChars: number; tools: number };
+  /** systemChars: the system prompt with the board's section; turnChars: what is added to the student's message. */
+  prompt: { systemChars: number; toolsChars: number; tools: number; turnChars?: number };
   /** Expectation checks code could decide: name → passed. */
   checks: Record<string, boolean>;
   /** A fixed code only (routes.ts): a provider's error text is never stored. */

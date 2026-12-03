@@ -33,6 +33,7 @@ import {
   markdownTable,
   median,
   parseCases,
+  quantile,
   reportRows,
   SCORE_KEYS,
   stepsOf,
@@ -45,7 +46,8 @@ import { CAS_TOOL_NAME, MAX_CAS_CALLS } from "../../src/lib/ai/cas-tool";
 import type { ExtensionSession } from "../../src/lib/ai/extension";
 import { toPiMessages } from "../../src/lib/ai/messages";
 import { runTutorTool, TUTOR_TOOLS, type TurnContext } from "../../src/lib/ai/tools";
-import { runTutorTurn } from "../../src/lib/ai/tutor-turn";
+import { AnswerClock } from "../../src/lib/ai/answer-clock";
+import { runTutorTurn, tutorSessionKey } from "../../src/lib/ai/tutor-turn";
 import { budgetedCas, casBudget } from "../../src/lib/board/server/budget";
 import { describeBoard } from "../../src/lib/board/server/describe";
 import { openBoardSession } from "../../src/lib/board/server/extension";
@@ -56,10 +58,9 @@ import { memoryBoardStore } from "../../src/lib/board/server/store";
 import { casEval, getGiac } from "../../src/lib/cas/giac";
 import { getPool } from "../../src/lib/db";
 import { complete, opperConfigured } from "../../src/lib/opper";
-import { assembleContext, type Retrieved } from "../../src/lib/rag/context";
-import { retrieve } from "../../src/lib/rag/retrieve";
-
-const NOTHING: Retrieved = { units: [], concepts: [], videos: [] };
+import { assembleContext } from "../../src/lib/rag/context";
+import { queryEmbeddings } from "../../src/lib/rag/query-embeddings";
+import { retrieveForTurn } from "../../src/lib/rag/turn-retrieval";
 const DEFAULT_JUDGE = "anthropic/claude-sonnet-5-5";
 
 function arg(name: string): string | undefined {
@@ -116,15 +117,37 @@ function observer() {
   };
 }
 
-async function runOne(models: Models, userId: string, config: string, c: TavleCase, options: { retrieval: boolean; tools: boolean }): Promise<RunRecord> {
+type RunOptions = {
+  retrieval: boolean;
+  tools: boolean;
+  /** Simulate the composer's draft: its embedding is fetched this long before the question is sent. */
+  prefetchMs?: number;
+  /** The embedding's budget (default: the route's, RETRIEVAL_EMBED_BUDGET_MS). */
+  embedBudgetMs?: number;
+};
+
+async function runOne(models: Models, userId: string, config: string, c: TavleCase, options: RunOptions): Promise<RunRecord> {
   const { provider, modelId, effort } = parseConfig(config);
   const model = (await models.getAvailable(provider)).find((m) => m.id === modelId);
   if (!model) throw new Error(`no model ${modelId} at ${provider}`);
 
-  // As the route: the answer's clock starts before retrieval.
-  const startedAt = performance.now();
-  const retrieved = options.retrieval ? await retrieve(c.student, { budget: false }) : NOTHING;
-  const retrievalMs = performance.now() - startedAt;
+  // Each answer has a cache scope of its own, so a repeat never finds the embedding an earlier answer fetched (a
+  // student doesn't send the same question twice); --prefetch gives it the draft's head start instead.
+  const scope = `${userId}:${randomUUID()}`;
+  if (options.retrieval && options.prefetchMs !== undefined) {
+    void queryEmbeddings().prefetch(scope, c.student);
+    await new Promise((resolve) => setTimeout(resolve, options.prefetchMs));
+  }
+  // As the route: the answer's clock starts before retrieval (there, when the request comes in).
+  const clock = new AnswerClock();
+  const startedAt = clock.t0;
+  const found = await retrieveForTurn(options.retrieval ? { kind: "search", text: c.student } : { kind: "skip" }, {
+    scope,
+    ...(options.embedBudgetMs !== undefined ? { embedBudgetMs: options.embedBudgetMs } : {}),
+  });
+  const retrieved = found.retrieved;
+  clock.mark("retrievalStart", found.startedAt);
+  clock.mark("retrievalEnd", found.endedAt);
   const history = [...c.history, { role: "user" as const, content: c.student }];
   const { system, messages } = assembleContext(retrieved, history, { mode: "text", board: true });
 
@@ -196,6 +219,8 @@ async function runOne(models: Models, userId: string, config: string, c: TavleCa
     runTool,
     reasoning: effort ?? "low",
     extensions: [session],
+    clock,
+    sessionId: tutorSessionKey(userId),
     onToolCall: (t) => toolCalls.push({ name: t.name, at: Math.round(performance.now() - startedAt), ms: t.ms, isError: t.isError }),
   });
   await board.extension.settled();
@@ -221,14 +246,23 @@ async function runOne(models: Models, userId: string, config: string, c: TavleCa
     ...observed,
     board: describeBoard(store.current.board, store.current.secrets),
     ms: {
-      retrieval: Math.round(retrievalMs),
+      retrieval: Math.round(found.endedAt - found.startedAt),
+      ...(found.parts.embedMs !== undefined ? { embed: found.parts.embedMs } : {}),
+      ...(found.parts.dbMs !== undefined ? { db: found.parts.dbMs } : {}),
+      ...(clock.at("modelRequest") !== undefined ? { modelRequest: clock.at("modelRequest") } : {}),
       ...(firstToken !== undefined ? { firstToken: Math.round(firstToken) } : {}),
       ...(stats.firstTextMs !== undefined ? { firstText: stats.firstTextMs } : {}),
       ...(stats.firstStepMs !== undefined ? { firstStep: stats.firstStepMs } : {}),
       done: Math.round(done),
     },
+    search: { mode: found.parts.mode, ...(found.parts.embedding ? { embedding: found.parts.embedding } : {}) },
     usage: { input: usage.input, output: usage.output, cacheRead: usage.cacheRead, reasoning: usage.reasoning, turns: usage.turns },
-    prompt: { systemChars: system.length + (session.systemSection().length + 2), toolsChars: JSON.stringify(tools).length, tools: tools.length },
+    prompt: {
+      systemChars: system.length + (session.systemSection().length + 2),
+      toolsChars: JSON.stringify(tools).length,
+      tools: tools.length,
+      turnChars: messages.at(-1)!.content.length - c.student.length + session.turnContext().length,
+    },
     checks,
     ...(result.failure ? { failure: failureCode(result.failure) } : {}),
   };
@@ -241,9 +275,19 @@ async function run() {
   const repeat = Number(arg("--repeat") ?? 1);
   const concurrency = Number(arg("--concurrency") ?? 2);
   const only = arg("--cases")?.split(",");
-  const options = { retrieval: !flag("--no-retrieval"), tools: !flag("--no-tools") };
+  const options: RunOptions = {
+    retrieval: !flag("--no-retrieval"),
+    tools: !flag("--no-tools"),
+    ...(arg("--prefetch") !== undefined ? { prefetchMs: Number(arg("--prefetch")) } : {}),
+    ...(arg("--embed-budget") !== undefined ? { embedBudgetMs: Number(arg("--embed-budget")) } : {}),
+  };
   // A variant is its own configuration in the report: «gpt-6.1-terra:low@uten-søk».
-  const variant = [options.retrieval ? "" : "uten-søk", options.tools ? "" : "uten-verktøy"].filter(Boolean).join("+");
+  const variant = [
+    options.retrieval ? "" : "uten-søk",
+    options.tools ? "" : "uten-verktøy",
+    options.prefetchMs !== undefined ? `utkast-${options.prefetchMs}ms` : "",
+    options.embedBudgetMs !== undefined ? `budsjett-${options.embedBudgetMs}ms` : "",
+  ].filter(Boolean).join("+");
   if (options.retrieval && !opperConfigured()) console.log("No OPPER_API_KEY: retrieval falls back to full-text search.");
   const cases = (await loadCases()).filter((c) => !only || only.includes(c.id));
   const dir = outDir();
@@ -384,6 +428,35 @@ async function report() {
       return [config, m((r) => r.ms.retrieval), m((r) => r.ms.firstToken), m((r) => r.ms.firstText), m((r) => r.ms.firstStep), m((r) => r.ms.done), m((r) => r.usage.input + r.usage.cacheRead), m((r) => r.usage.reasoning), m((r) => r.prompt.systemChars), m((r) => r.prompt.toolsChars), (rs.reduce((n, r) => n + (r.toolCalls?.length ?? 0), 0) / Math.max(rs.length, 1)).toFixed(1), `${rs.filter((r) => (r.toolCalls ?? []).some((t) => t.at < (r.ms.firstStep ?? Infinity))).length}/${rs.length}`];
     })
   );
+  // Each stage, from the answer's start: median / p90 over the answers, the search's mode and the prompt cache.
+  const both = (xs: number[]) => `${Math.round(median(xs))} / ${Math.round(quantile(xs, 0.9))}`;
+  const stages = markdownTable(
+    ["config", "n", "søk", "embedding", "database", "modellkall sendt", "første token", "første setning", "første tavlesteg", "ferdig", "steg ≤ 4 s", "søket (full / leksikalsk / annet)", "svar med cachetreff", "cachede tokens (median)", "input-tokens u. cache (median)", "per-svar-kontekst (tegn)"],
+    configs.map((config) => {
+      const rs = runs.filter((r) => r.config === config && !r.failure);
+      const of = (f: (r: RunRecord) => number | undefined) => rs.map((r) => f(r) ?? NaN);
+      const modes = (m: string) => rs.filter((r) => r.search?.mode === m).length;
+      const steps = of((r) => r.ms.firstStep).filter(Number.isFinite);
+      return [
+        config,
+        String(rs.length),
+        both(of((r) => r.ms.retrieval)),
+        both(of((r) => r.ms.embed)),
+        both(of((r) => r.ms.db)),
+        both(of((r) => r.ms.modelRequest)),
+        both(of((r) => r.ms.firstToken)),
+        both(of((r) => r.ms.firstText)),
+        both(of((r) => r.ms.firstStep)),
+        both(of((r) => r.ms.done)),
+        `${steps.filter((x) => x <= 4000).length}/${steps.length}`,
+        `${modes("full")} / ${modes("lexical")} / ${rs.length - modes("full") - modes("lexical")}`,
+        `${rs.filter((r) => r.usage.cacheRead > 0).length}/${rs.length}`,
+        String(Math.round(median(of((r) => r.usage.cacheRead)))),
+        String(Math.round(median(of((r) => r.usage.input)))),
+        String(Math.round(median(of((r) => r.prompt.turnChars)))),
+      ];
+    })
+  );
   const perCase = markdownTable(
     ["case", ...configs],
     cases.map((c) => [
@@ -399,7 +472,7 @@ async function report() {
       }),
     ])
   );
-  const text = `# Tavla v2: eval\n\n${new Set(runs.map((r) => r.case)).size} cases from evals/tutor-tavle.yaml, run ${new Date().toISOString().slice(0, 10)}.\n\n${table}\n\n## Tid (median, ms)\n\n${timing}\n\n## Per case (kodesjekker, avvisninger, første tavlesteg, dommer)\n\n${perCase}\n`;
+  const text = `# Tavla v2: eval\n\n${new Set(runs.map((r) => r.case)).size} cases from evals/tutor-tavle.yaml, run ${new Date().toISOString().slice(0, 10)}.\n\n${table}\n\n## Tid (median, ms)\n\n${timing}\n\n## Tid per steg (median / p90, ms fra svaret starter)\n\n${stages}\n\n## Per case (kodesjekker, avvisninger, første tavlesteg, dommer)\n\n${perCase}\n`;
   await writeFile(path.join(dir, "results.md"), text);
   console.log(text);
 
