@@ -11,6 +11,8 @@ export default defineConfig({
     include: ["src/**/*.test.{ts,tsx}", "scripts/**/*.test.ts"],
     // Loads .env / .env.local, so database tests find DATABASE_URL.
     env: loadEnv("test", process.cwd(), ""),
+    // The first CAS call in a test file starts Giac's worker and WebAssembly, which takes over 5 s on CI runners.
+    testTimeout: 20_000,
   },
   resolve: {
     alias: {
