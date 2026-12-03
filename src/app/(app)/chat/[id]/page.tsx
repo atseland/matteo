@@ -8,7 +8,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ReturnedGapContext, type ReturnedGap } from "@/components/board/BoardContext";
-import { BoardLayout } from "@/components/board/BoardLayout";
+import { BoardLayout, InlineBoards } from "@/components/board/BoardLayout";
 import { ChatInput, type ChatInputHandle } from "@/components/chat/ChatInput";
 import { ChatHeaderActionsContext, ChatTitleContext } from "@/components/chat/chat-title";
 import { highlightOnPage, PointedContext, PointingContext } from "@/components/chat/pointing";
@@ -681,6 +681,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
       <PointedContext.Provider value={pointed}>
       {boardV2 ? (
         <TavlaChatContext.Provider value={tavlaChat}>
+          <InlineBoards messages={messages}>
           <TavlaLayout
             empty={player.snap.view.fields.length === 0}
             board={
@@ -700,6 +701,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
           >
             {column}
           </TavlaLayout>
+          </InlineBoards>
         </TavlaChatContext.Provider>
       ) : (
       /* The board (tavle), beside the conversation on a laptop and behind a switch on a phone, once there is one. */

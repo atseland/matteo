@@ -9,6 +9,8 @@ export type BoardApi = {
   boards: Board[];
   /** Show the board, light up these lines (numbers from 1), and on a phone switch to it. */
   show: (boardId: string, lines?: number[]) => void;
+  /** No panel (beside the board v2): a mention opens its board under the answer, to read. */
+  inline?: boolean;
 };
 
 export const BoardContext = createContext<BoardApi | null>(null);
