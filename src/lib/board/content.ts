@@ -22,7 +22,11 @@ const path = z.string().regex(TERM_PATH);
  * are segments of letters, digits, _ and - (æøå included).
  */
 export const TARGET_PATH = /^[a-z][a-z0-9]{0,11}(\.[A-Za-z0-9_\-æøåÆØÅ]{1,16}){0,16}$/;
-const target = z.string().max(64).regex(TARGET_PATH);
+/** A term path code made (however deep), or a graph object. */
+const target = z
+  .string()
+  .max(64)
+  .refine((s) => TERM_PATH.test(s) || TARGET_PATH.test(s), "er ikke en sti koden har laget");
 
 /** A graph object's target path: the graph field's id and the object's id as written (`g.A`). */
 export function objectPath(field: string, object: string): string {

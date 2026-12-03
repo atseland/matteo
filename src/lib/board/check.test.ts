@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { casEval, getGiac, giacPath } from "@/lib/cas/giac";
 import { checkAnswer, checkHole, checkStep, definitions } from "./check";
-import { evaluate, parseExpr, toCas } from "./expr";
+import { evaluate, numberNode, parseExpr, toCas } from "./expr";
 import { giac } from "./cas";
 import { parseRoles } from "./roles";
 import { casSyntaxProblem, latexToGiac, numbersInTex, revealsAnswer, texProblem } from "./guard";
@@ -291,4 +291,48 @@ describe("2: declared parameters reach the CAS", () => {
     const r = toCas(node.node, { params: new Map([["hh", -0.5]]) });
     expect(r.ok && r.text).toBe("((((-(5/10^1)))*x)+1)");
   });
+});
+
+// Soundness re-check (third round).
+describe.skipIf(!existsSync(giacPath()))("soundness, third round", () => {
+  beforeAll(() => casEval("1+1"), 60_000);
+  afterAll(() => getGiac().close());
+  const cas = giacCas();
+  const n = (s: string, names: string[] = []) => {
+    const p = parseExpr(s, { names: new Set(names) });
+    if (!p.ok) throw new Error(p.message);
+    return p.node;
+  };
+
+  it("1: a power carries its domain: 0^0 and 0 to a negative power are undefined", async () => {
+    expect((await checkStep("x=0", "exp(x)=x^0", cas)).status).not.toBe("ok");
+    expect((await checkStep(null, "f'(0)=0", cas, { defs: definitions(["f(x)=x^0"]) })).status).not.toBe("ok");
+    expect((await checkStep("x^pi", "x^pi", cas)).status).toBe("ok");
+  }, 30_000);
+
+  it("2: the board is real-only, so ln/exp of both sides can't hide a complex side", async () => {
+    expect((await checkStep("2*pi*i*x=0", "exp(2*pi*i*x)=1", cas)).status).not.toBe("ok");
+    expect((await checkStep("exp(2*pi*i*x)=1", "2*pi*i*x=0", cas)).status).not.toBe("ok");
+  }, 30_000);
+
+  it("3: a hole needs a finite real x and a finite real height", async () => {
+    const params = new Map([["hh", 1]]);
+    expect((await checkHole(n("(x-hh)/(x-hh)", ["hh"]), "1/(hh-hh)", cas, { params })).ok).toBe(false);
+    expect((await checkHole(n("(x-hh)/(x-hh)", ["hh"]), "1", cas, { params })).ok).toBe(true);
+  }, 30_000);
+
+  it("4: parameters reach the CAS as the same number the plot uses", async () => {
+    const params = new Map([["hh", 1.0000000000001]]);
+    const curve = n("(x-hh)/(x-hh)", ["hh"]);
+    expect((await checkHole(curve, 1, cas, { params })).ok).toBe(false);
+    expect(evaluate(curve, { x: 1, hh: 1.0000000000001 })).toBe(1);
+    expect(numberNode(1.0000000000001)).toEqual({ t: "num", text: "1.0000000000001" });
+  }, 30_000);
+
+  it("5: a missing argument is refused, not a crash", async () => {
+    expect(parseExpr("sqrt()")).toMatchObject({ ok: false, message: expect.stringContaining("sqrt") });
+    expect(parseExpr("nthroot(8)")).toMatchObject({ ok: false });
+    expect(parseExpr("f()")).toMatchObject({ ok: false });
+    await expect(checkStep("sqrt()=x", "1=exp(x)", cas)).resolves.toMatchObject({ status: "uavklart" });
+  }, 30_000);
 });

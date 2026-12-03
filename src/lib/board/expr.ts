@@ -60,6 +60,19 @@ export function parseExpr(source: string, options: ParseOptions = {}): ParseResu
 }
 
 /** The first thing in a tree the board doesn't allow, or null. */
+/** How many arguments each function takes (min, max); one-letter and role functions take 1–4, the rest one. */
+const ARITY: Readonly<Record<string, [number, number]>> = {
+  nthroot: [2, 2], surd: [2, 2], logb: [2, 2], dot: [2, 2], diff: [1, 3], limit: [2, 4], int: [2, 4], sum: [2, 4],
+};
+
+/** Why a call has the wrong number of arguments, or null. */
+export function arityProblem(name: string, count: number, known = false): string | null {
+  const [min, max] = Object.hasOwn(ARITY, name) ? ARITY[name] : MATH_FUNCTIONS.has(name) || NOTATION_COMMANDS.has(name) || !known ? [1, 1] : [1, 4];
+  if (count >= min && count <= max) return null;
+  const takes = min === max ? `${min}` : `${min}–${max}`;
+  return `${name} tar ${takes} ${max === 1 ? "argument" : "argumenter"}, ikke ${count}`;
+}
+
 function nodeProblem(n: CasNode, names: ReadonlySet<string>): string | null {
   switch (n.t) {
     case "num": {
@@ -68,12 +81,17 @@ function nodeProblem(n: CasNode, names: ReadonlySet<string>): string | null {
       return null;
     }
     case "sym":
+      // R1 is real-only: i would make a side complex, and the checks assume real values.
+      if (n.name === "i") return "i (den imaginære enheten) hører ikke til R1; tavla regner bare med reelle tall";
       return nameAllowed(n.name, names) ? null : `ukjent navn «${n.name}» (skriv gangetegn mellom bokstaver: a*b)`;
-    case "call":
+    case "call": {
       if (!(MATH_FUNCTIONS.has(n.name) || NOTATION_COMMANDS.has(n.name) || /^[a-zA-Z]$/.test(n.name) || names.has(n.name))) {
         return `«${n.name}» kan ikke stå i et uttrykk på tavla (koden regner ut det som skal regnes)`;
       }
+      const arity = arityProblem(n.name, n.args.length, true);
+      if (arity) return arity;
       break;
+    }
     case "rel":
       if (n.ops.includes(":=")) return "tilordning (:=) er ikke lov";
       break;
@@ -286,12 +304,12 @@ export type Definitions = ReadonlyMap<string, CasNode>;
  */
 export type CasEnv = { defs?: Definitions; roles?: ReadonlyMap<string, CasNode>; params?: ReadonlyMap<string, number> };
 
-/** A number as a tree: exact to 12 decimals, a minus as a neg. */
+/** A number as a tree, read back exactly as the same float; a minus as a neg. */
 export function numberNode(v: number): CasNode {
   if (!Number.isFinite(v)) throw new Refused("verdien er ikke et tall");
-  const abs = Math.abs(v);
-  const text = Number.isInteger(abs) ? String(abs) : abs.toFixed(12).replace(/0+$/, "").replace(/\.$/, "");
-  const num: CasNode = { t: "num", text };
+  // The shortest decimal that reads back as the same float (1.0000000000001, 1e-7): the CAS gets the number the plot
+  // uses, not a rounded one.
+  const num: CasNode = { t: "num", text: String(Math.abs(v)) };
   return v < 0 ? { t: "neg", x: num } : num;
 }
 
@@ -347,6 +365,7 @@ function serialise(n: CasNode, env: CasEnv, depth: number, budget: Budget): stri
       const param = n.primes ? undefined : env.params?.get(n.name);
       if (param !== undefined) return `(${serialise(numberNode(param), {}, depth, budget)})`;
       if (n.primes) throw new Refused(`${n.name}${"'".repeat(n.primes)} er ikke definert`);
+      if (n.name === "i") throw new Refused("i (den imaginære enheten) hører ikke til R1");
       if (CONSTANTS.has(n.name)) return n.name === "inf" ? "infinity" : n.name;
       if (!GREEK.has(n.name) && !CAS_NAME.test(n.name)) throw new Refused(`navnet ${n.name} er ikke definert`);
       return n.name;
@@ -376,6 +395,8 @@ function serialise(n: CasNode, env: CasEnv, depth: number, budget: Budget): stri
       if (n.primes || !(MATH_FUNCTIONS.has(n.name) || NOTATION_COMMANDS.has(n.name))) {
         throw new Refused(`funksjonen ${n.name}${"'".repeat(n.primes)} er ikke definert`);
       }
+      const arity = arityProblem(n.name, n.args.length);
+      if (arity) throw new Refused(arity);
       return `${n.name}(${n.args.map(c).join(",")})`;
     }
     case "prime": {
