@@ -115,7 +115,7 @@ export type Sentence = { at: number; version: number | null };
  * Persisted with a message (messages.ui). Figures, videos and boards sit in the text as [[figur:id]], [[video:id]]
  * and [[tavle:id]].
  */
-export type MessageUi = Figure | Video | Board | Pointer | GapAnswerUi | SentencesUi | BoardPointingUi;
+export type MessageUi = Figure | Video | Board | Pointer | GapAnswerUi | SentencesUi | BoardPointingUi | ReadingUi;
 
 /**
  * What the student pointed at on the board v2, as the server resolved it against the stored board: «Peker på …» for
@@ -157,3 +157,9 @@ export function describePointer(p: Pointer): string {
   const json = JSON.stringify(data).replace(/</g, "\\u003c").replace(/>/g, "\\u003e");
   return `<${POINTER_TAG}>${json}</${POINTER_TAG}>`;
 }
+
+/**
+ * The student approved the reading of a photo of their work on the board v2 (as read, or corrected): which field,
+ * whether they changed it, and what the tutor reads (the lines, code's checks and the candidate errors).
+ */
+export type ReadingUi = { kind: "avlesning"; field: string; changed: boolean; block: string };
