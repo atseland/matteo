@@ -84,6 +84,19 @@ describe("the board", () => {
     expect(screen.queryByText(/Sjekket med CAS/)).toBeNull();
   });
 
+  it("draws a board saved with the old «feil» status as a line without one, keeping its note", () => {
+    const saved = { ...board, lines: [{ latex: "f'(x) = 2x e^x", status: "feil", note: "fra bildet ditt" }], marks: [] } as unknown as Board;
+    expect(notableLines(saved)).toEqual([]);
+    const drawn = render(<BoardView board={saved} zoom={1} pointer={null} flash={null} onPoint={null} onAsk={null} />);
+    expect(screen.getByText("fra bildet ditt")).toBeInTheDocument();
+    expect(screen.queryByText(/se på denne|feil|Riktig/i)).toBeNull();
+    drawn.unmount();
+    render(<BoardList board={saved} onPoint={null} onAsk={null} />);
+    expect(screen.getByText("Linje 1")).toBeInTheDocument();
+    expect(screen.getByText("fra bildet ditt")).toBeInTheDocument();
+    expect(screen.queryByText(/se på denne|feil|Riktig/i)).toBeNull();
+  });
+
   it("gives an answer the server turned down back to the gap it was typed in", () => {
     const ask = vi.fn<(text: string, p: Pointer, gap?: string) => void>();
     const view = (returned: ReturnedGap | null) => (

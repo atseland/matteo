@@ -33,10 +33,11 @@ export type Video = { kind: "video"; id: string; title: string; url: string; pag
 export type BoardLine = {
   latex: string;
   /**
-   * riktig: the CAS confirmed what the line claims. feil: something in it doesn't hold. din_tur: the student's turn;
-   * a `\square` in the LaTeX is the gap the student fills.
+   * riktig: the CAS confirmed what the line claims. din_tur: the student's turn; a `\square` in the LaTeX is the gap
+   * the student fills. A line is never marked wrong (the tutor's marker shows where to look); boards saved earlier may
+   * still carry «feil», which counts as no status.
    */
-  status?: "riktig" | "feil" | "din_tur";
+  status?: "riktig" | "din_tur";
   /**
    * On a riktig line: the Giac equation the CAS confirmed, as it was checked (e.g. `diff(x^2,x) = 2*x`). That
    * equation, not the drawn LaTeX, is what was verified, so the badge shows it. A riktig line without it gets no badge.

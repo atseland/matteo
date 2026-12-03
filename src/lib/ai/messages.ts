@@ -25,21 +25,15 @@ function describeFigure(f: Figure): string {
     .concat("]");
 }
 
-const STATUS_TEXT = {
-  feil: "feil",
-  din_tur: "elevens tur; \\square er hullet eleven fyller",
-} as const;
-
 /**
  * A line's status as the model reads it. For «riktig», only what the CAS confirmed: the check, not the line as drawn.
  * A riktig line without a check (stored before checks were kept) has no badge on screen, so none is claimed.
  */
-const statusText = (l: BoardLine) =>
-  l.status === "riktig"
-    ? l.check
-      ? `merket «Riktig»; CAS bekreftet kontrollen ${l.check}, som eleven ser ved merket`
-      : undefined
-    : l.status && STATUS_TEXT[l.status];
+const statusText = (l: BoardLine) => {
+  if (l.status === "din_tur") return "elevens tur; \\square er hullet eleven fyller";
+  if (l.status === "riktig" && l.check) return `merket «Riktig»; CAS bekreftet kontrollen ${l.check}, som eleven ser ved merket`;
+  return undefined;
+};
 
 /**
  * The board as the model reads it in the history: every line with its number, status and marks, so the tutor knows

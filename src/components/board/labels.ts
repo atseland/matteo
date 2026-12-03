@@ -11,15 +11,13 @@ export function boardGraphLabel(label: string, x: number, y?: number): string {
   return y !== undefined ? `${label} (${fmt(x)}; ${fmt(y)})` : label;
 }
 
-const STATUS_LABEL = { riktig: "riktig", feil: "se på denne", din_tur: "din tur" } as const;
-
 /** A line's status as the list and screen readers say it. «riktig» only with the check the CAS confirmed. */
 export const statusLabel = ({ status, check }: Board["lines"][number]) =>
-  !status || (status === "riktig" && !check) ? "" : STATUS_LABEL[status];
+  status === "din_tur" ? "din tur" : status === "riktig" && check ? "riktig" : "";
 
-/** The lines an answer points the student to: those the tutor marked, flagged, or left to the student; at most three. */
+/** The lines an answer points the student to: those the tutor marked or left to the student; at most three. */
 export function notableLines(board: Board): number[] {
   const lines = new Set<number>(board.marks.map((m) => m.line));
-  board.lines.forEach((l, i) => l.status && l.status !== "riktig" && lines.add(i + 1));
+  board.lines.forEach((l, i) => l.status === "din_tur" && lines.add(i + 1));
   return [...lines].sort((a, b) => a - b).slice(0, 3);
 }

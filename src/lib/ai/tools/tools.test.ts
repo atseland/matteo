@@ -9,7 +9,6 @@ import type { Board, Figure, Highlight, Video } from "@/lib/ui-types";
 import { valueTable } from "@/lib/graph-data";
 import { branchPoints, buildFigure, exactNumber, parseValue, segments, viewRange } from "./graph";
 import { MAX_CAS_CALLS } from "../cas-tool";
-import { isStraightLine } from "./board";
 import { runTutorTurn } from "../tutor-turn";
 import { readArguments, runTutorTool, TUTOR_TOOLS, type TurnContext } from "./index";
 
@@ -262,7 +261,7 @@ describe.skipIf(!existsSync(giacPath()))("buildFigure (real Giac)", { timeout: 3
           { latex: "f(x) = x^2 \\cdot e^x" },
           { latex: "(u \\cdot v)' = u'v + uv'" },
           { latex: "u = x^2 \\to u' = 2x", status: "riktig", kontroll: "diff(x^2,x)=2*x" },
-          { latex: "f'(x) = 2x \\cdot e^x", status: "feil", kontroll: "diff(x^2*exp(x),x)=2*x*exp(x)" },
+          { latex: "f'(x) = 2x \\cdot e^x" },
           { latex: "f'(x) = 2x \\cdot e^x + \\square", status: "din_tur" },
         ],
         tusj: [{ linje: 2, utsnitt: "uv'", tekst: "Se her: dette leddet mangler i linje 4" }],
@@ -277,17 +276,16 @@ describe.skipIf(!existsSync(giacPath()))("buildFigure (real Giac)", { timeout: 3
     expect(text(result)).toMatch(/må si nøyaktig det samme som linjen/);
     const board = placed[0] as Board;
     expect(board.kind).toBe("board");
-    expect(board.lines.map((l) => l.status)).toEqual([undefined, undefined, "riktig", "feil", "din_tur"]);
+    expect(board.lines.map((l) => l.status)).toEqual([undefined, undefined, "riktig", undefined, "din_tur"]);
     // The «riktig» line is the model's LaTeX; the badge carries the equation the CAS confirmed.
     expect(board.lines[2]).toEqual({ latex: "u = x^2 \\to u' = 2x", status: "riktig", check: "diff(x^2,x) = 2*x" });
-    expect(board.lines[3].check).toBeUndefined();
-    expect(board.lines[3].latex).toBe("f'(x) = 2x \\cdot e^x");
+    expect(board.lines[3]).toEqual({ latex: "f'(x) = 2x \\cdot e^x" });
     const line2 = board.lines[1].latex;
     expect(board.marks).toEqual([{ line: 2, start: line2.indexOf("uv'"), end: line2.length, label: "Se her: dette leddet mangler i linje 4" }]);
     expect(board.step).toEqual({ n: 3, of: 3 });
     // The checks are CAS calls in the answer's budget.
-    expect(ctx.graphCasCalls).toBe(2);
-    expect(ctx.boardChecks).toBe(2);
+    expect(ctx.graphCasCalls).toBe(1);
+    expect(ctx.boardChecks).toBe(1);
   });
 
   it("refuses a line marked right that the CAS doesn't confirm, or that wasn't checked", async () => {
@@ -312,45 +310,43 @@ describe.skipIf(!existsSync(giacPath()))("buildFigure (real Giac)", { timeout: 3
     expect(text(named)).toMatch(/kan ikke hete «punktet»/);
   });
 
-  it("marks a line wrong only with a check the CAS refutes, and leaves the task and the tutor's steps unmarked", async () => {
-    // The task and a correct step, marked «feil» without a check: refused, the tutor is told to leave status out.
-    const unchecked = await runTutorTool(
-      call("tavle", { linjer: [{ latex: "e^{2x}=5", status: "feil" }, { latex: "\\ln(e^{2x})=\\ln(5)", status: "feil" }, { latex: "\\square=\\ln(5)", status: "din_tur" }] }),
-      context().ctx,
-      0
-    );
-    expect(text(unchecked)).toMatch(/Linje 1 er merket feil uten kontroll.*la status være/);
-    const holds = await runTutorTool(call("tavle", { linjer: [{ latex: "u' = 2x", status: "feil", kontroll: "diff(x^2,x)=2*x" }] }), context().ctx, 0);
-    expect(text(holds)).toMatch(/linje 1 stemmer.*Ta bort status/);
-    // A refuted check is reported back, so the tutor sees what the CAS found.
-    const refuted = await runTutorTool(
+  it("has no way to mark a line wrong", async () => {
+    const { ctx, placed } = context();
+    const result = await runTutorTool(
       call("tavle", { linjer: [{ latex: "f'(x) = 2x e^x", status: "feil", kontroll: "diff(x^2*exp(x),x)=2*x*exp(x)" }] }),
-      context().ctx,
+      ctx,
       0
     );
-    expect(refuted.isError).toBe(false);
-    expect(text(refuted)).toMatch(/ikke stemmer for alle x: linje 1: diff\(x\^2\*exp\(x\),x\) ≠ 2\*x\*exp\(x\)/);
+    expect(result.isError).toBe(true);
+    expect(text(result)).toMatch(/Ugyldig tavle: linjer\.0\.status/);
+    expect(placed).toEqual([]);
   });
 
-  it("refuses a filler graph: a straight line with nothing marked on it", async () => {
-    const filler = await runTutorTool(
-      call("tavle", {
-        linjer: [{ latex: "e^{2x}=5" }, { latex: "2x = \\square", status: "din_tur" }],
-        graf: { funksjoner: [{ uttrykk: "x" }], x_min: -1, x_max: 1, tusj: { fra: 0, til: 0.1 } },
-      }),
-      context().ctx,
-      0
-    );
-    expect(text(filler)).toMatch(/bare en rett linje/);
-    // A line with a point on it, or a curve, is drawn.
-    const { ctx, placed } = context();
-    const marked = await runTutorTool(call("tavle", { graf: { funksjoner: [{ uttrykk: "2*x+1" }], x_min: 0, x_max: 4, punkter: [{ navn: "A", x: 1 }] } }), ctx, 0);
-    expect(marked.isError).toBe(false);
+  it("refuses a filler graph: one straight line without a named point", async () => {
+    const graph = (graf: object) => {
+      const { ctx, placed } = context();
+      return runTutorTool(call("tavle", { graf: { x_min: -2, x_max: 4, ...graf } }), ctx, 0).then((result) => ({ result, placed }));
+    };
+    for (const graf of [
+      { funksjoner: [{ uttrykk: "x/2" }] },
+      { funksjoner: [{ uttrykk: "x" }], tusj: { fra: 0, til: 0.1 } },
+      { funksjoner: [{ uttrykk: "(x+1)*3" }], linjer: [{ akse: "y", verdi: 1 }] },
+    ]) {
+      const { result, placed } = await graph(graf);
+      expect(text(result)).toMatch(/bare én rett linje/);
+      expect(placed).toEqual([]);
+    }
+    // Two lines, a named point, a curve, or a corner is something to look at.
+    for (const graf of [
+      { funksjoner: [{ uttrykk: "x" }, { uttrykk: "2*x+1" }] },
+      { funksjoner: [{ uttrykk: "x^2" }] },
+      { funksjoner: [{ uttrykk: "abs(x)" }] },
+    ]) {
+      expect((await graph(graf)).result.isError).toBe(false);
+    }
+    const { result, placed } = await graph({ funksjoner: [{ uttrykk: "2*x+1" }], punkter: [{ navn: "A", x: 1 }] });
+    expect(result.isError).toBe(false);
     expect((placed[0] as Board).graph?.points).toEqual([{ label: "A", x: 1, y: 3 }]);
-    expect(isStraightLine("x")).toBe(true);
-    expect(isStraightLine("-3*x + 2")).toBe(true);
-    expect(isStraightLine("4")).toBe(true);
-    for (const curve of ["x^2", "1/x", "x*(x-1)", "exp(x)", "2*x/(x-1)"]) expect(isStraightLine(curve)).toBe(false);
   });
 
   it("keeps the model's LaTeX on a right line the CAS can't render, with the check it confirmed", async () => {

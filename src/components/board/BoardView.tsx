@@ -60,7 +60,7 @@ function Check() {
 }
 
 /**
- * The status the tutor gave a line. A line with an error is something to look at together: the marker, not red.
+ * The status the tutor gave a line. There is none for an error: the tutor's marker shows where to look.
  * «Riktig» stands only on a line with the check the CAS confirmed, and opens to show that check as it was run: what
  * was verified is that equation, not the drawn line, so a line that doesn't match its check can be seen.
  */
@@ -84,7 +84,6 @@ function Status({ line }: { line: BoardLine }) {
       </details>
     );
   }
-  if (status === "feil") return <span className="tavle-merkelapp text-sm font-medium">Se på denne</span>;
   if (status === "din_tur")
     return <span className="rounded-lg bg-[var(--accent-light)] px-2.5 py-1 text-sm font-semibold text-[var(--accent-hover)]">Din tur</span>;
   return null;
