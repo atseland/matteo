@@ -1,0 +1,31 @@
+"use client";
+
+import { createContext, useContext } from "react";
+import type { Rect } from "./geometry";
+import type { Note } from "./layout";
+import type { Highlight } from "./marks";
+
+/** What every line and field of one canvas reads. */
+export type CanvasState = {
+  notes: ReadonlyMap<string, Note[]>;
+  /** The marks in words, by the line or field they are read with. */
+  descriptions: ReadonlyMap<string, string[]>;
+  highlights: readonly Highlight[];
+  gap: {
+    boxes: Readonly<Record<string, Rect>>;
+    drafts: Readonly<Record<string, string>>;
+    setDraft: (gap: string, value: string) => void;
+    /** Null when answers can't be sent (a board that is only looked at): the gap is then a box. */
+    submit: ((gap: string, value: string) => void) | null;
+    busy: boolean;
+    names: readonly string[];
+  };
+};
+
+export const CanvasContext = createContext<CanvasState | null>(null);
+
+export function useCanvas(): CanvasState {
+  const state = useContext(CanvasContext);
+  if (!state) throw new Error("outside a Canvas");
+  return state;
+}

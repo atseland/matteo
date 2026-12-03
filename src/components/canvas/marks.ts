@@ -1,0 +1,151 @@
+/**
+ * From the board's marks and the measured boxes to what the mark layer draws. Two layers: behind the content (the
+ * marker band and the glow, so text keeps its contrast on them) and over it (rings, strokes, arrows, badges, the roles'
+ * signs). Pure: the measuring is in measure.ts.
+ */
+import type { MarkView } from "@/lib/board/content";
+import { ROLE_STYLES } from "@/lib/board/palette";
+import type { RoleSlot } from "@/lib/board/roles";
+import {
+  arrowHead,
+  badgeAt,
+  bandPath,
+  bottom,
+  connectorPath,
+  grow,
+  right,
+  ringPath,
+  routeArrow,
+  signPath,
+  strikePath,
+  underlinePath,
+  type Point,
+  type Rect,
+} from "./geometry";
+import { arrowNumbers, within } from "./layout";
+
+/** What measure.ts reads off the drawn board, all relative to the canvas (gaps: to their line). */
+export type Measurement = {
+  width: number;
+  height: number;
+  /** The ink of everything a mark or a highlight targets, by path. */
+  targets: Record<string, Rect>;
+  /** The ink of every line, by line id. */
+  lines: Record<string, Rect>;
+  /** Other things an arrow goes round: titles, fields that aren't lines, the gap's input. */
+  blocks: Rect[];
+  /** The notes in the flow, with what each is about. */
+  notes: { id: string; target: string; rect: Rect }[];
+  /** Terms whose role has a sign besides its colour. */
+  signs: { slot: RoleSlot; rect: Rect }[];
+  /** The box a gap's input covers, by line id, relative to the line's element. */
+  gaps: Record<string, Rect>;
+};
+
+/** A short glow on a target (the tutor's «uthev»); the caller removes it when its time is up. */
+export type Highlight = { id: string; target: string; /** Words to light up in the task's text. */ word?: string };
+
+export type Shape =
+  | { kind: "band" | "glow"; key: string; d?: string; rect?: Rect }
+  | { kind: "stroke"; key: string; mark: "ring" | "stryk" | "understrek" | "pil"; d: string }
+  | { kind: "head"; key: string; d: string }
+  | { kind: "connector"; key: string; d: string }
+  | { kind: "badge"; key: string; at: Point; number: number }
+  | { kind: "sign"; key: string; d: string; slot: RoleSlot; line: "solid" | "dashed" | "dotted" }
+  | { kind: "frame"; key: string; rect: Rect; slot: RoleSlot };
+
+export type Drawing = { back: Shape[]; front: Shape[] };
+
+/** An arrow that would cross more than this much of other formulas is drawn as a pair of badges instead. */
+const TOO_CROSSED = 6;
+
+/**
+ * The obstacles between an arrow's ends: every other line, notes and blocks, and of the lines the ends are in, what
+ * stands left and right of the end.
+ */
+export function obstaclesFor(m: Measurement, from: string, to: string): Rect[] {
+  const out: Rect[] = [...m.blocks, ...m.notes.map((n) => n.rect)];
+  for (const [id, line] of Object.entries(m.lines)) {
+    const ends = [from, to].filter((p) => within(p, id));
+    if (!ends.length) {
+      out.push(line);
+      continue;
+    }
+    const boxes = ends.map((p) => m.targets[p]).filter(Boolean);
+    const lo = Math.min(...boxes.map((b) => b.x));
+    const hi = Math.max(...boxes.map(right));
+    if (lo - line.x > 4) out.push({ x: line.x, y: line.y, w: lo - line.x - 3, h: line.h });
+    if (right(line) - hi > 4) out.push({ x: hi + 3, y: line.y, w: right(line) - hi - 3, h: line.h });
+  }
+  return out;
+}
+
+export function drawMarks(marks: readonly MarkView[], highlights: readonly Highlight[], m: Measurement, wide: boolean): Drawing {
+  const back: Shape[] = [];
+  const front: Shape[] = [];
+  const badges: Point[] = [];
+  const bounds = { w: m.width, h: m.height };
+  const arrows = arrowNumbers(marks);
+
+  for (const [i, sign] of m.signs.entries()) {
+    const style = ROLE_STYLES[sign.slot];
+    if (style.frame) front.push({ kind: "frame", key: `f${i}`, rect: grow(sign.rect, 3, 2), slot: sign.slot });
+    for (const side of style.lines) front.push({ kind: "sign", key: `s${i}${side}`, d: signPath(sign.rect, side), slot: sign.slot, line: style.line });
+  }
+
+  for (const h of highlights) {
+    const box = m.targets[h.target];
+    // A word in the task's text is lit in the text itself.
+    if (box && !h.word) back.push({ kind: "glow", key: `h-${h.id}`, rect: grow(box, 6, 4) });
+  }
+
+  for (const mark of marks) {
+    const key = `m-${mark.id}`;
+    if (mark.kind === "pil") {
+      const a = m.targets[mark.from];
+      const b = m.targets[mark.to];
+      if (!a || !b) continue;
+      const route = wide ? routeArrow(a, b, obstaclesFor(m, mark.from, mark.to), bounds) : null;
+      if (route && route.crossings <= TOO_CROSSED) {
+        front.push({ kind: "stroke", key, mark: "pil", d: route.path }, { kind: "head", key: `${key}-head`, d: arrowHead(route) });
+        continue;
+      }
+      // One column (or no free way across): the same number at both ends.
+      for (const [end, box] of [a, b].entries()) {
+        const at = badgeAt(box, badges, bounds);
+        badges.push(at);
+        front.push({ kind: "badge", key: `${key}-${end}`, at, number: arrows.get(mark.id) ?? 1 });
+      }
+      continue;
+    }
+    const box = m.targets[mark.target];
+    if (!box) continue;
+    if (mark.kind === "tusj") back.push({ kind: "band", key, d: bandPath(box) });
+    else if (mark.kind === "ring") front.push({ kind: "stroke", key, mark: "ring", d: ringPath(box) });
+    else if (mark.kind === "stryk") front.push({ kind: "stroke", key, mark: "stryk", d: strikePath(box) });
+    else if (mark.kind === "understrek") front.push({ kind: "stroke", key, mark: "understrek", d: underlinePath(box) });
+  }
+
+  for (const note of m.notes) {
+    const box = m.targets[note.target];
+    if (!box) continue;
+    // From under a ring round the term, when there is one, so the stroke doesn't start inside it.
+    const ringed = marks.some((k) => k.kind === "ring" && k.target === note.target);
+    const d = connectorPath(ringed ? { ...box, h: bottom(box) + 8 - box.y } : box, note.rect);
+    if (d) front.push({ kind: "connector", key: `c-${note.id}`, d });
+  }
+
+  return { back, front };
+}
+
+/** The paths the measuring has to find: what marks, highlights and notes point at. */
+export function targetPaths(marks: readonly MarkView[], highlights: readonly Highlight[], notes: readonly { target: string }[]): string[] {
+  const out = new Set<string>();
+  for (const m of marks) {
+    if (m.kind === "pil") out.add(m.from).add(m.to);
+    else out.add(m.target);
+  }
+  for (const h of highlights) out.add(h.target);
+  for (const n of notes) out.add(n.target);
+  return [...out];
+}

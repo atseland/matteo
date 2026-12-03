@@ -1,0 +1,103 @@
+"use client";
+
+import { useMemo } from "react";
+import type { LineView } from "@/lib/board/content";
+import { casToLatex } from "@/lib/math/cas-latex";
+import { BoardSentence, BoardTex } from "./BoardTex";
+import { useCanvas } from "./context";
+import { Gap } from "./Gap";
+import type { LinesField } from "./layout";
+import { Notes } from "./Notes";
+
+/** A line that goes on from a sign («= 2x»): it lines up with the signs above it. */
+const STARTS_WITH_SIGN = /^(=|<|>|\\neq(?![a-zA-Z])|\\le(?![a-zA-Z])|\\ge(?![a-zA-Z]))/;
+
+const SIGNS = { "=": "=", "⇒": "\\Rightarrow", "⇔": "\\Leftrightarrow" } as const;
+
+/** The sign that leads a line from the one before: an implication, or «=» before a line that has no sign of its own. */
+function leadingSign(line: LineView): string | null {
+  if (!line.rel) return null;
+  if (line.rel === "=" && (line.align.lhs !== null || STARTS_WITH_SIGN.test(line.align.rest))) return null;
+  return SIGNS[line.rel];
+}
+
+/** «for x ≠ 2», by the ✓ of a step that holds except there. */
+export function domainLatex(domain: NonNullable<LineView["domain"]>): string {
+  const variable = casToLatex(domain.variable) ?? "x";
+  return domain.excluded.map((v) => `${variable} \\neq ${casToLatex(v) ?? v.replace(/[\\{}$&#^_%~]/g, "")}`).join("\\text{ og }");
+}
+
+function Check({ line }: { line: LineView }) {
+  // Only a step the CAS confirmed gets a ✓; a step that doesn't hold is ringed by a mark, and an undecided one is bare.
+  if (line.check !== "ok") return null;
+  return (
+    <>
+      <span className="lerret-hake" title="Sjekket med CAS: stemmer">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M5 12.5l4.5 4.5L19 7" />
+        </svg>
+        <span className="sr-only">Sjekket med CAS: stemmer</span>
+      </span>
+      {line.domain && line.domain.excluded.length > 0 && (
+        <span className="lerret-unntak">
+          for <BoardTex latex={domainLatex(line.domain)} display={false} trusted={false} />
+        </span>
+      )}
+    </>
+  );
+}
+
+function Line({ line, number, gutter }: { line: LineView; number: number; gutter: boolean }) {
+  const { gap } = useCanvas();
+  const sign = leadingSign(line);
+  const { lhs, rest } = line.align;
+  const continues = STARTS_WITH_SIGN.test(rest);
+  // Without a left side or a leading sign, a line starts where the left sides start.
+  const full = lhs === null && !continues;
+  const gapId = line.gap && gap.submit ? line.gap : null;
+  const trusted = line.kind === "uttrykk";
+  return (
+    <li className="lerret-linje" data-t={line.id} data-line="" data-role={line.role} data-gap={gapId ?? undefined}>
+      {gutter && <span className="lerret-tegn">{sign && <BoardTex latex={sign} trusted={false} />}</span>}
+      {!full && <span className="lerret-venstre lerret-formel">{lhs !== null && <BoardTex latex={lhs} trusted={trusted} />}</span>}
+      <span className="lerret-hoyre lerret-formel" data-full={full || undefined}>
+        {/* The empty group gives a leading sign the space a relation has. */}
+        <BoardTex latex={continues ? `{}${rest}` : rest} trusted={trusted} scroll />
+      </span>
+      <span className="lerret-sjekk">
+        <Check line={line} />
+      </span>
+      <div className="lerret-under">
+        {line.fordi && (
+          <p className="lerret-fordi">
+            <BoardSentence text={line.fordi} />
+          </p>
+        )}
+        {gapId && (
+          <Gap
+            line={number}
+            box={gap.boxes[line.id] ?? null}
+            value={gap.drafts[gapId] ?? ""}
+            onChange={(value) => gap.setDraft(gapId, value)}
+            onSubmit={(value) => gap.submit?.(gapId, value)}
+            busy={gap.busy}
+            names={gap.names}
+          />
+        )}
+        <Notes owner={line.id} />
+      </div>
+    </li>
+  );
+}
+
+/** A worked calculation or the student's work: lines aligned on their first sign. */
+export function Lines({ field }: { field: LinesField }) {
+  const gutter = useMemo(() => field.lines.some((l) => leadingSign(l) !== null), [field.lines]);
+  return (
+    <ol className="lerret-linjer" data-gutter={gutter || undefined}>
+      {field.lines.map((line, i) => (
+        <Line key={line.id} line={line} number={i + 1} gutter={gutter} />
+      ))}
+    </ol>
+  );
+}

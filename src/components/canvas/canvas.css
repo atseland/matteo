@@ -1,0 +1,486 @@
+/*
+ * The canvas of board v2. Role colours come from data-r on the board's own spans (KaTeX's \htmlData and the legend):
+ * no \textcolor and no inline colour. The colour values mirror boardCssVariables (src/lib/board/palette.ts), which
+ * tests them for contrast and colour blindness; canvas-css.test.ts fails if the two drift apart. Nothing here is red:
+ * what the tutor and the code point at is teal.
+ */
+.lerret {
+  --rolle-1: #2347c5;
+  --rolle-2: #94480a;
+  --rolle-3: #7a2fb8;
+  --rolle-4: #4d6116;
+  --fokus: #0b6e67;
+  --hjelp: #5c6862;
+  --tusj-band: #fdf0c4;
+  /* The room made in a formula for the gap's input. */
+  --luke-bredde: 7rem;
+}
+:root[data-theme="dark"] .lerret {
+  --rolle-1: #8fb0ff;
+  --rolle-2: #f2b25c;
+  --rolle-3: #d7b0fb;
+  --rolle-4: #c2e36a;
+  --fokus: #30b8a0;
+  --hjelp: #a3a8a2;
+  --tusj-band: #3b3622;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"], [data-theme="dark"], [data-theme="contrast"]) .lerret {
+    --rolle-1: #8fb0ff;
+    --rolle-2: #f2b25c;
+    --rolle-3: #d7b0fb;
+    --rolle-4: #c2e36a;
+    --fokus: #30b8a0;
+    --hjelp: #a3a8a2;
+    --tusj-band: #3b3622;
+  }
+}
+
+.lerret [data-r="1"],
+.lerret [data-r="1d"] { color: var(--rolle-1); }
+.lerret [data-r="2"],
+.lerret [data-r="2d"] { color: var(--rolle-2); }
+.lerret [data-r="3"],
+.lerret [data-r="3d"] { color: var(--rolle-3); }
+.lerret [data-r="4"],
+.lerret [data-r="4d"] { color: var(--rolle-4); }
+.lerret [data-r="fokus"],
+.lerret [data-r="luke"] { color: var(--fokus); }
+.lerret [data-r="hjelp"] { color: var(--hjelp); }
+.lerret [data-r="operasjon"] { color: var(--text-primary); }
+
+/* ── The surface and the columns ─────────────────────────── */
+.lerret {
+  position: relative;
+  min-width: 0;
+  padding: 1.25rem 0.875rem;
+  background: var(--board-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+}
+.lerret[data-wide] {
+  --luke-bredde: 9.5rem;
+  padding: 1.75rem 1.75rem 1.5rem;
+}
+.lerret-kolonner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: 4rem;
+  align-items: start;
+}
+.lerret-kolonne {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  min-width: 0;
+}
+.lerret[data-wide] .lerret-en {
+  width: 100%;
+  max-width: 44rem;
+  margin-inline: auto;
+}
+.lerret-felt { min-width: 0; }
+.lerret-tittel {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+/* ── Lines, aligned on their first sign ──────────────────── */
+.lerret-linjer {
+  display: grid;
+  grid-template-columns: [full-start lhs-start] auto [rhs-start] minmax(0, 1fr) [check-start] auto;
+  row-gap: 1.75rem;
+  margin: 0;
+  padding: 0.5rem 0;
+  list-style: none;
+}
+.lerret-linjer[data-gutter] {
+  grid-template-columns: [gutter-start] auto [full-start lhs-start] auto [rhs-start] minmax(0, 1fr) [check-start] auto;
+}
+.lerret-linje {
+  position: relative;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  row-gap: 0.5rem;
+  align-items: baseline;
+}
+/* Maths is larger on a phone, which is held further from the eye than its size suggests. */
+.lerret .lerret-formel { font-size: 1.3rem; }
+.lerret[data-wide] .lerret-formel { font-size: 1.2rem; }
+.lerret-tegn {
+  grid-column: gutter-start;
+  grid-row: 1;
+  padding-right: 0.625rem;
+  font-size: 1.15rem;
+}
+.lerret-venstre {
+  grid-column: lhs-start;
+  grid-row: 1;
+  justify-self: end;
+  padding-block: 4px;
+  white-space: nowrap;
+}
+.lerret-hoyre {
+  grid-column: rhs-start;
+  grid-row: 1;
+  min-width: 0;
+}
+.lerret-hoyre[data-full] { grid-column: full-start / check-start; }
+/* Room round the formula for its exponents: the scroll area cuts off what leaves it. */
+.lerret-hoyre .formel-scroll { padding: 4px 2px 4px 0; }
+.lerret-sjekk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: center;
+  grid-column: check-start;
+  grid-row: 1;
+  gap: 0.25rem 0.5rem;
+  padding-left: 0.625rem;
+}
+.lerret:not([data-wide]) .lerret-sjekk {
+  flex-direction: column;
+  align-items: flex-start;
+}
+.lerret-sjekk:empty { padding: 0; }
+.lerret-hake { display: inline-flex; color: var(--accent); }
+.lerret-unntak {
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.lerret-under {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.lerret[data-wide] .lerret-under { grid-column: rhs-start / -1; }
+.lerret-under:empty { display: none; }
+.lerret-fordi {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+
+/* ── Text on the board ───────────────────────────────────── */
+.lerret-inline { display: inline-block; max-width: 100%; vertical-align: baseline; }
+.lerret-lapp {
+  max-width: 100%;
+  margin: 0.25rem 0 0;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+.lerret-lapp > span {
+  display: inline-block;
+  max-width: min(24rem, 100%);
+  padding: 0.25rem 0.625rem;
+  background: var(--board-bg);
+  border: 1.5px solid var(--fokus);
+  border-radius: var(--radius-sm);
+}
+.lerret-felt > .lerret-lapp { margin-top: 0.75rem; }
+.lerret-oppgave {
+  margin: 0;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+}
+.lerret-ord {
+  color: inherit;
+  background: var(--tusj-band);
+  border-radius: 3px;
+  box-shadow: 0 0 0 2px var(--tusj-band), 0 2px 0 2px var(--fokus);
+}
+.lerret-ubekreftet {
+  margin: 0 0 0.75rem;
+  padding-left: 0.625rem;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+  border-left: 3px solid var(--fokus);
+}
+.lerret-notat {
+  margin: 0;
+  padding-left: 0.75rem;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  border-left: 3px solid var(--border-hover);
+}
+
+/* ── The gap ─────────────────────────────────────────────── */
+/* The formula keeps the room; the input lies over it (Gap.tsx), outside KaTeX's hidden-from-readers tree. */
+.lerret-linje[data-gap] .katex-html [data-r="luke"] {
+  display: inline-block;
+  width: var(--luke-bredde);
+  height: 2.75rem;
+  overflow: hidden;
+  vertical-align: middle;
+  visibility: hidden;
+}
+.lerret-luke {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  align-self: stretch;
+  min-width: 0;
+}
+.lerret-luke-felt {
+  width: min(14rem, 100%);
+  height: 2.75rem;
+  min-height: 44px;
+  padding: 0 0.625rem;
+  font: inherit;
+  font-size: max(16px, 1rem);
+  color: var(--text-primary);
+  background: var(--surface);
+  border: 2px solid var(--fokus);
+  border-radius: var(--radius-sm);
+}
+.lerret-luke-felt[data-placed] {
+  position: absolute;
+  transform: translateY(-50%);
+}
+.lerret-luke-under {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  align-self: stretch;
+}
+.lerret-luke-lest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.4rem;
+  min-width: 0;
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+.lerret-luke-lest .katex { color: var(--text-primary); font-size: 1.25rem !important; }
+.lerret-luke-lest .formel-scroll-wrap { max-width: 100%; }
+.lerret-luke-lest kbd {
+  padding: 0 0.3rem;
+  font-family: var(--font-geist-mono), monospace;
+  border: 1px solid var(--border-hover);
+  border-radius: 4px;
+}
+.lerret-knapp {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 1.25rem;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--on-accent);
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-full);
+  cursor: pointer;
+}
+.lerret-knapp:disabled {
+  color: var(--text-secondary);
+  background: var(--surface-secondary);
+  border-color: var(--border-hover);
+  cursor: default;
+}
+
+/* ── Table, sign chart, number line, graph ───────────────── */
+.lerret-rull { max-width: 100%; overflow-x: auto; }
+.lerret-tabell { border-collapse: collapse; }
+.lerret-tabell :is(th, td) {
+  padding: 0.4rem 0.875rem;
+  font-weight: 400;
+  text-align: right;
+  border: 1px solid var(--border);
+}
+.lerret-tabell thead th { border-bottom: 2px solid var(--border-hover); }
+
+.lerret-fortegn {
+  width: 100%;
+  max-width: 32rem;
+  border-collapse: collapse;
+}
+.lerret-fortegn :is(th, td) {
+  height: 2.75rem;
+  min-width: 2.5rem;
+  padding: 0.25rem 0;
+  font-weight: 400;
+  text-align: center;
+}
+.lerret-fortegn tr > th:first-child {
+  width: 1%;
+  padding-right: 1rem;
+  text-align: left;
+  white-space: nowrap;
+}
+.lerret-fortegn thead tr { border-bottom: 1.5px solid var(--text-primary); }
+.lerret-fortegn tbody tr:last-child { border-top: 1.5px solid var(--text-primary); }
+.lerret-fortegn .lerret-punktkol { width: 2.25rem; }
+.lerret-fortegnstrek {
+  display: block;
+  padding-bottom: 0.25rem;
+  font-size: 0.875rem;
+  line-height: 1;
+  border-bottom: 2.5px solid currentColor;
+}
+.lerret-fortegnstrek[data-sign="-"] { border-bottom-style: dashed; }
+
+.lerret-tallinje {
+  position: relative;
+  height: 4.5rem;
+  margin: 0 0.75rem;
+}
+.lerret-akse,
+.lerret-intervall {
+  position: absolute;
+  top: 1rem;
+  height: 2px;
+}
+.lerret-akse { right: 0; left: 0; background: var(--axis); }
+.lerret-intervall {
+  top: calc(1rem - 2px);
+  height: 6px;
+  background: var(--fokus);
+}
+/* A stretch that goes on for ever ends in an arrowhead. */
+.lerret-intervall[data-from="open"]::before,
+.lerret-intervall[data-to="open"]::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  border-block: 7px solid transparent;
+}
+.lerret-intervall[data-from="open"]::before { left: -6px; border-right: 10px solid var(--fokus); }
+.lerret-intervall[data-to="open"]::after { right: -6px; border-left: 10px solid var(--fokus); }
+.lerret-ende {
+  position: absolute;
+  top: calc(1rem + 1px);
+  width: 14px;
+  height: 14px;
+  background: var(--fokus);
+  border: 2.5px solid var(--fokus);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+.lerret-ende[data-open] { background: var(--board-bg); }
+.lerret-tall {
+  position: absolute;
+  top: 2rem;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.lerret-graf-plass {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  min-height: 11rem;
+  padding: 1rem;
+  color: var(--text-secondary);
+  border: 1.5px dashed var(--border-hover);
+  border-radius: var(--radius-sm);
+}
+.lerret-graf-plass p { margin: 0; font-size: 0.9375rem; }
+.lerret-graf-plass ul {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem 1.25rem;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-primary);
+}
+.lerret-graf-plass li { min-width: 0; max-width: 100%; }
+
+/* ── The roles under the board ───────────────────────────── */
+.lerret-roller {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem 1.75rem;
+  margin: 1.75rem 0 0;
+  padding: 0.875rem 0 0;
+  font-size: 1.05rem;
+  list-style: none;
+  border-top: 1px dashed var(--border);
+}
+
+/* ── The mark layer ──────────────────────────────────────── */
+.lerret-merker {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.lerret-merker-bak { z-index: 0; }
+.lerret-merker-foran { z-index: 2; }
+.lerret-tusj { fill: var(--tusj-band); }
+.lerret-glod { fill: var(--tusj-band); stroke: var(--fokus); stroke-width: 2; }
+.lerret-strek {
+  fill: none;
+  stroke: var(--fokus);
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.lerret-spiss { fill: var(--fokus); }
+.lerret-kobling { fill: none; stroke: var(--fokus); stroke-width: 1.5; }
+.lerret-nummer circle { fill: var(--fokus); }
+.lerret-nummer text { fill: var(--board-bg); font-size: 13px; font-weight: 700; }
+.lerret-rolletegn { fill: none; stroke-width: 1.5; }
+.lerret-rolletegn:is([data-slot="1d"]) { stroke: var(--rolle-1); }
+.lerret-rolletegn:is([data-slot="2d"]) { stroke: var(--rolle-2); }
+.lerret-rolletegn:is([data-slot="3"], [data-slot="3d"]) { stroke: var(--rolle-3); }
+.lerret-rolletegn:is([data-slot="4"], [data-slot="4d"]) { stroke: var(--rolle-4); }
+.lerret-rolletegn[data-slot="hjelp"] { stroke: var(--hjelp); }
+.lerret-rolletegn[data-line-style="dashed"] { stroke-dasharray: 4 3; }
+.lerret-rolletegn[data-line-style="dotted"] { stroke-width: 2; stroke-dasharray: 0.1 4; stroke-linecap: round; }
+.lerret-ramme { fill: none; stroke: var(--text-primary); stroke-width: 1.25; }
+
+/* Marks are drawn in. With less motion they are simply there. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="reduce"]) .lerret-strek {
+    stroke-dasharray: 1;
+    animation: lerret-tegn 0.6s ease-out both;
+  }
+  :root:not([data-motion="reduce"]) :is(.lerret-spiss, .lerret-kobling, .lerret-nummer) {
+    animation: lerret-tone 0.3s ease-out 0.35s both;
+  }
+  :root:not([data-motion="reduce"]) .lerret-tusj {
+    transform-box: fill-box;
+    transform-origin: left center;
+    animation: lerret-fyll 0.45s ease-out both;
+  }
+  :root:not([data-motion="reduce"]) .lerret-glod {
+    animation: lerret-tone 0.4s ease-out both;
+  }
+}
+@keyframes lerret-tegn {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes lerret-tone {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes lerret-fyll {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
