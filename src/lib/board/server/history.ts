@@ -34,8 +34,11 @@ export function summarize(step: BoardStep & { messageId: string | null }): StepS
   };
 }
 
-/** The most steps of an answer still being written that the board gives with itself (an answer has at most 24 lines). */
-const OPEN_STEPS = 48;
+/**
+ * The most steps of an answer still being written that the board gives with itself: an answer has at most four steps
+ * of at most ten actions, and a step written as it streams is stored in parts.
+ */
+const OPEN_STEPS = 64;
 
 /**
  * The board as it stands, and what the steps of an answer still being written said (they have no message yet). The

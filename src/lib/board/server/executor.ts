@@ -74,6 +74,13 @@ export type ExecuteOptions = {
   n: number;
   /** The answer's CAS budget: a batch (a table) is reserved before it is scheduled. */
   budget?: CasBudget;
+  /**
+   * When the step is a part of a step shown action by action: the model's step as far as it is shown with this part
+   * (for the rules over the whole answer), and how many of its actions came before this part (so a message names the
+   * action as the model numbered it).
+   */
+  whole?: Step;
+  offset?: number;
 };
 
 const COLUMN: Record<string, Column> = { venstre: "venstre", høyre: "høyre", under: "venstre" };
@@ -81,8 +88,8 @@ const RESERVED = new Set([VARIABLE, ...CONSTANTS]);
 
 /** Runs a step on a copy of the board. The board passed in is never changed. */
 export async function executeStep(state: BoardState, secrets: BoardSecrets, step: Step, cas: Cas, options: ExecuteOptions): Promise<StepOutcome> {
-  const whole = answerProblem([...options.earlier, step]);
-  if (whole) return { ok: false, code: "regel", message: whole };
+  const rules = answerProblem([...options.earlier, options.whole ?? step]);
+  if (rules) return { ok: false, code: "regel", message: rules };
   const before = boardView(state);
   const run = new StepRun(structuredClone(state), structuredClone(secrets), cas, options.budget);
   for (const [i, action] of step.gjør.entries()) {
@@ -90,7 +97,7 @@ export async function executeStep(state: BoardState, secrets: BoardSecrets, step
     if (problem) {
       // Out of budget, the action failed for want of CAS calls, whatever it says.
       const code = options.budget && options.budget.remaining() === 0 ? "budsjett" : "handling";
-      return { ok: false, code, message: `gjør[${i}] (${action.type}): ${problem}` };
+      return { ok: false, code, message: `gjør[${i + (options.offset ?? 0)}] (${action.type}): ${problem}` };
     }
   }
 

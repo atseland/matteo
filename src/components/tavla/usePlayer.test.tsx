@@ -60,6 +60,33 @@ describe("the board's player", () => {
     expect(result.current.snap.view.fields.map((f) => f.id)).toEqual(["o1", "o2", "o3"]);
   });
 
+  it("shows a later part of a step as soon as it comes, keeping the step's sub-goal and buttons", async () => {
+    const { result } = renderHook(() => usePlayer("c", true, EMPTY));
+    act(() => {
+      result.current.receive(step(1, 1, { overskrift: "Nærm deg", part: 1 }));
+    });
+    await settle(0);
+    expect(result.current.snap.played).toBe(1);
+    // The model is still writing: the next action comes while the first part's sentence is being read.
+    await settle(300);
+    act(() => {
+      result.current.receive(step(2, 1, { si: "", part: 2 }));
+    });
+    await settle(0);
+    expect(result.current.snap.played).toBe(2);
+    expect(result.current.snap.heading).toBe("Nærm deg");
+    expect(result.current.snap.paused).toBe(false);
+    // The next step still waits until the first part's sentence has been read.
+    act(() => {
+      result.current.receive(step(3, 2));
+    });
+    await settle(400);
+    expect(result.current.snap.played).toBe(2);
+    await settle(2000);
+    expect(result.current.snap.played).toBe(3);
+    expect(result.current.snap.view.fields.map((f) => f.id)).toEqual(["o1", "o2", "o3"]);
+  });
+
   it("shows the rest at once when the student answers", async () => {
     const { result } = renderHook(() => usePlayer("c", true, EMPTY));
     act(() => {

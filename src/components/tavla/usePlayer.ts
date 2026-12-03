@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { Highlight } from "@/components/canvas";
 import type { BoardView } from "@/lib/board/content";
 import type { BoardHistory, BoardResume, StepSummary } from "@/lib/board/server/history";
-import { applyOps, boardStepSchema, EMPTY_VIEW, type BoardOp, type BoardStep } from "@/lib/board/stream";
+import { applyOps, boardStepSchema, EMPTY_VIEW, isContinuation, type BoardOp, type BoardStep } from "@/lib/board/stream";
 import { boardViewSchema } from "@/lib/board/content";
 import { prefersLessMotion } from "@/lib/client/display";
 import { playEntrances } from "./blocks";
@@ -184,6 +184,11 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
   }, [conversationId]);
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
   /**
+   * What the steps shown still hold the board for (their sentence's reading time, their glows, the calm gap): the next
+   * step waits for it, but a later part of the same step (shown action by action as the model wrote it) comes at once.
+   */
+  const owed = useRef<Promise<void>>(Promise.resolve());
+  /**
    * The id of each step shown, by version. A version is used again when the steps of a dropped answer are taken back
    * on the server, so a step at a version shown before, with another id, means the board shown is not the stored one.
    */
@@ -219,18 +224,21 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
     [update]
   );
 
+  /** Shows a step and runs its motion; resolves to what it still holds the board for afterwards (`rest`). */
   const play = useCallback(
-    async (step: BoardStep) => {
+    async (step: BoardStep): Promise<{ rest: Promise<void> }> => {
       const signal = fast.current.signal;
       const before = current.current.view;
       const view = applyOps(before, step.ops);
-      const valg = step.valg ? { version: step.version, options: step.valg } : step.n === 1 ? null : current.current.valg;
-      const heading = step.overskrift ?? (step.n === 1 ? null : current.current.heading);
+      // A step's later part keeps its sub-goal and buttons; a new answer's first step clears them.
+      const starts = step.n === 1 && !isContinuation(step);
+      const valg = step.valg ? { version: step.version, options: step.valg } : starts ? null : current.current.valg;
+      const heading = step.overskrift ?? (starts ? null : current.current.heading);
       for (const v of shownIds.current.keys()) if (v >= step.version) shownIds.current.delete(v);
       if (step.id) shownIds.current.set(step.version, step.id);
       if (signal.aborted) {
         update({ view, played: step.version, stepId: step.id ?? null, reveal: shown(before, step), valg, heading, pending: pendingNow() });
-        return;
+        return { rest: Promise.resolve() };
       }
       const reduced = prefersLessMotion();
       const read = sleep(step.si.trim() ? readMs(step.si) : 0, signal);
@@ -266,8 +274,7 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
         }
       }
       motionStore.set(null);
-      await Promise.all(lasting);
-      await sleep(STEP_GAP_MS, signal);
+      return { rest: Promise.all(lasting).then(() => sleep(STEP_GAP_MS, signal)) };
     },
     [glow, update]
   );
@@ -312,6 +319,11 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
           take(history);
           continue;
         }
+        // A new step waits until the one before has been read; a later part of the same step comes as it is written.
+        if (!isContinuation(step)) {
+          await owed.current;
+          if (queue.current[0] !== step || step.version !== current.current.played + 1) continue;
+        }
         if (stopsBefore(step) && !fast.current.signal.aborted) {
           update({ paused: true, pending: pendingNow(), announce: `Tavla venter. Trykk «Neste» for neste delmål: ${step.overskrift}.` });
           await new Promise<void>((resolve) => (proceed.current = resolve));
@@ -319,7 +331,9 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
           update({ paused: false, announce: "" });
         }
         queue.current.shift();
-        await play(step);
+        const { rest } = await play(step);
+        const before = owed.current;
+        owed.current = Promise.all([before, rest]).then(() => undefined);
       }
     } finally {
       running.current = false;

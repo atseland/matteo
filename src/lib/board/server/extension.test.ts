@@ -26,9 +26,12 @@ const question: Message[] = [{ role: "user", content: "Jeg deriverte x^2*e^x og 
 function setup(
   responses: FauxResponseStep[],
   board?: BoardTurnState,
-  options: { save?: BoardStore["saveStep"]; casCalls?: number; mark?: (version: number | null) => void } = {}
+  options: { save?: BoardStore["saveStep"]; casCalls?: number; mark?: (version: number | null) => void; chunk?: number } = {}
 ) {
-  const faux = fauxProvider({ tokensPerSecond: 0 });
+  // One delta per message unless a test streams it in pieces (`chunk`, in faux tokens of 4 characters): only the
+  // line still open when the message ends is read in parts.
+  const size = options.chunk ?? 1_000_000;
+  const faux = fauxProvider({ tokensPerSecond: 0, tokenSize: { min: size, max: size } });
   const models = createModels();
   models.setProvider(faux.provider);
   faux.setResponses(responses);
@@ -68,14 +71,15 @@ describe.skipIf(!existsSync(giacPath()))("the board extension (faux model, real 
   beforeAll(() => casEval("1+1"), 60_000);
   afterAll(() => getGiac().close());
 
-  it("marks where each sentence starts in the answer, with the step it goes with", async () => {
+  it("marks where each sentence starts in the answer, with the step it goes with (the first waits for the board)", async () => {
     const marks: { at: number; version: number | null }[] = [];
     let t: ReturnType<typeof setup> | null = null;
     t = setup([fauxAssistantMessage(E1)], undefined, { mark: (version) => marks.push({ at: t!.text().length, version }) });
     await t.run();
     const text = t.text();
     const piece = (i: number) => text.slice(marks[i].at, marks[i + 1]?.at ?? text.length).trim();
-    expect(marks.map((m) => m.version)).toEqual([null, 1, 2, 3, 4]);
+    // The sentence before the first step goes with it: the chat never runs ahead of the board.
+    expect(marks.map((m) => m.version)).toEqual([1, 1, 2, 3, 4]);
     expect(piece(0)).toBe("Du har derivert x² riktig, men ett ledd mangler.");
     expect(piece(1)).toBe("Slik leste jeg arket ditt. Her er u og v.");
     expect(piece(4)).toBe("Hva blir det andre leddet, $uv'$?");
@@ -488,5 +492,137 @@ describe.skipIf(!existsSync(giacPath()))("the board extension (faux model, real 
     expect(line("c")).toEqual({ points: [], intervals: [{ from: null, to: null, openFrom: true, openTo: true }] });
     expect(t.extension.stats().refused).toEqual(["handling"]);
     expect(t.extension.stats().reasons[0]).toMatch(/definisjonsmengden/);
+  }, 60_000);
+});
+
+/** A view without the gaps' instance keys (random per run), for comparing boards built in two runs. */
+const keyless = (v: unknown) => JSON.parse(JSON.stringify(v, (k, x) => (k === "key" || k === "gapKey" ? undefined : x)));
+
+describe.skipIf(!existsSync(giacPath()))("a step shown action by action as the model writes it", () => {
+  beforeAll(() => casEval("1+1"), 60_000);
+  afterAll(() => getGiac().close());
+
+  const E3 = [
+    "Se hva f(x) nærmer seg.",
+    `{"overskrift":"Nærm deg x = 2","si":"Grafen har et hull i x = 2.","gjør":[{"type":"graf","id":"g","x":[0,4]},{"type":"funksjon","id":"f","uttrykk":"(x^2-4)/(x-2)"},{"type":"hull","id":"H","kurve":"f","x":2}]}`,
+    `{"si":"Hvilket tall nærmer f(x) seg?","gjør":[{"type":"uthev","mål":"g"}],"valg":["Et bestemt tall","Vet ikke"]}`,
+  ].join("\n");
+
+  it("stores and sends each action as it closes, with the sentence on the first part only", async () => {
+    const marks: (number | null)[] = [];
+    const t = setup([fauxAssistantMessage(E3)], undefined, { chunk: 1, mark: (v) => marks.push(v) });
+    await t.run();
+    expect(t.extension.stats()).toMatchObject({ steps: 2, refused: [], corrections: 0 });
+    expect(t.steps.map((s) => [s.version, s.n, s.part ?? null, s.si])).toEqual([
+      [1, 1, 1, "Grafen har et hull i x = 2."],
+      [2, 1, 2, ""],
+      [3, 1, 3, ""],
+      [4, 2, null, "Hvilket tall nærmer f(x) seg?"],
+    ]);
+    // The heading goes with the first part, the buttons with the last step; a later part has neither.
+    expect(t.steps[0].overskrift).toBe("Nærm deg x = 2");
+    expect(t.steps[1].overskrift).toBeUndefined();
+    expect(t.steps[3].valg).toEqual(["Et bestemt tall", "Vet ikke"]);
+    // The first part draws the graph's frame; the curve and the hole come with the next parts.
+    expect(t.steps[0].ops.map((o) => o.op)).toEqual(["felt"]);
+    // The sentence before the first step waits for it, and each sentence is said once.
+    expect(marks).toEqual([1, 1, 4]);
+    expect(t.text()).toBe("Se hva f(x) nærmer seg.\n\nGrafen har et hull i x = 2.\n\nHvilket tall nærmer f(x) seg?");
+    // The first content came before the step was whole.
+    const { firstStepMs, firstFullStepMs } = t.extension.stats();
+    expect(firstFullStepMs).toBeGreaterThanOrEqual(firstStepMs!);
+    // What the evals count: the model's two steps, whole.
+    expect(t.extension.shown().map((s) => s.gjør.length)).toEqual([3, 1]);
+    for (const step of t.steps) expect(boardStepSchema.safeParse(step).success).toBe(true);
+    expect(t.store.steps.map((s) => s.id)).toEqual(t.steps.map((s) => s.id));
+  }, 60_000);
+
+  it("builds the same board as the whole step, and the stored parts replay it", async () => {
+    const whole = setup([fauxAssistantMessage(E3)]);
+    await whole.run();
+    expect(whole.steps.map((s) => s.part ?? null)).toEqual([null, null]);
+    for (const chunk of [1, 3, 17]) {
+      const parts = setup([fauxAssistantMessage(E3)], undefined, { chunk });
+      await parts.run();
+      expect(keyless(boardView(parts.state.board))).toEqual(keyless(boardView(whole.state.board)));
+      let view = EMPTY_VIEW;
+      for (const step of parts.store.steps) view = applyOps(view, step.ops);
+      expect(view).toEqual(boardView(parts.store.current.board));
+      expect(parts.extension.shown()).toEqual(whole.extension.shown());
+    }
+  }, 60_000);
+
+  it("keeps the parts shown when a later action is refused, and asks the correction round only for the rest", async () => {
+    let correction = "";
+    const step = `{"si":"Vi ganger ut.","gjør":[{"type":"utregning","id":"r","linjer":["(x+1)^2"]},{"type":"utregning","id":"s","linjer":["(x+1)^2","x^2+1"]},{"type":"notat","id":"m","tekst":"aldri"}]}`;
+    const t = setup(
+      [
+        fauxAssistantMessage(step),
+        (context) => {
+          correction = lastUser(context.messages);
+          // The correction repeats the start, as a model may: what is shown is not shown again.
+          return fauxAssistantMessage(`{"si":"Vi ganger ut.","gjør":[{"type":"utregning","id":"r","linjer":["(x+1)^2"]},{"type":"utregning","id":"s","linjer":["(x+1)^2","x^2+2*x+1"]}]}`);
+        },
+      ],
+      undefined,
+      { chunk: 1 }
+    );
+    await t.run();
+    expect(t.extension.stats()).toMatchObject({ steps: 1, refused: ["handling"], corrections: 1 });
+    expect(correction).toMatch(/^\[Koden\] Resten av steget «Vi ganger ut\.» \(fra gjør\[1\]; det før står alt på tavla\) ble ikke vist: gjør\[1\] \(utregning\): linje 2/);
+    expect(correction).toContain("[Tavla nå] (versjon 1)");
+    // The first part stayed; the corrected action continues the same step; the sentence was said once.
+    expect(t.steps.map((s) => [s.version, s.n, s.part])).toEqual([
+      [1, 1, 1],
+      [2, 1, 2],
+    ]);
+    expect(t.text()).toBe("Vi ganger ut.");
+    expect(t.state.board.fields.map((f) => f.id)).toEqual(["r", "s"]);
+    expect(JSON.stringify(t.steps)).not.toContain("aldri");
+    expect(t.extension.shown()).toHaveLength(1);
+    expect(t.extension.shown()[0].gjør).toHaveLength(2);
+  }, 60_000);
+
+  it("guards a later part against an open gap from an earlier part, and the sentence against a later gap", async () => {
+    const leaksLater = `{"si":"Hva blir den deriverte?","gjør":[{"type":"utregning","id":"r","linjer":["f(x)=x^2"]},{"type":"luke","id":"l","i":"r","uttrykk":"f'(x)=□","fasit":"2*x"},{"type":"oppgave","id":"o","tekst":"Svaret er $2x$."}]}`;
+    const a = setup([fauxAssistantMessage(leaksLater), fauxAssistantMessage("Prøv selv.")], undefined, { chunk: 1 });
+    await a.run();
+    expect(a.extension.stats().refused).toEqual(["lekk"]);
+    expect(a.steps.map((s) => s.part)).toEqual([1, 2]);
+    expect(JSON.stringify(a.steps)).not.toContain("Svaret er");
+
+    // The sentence went with the first part; a gap after it whose answer the sentence gives is not shown.
+    const saysIt = `{"si":"Den deriverte blir $2x$.","gjør":[{"type":"utregning","id":"r","linjer":["f(x)=x^2"]},{"type":"luke","id":"l","i":"r","uttrykk":"f'(x)=□","fasit":"2*x"}]}`;
+    const b = setup([fauxAssistantMessage(saysIt), fauxAssistantMessage("Ok.")], undefined, { chunk: 1 });
+    await b.run();
+    expect(b.extension.stats().refused).toEqual(["lekk"]);
+    expect(b.steps).toHaveLength(1);
+    expect(Object.keys(b.state.secrets.gaps)).toEqual([]);
+  }, 60_000);
+
+  it("shows roles and what follows them whole, so a gap can still ask for a derivative code worked out", async () => {
+    const step = `{"si":"Her er arbeidet ditt og kjernen.","gjør":[{"type":"elevarbeid","id":"e","linjer":["f(x)=e^(3*x^2)","f'(x)=e^(3*x^2)"]},{"type":"roller","sett":{"indre":"3*x^2"}},{"type":"luke","id":"l","i":"e","uttrykk":"f'(x)=e^(3*x^2)*□","fasit":"6*x"}]}`;
+    const whole = setup([fauxAssistantMessage(step)]);
+    await whole.run();
+    expect(whole.extension.stats().reasons).toEqual([]);
+    const t = setup([fauxAssistantMessage(step)], undefined, { chunk: 1 });
+    await t.run();
+    expect(t.extension.stats().reasons).toEqual([]);
+    expect(t.steps.map((s) => [s.part, s.ops.some((o) => o.op === "forklaring")])).toEqual([
+      [1, false],
+      [2, true],
+    ]);
+    // The derivative code worked out is held back while it is the gap's answer: never in the legend shown.
+    expect(JSON.stringify(t.steps)).not.toContain("6x");
+    expect(keyless(boardView(t.state.board))).toEqual(keyless(boardView(whole.state.board)));
+    expect(t.state.secrets.gaps.l).toMatchObject({ fasit: "6*x" });
+  }, 60_000);
+
+  it("says a sentence at once when code has already put something on the board, and at the end when no step comes", async () => {
+    const marks: (number | null)[] = [];
+    const t = setup([fauxAssistantMessage("Bare et svar.")], undefined, { mark: (v) => marks.push(v) });
+    await t.run();
+    expect(t.text()).toBe("Bare et svar.");
+    expect(marks).toEqual([null]);
   }, 60_000);
 });

@@ -9,10 +9,12 @@
  * - firstToken: the model's first text;
  * - firstText: the first sentence in the chat (the board's first `si`, or the first text without the board);
  * - firstStepLine: the model has written the first board step's line (code checks and stores it next);
- * - firstStep: the first board step is committed (stored and sent);
+ * - firstStep: the first board content is committed (stored and sent): a step, or the first part of one shown action
+ *   by action;
+ * - firstFullStep: the first step the model wrote is shown whole;
  * - done: the answer is finished (and saved, in the route).
  */
-export const STAGES = ["retrievalStart", "retrievalEnd", "modelRequest", "firstToken", "firstText", "firstStepLine", "firstStep", "done"] as const;
+export const STAGES = ["retrievalStart", "retrievalEnd", "modelRequest", "firstToken", "firstText", "firstStepLine", "firstStep", "firstFullStep", "done"] as const;
 export type Stage = (typeof STAGES)[number];
 
 /** The parts of the search (see src/lib/rag/turn-retrieval.ts): fixed codes and milliseconds. */

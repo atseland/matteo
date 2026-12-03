@@ -63,6 +63,12 @@ export const boardStepSchema = z.strictObject({
   version: z.number().int().positive(),
   /** The step's number in the answer, from 1. */
   n: z.number().int().positive(),
+  /**
+   * A step the model was still writing is shown action by action: each part is stored and sent as a step of its own
+   * (its own version and id), numbered from 1. Only the first part carries the sentence, the heading and the colours;
+   * a later part (`part` > 1) continues the same step on the board. Absent on a step shown whole.
+   */
+  part: z.number().int().positive().max(16).optional(),
   overskrift: z.string().max(60).optional(),
   si: z.string().max(220),
   colours: z.array(colourSchema).max(12),
@@ -155,3 +161,6 @@ export function diffViews(before: BoardView, after: BoardView): BoardOp[] {
   if (!same(ids(applied), ids(after))) ops.push({ op: "ordne", fields: after.fields.map((f) => f.id), marks: after.marks.map((m) => m.id) });
   return ops;
 }
+
+/** Whether a step continues the step before it on the board (a later part of a step shown action by action). */
+export const isContinuation = (step: Pick<BoardStep, "part">) => (step.part ?? 1) > 1;
