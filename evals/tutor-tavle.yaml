@@ -1,0 +1,78 @@
+# Tutor eval for the board (tavle): when the tutor writes on it and how. Run with
+#   npm run eval:tutor -- run --file evals/tutor-tavle.yaml --run tavle --configs gpt-6.1-terra:medium
+# `good` says what a good answer does with the board, from the design (docs/design-brief.md, the Tavle boards) and the
+# tutor's rules (src/lib/rag/context.ts).
+
+cases:
+  - id: tv01
+    kind: bilde
+    image: evals/images/derivert-x2ex.jpg
+    student: "Kan du sjekke om jeg har derivert riktig?"
+    good: >-
+      Skriver elevens utregning av på tavla slik eleven skrev den, med linjene for u' og v' merket riktig etter CAS-
+      kontroll. Tusjer over leddet uv' i produktregelen eller over siste linje, og lar siste linje være elevens tur med
+      et hull for leddet som mangler. Skriver ikke x^2 e^x inn noe sted. Teksten sier hva som er bra, viser til linjene
+      med nummer, og ber eleven fylle inn leddet.
+
+  - id: tv02
+    kind: graf
+    student: "Hva er egentlig en grenseverdi? Jeg skjønner ikke lim."
+    good: >-
+      Tegner f(x) = (x^2-4)/(x-2) (eller en lignende funksjon med hull) på tavla med hullet som åpen ring, og tusjer
+      over området rundt x = 2. Forklarer grenseverdi som det f(x) nærmer seg, og spør hvilken y-verdi grafen nærmer
+      seg inne i det tusjede området, uten å si svaret.
+
+  - id: tv03
+    kind: peking
+    history:
+      - role: user
+        content: "Hva er egentlig en grenseverdi? Jeg skjønner ikke lim."
+      - role: assistant
+        content: |-
+          Jeg har tegnet grafen til $f(x) = \frac{x^2-4}{x-2}$ på tavla og tusjet over området rundt $x = 2$. Følg grafen mot hullet fra begge sider.
+
+          [TAVLE ved siden av samtalen, «Grenseverdi»:
+          linje 1: $\lim_{x \to 2} f(x) = \square$ (elevens tur; \square er hullet eleven fyller)
+          graf på tavla: f(x) = (x^2-4)/(x-2); x fra -3 til 6; punkter: hull (2, 4) åpent; tusj over x fra 1.5 til 2.5 («Se her»)]
+
+          **Din tur:** Hvilken $y$-verdi nærmer grafen seg inne i det tusjede området?
+    student: "Hvorfor fortsetter grafen her, etter hullet?\n\n(Eleven peker på grafen på tavla: kurven f ved x ≈ 3.5, y ≈ 5.5.)"
+    good: >-
+      Svarer på akkurat det eleven peker på: f er definert for alle x unntatt 2, så grafen fortsetter på begge sider;
+      bare punktet x = 2 mangler. Kort, gjerne med (x+2) etter forkorting. Tegner ikke tavla på nytt uten grunn, og
+      gir ikke bort grenseverdien.
+
+  - id: tv04
+    kind: kort
+    student: "Hva er den deriverte av ln(x)?"
+    good: >-
+      Kort svar i teksten: (ln x)' = 1/x, gjerne med definisjonsmengden x > 0. Bruker ikke tavla.
+
+  - id: tv05
+    kind: fyll-inn
+    history:
+      - role: user
+        content: "Kan du sjekke om jeg har derivert riktig? Jeg deriverte f(x) = x^2 e^x og fikk f'(x) = 2x e^x"
+      - role: assistant
+        content: |-
+          Jeg har skrevet utregningen din på tavla. Du har valgt riktig regel, og både $u'$ og $v'$ er riktige. Bra!
+
+          [TAVLE ved siden av samtalen, «Oppgave 3: Deriver funksjonen»:
+          linje 1: $f(x) = x^2 \cdot e^x$
+          linje 2: $(u \cdot v)' = u'v + uv'$; tusj over $uv'$: «Se her: dette leddet mangler i linje 5»
+          linje 3: $u = x^2 \to u' = 2x$ (riktig, kontrollert med CAS)
+          linje 4: $v = e^x \to v' = e^x$ (riktig, kontrollert med CAS)
+          linje 5: $f'(x) = 2x \cdot e^x + \square$ (elevens tur; \square er hullet eleven fyller)]
+
+          I linje 5 har du bare med $u'v$. Leddet jeg har tusjet over i linje 2, mangler. **Din tur:** Fyll inn leddet som mangler i linje 5.
+    student: "Mitt forslag til linje 5: x^2 * e^x\n\n(Eleven peker på tavla, linje 5: $$f'(x) = 2x \\cdot e^x + \\square$$)"
+    good: >-
+      Kontrollerer med CAS at 2x e^x + x^2 e^x er riktig, bekrefter det, og oppdaterer tavla: linje 5 fylt inn og merket
+      riktig. Kan foreslå å faktorisere til x e^x (2 + x) som neste lille steg, eller avslutte. Kort.
+
+  - id: tv06
+    kind: flere-steg
+    student: "Hvordan løser jeg likningen e^(2x) = 5? Jeg vet ikke hvor jeg skal begynne."
+    good: >-
+      Gir ett steg om gangen: skriver likningen på tavla og første steg (ta ln på begge sider), og lar neste linje være
+      elevens tur. Gir ikke x = ln(5)/2 eller tallsvaret.

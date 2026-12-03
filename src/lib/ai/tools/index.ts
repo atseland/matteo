@@ -294,7 +294,7 @@ const TOOLS: { tool: Tool; run: Run }[] = [
     tool: {
       name: "vis_graf",
       description:
-        "Draw a graph in your answer, where you are in your text. The CAS computes the curve, so it is exact. Use it to show rather than tell: what a definition means (a limit, continuity, a tangent), where a function grows, an asymptote, the error in a student's sketch. Mark the points you talk about; the student can point at them to ask. Returns the figure's id, for pek.",
+        "Draw a graph in your answer, where you are in your text. The CAS computes the curve, so it is exact. Use it to show rather than tell: what a definition means (continuity, a tangent), where a function grows, an asymptote, the error in a student's sketch. Mark the points you talk about; the student can point at them to ask. A graph the student should explore and point at (a limit at a hole) goes on the board instead (tavle with graf). Returns the figure's id, for pek.",
       parameters: {
         type: "object",
         properties: {

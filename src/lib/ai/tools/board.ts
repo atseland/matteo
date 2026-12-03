@@ -196,6 +196,9 @@ export async function buildBoard(raw: unknown, budget: CasBudget, id = newBoardI
     }
     const found = findPart(line.latex, m.utsnitt);
     if (typeof found === "string") return { error: `Tusjen på linje ${m.linje}: ${found} («${m.utsnitt}» i ${line.latex}).` };
+    if (line.status === "din_tur" && /\\square(?![a-zA-Z])/.test(line.latex.slice(found.start, found.end))) {
+      return { error: `Tusjen på linje ${m.linje} dekker hullet (\\square), der eleven skriver. Tusj over noe eleven skal se på, eller bruk notat.` };
+    }
     const overlaps = marks.some((o) => o.line === m.linje && o.start !== undefined && o.start < found.end && o.end! > found.start);
     if (overlaps) return { error: `To tusjer overlapper på linje ${m.linje}. Bruk én.` };
     marks.push({ line: m.linje, ...found, label: m.tekst.trim() });
