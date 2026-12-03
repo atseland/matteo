@@ -88,11 +88,21 @@ export async function takeDemoAnswer(
   return all.allowed ? all : { ...all, scope: "everyone" };
 }
 
-/** How many of today's demo answers the student has left (the sidebar's «Demo: N av M svar igjen i dag»). */
-export async function demoAnswersLeft(userId: string): Promise<number> {
+/** Today's count under a demo key; reading it takes nothing. */
+async function countedToday(key: string): Promise<number> {
   const row = await queryOne<{ count: number }>(
     "SELECT count FROM rate_limits WHERE key = $1 AND window_start = to_timestamp($2 / 1000.0)",
-    [`demo:${userId}`, windowStart(Date.now(), DAY_MS)]
+    [key, windowStart(Date.now(), DAY_MS)]
   );
-  return Math.max(0, DEMO_DAILY_LIMIT - (row?.count ?? 0));
+  return row?.count ?? 0;
+}
+
+/** How many of today's demo answers the student has left (the sidebar's «Demo: N av M svar igjen i dag»). */
+export async function demoAnswersLeft(userId: string): Promise<number> {
+  return Math.max(0, DEMO_DAILY_LIMIT - (await countedToday(`demo:${userId}`)));
+}
+
+/** Whether all students together have had today's demo answers, whatever one student has left. */
+export async function demoUsedUpForEveryone(): Promise<boolean> {
+  return (await countedToday("demo:everyone")) >= DEMO_TOTAL_DAILY_LIMIT;
 }

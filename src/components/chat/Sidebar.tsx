@@ -276,7 +276,7 @@ export function Sidebar({ onClose }: Props) {
       <div className="-mx-3 flex flex-col gap-0.5 border-t border-[var(--sidebar-border)] px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
         {demo && (
           <p className="px-3 pb-2 pt-1 text-[0.8125rem] text-[var(--sidebar-text-muted)]">
-            Demo: {demo.remaining} av {demo.dailyLimit} svar igjen i dag
+            {demo.usedUp ? "Demoen er brukt opp for i dag" : `Demo: ${demo.remaining} av ${demo.dailyLimit} svar igjen i dag`}
           </p>
         )}
         <Link

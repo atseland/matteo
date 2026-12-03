@@ -8,6 +8,7 @@ import {
   DEMO_TOTAL_DAILY_LIMIT,
   demoAnswersLeft,
   demoEnabled,
+  demoUsedUpForEveryone,
   takeDemoAnswer,
 } from "./demo";
 
@@ -82,7 +83,13 @@ describe.skipIf(!hasDatabase)("demo tutor's daily answers (Postgres)", () => {
   });
 
   it("stops everyone's demo answers once the day's total is used, whoever signed up", async () => {
+    await query("UPDATE rate_limits SET count = $1 WHERE key = 'demo:everyone'", [DEMO_TOTAL_DAILY_LIMIT - 1]);
+    expect(await demoUsedUpForEveryone()).toBe(false);
     await query("UPDATE rate_limits SET count = $1 WHERE key = 'demo:everyone'", [DEMO_TOTAL_DAILY_LIMIT]);
+    expect(await demoUsedUpForEveryone()).toBe(true);
+    // Asking takes nothing.
+    const [row] = await query<{ count: number }>("SELECT count FROM rate_limits WHERE key = 'demo:everyone'");
+    expect(row.count).toBe(DEMO_TOTAL_DAILY_LIMIT);
     expect(await takeDemoAnswer(bob.id)).toMatchObject({ allowed: false, scope: "everyone" });
   });
 });
