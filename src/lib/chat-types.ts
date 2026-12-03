@@ -1,5 +1,6 @@
 import type { UIMessage } from "ai";
 import type { MessageSource } from "@/lib/repo/conversations";
+import type { WaitStatus } from "@/lib/wait-steps";
 import type { Board, Figure, Highlight, Pointer, Video } from "@/lib/ui-types";
 
 /** Message type shared by the chat API stream and useChat on the client. */
@@ -24,8 +25,8 @@ export type ChatUIMessage = UIMessage<
     pek: Highlight;
     /** What the student pointed at when asking. */
     pointer: Pointer;
-    /** What the tutor is doing while the student waits ("Slår opp i pensum"); "" once it writes again. Transient. */
-    status: string;
+    /** The steps of the answer being made, while the student waits (src/lib/wait-steps.ts). Transient. */
+    status: WaitStatus;
   }
 >;
 

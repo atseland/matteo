@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { createUIMessageStream, createUIMessageStreamResponse } from "ai";
 import { after } from "next/server";
 import { z } from "zod";
-import { CAS_TOOL_NAME } from "@/lib/ai/cas-tool";
 import { createDemoModels, demoEnabled, takeDemoAnswer } from "@/lib/ai/demo";
 import { friendlyModelError, historyContent, toPiMessages } from "@/lib/ai/messages";
 import { createUserModels, CredentialsUnreadableError, getProviderOption, resolveChatModel } from "@/lib/ai/providers";
@@ -39,24 +38,13 @@ import { getImage, type StoredImage } from "@/lib/repo/images";
 import { getTutorName } from "@/lib/repo/settings";
 import { marker, type Figure, type MessageUi, type Pointer } from "@/lib/ui-types";
 import { sanitizeText, storable, validateMessageLength } from "@/lib/validation";
+import { createWaitTracker } from "@/lib/wait-steps";
 
 const CHAT_RATE_LIMIT = envInt("CHAT_RATE_LIMIT", 60, { min: 1 });
 const IMAGE_ONLY_PROMPT = "Analyser dette matematiske arbeidet.";
 const MAX_BODY_BYTES = 64 * 1024;
 
 const NOTHING_FOUND: Retrieved = { units: [], concepts: [], videos: [] };
-
-/** What the student sees next to the waiting dots while a tool runs. Tools not listed are too quick to mention. */
-const TOOL_STATUS: Record<string, string> = {
-  [CAS_TOOL_NAME]: "Regner med CAS",
-  fagstoff: "Slår opp i pensum",
-  begrep: "Slår opp begrepet",
-  ovingsoppgaver: "Finner øvingsoppgaver",
-  fasit: "Ser på løsningsforslaget",
-  vis_graf: "Tegner graf",
-  vis_video: "Finner videoen",
-  tavle: "Skriver på tavla",
-};
 
 /** The tutor can answer without curriculum context, so a failing search shouldn't fail the answer. */
 async function retrieveSafely(text: string, signal: AbortSignal, deadline: number): Promise<Retrieved> {
@@ -395,7 +383,8 @@ export async function POST(request: Request) {
           // The student left; the answer is still saved below.
         }
       };
-      const status = (text: string) => send({ type: "data-status", data: text, transient: true });
+      // The steps the student reads while waiting.
+      const progress = createWaitTracker((data) => send({ type: "data-status", data, transient: true }));
 
       const textId = randomUUID();
       let answer = "";
@@ -420,12 +409,15 @@ export async function POST(request: Request) {
 
       try {
         send({ type: "data-model", data: modelLabel });
-        status(image ? "Leser bildet" : "Slår opp i pensum");
+        progress.start({ text: Boolean(userText), photo: Boolean(image) });
         const [retrieved, tutorName] = await Promise.all([
           userText ? retrieveSafely(userText, turnControl.signal, deadline) : NOTHING_FOUND,
           getTutorName(user.id),
         ]);
-        if (!image) status("Tenker");
+        sources.push(
+          ...retrieved.units.map((u) => ({ id: u.id, title: unitTitle(u), kind: ROLE_LABELS[u.role], url: u.sourceUrl }))
+        );
+        progress.retrieved(sources[0]);
 
         const recent = await recentMessages(user.id, conversationId, 10);
         // Markers become what the student saw, and what the student pointed at is part of the question.
@@ -434,9 +426,6 @@ export async function POST(request: Request) {
           recent.flatMap((m) => m.ui).filter((u): u is Figure => u.kind === "figure").map((f) => [f.id, f])
         );
         const { system, messages } = assembleContext(retrieved, history, { mode: image ? "image" : "text", tutorName });
-        sources.push(
-          ...retrieved.units.map((u) => ({ id: u.id, title: unitTitle(u), kind: ROLE_LABELS[u.role], url: u.sourceUrl }))
-        );
         if (sources.length > 0) send({ type: "data-sources", data: sources });
 
         const turn: TurnContext = {
@@ -464,12 +453,14 @@ export async function POST(request: Request) {
         const result = await runTutorTurn({
           tools: TUTOR_TOOLS,
           runTool: async (call, casCallsSoFar) => {
-            const label = TOOL_STATUS[call.name];
-            if (label) status(label);
+            progress.toolStart(call.name);
+            let ok = false;
             try {
-              return await runTutorTool(call, turn, casCallsSoFar);
+              const result = await runTutorTool(call, turn, casCallsSoFar);
+              ok = !result.isError;
+              return result;
             } finally {
-              if (label) status(started ? "" : "Tenker");
+              progress.toolEnd(call.name, ok);
             }
           },
           models: chatModels,
@@ -482,7 +473,7 @@ export async function POST(request: Request) {
           ),
           signal: turnControl.signal,
           onText: (delta) => {
-            if (!started) status("");
+            if (delta.trim()) progress.writes();
             emit(delta);
           },
           onCasCalls: (count) => send({ type: "data-cas", id: "cas", data: count + (turn.boardChecks ?? 0) }),

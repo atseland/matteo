@@ -6,13 +6,18 @@ import { LoadingDots } from "@/components/ui/LoadingDots";
 import { prefersLessMotion } from "@/lib/client/display";
 import type { ChatUIMessage } from "@/lib/chat-types";
 import { MARKER } from "@/lib/ui-types";
+import type { WaitStatus } from "@/lib/wait-steps";
 import { MessageBubble } from "./MessageBubble";
 import { PointingTip } from "./PointingTip";
+import { WaitingSteps } from "./WaitingSteps";
 
 type Props = {
   messages: ChatUIMessage[];
-  /** The tutor is answering: dots, with what it is doing if there is something to say. */
-  waiting?: { label?: string } | null;
+  /**
+   * The tutor is answering: the steps of the answer when they are streamed here (`compact` once it has text),
+   * otherwise dots, with what it is doing if there is something to say.
+   */
+  waiting?: { label?: string; progress?: WaitStatus; compact?: boolean } | null;
   /** An answer is being written: the last one isn't finished. */
   writing?: boolean;
   /** The last message is the student's and has no answer: offer to send it again. */
@@ -132,13 +137,17 @@ export function MessageList({ messages, waiting, onRetry, older, writing }: Prop
             </div>
           )
         )}
-        {waiting && (
-          <div className="flex items-center gap-3" role="status" aria-live="polite">
-            <LoadingDots />
-            {waiting.label && (
-              <span className="text-sm text-[var(--text-secondary)] animate-fade-in">{waiting.label} …</span>
-            )}
-          </div>
+        {waiting?.progress ? (
+          <WaitingSteps status={waiting.progress} compact={waiting.compact} />
+        ) : (
+          waiting && (
+            <div className="flex items-center gap-3" role="status" aria-live="polite">
+              <LoadingDots />
+              {waiting.label && (
+                <span className="text-sm text-[var(--text-secondary)] animate-fade-in">{waiting.label} …</span>
+              )}
+            </div>
+          )
         )}
         {onRetry && (
           <div className="flex flex-wrap items-center justify-end gap-3 text-sm text-[var(--text-secondary)]">

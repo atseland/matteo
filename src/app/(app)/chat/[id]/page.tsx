@@ -25,7 +25,8 @@ import {
 } from "@/lib/client/conversations";
 import { createSerial } from "@/lib/client/serial";
 import type { StoredMessage } from "@/lib/repo/conversations";
-import type { Pointer } from "@/lib/ui-types";
+import { MARKER, type Pointer } from "@/lib/ui-types";
+import type { WaitStatus } from "@/lib/wait-steps";
 
 /** How often an open conversation looks for messages from the student's other device (the phone's photo). */
 const SYNC_MS = 10_000;
@@ -55,7 +56,9 @@ const shownKey = (messages: ChatUIMessage[]) =>
     .map((m) => `${m.role}:${m.parts.map((p) => (p.type === "text" ? p.text : p.type)).join("|")}`)
     .join("\n");
 
-const hasText = (m: ChatUIMessage | undefined) => Boolean(m?.parts.some((p) => p.type === "text" && p.text));
+/** Whether the answer has words of its own, not only a graph or a video placed in it. */
+const hasProse = (m: ChatUIMessage | undefined) =>
+  Boolean(m?.parts.some((p) => p.type === "text" && p.text.replace(MARKER, "").trim()));
 
 /** The server turned the request down (an HTTP error), so the message was not saved. Stream errors come later. */
 const isRejection = (error: Error) => typeof (error as { statusCode?: unknown }).statusCode === "number";
@@ -140,7 +143,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
   // What the last send held, to give it back to the student if the server turns it down.
   // A question from the board (`board`) left the input alone, so the input is left alone when it comes back too.
   const lastSend = useRef<{ text: string; imageId: string | null; pointer: Pointer | null; board?: boolean } | null>(null);
-  const [tutorStatus, setTutorStatus] = useState("");
+  const [progress, setProgress] = useState<WaitStatus | null>(null);
   // What the student points at in an answer (a formula, a point on a graph), sent with the next question.
   const [pointer, setPointer] = useState<Pointer | null>(null);
   const [image, setImage] = useState<PendingImage | null>(null);
@@ -156,7 +159,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
     onData: (part) => {
       // The tutor's pek: light up what it points at. Transient, so it isn't kept in the message.
       if (part.type === "data-pek") highlightOnPage(part.data);
-      if (part.type === "data-status") setTutorStatus(part.data);
+      if (part.type === "data-status") setProgress(part.data);
     },
     onError: (err) => {
       const sent = lastSend.current;
@@ -272,7 +275,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
   const wasBusy = useRef(isBusy);
   useEffect(() => {
     if (wasBusy.current && !isBusy) {
-      setTutorStatus("");
+      setProgress(null);
       void sync();
     }
     wasBusy.current = isBusy;
@@ -337,6 +340,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
   const handleSend = useCallback(
     (text: string) => {
       clearError();
+      setProgress(null);
       const parts: ChatUIMessage["parts"] = [];
       if (image?.imageId) parts.push({ type: "data-image", data: image.imageId });
       if (pointer) parts.push({ type: "data-pointer", data: pointer });
@@ -359,6 +363,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
   const handleBoardAsk = useCallback(
     (text: string, pointedAt: Pointer) => {
       clearError();
+      setProgress(null);
       lastSend.current = { text, imageId: null, pointer: pointedAt, board: true };
       busyRef.current = true;
       void sendMessage({ parts: [{ type: "data-pointer", data: pointedAt }, { type: "text", text }] });
@@ -370,6 +375,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
 
   const handleRetry = useCallback(() => {
     clearError();
+    setProgress(null);
     busyRef.current = true;
     void regenerate();
   }, [clearError, regenerate]);
@@ -389,10 +395,13 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
   }, [conversationId, stop]);
 
   const last = messages.at(-1);
+  const prose = last?.role === "assistant" && hasProse(last);
   const waiting = isBusy
-    ? last?.role === "user" || !hasText(last) || tutorStatus
-      ? { label: tutorStatus || undefined }
-      : null
+    ? !prose
+      ? { progress: progress ?? undefined }
+      : progress?.busy
+        ? { progress, compact: true }
+        : null
     : serverAnswering && !settling
       ? { label: `${tutor} skriver fortsatt på svaret` }
       : null;
