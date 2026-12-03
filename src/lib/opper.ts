@@ -12,9 +12,32 @@ const RETRIES = 4;
 export class OpperError extends Error {
   constructor(
     message: string,
-    readonly status?: number
+    readonly status?: number,
+    readonly code?: string
   ) {
     super(message);
+  }
+}
+
+/**
+ * A short, safe description of a failed call for the log: what kind of error, the HTTP status, Opper's error code.
+ * Never the response text or the request, which can hold what a student wrote or a key.
+ */
+export function describeOpperError(error: unknown): string {
+  if (error instanceof OpperError) {
+    return `OpperError status=${error.status ?? "none"}${error.code ? ` code=${error.code}` : ""}`;
+  }
+  return error instanceof Error ? error.name : typeof error;
+}
+
+/** The error code from a JSON error body, if it is a short identifier; anything else is dropped. */
+function errorCode(text: string): string | undefined {
+  try {
+    const body = JSON.parse(text) as { error?: { code?: unknown; type?: unknown }; code?: unknown };
+    const code = body.error?.code ?? body.error?.type ?? body.code;
+    return typeof code === "string" && /^[\w.:-]{1,40}$/.test(code) ? code : undefined;
+  } catch {
+    return undefined;
   }
 }
 
@@ -31,12 +54,21 @@ function base(): string {
   return session ? `${OPPER_API}/v3/session/${session}` : `${OPPER_API}/v3/compat`;
 }
 
-async function post<T>(url: string, body: unknown, timeoutMs: number): Promise<T> {
+/**
+ * Asked before every HTTP attempt, retries included, since each one is billed. Returning false stops the call with
+ * the code "budget_exhausted" (see support-budget.ts, which the app's searches pass in).
+ */
+export type BeforeAttempt = () => Promise<boolean>;
+
+async function post<T>(url: string, body: unknown, timeoutMs: number, beforeAttempt?: BeforeAttempt): Promise<T> {
   const key = process.env.OPPER_API_KEY;
   if (!key) throw new OpperError("OPPER_API_KEY is not set");
   let lastError: unknown;
   for (let attempt = 0; attempt < RETRIES; attempt++) {
     if (attempt > 0) await new Promise((r) => setTimeout(r, 500 * 2 ** attempt + Math.random() * 250));
+    if (beforeAttempt && !(await beforeAttempt())) {
+      throw new OpperError("Opper call not made: the paid-call budget is used up", undefined, "budget_exhausted");
+    }
     try {
       const response = await fetch(url, {
         method: "POST",
@@ -45,8 +77,13 @@ async function post<T>(url: string, body: unknown, timeoutMs: number): Promise<T
         signal: AbortSignal.timeout(timeoutMs),
       });
       if (response.ok) return (await response.json()) as T;
-      const text = (await response.text()).slice(0, 300);
-      lastError = new OpperError(`Opper ${response.status}: ${text}`, response.status);
+      // The body isn't kept: it can echo the request. Only the status and a short error code are.
+      const code = errorCode((await response.text()).slice(0, 2000));
+      lastError = new OpperError(
+        `Opper request failed with status ${response.status}${code ? ` (${code})` : ""}`,
+        response.status,
+        code
+      );
       // Rate limits and server errors are worth another try; a bad request is not.
       if (response.status !== 429 && response.status < 500) throw lastError;
     } catch (error) {
@@ -60,14 +97,20 @@ async function post<T>(url: string, body: unknown, timeoutMs: number): Promise<T
 const EMBED_BATCH = 64;
 
 /** Embed texts with `model`, in batches. Vectors come back in the order of `texts`. */
-export async function embed(model: string, texts: string[], timeoutMs = 60_000): Promise<number[][]> {
+export async function embed(
+  model: string,
+  texts: string[],
+  timeoutMs = 60_000,
+  beforeAttempt?: BeforeAttempt
+): Promise<number[][]> {
   const out: number[][] = [];
   for (let i = 0; i < texts.length; i += EMBED_BATCH) {
     const batch = texts.slice(i, i + EMBED_BATCH);
     const { data } = await post<{ data: { index: number; embedding: number[] }[] }>(
       `${base()}/embeddings`,
       { model, input: batch },
-      timeoutMs
+      timeoutMs,
+      beforeAttempt
     );
     if (data.length !== batch.length) throw new OpperError(`expected ${batch.length} embeddings, got ${data.length}`);
     for (const item of [...data].sort((a, b) => a.index - b.index)) out.push(item.embedding);
@@ -81,13 +124,15 @@ export async function rerank(
   query: string,
   documents: string[],
   topN = documents.length,
-  timeoutMs = 15_000
+  timeoutMs = 15_000,
+  beforeAttempt?: BeforeAttempt
 ): Promise<{ index: number; score: number }[]> {
   if (documents.length === 0) return [];
   const { results } = await post<{ results: { index: number; relevance_score: number }[] }>(
     `${OPPER_API}/v3/rerank`,
     { model, query, documents, top_n: topN },
-    timeoutMs
+    timeoutMs,
+    beforeAttempt
   );
   return results.map((r) => ({ index: r.index, score: r.relevance_score }));
 }

@@ -16,6 +16,7 @@
  * - a whole document of solutions (type "Eksamensløsning")
  */
 import { createHash } from "node:crypto";
+import { isAllowedVideoUrl } from "../video-hosts";
 
 export type UnitKind = "section" | "task" | "subtask";
 
@@ -399,7 +400,7 @@ export function segmentDocument(md: string): SegmentedDocument {
   const units = drafts
     .map(({ lines, parent, section, premiseEnd, ...draft }) => {
       const raw = lines.join("\n");
-      const videos = [...raw.matchAll(VIDEO)].map((m) => ({ title: m[1].trim(), url: m[2] ?? "" })).filter((v) => v.url);
+      const videos = [...raw.matchAll(VIDEO)].map((m) => ({ title: m[1].trim(), url: m[2] ?? "" })).filter((v) => isAllowedVideoUrl(v.url));
       const text = tidy(raw);
       const unit = {
         ...draft,

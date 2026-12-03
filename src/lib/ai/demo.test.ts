@@ -28,6 +28,23 @@ describe("demo tutor", () => {
   });
 });
 
+describe("demo limits from the environment", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it("refuses to start with a limit that isn't a whole number, instead of switching the limit off", async () => {
+    vi.resetModules();
+    vi.stubEnv("TUTOR_DEMO_DAILY_LIMIT", "4o");
+    await expect(import("./demo")).rejects.toThrow("TUTOR_DEMO_DAILY_LIMIT");
+    vi.resetModules();
+    vi.stubEnv("TUTOR_DEMO_DAILY_LIMIT", "");
+    vi.stubEnv("TUTOR_DEMO_TOTAL_DAILY_LIMIT", "-5");
+    await expect(import("./demo")).rejects.toThrow("TUTOR_DEMO_TOTAL_DAILY_LIMIT");
+  });
+});
+
 describe.skipIf(!hasDatabase)("demo tutor's daily answers (Postgres)", () => {
   let alice: Awaited<ReturnType<typeof createTestUser>>;
   let bob: Awaited<ReturnType<typeof createTestUser>>;

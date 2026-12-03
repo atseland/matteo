@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { fireEvent, render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { Figure, Pointer } from "@/lib/ui-types";
+import type { Figure, Pointer, Video } from "@/lib/ui-types";
 import { Graph, pointLabel } from "./Graph";
 import { joinLines, MarkdownRenderer, normalizeLatex, splitMarkers, stackLines } from "./MarkdownRenderer";
 import { PointingContext } from "./pointing";
@@ -33,6 +33,36 @@ describe("MarkdownRenderer", () => {
   it("does not render raw HTML from model output", () => {
     const { container } = render(<MarkdownRenderer content={"<img src=x onerror=alert(1)>"} />);
     expect(container.querySelector("img")).toBeNull();
+  });
+
+  it("loads images only from this app's own image route", () => {
+    const id = "1b4e28ba-2fa1-11d2-883f-0016d3cca427";
+    const own = render(<MarkdownRenderer content={`![bilde](/api/images/${id})`} />);
+    expect(own.container.querySelector("img")?.getAttribute("src")).toBe(`/api/images/${id}`);
+    for (const src of [
+      "https://evil.example/p.png",
+      "//evil.example/p.png",
+      "/api/images/../../x",
+      "/other.png",
+      "data:image/png;base64,AAAA",
+      "javascript:alert(1)",
+    ]) {
+      const { container } = render(<MarkdownRenderer content={`![skjult](${src})`} />);
+      expect(container.querySelector("img")).toBeNull();
+      expect(container.textContent).toContain("[bilde: skjult]");
+    }
+  });
+
+  it("frames videos only from allowed hosts", () => {
+    const video = (url: string): Video => ({ kind: "video", id: "v1", title: "T", url, page: "P" });
+    const ok = render(
+      <MarkdownRenderer content="[[video:v1]]" videos={new Map([["v1", video("https://players.brightcove.net/1/x/index.html?videoId=2")]])} />
+    );
+    expect(ok.container.querySelector("iframe")?.getAttribute("src")).toContain("players.brightcove.net");
+    for (const url of ["http://players.brightcove.net/x", "https://evil.example/x", "javascript:alert(1)", "https://players.brightcove.net.evil.example/x"]) {
+      const { container } = render(<MarkdownRenderer content="[[video:v1]]" videos={new Map([["v1", video(url)]])} />);
+      expect(container.querySelector("iframe")).toBeNull();
+    }
   });
 
   it("shows a figure once and drops double-bracket tokens the model made up", () => {

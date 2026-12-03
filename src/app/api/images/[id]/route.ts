@@ -13,7 +13,8 @@ export async function GET(request: Request, ctx: RouteContext<"/api/images/[id]"
     headers: {
       "Content-Type": image.mime_type,
       "Content-Disposition": "inline",
-      "Cache-Control": "private, max-age=86400, immutable",
+      "Cache-Control": "private, no-store",
+      "Content-Security-Policy": "default-src 'none'; sandbox",
       "X-Content-Type-Options": "nosniff",
     },
   });

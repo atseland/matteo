@@ -111,7 +111,7 @@ const runDir = () => path.join(DIR, arg("--run") ?? "main");
 async function retrievals(cases: Case[]): Promise<Map<string, Retrieved>> {
   const file = path.join(DIR, "retrieval.json");
   const cached: Record<string, Retrieved> = existsSync(file) ? JSON.parse(await readFile(file, "utf8")) : {};
-  for (const c of cases) cached[c.id] ??= await retrieve(c.student.replace(/\n\n\(Eleven peker på[\s\S]*$/, ""));
+  for (const c of cases) cached[c.id] ??= await retrieve(c.student.replace(/\n\n\(Eleven peker på[\s\S]*$/, ""), { budget: false });
   await mkdir(DIR, { recursive: true });
   await writeFile(file, JSON.stringify(cached));
   return new Map(Object.entries(cached));

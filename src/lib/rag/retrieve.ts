@@ -12,9 +12,10 @@
  * about them, so the tutor can check the layer underneath when a student is stuck.
  */
 import { query } from "@/lib/db";
-import { embed, opperConfigured, rerank as rerankWith } from "@/lib/opper";
+import { describeOpperError, embed, opperConfigured, rerank as rerankWith } from "@/lib/opper";
 import { embeddingModel, RERANK_MODEL, type EmbeddingModel } from "./models";
 import { reciprocalRankFusion } from "./rerank";
+import { takeSupportCall } from "./support-budget";
 
 export type RetrievedUnit = {
   id: string;
@@ -65,6 +66,11 @@ export type RetrieveOptions = {
   rerankModel?: string;
   /** How much the text and graph matches count against the vector match (1) when the lists are merged. */
   weights?: { text?: number; graph?: number };
+  /**
+   * Count the paid Opper calls (embedding, reranking) against the day's budget (OPPER_SUPPORT_DAILY_LIMIT); when it
+   * is used up, the search runs on text and the graph. Default true; offline evals set it to false.
+   */
+  budget?: boolean;
 };
 
 const CANDIDATES = 40;
@@ -270,6 +276,7 @@ export async function retrieve(
     rerank = false,
     perDocument = 2,
     weights = {},
+    budget = true,
   } = options;
   const question = text.trim().slice(0, 2000);
   if (!question) return { units: [], concepts: [], videos: [] };
@@ -277,9 +284,9 @@ export async function retrieve(
   let embedding = options.queryEmbedding ?? null;
   if (!embedding && (vector || graph) && opperConfigured()) {
     try {
-      [embedding] = await embed(model.id, [model.query(question)], 10_000);
+      [embedding] = await embed(model.id, [model.query(question)], 10_000, budget ? takeSupportCall : undefined);
     } catch (error) {
-      console.error("[retrieve] embedding failed, searching without it:", error);
+      console.error("[retrieve] embedding failed, searching without it:", describeOpperError(error));
     }
   }
 
@@ -303,10 +310,10 @@ export async function retrieve(
   if (rerank && opperConfigured() && ranked.length > 1) {
     try {
       const docs = ranked.map((r) => rerankText(rows.get(r.id)!));
-      const scores = await rerankWith(options.rerankModel ?? RERANK_MODEL, question, docs);
+      const scores = await rerankWith(options.rerankModel ?? RERANK_MODEL, question, docs, docs.length, 15_000, budget ? takeSupportCall : undefined);
       ranked = scores.map((s) => ({ id: ranked[s.index].id, score: s.score }));
     } catch (error) {
-      console.error("[retrieve] reranking failed, keeping the fused order:", error);
+      console.error("[retrieve] reranking failed, keeping the fused order:", describeOpperError(error));
     }
   }
 

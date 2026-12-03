@@ -16,6 +16,7 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import "katex/dist/katex.min.css";
+import { isAllowedVideoUrl } from "@/lib/video-hosts";
 import { formulaKey, MARKER, type Figure, type Video } from "@/lib/ui-types";
 import { Graph } from "./Graph";
 import { PointingContext } from "./pointing";
@@ -221,6 +222,11 @@ type HastNode = { type: string; tagName?: string; value?: string; properties?: {
 const classesOf = (node?: HastNode) => (Array.isArray(node?.properties?.className) ? (node.properties.className as string[]) : []);
 const textOf = (node: HastNode): string => node.value ?? (node.children ?? []).map(textOf).join("");
 
+/** A path on this origin under /api/images/ (not protocol-relative, no way out of the folder). */
+export function isOwnImage(src: string): boolean {
+  return /^\/api\/images\/[\w-]+(\?[\w=&-]*)?$/.test(src);
+}
+
 const components: Components = {
   // Display math from remark-math is <pre><code class="math-display">; it becomes a formula, not a code block.
   pre({ node, children, ...rest }) {
@@ -240,6 +246,16 @@ const components: Components = {
         {children}
       </code>
     );
+  },
+  // An image in a model answer loads only from this app (an uploaded photo); anywhere else it would leak the
+  // student's IP address to whoever the model (or a prompt injection) names. Others show as their alt text.
+  img({ node, src, alt }) {
+    void node;
+    if (typeof src === "string" && isOwnImage(src)) {
+      // eslint-disable-next-line @next/next/no-img-element
+      return <img src={src} alt={alt ?? ""} loading="lazy" className="max-w-full rounded-lg" />;
+    }
+    return <span className="text-[var(--text-secondary)]">{alt ? `[bilde: ${alt}]` : "[bilde]"}</span>;
   },
   // Wide tables scroll on their own, so the answer itself needs no scroll box (which would clip the formula hints).
   table(props) {
@@ -273,6 +289,8 @@ function MarkdownBlock({ content, pointable }: { content: string; pointable: boo
 }
 
 function VideoEmbed({ video }: { video: Video }) {
+  // The tutor can only place videos it was given, but nothing outside the allowed hosts is ever framed.
+  if (!isAllowedVideoUrl(video.url)) return null;
   return (
     <figure className="not-prose my-4 overflow-hidden rounded-2xl border border-[var(--border)]">
       <div className="aspect-video w-full bg-black">

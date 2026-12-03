@@ -41,6 +41,17 @@ next-env.d.ts
 # Production settings and data exports (deploy/)
 deploy/.env
 deploy/*.sql.gz
+deploy/*.sql.gz.sha256.partial
+
+# Database dumps and backups (student data): never in git, never in the Docker build context
+backups/
+*.dump
+*.dump.*
+*.partial
+*.sql.gz
+*.sql.zst
+*.pgdump
+last-success
 
 # Vercel
 .vercel

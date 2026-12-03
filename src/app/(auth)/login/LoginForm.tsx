@@ -8,7 +8,15 @@ import { APP_INTRO, validateEmail, validatePassword } from "@/lib/auth-forms";
 
 type Errors = { email?: string | null; password?: string | null };
 
-export function LoginForm({ next, passwordReset }: { next: string | null; passwordReset: boolean }) {
+export function LoginForm({
+  next,
+  passwordReset,
+  emailVerified = false,
+}: {
+  next: string | null;
+  passwordReset: boolean;
+  emailVerified?: boolean;
+}) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -52,7 +60,8 @@ export function LoginForm({ next, passwordReset }: { next: string | null; passwo
     >
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
         {passwordReset && <FormNotice>Passordet er endret. Logg inn med det nye passordet.</FormNotice>}
-        {next && !passwordReset && <FormNotice>Logg inn for å fortsette der du var.</FormNotice>}
+        {emailVerified && !passwordReset && <FormNotice>E-postadressen er bekreftet. Logg inn for å komme i gang.</FormNotice>}
+        {next && !passwordReset && !emailVerified && <FormNotice>Logg inn for å fortsette der du var.</FormNotice>}
         <Field
           label="E-post"
           name="email"
