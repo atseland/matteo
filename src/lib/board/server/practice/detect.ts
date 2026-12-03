@@ -67,13 +67,25 @@ function taskOf(state: BoardState): string {
   return field?.kind === "ferdig" && field.view.kind === "oppgave" ? field.view.text : "";
 }
 
-export function detectTemplate(state: BoardState): Detected | null {
+/**
+ * The template of the task on the board. `field`: the field of the gap whose answer finished the task. The task is read
+ * from that field first (its rule, its function, its equation), so an earlier task still on the board can't decide it;
+ * only when that field says nothing is the whole board read (the graph, the sign chart, the roles).
+ */
+export function detectTemplate(state: BoardState, field?: string): Detected | null {
+  const own = field ? state.fields.find((f) => f.id === field && isLineField(f)) : undefined;
+  return (own && detectIn(state, [own], false)) || detectIn(state, state.fields, true);
+}
+
+/** The template read from `fields`; `wide`: also from the board's graphs, sign charts and roles. */
+function detectIn(state: BoardState, fields: readonly BoardState["fields"][number][], wide: boolean): Detected | null {
   const names = new Set(state.roles.map((r) => r.name.replace(/'$/, "")));
-  const lines = state.fields.filter(isLineField).flatMap((f) => f.lines.filter((l) => l.source !== null).map((l) => ({ ...l, source: l.source! })));
+  const lines = fields.filter(isLineField).flatMap((f) => f.lines.filter((l) => l.source !== null).map((l) => ({ ...l, source: l.source! })));
   const rules = lines.filter((l) => l.role === "regel").map((l) => compact(l.source));
   const sources = lines.filter((l) => l.role !== "regel" && !l.gap).map((l) => l.source);
   const role = (name: string) => state.roles.find((r) => r.name === name)?.expr;
-  const graphs = state.fields.filter((f) => f.kind === "graf");
+  const allGraphs = state.fields.filter((f) => f.kind === "graf");
+  const graphs = wide ? allGraphs : [];
   const curve = graphs.flatMap((g) => g.objects).find((o) => o.def.type === "funksjon")?.def;
 
   // The function the task is about: f(x) = … in a line, else the graph's curve.
@@ -83,7 +95,7 @@ export function detectTemplate(state: BoardState): Detected | null {
   const fnKey = fn ? toGiac(fn) : null;
 
   // Keyed as the templates key them (templates.ts): a sign chart by what it asks for, a tangent by its point too.
-  if (state.fields.some((f) => f.kind === "ferdig" && f.view.kind === "fortegnslinje")) {
+  if (wide && state.fields.some((f) => f.kind === "ferdig" && f.view.kind === "fortegnslinje")) {
     const asks = /bunnpunkt/.test(taskOf(state)) ? "bunnpunktet" : /toppunkt/.test(taskOf(state)) ? "toppunktet" : null;
     return { template: "fortegnslinje", key: fnKey && asks ? `${fnKey}:${asks}` : fnKey };
   }
@@ -91,7 +103,7 @@ export function detectTemplate(state: BoardState): Detected | null {
   if (objects.some((o) => o.type === "hull") || sources.some((s) => s.includes("limit("))) return fnKey ? { template: "grense-hull", key: fnKey } : null;
   if (objects.some((o) => o.type === "tangent") || rules.some((r) => r.includes("f'(a)"))) {
     // The point, as code computed it (3+0 is 3): where the tangent touches, else the point on the curve.
-    const views = graphs.flatMap((g) => g.objects.map((o) => o.view));
+    const views = allGraphs.flatMap((g) => g.objects.map((o) => o.view));
     const touch = views.find((v) => v.kind === "tangent");
     const point = views.find((v) => v.kind === "punkt" && v.on !== undefined);
     const at = touch?.kind === "tangent" ? touch.through[0] : point?.kind === "punkt" ? point.x : null;
@@ -114,7 +126,7 @@ export function detectTemplate(state: BoardState): Detected | null {
   }
 
   // Roles without a rule line: u and v are a product, indre a chain.
-  if (role("u") && role("v")) {
+  if (wide && role("u") && role("v")) {
     const kind = productKind(fn) ?? productKind(null, `${role("u")} ${role("v")}`);
     if (kind) return { template: kind, key: fnKey };
   }

@@ -22,8 +22,9 @@ import {
   practiceHistory,
   practiceOffer,
   practiceTask,
-  savePracticeTasks,
+  offerCas,
   taskClosed,
+  type PracticeOfferMade,
   type StoredPracticeTask,
 } from "@/lib/board/server/practice";
 import { kgMisconceptions } from "@/lib/board/server/candidates";
@@ -256,9 +257,6 @@ async function takenOffer(
   return offer && task ? { offer, stored, task } : null;
 }
 
-/** How long code may look for the variants it offers after a finished task (it runs after the tutor's sentence). */
-const OFFER_MS = 3000;
-
 /** The status for a gap's answer that can't be used. */
 const gapStatus = (refusal: GapRefusal) => (refusal.reason === "intern" ? 500 : refusal.reason === "endret" ? 409 : 400);
 
@@ -323,6 +321,8 @@ export async function POST(request: Request) {
   let closedGap: string | undefined;
   // A message typed in the chat that code checks as the answer in the task's open answer gap (chatGapAnswer).
   let typedAnswer = false;
+  // The key of the answer gap the student's page showed with that message: only that gap is answered from the chat.
+  let shownGap: string | undefined;
   // A message that follows up on the previous answer (in a gap, approving a reading, pointing at the board v2).
   let followsUp = false;
   const [last] = "retry" in parsed.data ? await recentMessages(user.id, conversationId, 1) : [];
@@ -375,6 +375,7 @@ export async function POST(request: Request) {
       readingSent = { ...sent, lines: cleanReadingLines(sent.lines) };
       userText = "Avlesningen stemmer.";
     }
+    if (boardV2Enabled()) shownGap = z.string().max(64).safeParse(message.parts.find((p) => p.type === "data-lukenokkel")?.data).data;
     const practicePart = boardV2Enabled() ? message.parts.find((p) => p.type === "data-oving") : undefined;
     if (practicePart) {
       const sent = practiceSchema.safeParse(practicePart.data).data;
@@ -487,8 +488,8 @@ export async function POST(request: Request) {
     // A message typed in the chat that answers the task's open answer gap (x = □) goes the gap's way: code checks it
     // there, so the board, the closing and the offer are the same, and the tutor never judges a final answer itself.
     const plain = boardV2Enabled() && !("retry" in parsed.data) && !imageMeta && !pointer && !boardPointing && !gapSent && !readingSent && !practiceSent;
-    const typedBoard = plain && userText ? await loadBoard(user.id, conversationId) : null;
-    const typed = typedBoard ? chatGapAnswer(typedBoard.board, typedBoard.secrets, userText) : null;
+    const typedBoard = plain && userText && shownGap ? await loadBoard(user.id, conversationId) : null;
+    const typed = typedBoard ? chatGapAnswer(typedBoard.board, typedBoard.secrets, userText, shownGap) : null;
     if (typed) {
       gapSent = typed;
       typedAnswer = true;
@@ -692,6 +693,9 @@ export async function POST(request: Request) {
       const sources: MessageSource[] = [];
       // What the tools put into this answer, kept with it.
       const ui: MessageUi[] = [];
+      // «Prøv en lignende» after a finished task, with the tasks code made for it: saved with the answer (insertMessage)
+      // and shown once it is kept.
+      let practiceMade: PracticeOfferMade | null = null;
       // The board v2 (TAVLE_V2=1): the extension that owns the board for this answer. Null leaves the turn as before.
       let board: ReturnType<typeof openBoardSession> | null = null;
       // With the board, one hard CAS budget for the answer: the board's checks and the CAS tool take from it.
@@ -899,23 +903,19 @@ export async function POST(request: Request) {
           await board.extension.settled();
           // After the tutor's sentence on a finished task: «Prøv en lignende», for the board as the answer left it. A
           // new open gap in the answer means the task isn't finished, and nothing is offered. Code makes and checks
-          // each choice's task now and keeps it on the server; a stop ends the making, and nothing is kept or shown.
+          // each choice's task now, from what is left of this answer's CAS budget; a stop ends the making. The offer and
+          // its tasks are saved with the answer, in one transaction that checks the stop and the board's version.
           const live = board.state;
           const stopped = turnControl.signal;
           if (closedGap && !failure && !stopped.aborted && taskClosed(live.secrets, closedGap)) {
-            const signal = AbortSignal.any([stopped, AbortSignal.timeout(OFFER_MS)]);
-            const cas = budgetedCas(giacCas({ timeoutMs: OFFER_MS, signal }), casBudget());
-            const made = await practiceHistory(user.id, conversationId)
-              .then((history) => practiceOffer(live, history, cas, { signal: stopped }))
-              .then(async (m) => (m && !stopped.aborted && (await savePracticeTasks(user.id, conversationId, m.offer.id, m.offer.version, m.variants)) ? m : null))
+            practiceMade = await practiceHistory(user.id, conversationId)
+              .then((history) => practiceOffer(live, history, offerCas(answerBudget, stopped), { signal: stopped, gap: closedGap }))
               .catch((error: unknown) => {
                 console.error(`[chat] practice offer failed: ${describeError(error)}`);
                 return null;
               });
-            if (made && !stopped.aborted) {
-              ui.push(made.offer);
-              send({ type: "data-ovelse", id: "ovelse", data: made.offer });
-            }
+            if (practiceMade && !stopped.aborted) ui.push(practiceMade.offer);
+            else practiceMade = null;
           }
           // Times, counts and fixed codes only: the reasons can quote the student's maths.
           const { firstTextMs, firstStepMs, firstStepLineMs, steps, refused, corrections } = board.extension.stats();
@@ -964,8 +964,14 @@ export async function POST(request: Request) {
               reservedBy: requestId,
               // The board's steps (stored under this request id) are tied to the message in the same transaction.
               ...(board || readingShown ? { boardAnswer: true } : {}),
+              ...(practiceMade ? { practice: { offer: practiceMade.offer, tasks: practiceMade.variants } } : {}),
             });
             if (!saved) console.error("[chat] the answer was not saved: the conversation is gone or the reservation is no longer ours");
+            // The offer is shown once it is kept (not stopped, the board as it was): its first task is there to take.
+            const offer = practiceMade?.offer;
+            if (saved && offer && (await practiceTask(user.id, conversationId, offer.id, offer.options[0], offer.version))) {
+              send({ type: "data-ovelse", id: "ovelse", data: offer });
+            }
           }
         } finally {
           // Ends the turn for clients that wait for it (the reservation shows as "answering"), however it ended.

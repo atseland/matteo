@@ -9,7 +9,9 @@ import { randomUUID } from "node:crypto";
 import type { Cas } from "../../cas";
 import type { Action } from "../../lang";
 import type { BoardStep } from "../../stream";
+import { budgetedCas, type CasBudget } from "../budget";
 import { executeStep } from "../executor";
+import { giacCas } from "../giac";
 import type { BoardSecrets, BoardState } from "../state";
 import type { MessageUi, PracticeChoice, PracticeOfferUi, PracticeTaskUi } from "@/lib/ui-types";
 export { PRACTICE_LABELS } from "@/lib/ui-types";
@@ -20,6 +22,17 @@ import { drawVariant, isTemplateId, MAX_LEVEL, randomRng, topicOf, type Level, t
 export { practiceHistory, rightInARow, type PracticeHistory } from "./history";
 export { TEMPLATE_IDS, type TemplateId } from "./templates";
 export { practiceTask, savePracticeTasks, type StoredPracticeTask } from "./store";
+
+/** How long code may make the offer's tasks for (after the tutor's sentence). */
+export const OFFER_MS = 3000;
+
+/**
+ * The CAS for making an offer's tasks: what is left of the answer's budget (never a fresh one), stopped by the answer's
+ * stop and after `ms`.
+ */
+export function offerCas(budget: CasBudget, stop: AbortSignal, ms = OFFER_MS): Cas {
+  return budgetedCas(giacCas({ timeoutMs: ms, signal: AbortSignal.any([stop, AbortSignal.timeout(ms)]) }), budget);
+}
 
 /** Right answers in a row before a harder task is offered. */
 export const HARDER_AFTER = 2;
@@ -41,11 +54,11 @@ function taskText(state: BoardState): string | null {
 }
 
 /** The template and level of the task on the board: the practice task code gave, or what the board shows (level 1). */
-function finishedTask(state: BoardState, history: PracticeHistory): { template: TemplateId; level: Level } | null {
+function finishedTask(state: BoardState, history: PracticeHistory, field?: string): { template: TemplateId; level: Level } | null {
   const text = taskText(state);
   const given = text ? history.tasks.findLast((t) => t.task === text) : undefined;
   if (given && isTemplateId(given.template)) return { template: given.template, level: clampLevel(given.level) };
-  const detected = detectTemplate(state);
+  const detected = detectTemplate(state, field);
   return detected ? { template: detected.template, level: 1 } : null;
 }
 
@@ -65,9 +78,19 @@ export async function practiceOffer(
   stored: { board: BoardState; secrets: BoardSecrets },
   history: PracticeHistory,
   cas: Cas,
-  { rng = randomRng, signal }: { rng?: Rng; signal?: AbortSignal } = {}
+  {
+    rng = randomRng,
+    signal,
+    gap,
+  }: {
+    rng?: Rng;
+    signal?: AbortSignal;
+    /** The gap whose answer finished the task: the task is read from its field. */
+    gap?: string;
+  } = {}
 ): Promise<PracticeOfferMade | null> {
-  const task = finishedTask(stored.board, history);
+  const field = gap && Object.hasOwn(stored.secrets.gaps, gap) ? stored.secrets.gaps[gap].field : undefined;
+  const task = finishedTask(stored.board, history, field);
   if (!task) return null;
   const choices: PracticeChoice[] = ["lignende"];
   if (rightInARow(history.verdicts) >= HARDER_AFTER && task.level < MAX_LEVEL) choices.push("vanskeligere");
@@ -75,7 +98,7 @@ export async function practiceOffer(
   const variants: PracticeOfferMade["variants"] = {};
   for (const choice of choices) {
     if (signal?.aborted) return null;
-    const made = await buildPractice(stored, task, choice, history, cas, rng);
+    const made = await buildPractice(stored, task, choice, history, cas, rng, field);
     if (!made.ok) continue;
     options.push(choice);
     variants[choice] = made;
@@ -110,14 +133,16 @@ export async function buildPractice(
   choice: PracticeChoice,
   history: PracticeHistory,
   cas: Cas,
-  rng: Rng = randomRng
+  rng: Rng = randomRng,
+  /** The finished task's field (detect.ts), to know its variant. */
+  field?: string
 ): Promise<PracticeTask | PracticeRefusal> {
   if (!isTemplateId(offer.template)) return { ok: false, status: 409, message: "Denne øvingen finnes ikke lenger." };
   const template = offer.template;
   const level = clampLevel(choice === "vanskeligere" ? offer.level + 1 : offer.level);
   // Never the same variant twice in a conversation, nor the task just finished.
   const used = new Set(history.tasks.map((t) => t.key));
-  const finished = detectTemplate(stored.board)?.key;
+  const finished = detectTemplate(stored.board, field)?.key;
   if (finished) used.add(finished);
   for (let i = 0; i < ATTEMPTS; i++) {
     const variant = await drawVariant(template, level, used, cas, rng);

@@ -12,6 +12,7 @@ import type { Cas } from "../cas";
 import { checkAnswer, checkStep, definitions } from "../check";
 import { boardViewSchema } from "../content";
 import { GAP, parseExpr, toGiac } from "../expr";
+import { gapExpression } from "../gap-input";
 import { applyOps, diffViews, type BoardStep } from "../stream";
 import { addressLine } from "../terms";
 import { holdBackRoles } from "./held";
@@ -138,13 +139,20 @@ export async function answerGap(
  * A message typed in the chat that answers the task's open answer gap: code checks it there, as if it were typed in the
  * gap (the same board, the same closing), so the tutor never judges a final answer on its own. Only when the one open
  * gap holds the task's answer (`svar`) for the whole right side of its line (x = □), and the message reads as maths: a
- * bare expression, or the line's own left side = an expression. Null otherwise: an ordinary message.
+ * bare expression, or the line's own left side = an expression, read as the gap's input reads it (0,5 and x²). `key` is
+ * the gap the student's page showed (the board may have moved on from the other device): another gap, or none, and it
+ * is an ordinary message. Null otherwise: an ordinary message.
  */
-export function chatGapAnswer(state: BoardState, secrets: BoardSecrets, text: string): { gap: string; answer: string; key: string } | null {
+export function chatGapAnswer(
+  state: BoardState,
+  secrets: BoardSecrets,
+  text: string,
+  key: string | undefined
+): { gap: string; answer: string; key: string } | null {
   const open = Object.entries(secrets.gaps).filter(([, g]) => !g.answered);
   if (open.length !== 1) return null;
   const [gapId, gap] = open[0];
-  if (!gap.final || !gap.key) return null;
+  if (!gap.final || !gap.key || gap.key !== key) return null;
   const field = state.fields.find((f) => f.id === gap.field);
   const source = field && isLineField(field) ? field.lines.find((l) => l.gap === gapId)?.source : undefined;
   const whole = source?.replace(/\s+/g, "").match(new RegExp(`^(.+)=${GAP}$`));
@@ -154,10 +162,11 @@ export function chatGapAnswer(state: BoardState, secrets: BoardSecrets, text: st
   const sides = typed.split("=");
   if (sides.length > 2) return null;
   if (sides.length === 2) {
-    const left = parseExpr(sides[0].trim(), { names });
+    const left = parseExpr(gapExpression(sides[0]), { names });
     const own = parseExpr(whole[1], { names });
     if (!left.ok || !own.ok || toGiac(left.node) !== toGiac(own.node)) return null;
     typed = sides[1].trim();
   }
+  typed = gapExpression(typed);
   return gapProblem(state, secrets, gapId, typed, gap.key) ? null : { gap: gapId, answer: typed, key: gap.key };
 }

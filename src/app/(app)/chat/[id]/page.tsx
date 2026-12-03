@@ -26,6 +26,7 @@ import { TavlaCaption } from "@/components/tavla/TavlaCaption";
 import type { PointSelection } from "@/components/canvas/pointing";
 import { TavlaLayout } from "@/components/tavla/TavlaLayout";
 import { awaitsApproval } from "@/components/tavla/useReadingReview";
+import { shownGapKey } from "@/lib/board/gap-input";
 import { boardIsEmpty, fetchBoard, usePlayer } from "@/components/tavla/usePlayer";
 import type { BoardHistory } from "@/lib/board/server/history";
 import { AI_NOT_CONNECTED, ALREADY_SENT, DEMO_USED_UP, type ChatUIMessage, type LoadedConversation } from "@/lib/chat-types";
@@ -538,6 +539,9 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
         setBoardPoint(null);
         setPointReset((n) => n + 1);
       } else if (pointer) parts.push({ type: "data-pointer", data: pointer });
+      // The answer gap the student sees: a final answer typed here is checked in it, if it is still the open one.
+      const shownGap = boardV2 && !image?.imageId && !boardPoint && !pointer ? shownGapKey(player.snap.view) : undefined;
+      if (shownGap) parts.push({ type: "data-lukenokkel", data: shownGap });
       parts.push({ type: "text", text });
       lastSend.current = { text, imageId: image?.imageId ?? null, pointer };
       busyRef.current = true;
@@ -546,7 +550,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
       clearImage();
       setPointer(null);
     },
-    [image, pointer, boardPoint, messages.length, sendMessage, clearError, clearImage, resend, demoLimit, player, answerMark]
+    [image, pointer, boardPoint, boardV2, messages.length, sendMessage, clearError, clearImage, resend, demoLimit, player, answerMark]
   );
 
   /**

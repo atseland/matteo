@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createConversation } from "@/lib/repo/conversations";
+import { randomUUID } from "node:crypto";
+import { createConversation, insertMessage, markAnswerStopped, recentMessages, releaseAnswer, reserveAnswer } from "@/lib/repo/conversations";
+import type { PracticeOfferUi } from "@/lib/ui-types";
 import { createTestUser, hasDatabase } from "@/test/db";
 import { emptyBoard } from "../state";
 import { practiceTask, savePracticeTasks, type StoredPracticeTask } from "./store";
@@ -46,5 +48,44 @@ describe.skipIf(!hasDatabase)("the practice tasks behind an offer (Postgres)", (
     expect(await practiceTask(bob.id, conversation, OFFER, "lignende", 4)).toBeNull();
     expect(await savePracticeTasks(bob.id, conversation, OFFER, 4, { lignende: task("x") })).toBe(false);
     expect((await practiceTask(alice.id, conversation, OFFER, "lignende", 4))?.ui.key).toBe("a");
+  });
+
+  describe("kept with the answer that offers them", () => {
+    const offer = (version: number): PracticeOfferUi => ({ kind: "ovelse", id: randomUUID(), template: "produkt-exp", level: 1, options: ["lignende"], version });
+
+    /** The tutor's answer saved under its reservation, with an offer for the board's `version` (0: no board yet). */
+    async function answer(made: PracticeOfferUi, { stop = false } = {}) {
+      const conversation = (await createConversation(alice.id)).id;
+      const requestId = randomUUID();
+      expect((await reserveAnswer(alice.id, conversation, requestId)).ok).toBe(true);
+      if (stop) await markAnswerStopped(alice.id, conversation);
+      const saved = await insertMessage(alice.id, {
+        conversationId: conversation,
+        role: "assistant",
+        content: "Riktig.",
+        ui: [made],
+        reservedBy: requestId,
+        practice: { offer: made, tasks: { lignende: task("a") } },
+      });
+      await releaseAnswer(alice.id, conversation, requestId);
+      const [latest] = await recentMessages(alice.id, conversation, 1);
+      return { saved, ui: latest?.ui, kept: await practiceTask(alice.id, conversation, made.id, "lignende", made.version) };
+    }
+
+    it("are written in the answer's own transaction: the offer and its tasks together", async () => {
+      const made = offer(0);
+      const { saved, ui, kept } = await answer(made);
+      expect(saved).toEqual(expect.any(String));
+      expect(ui).toEqual([made]);
+      expect(kept).toEqual(task("a"));
+    });
+
+    it("are left out, offer and tasks, when the answer was stopped or the board has moved on", async () => {
+      for (const run of [await answer(offer(0), { stop: true }), await answer(offer(9))]) {
+        expect(run.saved).toEqual(expect.any(String));
+        expect(run.ui).toEqual([]);
+        expect(run.kept).toBeNull();
+      }
+    });
   });
 });

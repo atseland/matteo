@@ -6,7 +6,9 @@ import { giacCas } from "../giac";
 import { boardView, emptyBoard, emptySecrets, type BoardSecrets, type BoardState } from "../state";
 import { detectTemplate } from "./detect";
 import type { PracticeHistory } from "./history";
-import { buildPractice, offerFor, practiceOffer, taskClosed, TEMPLATE_IDS } from "./index";
+import { giac } from "../../cas";
+import { casBudget, OVER_BUDGET } from "../budget";
+import { buildPractice, offerCas, offerFor, practiceOffer, taskClosed, TEMPLATE_IDS } from "./index";
 import type { Level, Rng } from "./templates";
 
 const cas = giacCas();
@@ -140,6 +142,32 @@ describe("the template of a finished task", () => {
     expect(detectTemplate(equation.board)).toEqual({ template: "eksp-likning", key: "e^(2*x)=5" });
   });
 
+  it("is read from the task of the gap just answered, not from an earlier task still on the board", async () => {
+    // A product rule worked through earlier stands on the board (with its roles); then e^(2x) = 5 is solved below it.
+    const both = await board(
+      {
+        si: "Produktregelen.",
+        gjør: [
+          { type: "roller", sett: { u: "x^2", v: "e^x" } },
+          { type: "utregning", id: "p", linjer: [{ uttrykk: "(u*v)'=u'*v+u*v'", rolle: "regel" }, "f(x)=x^2*e^x"] },
+        ],
+      },
+      {
+        si: "Likningen.",
+        gjør: [
+          { type: "utregning", id: "q", linjer: ["e^(2*x)=5", { uttrykk: "2*x=ln(5)", fordi: "ln på begge sider" }] },
+          { type: "luke", id: "m", i: "q", uttrykk: "x=□", fasit: "ln(5)/2", svar: true },
+        ],
+      }
+    );
+    expect(detectTemplate(both.board, both.secrets.gaps.m.field)).toEqual({ template: "eksp-likning", key: "e^(2*x)=5" });
+    // And so the offer after it: «Prøv en lignende» is another equation, not a derivative.
+    const answered = await answerGap(both.board, both.secrets, "m", "ln(5)/2", gapKey(both.board, "m"), cas);
+    if (!answered.ok) throw new Error(answered.message);
+    const made = await practiceOffer({ board: answered.state, secrets: answered.secrets }, none, cas, { gap: "m" });
+    expect(made?.offer.template).toBe("eksp-likning");
+  });
+
   it("keys a tangent by the point's value, as the templates do (3+0 is 3)", async () => {
     const tangent = await board({
       si: "Tangenten.",
@@ -216,20 +244,36 @@ describe("a final answer typed in the chat", () => {
   it("goes to the task's open answer gap when it reads as maths: a bare expression or «x = …»", async () => {
     const { board: state, secrets } = await finalGap();
     const key = gapKey(state, "m");
-    expect(chatGapAnswer(state, secrets, "ln(5)/2")).toEqual({ gap: "m", answer: "ln(5)/2", key });
-    expect(chatGapAnswer(state, secrets, "x = ln(5)/2.")).toEqual({ gap: "m", answer: "ln(5)/2", key });
+    expect(chatGapAnswer(state, secrets, "ln(5)/2", key)).toEqual({ gap: "m", answer: "ln(5)/2", key });
+    expect(chatGapAnswer(state, secrets, "x = ln(5)/2.", key)).toEqual({ gap: "m", answer: "ln(5)/2", key });
+  });
+
+  it("reads what the gap's own input reads: a decimal comma and x²", async () => {
+    const half = await board({ si: "Del på 2.", gjør: [{ type: "utregning", id: "r", linjer: ["2*x=1"] }, { type: "luke", id: "m", i: "r", uttrykk: "x=□", fasit: "1/2", svar: true }] });
+    const key = gapKey(half.board, "m");
+    expect(chatGapAnswer(half.board, half.secrets, "0,5", key)).toEqual({ gap: "m", answer: "0.5", key });
+    expect(chatGapAnswer(half.board, half.secrets, "x = 0,5", key)).toEqual({ gap: "m", answer: "0.5", key });
+    const square = await board({ si: "Deriver.", gjør: [{ type: "utregning", id: "r", linjer: ["f(x)=x^3/3"] }, { type: "luke", id: "m", i: "r", uttrykk: "f'(x)=□", fasit: "x^2", svar: true }] });
+    expect(chatGapAnswer(square.board, square.secrets, "x²", gapKey(square.board, "m"))?.answer).toBe("x^2");
+  });
+
+  it("is only for the gap the student's page showed: with another gap's key (the board moved on elsewhere), or none, it is an ordinary message", async () => {
+    const { board: state, secrets } = await finalGap();
+    expect(chatGapAnswer(state, secrets, "ln(5)/2", "0d6f7a1b-2c3d-4e5f-8a9b-0c1d2e3f4a5b")).toBeNull();
+    expect(chatGapAnswer(state, secrets, "ln(5)/2", undefined)).toBeNull();
   });
 
   it("is an ordinary message otherwise: words, another left side, a gap for a step on the way, or a gap in part of a line", async () => {
     const { board: state, secrets } = await finalGap();
-    expect(chatGapAnswer(state, secrets, "Jeg tror det blir ln 5 delt på 2")).toBeNull();
-    expect(chatGapAnswer(state, secrets, "y = ln(5)/2")).toBeNull();
-    expect(chatGapAnswer(state, secrets, "vet ikke")).toBeNull();
+    const key = gapKey(state, "m");
+    expect(chatGapAnswer(state, secrets, "Jeg tror det blir ln 5 delt på 2", key)).toBeNull();
+    expect(chatGapAnswer(state, secrets, "y = ln(5)/2", key)).toBeNull();
+    expect(chatGapAnswer(state, secrets, "vet ikke", key)).toBeNull();
     const step = await board({ si: "Ta ln.", gjør: [{ type: "utregning", id: "r", linjer: ["e^(2*x)=5"] }, { type: "luke", id: "l", i: "r", uttrykk: "2*x=□", fasit: "ln(5)" }] });
-    expect(chatGapAnswer(step.board, step.secrets, "ln(5)")).toBeNull();
+    expect(chatGapAnswer(step.board, step.secrets, "ln(5)", gapKey(step.board))).toBeNull();
     // E1's gap is one term of the line: a whole derivative typed in the chat isn't that term.
     const e = await e1();
-    expect(chatGapAnswer(e.board, e.secrets, "x^2*e^x")).toBeNull();
+    expect(chatGapAnswer(e.board, e.secrets, "x^2*e^x", gapKey(e.board))).toBeNull();
   });
 });
 
@@ -263,6 +307,18 @@ describe("the offer after a finished task", () => {
     expect(made.variants.vanskeligere?.ui.level).toBe(2);
     // The offer the page gets names the choices only: nothing of the variants, their tasks or their fasit.
     expect(Object.keys(made.offer).sort()).toEqual(["id", "kind", "level", "options", "template", "version"]);
+  });
+
+  it("is made within what is left of the answer's CAS budget, and stops with the answer", async () => {
+    const spent = casBudget(3);
+    spent.take(3);
+    expect(await offerCas(spent, new AbortController().signal)(giac`1+1`)).toEqual({ ok: false, message: OVER_BUDGET });
+    const left = casBudget(3);
+    expect((await offerCas(left, new AbortController().signal)(giac`1+1`)).ok).toBe(true);
+    expect(left.used()).toBe(1);
+    const stop = new AbortController();
+    stop.abort();
+    expect((await offerCas(casBudget(3), stop.signal)(giac`1+1`)).ok).toBe(false);
   });
 
   it("is not made once the answer is stopped", async () => {
