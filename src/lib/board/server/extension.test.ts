@@ -9,6 +9,7 @@ import { applyOps, boardStepSchema, EMPTY_VIEW, type BoardStep } from "../stream
 import { budgetedCas, casBudget } from "./budget";
 import { openBoardSession, type BoardTurnState } from "./extension";
 import { giacCas } from "./giac";
+import { messageWorkStep } from "./message-work";
 import { boardView, emptyBoard, emptySecrets } from "./state";
 import { memoryBoardStore, type BoardStore } from "./store";
 
@@ -672,6 +673,41 @@ describe.skipIf(!existsSync(giacPath()))("a step shown action by action as the m
     expect(t.state.board.fields.map((f) => f.id)).toEqual(["o"]);
   }, 60_000);
 
+  it("keeps the valid actions after the roles when a later action in the same part is refused", async () => {
+    const roles = `{"type":"roller","sett":{"u":"x^2"}}`;
+    const base = `{"type":"utregning","id":"r","linjer":["f(x)=x^2"]}`;
+    const note = `{"type":"notat","id":"n","tekst":"Husk regelen."}`;
+    for (const bad of [`{"type":"trylle"}`, `{"type":"uthev","mål":"finnesikke"}`]) {
+      for (const chunk of [1_000_000, 1]) {
+        const t = setup([fauxAssistantMessage(`{"si":"Se på roller.","gjør":[${base},${roles},${note},${bad}]}`), fauxAssistantMessage("Ok.")], undefined, { chunk });
+        await t.run();
+        expect(t.extension.stats().refused).toHaveLength(1);
+        expect(t.state.board.fields.map((f) => f.id)).toEqual(["r", "n"]);
+        expect(t.state.board.roles.map((r) => r.name)).toContain("u");
+      }
+    }
+  }, 60_000);
+
+  it("counts a line against the answer's lines before any part of it is shown, however it is cut", async () => {
+    const lines = Array.from({ length: 24 }, (_, i) => `Setning ${i + 1}.`);
+    const step = `{"si":"For sent.","gjør":[{"type":"notat","id":"n","tekst":"En."},{"type":"notat","id":"m","tekst":"To."}]}`;
+    for (const chunk of [1_000_000, 1]) {
+      const t = setup([fauxAssistantMessage([...lines, step].join("\n"))], undefined, { chunk });
+      await t.run();
+      expect(t.extension.stats().refused).toEqual(["lengde"]);
+      expect(t.steps).toEqual([]);
+    }
+  }, 60_000);
+
+  it("shows a step with buttons and no actions, as the format allows", async () => {
+    for (const chunk of [1_000_000, 1]) {
+      const t = setup([fauxAssistantMessage(`{"si":"Hva tror du?","valg":["Et tall","Vet ikke"]}`)], undefined, { chunk });
+      await t.run();
+      expect(t.extension.stats().refused).toEqual([]);
+      expect(t.steps).toMatchObject([{ n: 1, si: "Hva tror du?", valg: ["Et tall", "Vet ikke"], ops: [] }]);
+    }
+  }, 60_000);
+
   it("shows the same parts and refuses the same action whatever pieces the line comes in", async () => {
     // A valid action and an invalid one after it, in one piece or many: the valid one is shown, the other refused.
     const step = `{"si":"Vi ganger ut.","gjør":[{"type":"utregning","id":"r","linjer":["(x+1)^2"]},{"type":"utregning","id":"s","linjer":["(x+1)^2","x^2+1"]},{"type":"notat","id":"m","tekst":"Slutt."}]}`;
@@ -817,6 +853,43 @@ describe.skipIf(!existsSync(giacPath()))("claims and gaps when a step is shown i
     await t.run();
     expect(t.extension.stats().refused).toEqual(["lekk"]);
     expect(t.state.secrets.gaps.l).toMatchObject({ fasit: "4" });
+  }, 60_000);
+
+  it("lets a gap ask for a number that only stands inside an expression the board showed (e3)", async () => {
+    const answer = [
+      `{"si":"Grafen har et hull.","gjør":[{"type":"graf","id":"g","x":[0,4]},{"type":"funksjon","id":"f","uttrykk":"(x^2-4)/(x-2)"}]}`,
+      `{"si":"Hva blir summen?","gjør":[{"type":"utregning","id":"r","linjer":["2+2"]},{"type":"luke","id":"l","i":"r","uttrykk":"2+2=□","fasit":"4"}]}`,
+    ].join("\n");
+    const t = setup([fauxAssistantMessage(answer)]);
+    await t.run();
+    expect(t.extension.stats().reasons).toEqual([]);
+    expect(t.state.secrets.gaps.l).toMatchObject({ fasit: "4" });
+  }, 60_000);
+
+  it("guards a later gap against a heading the answer showed", async () => {
+    const answer = [
+      `{"overskrift":"Svaret er $2x$","si":"Se her.","gjør":[{"type":"utregning","id":"r","linjer":["f(x)=x^2"]}]}`,
+      `{"si":"Fyll inn.","gjør":[{"type":"luke","id":"l","i":"r","uttrykk":"f'(x)=□","fasit":"2*x"}]}`,
+    ].join("\n");
+    const t = setup([fauxAssistantMessage(answer), fauxAssistantMessage("Ok.")]);
+    await t.run();
+    expect(t.extension.stats().refused).toEqual(["lekk"]);
+    expect(Object.keys(t.state.secrets.gaps)).toEqual([]);
+  }, 60_000);
+
+  it("holds «Riktig!» while the student's work on the board is only present or unsettled, not checked", async () => {
+    const work = await messageWorkStep(emptyBoard(), emptySecrets(), "Jeg deriverte f(x) = x^2 · e^x og fikk f'(x) = 2x · e^x. Er det riktig?", giacCas());
+    const board = { board: work!.state, secrets: work!.secrets };
+    // The tutor checks the lines itself: code rings the second, so the «Riktig!» before it is never said.
+    const recheck = `{"si":"Her er arbeidet ditt.","gjør":[{"type":"elevarbeid","id":"e","linjer":["f(x)=x^2*e^x","f'(x)=2*x*e^x"]}]}`;
+    const a = setup([fauxAssistantMessage(`Riktig!\n${recheck}`), fauxAssistantMessage("Se på linje 2.")], structuredClone(board), { save: async () => true });
+    await a.run();
+    expect(a.text()).not.toMatch(/Riktig/);
+    expect(a.extension.stats().refused).toEqual(["påstand"]);
+    // Without a step that checks it, «Riktig!» about unsettled work is never said either.
+    const b = setup([fauxAssistantMessage("Riktig!")], structuredClone(board), { save: async () => true });
+    await b.run();
+    expect(b.text()).not.toMatch(/Riktig/);
   }, 60_000);
 
   it("refuses a gap whose answer an earlier step of the answer showed and erased", async () => {

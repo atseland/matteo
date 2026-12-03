@@ -26,7 +26,7 @@ import { applyOps, diffViews, type BoardOp, type BoardStep } from "../stream";
 import { isPendingSheet } from "../sheet";
 import { addressLine, findDel, lineId, nodeAt, plainLatex } from "../terms";
 import { OVER_BUDGET, type CasBudget } from "./budget";
-import { claimProblem } from "./claims";
+import { claimProblem, unsupportedClaim } from "./claims";
 import { heldNames, holdBackRoles } from "./held";
 import {
   analyseSigns,
@@ -65,7 +65,8 @@ export type RefusalCode = "format" | "json" | "regel" | "handling" | "tekst" | "
 
 export type StepOutcome =
   | { ok: true; state: BoardState; secrets: BoardSecrets; view: BoardView; part: BoardStep }
-  | { ok: false; code: RefusalCode; message: string };
+  /** `at`: the action of the step that failed (code «handling»), so the ones before it can still be shown. */
+  | { ok: false; code: RefusalCode; message: string; at?: number };
 
 export type ExecuteOptions = {
   /** The steps of this answer already shown (for the rules over the whole answer). */
@@ -101,8 +102,9 @@ export async function executeStep(state: BoardState, secrets: BoardSecrets, step
     const problem = await run.act(action);
     if (problem) {
       // Out of budget, the action failed for want of CAS calls, whatever it says.
-      const code = options.budget && options.budget.remaining() === 0 ? "budsjett" : "handling";
-      return { ok: false, code, message: `gjør[${i + (options.offset ?? 0)}] (${action.type}): ${problem}` };
+      const message = `gjør[${i + (options.offset ?? 0)}] (${action.type}): ${problem}`;
+      if (options.budget && options.budget.remaining() === 0) return { ok: false, code: "budsjett", message };
+      return { ok: false, code: "handling", message, at: i };
     }
   }
 
@@ -1196,7 +1198,7 @@ class StepRun {
     const all = [step.si, step.overskrift ?? "", ...(step.valg ?? []), ...this.texts, ...shown].filter(Boolean);
     const leak = await this.leak(all);
     if (leak) return leak;
-    const claim = claimProblem([step.si, step.overskrift ?? ""], this.state);
+    const claim = claimProblem([step.si, step.overskrift ?? ""], this.state) ?? unsupportedClaim([step.si, step.overskrift ?? ""], this.state);
     return claim ? { code: "påstand", message: claim } : null;
   }
 

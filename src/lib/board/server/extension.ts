@@ -34,7 +34,7 @@ import type { Cas } from "../cas";
 import { LIMITS, parseStep, type Step } from "../lang";
 import { boardStepSchema, type BoardStep } from "../stream";
 import type { CasBudget } from "./budget";
-import { casMention, claimProblem, claimsCorrect } from "./claims";
+import { casMention, claimProblem, claimsCorrect, unsupportedClaim } from "./claims";
 import { describeBoard } from "./describe";
 import { executeStep, exposedTexts, leakProblem, newGapIn, type RefusalCode } from "./executor";
 import { BOARD_INSTRUCTIONS } from "./instructions";
@@ -205,8 +205,9 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     const claim = claimProblem([text], board) ?? casMention([text]);
     if (claim) return refuse("påstand", `Setningen «${text.slice(0, 80)}»`, claim);
     seen.add(key);
-    // «Riktig!» before the board has the student's work: it waits until a step shows what code found.
-    if (claimsCorrect(text) && !hasStudentWork(board)) waiting.push({ text, claim: true });
+    // «Riktig!» before code has checked the student's work (not on the board, or there but not checked to hold): it
+    // waits until a step shows what code found.
+    if (claimsCorrect(text) && (!hasStudentWork(board) || unsupportedClaim([text], board))) waiting.push({ text, claim: true });
     // Before the board shows anything, a sentence waits for it.
     else if (lastVersion === null) waiting.push({ text, claim: false });
     else say(text, lastVersion);
@@ -255,7 +256,8 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     }
     const whole = final && !bad;
     if (step) {
-      const units = unitsOf(step, whole);
+      // An action the format refuses ends the step: what is valid before it is shown, the held units too.
+      const units = unitsOf(step, whole || bad !== null);
       // What isn't shown yet (a step without actions is one empty unit, shown once).
       const todo = units.filter(([a, b]) => b > from || (a === b && !active!.shown));
       // A step of one unit, whole, is shown as one step; every other is shown in parts.
@@ -293,7 +295,11 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
       offset: a,
       shownTexts,
     });
-    if (!outcome.ok) return (refuse(outcome.code, what, outcome.message), false);
+    if (!outcome.ok) {
+      // An action code can't carry out ends the step: the ones before it in the part are still shown.
+      if (outcome.at && !io!.signal.aborted) await commit(step, a, a + outcome.at, false, true);
+      return (refuse(outcome.code, what, outcome.message), false);
+    }
     if (io!.signal.aborted) return false;
     // The sentences waiting to be said with this part were checked against the gaps open when they came: a gap the part
     // makes may not give its answer away in them either. Such a sentence is never said.
@@ -324,7 +330,7 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     if (!saved) return (refuse("lagring", what, "steget kunne ikke lagres"), false);
     // A claim waits until the step it goes with is checked whole: a later part can still show work that doesn't hold.
     const claims = final ? waiting.filter((w) => w.claim).map((w) => w.text) : [];
-    const heldProblem = claims.map((t) => claimProblem([t], outcome.state)).find(Boolean) ?? null;
+    const heldProblem = claims.map((t) => claimProblem([t], outcome.state) ?? unsupportedClaim([t], outcome.state)).find(Boolean) ?? null;
     io!.state.board = outcome.state;
     io!.state.secrets = outcome.secrets;
     if (prior) {
@@ -338,6 +344,8 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
       stats.steps++;
     }
     const version = sent.version;
+    // The heading is shown too: no later gap may give it away.
+    if (first && step.overskrift) shownTexts.push(step.overskrift);
     shownTexts.push(...exposedTexts(sent.ops, outcome.state));
     for (const w of waiting) if (!w.claim || (final && !heldProblem)) say(w.text, version);
     waiting = final ? [] : waiting.filter((w) => w.claim);
@@ -370,12 +378,13 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
    */
   async function handleStep(value: unknown) {
     writing = null;
-    if (!isRecord(value) || !Array.isArray(value.gjør)) {
+    // Without «gjør» the step has no actions (buttons only, say), as the format allows.
+    if (!isRecord(value) || ("gjør" in value && !Array.isArray(value.gjør))) {
       const parsed = parseStep(value);
-      return refuse("format", "Steget", `det følger ikke formatet: ${parsed.ok ? "gjør mangler" : parsed.message}`);
+      return refuse("format", "Steget", `det følger ikke formatet: ${parsed.ok ? "gjør er ikke en liste" : parsed.message}`);
     }
     const head = headOf(value);
-    const actions = value.gjør as unknown[];
+    const actions = (value.gjør ?? []) as unknown[];
     await stream(head, actions.slice(0, -1));
     if (refusal || stopped) return;
     // A heading can only go with the first part: written after the actions, it is too late once a part is shown.
@@ -393,7 +402,11 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
 
   async function handle(item: ReadItem) {
     if (refusal || stopped || io!.signal.aborted) return;
-    if (item.kind === "partial") return handlePartial(item.head, item.actions, item.raw);
+    // A line counts before any part of it is shown, once: where the model's chunks break it doesn't matter.
+    if (item.kind === "partial") {
+      if (items + 1 > MAX_ANSWER_LINES) return refuse("lengde", "Svaret", `høyst ${MAX_ANSWER_LINES} linjer i et svar`);
+      return handlePartial(item.head, item.actions, item.raw);
+    }
     if (++items > MAX_ANSWER_LINES) return refuse("lengde", "Svaret", `høyst ${MAX_ANSWER_LINES} linjer i et svar`);
     lines.push(item.raw);
     try {
@@ -424,9 +437,13 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     ].join("\n");
   }
 
-  /** The sentences still waiting are said (the answer ends without more steps): the claims only if nothing refused them. */
+  /**
+   * The sentences still waiting are said (the answer ends without more steps): the claims only if nothing refused them
+   * and code's checks back them (a claim about work code hasn't checked is left out).
+   */
   const sayWaiting = (claims: boolean) => {
-    for (const w of waiting) if (!w.claim || claims) say(w.text, lastVersion);
+    const board = io!.state.board;
+    for (const w of waiting) if (!w.claim || (claims && !claimProblem([w.text], board) && !unsupportedClaim([w.text], board))) say(w.text, lastVersion);
     waiting = [];
   };
 
