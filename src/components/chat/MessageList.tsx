@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef } from "react";
-import { ConversationHiddenContext } from "@/components/tavla/chat";
+import { ConversationHiddenContext, useConversationRegion } from "@/components/tavla/chat";
 import { prefersLessMotion } from "@/lib/client/display";
 import type { ChatUIMessage } from "@/lib/chat-types";
 import type { HeldQuestion } from "@/lib/client/held-question";
@@ -46,6 +46,7 @@ export function MessageList({ messages, waiting, onRetry, older, held, heldStore
   // The tip about pointing stands above the newest finished answer that has something to point at.
   const tipAt = messages.findLast((m, i) => pointable(m) && !(writing && i === messages.length - 1))?.id;
   const scrollRef = useRef<HTMLDivElement>(null);
+  const region = useConversationRegion();
   // Follow the newest answer until the student scrolls on their own.
   const follow = useRef(true);
   const count = useRef(messages.length);
@@ -153,7 +154,7 @@ export function MessageList({ messages, waiting, onRetry, older, held, heldStore
   }, []);
 
   return (
-    <div ref={scrollRef} className="flex-1 overflow-y-auto">
+    <div ref={scrollRef} {...region} className="flex-1 overflow-y-auto">
       <div className="mx-auto max-w-3xl space-y-7 px-4 py-4 sm:px-6 sm:py-7">
         {older && (
           <div className="flex flex-col items-center gap-2 text-sm text-[var(--text-secondary)]">

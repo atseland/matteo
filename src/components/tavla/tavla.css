@@ -104,6 +104,10 @@
   min-width: 0;
 }
 .tavla2-logg[hidden] { display: none; }
+/* The conversation's own tab stop fills its pane: the focus ring is drawn inside it, where nothing clips it. */
+.tavla2-logg > [tabindex]:focus-visible { outline-offset: -3px; }
+/* Over the input while the board with the approval is out of sight. */
+.tavla2-til-avlesning { flex: none; display: flex; justify-content: center; padding: 0.5rem 0.75rem 0; }
 .tavla2-input { min-width: 0; }
 .tavla2[data-empty] .tavla2-tavle { display: none; }
 

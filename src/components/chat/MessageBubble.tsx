@@ -1,8 +1,7 @@
 "use client";
 
 import { useTutorName } from "@/lib/client/tutor-name";
-import Image from "next/image";
-import { useContext, useId, useMemo, useRef, useState } from "react";
+import { useContext, useId, useMemo, useState } from "react";
 import { BoardSentence, BoardTex } from "@/components/canvas/BoardTex";
 import { PhraseText } from "@/components/canvas/pointing";
 import { gapPreview } from "@/components/canvas/gap-preview";
@@ -13,6 +12,7 @@ import type { MessageSource } from "@/lib/repo/conversations";
 import type { Figure, Video } from "@/lib/ui-types";
 import { MarkdownRenderer, RoleColoursContext } from "./MarkdownRenderer";
 import { AnswerIdContext } from "./pointing";
+import { UploadedPhoto } from "./PhotoPreview";
 import { PointerChip } from "./PointerChip";
 import { shortSources, SourceReferences } from "./SourceReferences";
 
@@ -53,7 +53,7 @@ export function MessageBubble({ message, compact }: { message: ChatUIMessage; co
               : "max-w-[88%] rounded-[20px_20px_6px_20px] bg-[var(--user-bubble)] px-4 py-2.5 sm:max-w-[80%] sm:px-[18px] sm:py-3"
           }
         >
-          {imageId && <UploadedImage src={`/api/images/${imageId}`} small={compact} />}
+          {imageId && <UploadedPhoto src={`/api/images/${imageId}`} small={compact} />}
           <div className="min-w-0">
             {pointer && pointer.target !== "tavle2" && <PointerChip pointer={pointer} />}
             {boardPointing && (
@@ -247,56 +247,5 @@ function CasCheck({ model }: { model?: string | null }) {
         tallene og uttrykkene i dette svaret. Forklaringen kan likevel ha feil, så si fra hvis noe virker rart.
       </p>
     </div>
-  );
-}
-
-/** The student's photo: small in the bubble, full size when tapped, so they can check that it is readable. */
-function UploadedImage({ src, small }: { src: string; small?: boolean }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => dialog.current?.showModal()}
-        className={small ? "block size-11 shrink-0 cursor-zoom-in overflow-hidden rounded-[8px] border border-[var(--border-hover)] bg-[var(--surface)]" : "mb-2 block cursor-zoom-in rounded-2xl"}
-        aria-label="Vis bildet i full størrelse"
-      >
-        <Image
-          src={src}
-          alt="Opplastet bilde"
-          width={480}
-          height={480}
-          unoptimized
-          className={small ? "size-full object-contain" : "h-auto max-h-60 w-auto rounded-2xl"}
-        />
-      </button>
-      <dialog
-        ref={dialog}
-        aria-label="Opplastet bilde"
-        // A click on the backdrop (the dialog itself, outside the image) closes it.
-        onClick={(e) => {
-          if (e.target === e.currentTarget) dialog.current?.close();
-        }}
-        className="m-auto max-h-none max-w-none bg-transparent p-0 backdrop:bg-black/80"
-      >
-        <div className="flex flex-col items-end gap-2 p-2">
-          <button
-            type="button"
-            onClick={() => dialog.current?.close()}
-            className="min-h-11 rounded-full bg-[var(--surface)] px-4 text-sm font-medium text-[var(--text-primary)]"
-          >
-            Lukk
-          </button>
-          <Image
-            src={src}
-            alt="Opplastet bilde"
-            width={2000}
-            height={2000}
-            unoptimized
-            className="h-auto max-h-[85dvh] w-auto max-w-[95vw] rounded-lg object-contain"
-          />
-        </div>
-      </dialog>
-    </>
   );
 }

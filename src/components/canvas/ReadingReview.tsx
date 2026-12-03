@@ -71,7 +71,7 @@ export function ReadingReview({ state, names }: { state: ReadingReviewState; nam
       : "Tavla viser linjene slik du har skrevet dem.";
   if (!state.editing) {
     return (
-      <div className="lerret-avlesning" data-block="" role="group" aria-labelledby={`${id}-sporsmal`}>
+      <div className="lerret-avlesning" data-block="" role="group" aria-labelledby={`${id}-sporsmal`} tabIndex={-1}>
         <p id={`${id}-sporsmal`} className="lerret-avlesning-sporsmal">
           Stemmer avlesningen?
         </p>
@@ -91,6 +91,7 @@ export function ReadingReview({ state, names }: { state: ReadingReviewState; nam
     <form
       className="lerret-avlesning"
       data-block=""
+      tabIndex={-1}
       aria-labelledby={`${id}-tittel`}
       onSubmit={(e) => {
         e.preventDefault();

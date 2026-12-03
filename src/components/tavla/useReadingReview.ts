@@ -12,6 +12,9 @@ export function openSheet(view: BoardView): Sheet | null {
   return view.fields.find((f): f is Sheet => f.kind === "elevarbeid" && f.source === "bilde" && !f.confirmed) ?? null;
 }
 
+/** Whether the board asks the student to approve a reading. */
+export const awaitsApproval = (view: BoardView) => Boolean(openSheet(view)?.reading);
+
 /**
  * The board with the student's draft of the sheet in place of the stored reading, drawn here as the server draws an
  * unapproved sheet: no check and no ring (code says nothing about the lines before the student approves them).

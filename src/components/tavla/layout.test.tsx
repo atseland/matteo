@@ -128,7 +128,7 @@ describe("the board's layout on a phone", () => {
     expect(list()).toHaveAttribute("data-told-hidden", "false");
     expect(container.querySelector(".tavla2")).toHaveAttribute("data-historikk");
     expect(screen.queryByRole("button", { name: "Skjul tavla" })).toBeNull();
-    fireEvent.keyDown(screen.getByRole("region", { name: "Samtalen" }), { key: "Escape" });
+    fireEvent.keyDown(list(), { key: "Escape" });
     expect(list()).not.toBeVisible();
     expect(history()).toHaveFocus();
     fireEvent.click(history());

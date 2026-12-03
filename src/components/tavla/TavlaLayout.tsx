@@ -1,7 +1,8 @@
 "use client";
 
 import { Children, useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
-import { ConversationHiddenContext } from "./chat";
+import { prefersLessMotion } from "@/lib/client/display";
+import { ConversationHiddenContext, ConversationRegionContext } from "./chat";
 import { BoardDockContext } from "./dock";
 import "./tavla.css";
 
@@ -40,6 +41,7 @@ export function TavlaLayout({
   count = 0,
   more,
   sending = false,
+  awaitsReading = false,
   children,
 }: {
   board: ReactNode;
@@ -51,6 +53,8 @@ export function TavlaLayout({
   more?: boolean;
   /** The student's message is on its way: the history closes, so the answer is seen on the board. */
   sending?: boolean;
+  /** The board asks the student to approve the reading of a photo. */
+  awaitsReading?: boolean;
   children: ReactNode;
 }) {
   const parts = Children.toArray(children);
@@ -73,6 +77,21 @@ export function TavlaLayout({
   const [dock, setDock] = useState<HTMLDivElement | null>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const logId = useId();
+
+  // The approval stands on the board: where the board is out of sight on a phone, the history offers the way to it.
+  const toReading = narrow && !empty && awaitsReading && (folded || historyOpen);
+  const section = useRef<HTMLElement>(null);
+  const showReading = useRef(false);
+  useEffect(() => {
+    if (!showReading.current || folded || opened) return;
+    showReading.current = false;
+    // After the board has had a frame to be laid out again.
+    requestAnimationFrame(() => {
+      const review = section.current?.querySelector<HTMLElement>(".lerret-avlesning");
+      review?.focus({ preventScroll: true });
+      review?.scrollIntoView({ block: "nearest", behavior: prefersLessMotion() ? "instant" : "smooth" });
+    });
+  }, [folded, opened]);
 
   // «Neste» or an answer pressed while the history is open: back to the board it is about. (A native listener: the
   // controls come into the dock through a portal, so React's events don't pass here.)
@@ -100,13 +119,14 @@ export function TavlaLayout({
       data-historikk={historyOpen || undefined}
       onKeyDown={onKeyDown}
     >
-      <section className="tavla2-tavle" aria-label="Tavla">
+      <section ref={section} className="tavla2-tavle" aria-label="Tavla">
         <div className="tavla2-topp">
           <h2 className="tavla2-tittel">{historyOpen ? "Samtalen" : "Tavla"}</h2>
           <div className="tavla2-valgene">
             {withCaption && !folded && (
               <button
                 ref={toggle}
+                data-focus-home=""
                 type="button"
                 className="tavla2-logg-knapp"
                 aria-expanded={historyOpen}
@@ -132,14 +152,27 @@ export function TavlaLayout({
         <div ref={setDock} className="tavla2-dokk" />
       </section>
       <div className="tavla2-samtale">
-        {/* Focusable so keyboard users can scroll the conversation (WCAG 2.1.1), while it is in view. */}
-        <div
-          className="tavla2-meldinger"
-          {...(captions ? {} : { tabIndex: 0, role: "region", "aria-label": "Samtalen" })}
-        >
+        <div className="tavla2-meldinger">
           <div id={logId} className="tavla2-logg" hidden={captions}>
-            <ConversationHiddenContext.Provider value={captions}>{list}</ConversationHiddenContext.Provider>
+            <ConversationHiddenContext.Provider value={captions}>
+              <ConversationRegionContext.Provider value="Samtalen">{list}</ConversationRegionContext.Provider>
+            </ConversationHiddenContext.Provider>
           </div>
+          {toReading && (
+            <div className="tavla2-til-avlesning">
+              <button
+                type="button"
+                className="tavla2-knapp tavla2-neste"
+                onClick={() => {
+                  showReading.current = true;
+                  setFolded(false);
+                  setOpened(false);
+                }}
+              >
+                Kontroller avlesningen
+              </button>
+            </div>
+          )}
           {between}
         </div>
         <div className="tavla2-input">{input}</div>

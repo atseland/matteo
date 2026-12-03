@@ -15,6 +15,7 @@ import { highlightOnPage, PointedContext, PointingContext } from "@/components/c
 import { DemoLimitNotice } from "@/components/chat/DemoLimit";
 import { EmptyState } from "@/components/chat/EmptyState";
 import { MessageList } from "@/components/chat/MessageList";
+import { PhotoPreviewProvider } from "@/components/chat/PhotoPreview";
 import { SendFromPhoneButton, SendFromPhoneDialog } from "@/components/chat/phone/SendFromPhone";
 import { useGuestDays } from "@/components/guest/GuestContext";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
@@ -24,6 +25,7 @@ import { TavlaBoard } from "@/components/tavla/TavlaBoard";
 import { TavlaCaption } from "@/components/tavla/TavlaCaption";
 import type { PointSelection } from "@/components/canvas/pointing";
 import { TavlaLayout } from "@/components/tavla/TavlaLayout";
+import { awaitsApproval } from "@/components/tavla/useReadingReview";
 import { boardIsEmpty, fetchBoard, usePlayer } from "@/components/tavla/usePlayer";
 import type { BoardHistory } from "@/lib/board/server/history";
 import { AI_NOT_CONNECTED, ALREADY_SENT, DEMO_USED_UP, type ChatUIMessage, type LoadedConversation } from "@/lib/chat-types";
@@ -118,7 +120,12 @@ export default function ChatConversationPage() {
     );
   }
 
-  return <Conversation key={id} conversationId={id} initial={initial} />;
+  // The previews of photos stand outside the conversation's layouts: an open one outlives a pane being hidden or redrawn.
+  return (
+    <PhotoPreviewProvider key={id}>
+      <Conversation conversationId={id} initial={initial} />
+    </PhotoPreviewProvider>
+  );
 }
 
 /** `restoring`: the photo of a kept question, while the server is asked whether it still has it. */
@@ -691,6 +698,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
             count={historyCount(messages)}
             more={hasOlder}
             sending={isBusy}
+            awaitsReading={!closed && awaitsApproval(player.snap.view)}
             caption={
               <TavlaCaption
                 messages={messages}
