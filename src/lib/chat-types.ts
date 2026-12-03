@@ -3,7 +3,7 @@ import type { MessageSource } from "@/lib/repo/conversations";
 import type { WaitStatus } from "@/lib/wait-steps";
 import type { BoardStep } from "@/lib/board/stream";
 import type { StepSummary } from "@/lib/board/server/history";
-import type { Board, BoardPointingUi, Figure, GapAnswerUi, Highlight, Pointer, Sentence, Video } from "@/lib/ui-types";
+import type { Board, BoardPointingUi, Figure, GapAnswerUi, Highlight, Pointer, PracticeChoice, PracticeOfferUi, Sentence, Video } from "@/lib/ui-types";
 import type { Phrase } from "@/lib/board/pointing/describe";
 import type { Tavlepeking } from "@/lib/board/pointing/schema";
 
@@ -46,6 +46,10 @@ export type ChatUIMessage = UIMessage<
     tavlepek: string[];
     /** The student approves the reading of a photo on the board v2, as corrected: sent, never stored as a part. */
     avlesning: { field: string; reading: string; lines: string[] };
+    /** After a finished task on the board v2: «Prøv en lignende» (and «Litt vanskeligere»), with the tutor's answer. */
+    ovelse: PracticeOfferUi;
+    /** The student takes the offer named by `offer`: sent, never stored as a part (the message keeps PracticeTaskUi). */
+    oving: { choice: PracticeChoice; offer: string };
   }
 >;
 

@@ -38,9 +38,12 @@ export type GapRefusal = { ok: false; reason: "lukket" | "endret" | "uleselig" |
 
 const WORDS: Record<GapVerdict, string> = { ok: "lik fasit", feil: "ikke lik fasit", uavklart: "kunne ikke avgjøre" };
 
-/** The result as the tutor reads it after the student's message. */
-export function describeGapAnswer(gap: string, answer: string, verdict: GapVerdict): string {
-  return `[Luka ${gap}: eleven skrev ${answer}; CAS: ${WORDS[verdict]}]`;
+/**
+ * The result as the tutor reads it after the student's message. `closed`: the answer closed the board's last open
+ * gap, so the task is done (the tutor sums up the rule; code offers a task like it).
+ */
+export function describeGapAnswer(gap: string, answer: string, verdict: GapVerdict, closed = false): string {
+  return `[Luka ${gap}: eleven skrev ${answer}; CAS: ${WORDS[verdict]}${closed ? "; alle lukene er løst, oppgaven er ferdig" : ""}]`;
 }
 
 /**

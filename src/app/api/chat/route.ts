@@ -15,7 +15,9 @@ import { boardV2Enabled, onlyActiveTools, tutorTools } from "@/lib/board/server/
 import { budgetedCas, casBudget, codeStepCas, type CasBudget } from "@/lib/board/server/budget";
 import { giacCas } from "@/lib/board/server/giac";
 import { BoardMovedError, loadBoard, postgresBoardStore, saveBoardStep, type MessageBoardStep } from "@/lib/board/server/store";
+import type { BoardState } from "@/lib/board/server/state";
 import { answerGap, gapProblem, MAX_GAP_ANSWER, type GapRefusal } from "@/lib/board/server/answer";
+import { buildPractice, offerFor, PRACTICE_LABELS, practiceHistory, practiceOffer, taskClosed } from "@/lib/board/server/practice";
 import { kgMisconceptions } from "@/lib/board/server/candidates";
 import { readPhoto } from "@/lib/board/server/reading";
 import { MAX_READING_LINE, MAX_READING_LINES } from "@/lib/board/sheet";
@@ -60,7 +62,18 @@ import {
 } from "@/lib/repo/conversations";
 import { getImage, type StoredImage } from "@/lib/repo/images";
 import { getTutorName } from "@/lib/repo/settings";
-import { marker, type BoardPointingUi, type Figure, type GapAnswerUi, type MessageUi, type Pointer, type ReadingUi, type Sentence } from "@/lib/ui-types";
+import {
+  marker,
+  type BoardPointingUi,
+  type Figure,
+  type GapAnswerUi,
+  type MessageUi,
+  type Pointer,
+  type PracticeOfferUi,
+  type PracticeTaskUi,
+  type ReadingUi,
+  type Sentence,
+} from "@/lib/ui-types";
 import { resolveBoardPointing } from "@/lib/board/server/pointing";
 import { sanitizeText, storable, validateMessageLength } from "@/lib/validation";
 import { createWaitTracker } from "@/lib/wait-steps";
@@ -180,6 +193,9 @@ const gapAnswerSchema = z.object({
   key: z.string().min(1).max(64),
 });
 
+/** The student takes the practice code offered after a finished task (board v2): which choice, and which offer. */
+const practiceSchema = z.object({ choice: z.enum(["lignende", "vanskeligere"]), offer: z.uuid() });
+
 /** The student approves the reading of a photo on the board v2, as corrected: which field, which reading, its lines. */
 const readingSchema = z.object({
   field: z.string().regex(/^[a-z][a-z0-9]{0,11}$/),
@@ -214,6 +230,12 @@ function demoUsedUp(guest: boolean, scope: "student" | "guests" | "everyone" | u
           : "Du har brukt dagens svar i demoen.";
   const way = demoWayOn(guest);
   return `${what} ${way[0].toUpperCase()}${way.slice(1)} for å fortsette, eller kom tilbake i morgen.`;
+}
+
+/** The offer the student took, if it stands on the conversation's latest answer (only the session user's own). */
+async function takenOffer(userId: string, conversationId: string, sent: z.infer<typeof practiceSchema>): Promise<PracticeOfferUi | null> {
+  const [latest] = await recentMessages(userId, conversationId, 1);
+  return latest?.role === "assistant" ? offerFor(latest.ui, sent.offer, sent.choice) : null;
 }
 
 /** The status for a gap's answer that can't be used. */
@@ -272,6 +294,12 @@ export async function POST(request: Request) {
   // The student approves the reading of a photo (board v2): checked again and written on the board by code first.
   let readingSent: z.infer<typeof readingSchema> | undefined;
   let readingUi: ReadingUi | undefined;
+  // The student takes «Prøv en lignende» (board v2): code puts a new task on the board first.
+  let practiceSent: z.infer<typeof practiceSchema> | undefined;
+  let practiceUi: PracticeTaskUi | undefined;
+  // The answer in a gap closed the task: the board as it closed it, for the offer of a task like it.
+  let closedBoard: BoardState | undefined;
+  let retryClosed = false;
   // A message that follows up on the previous answer (in a gap, approving a reading, pointing at the board v2).
   let followsUp = false;
   const [last] = "retry" in parsed.data ? await recentMessages(user.id, conversationId, 1) : [];
@@ -280,7 +308,9 @@ export async function POST(request: Request) {
     imageId = last.image_id ?? undefined;
     userText = imageId && last.content === IMAGE_ONLY_PROMPT ? "" : last.content;
     pointer = last.ui.find((u): u is Pointer => u.kind === "pointer");
-    followsUp = last.ui.some((u) => u.kind === "luke" || u.kind === "avlesning" || u.kind === "peking");
+    followsUp = last.ui.some((u) => u.kind === "luke" || u.kind === "avlesning" || u.kind === "peking" || u.kind === "oving");
+    // The answer being tried again followed a right answer that closed the task: the offer comes with it again.
+    retryClosed = last.ui.some((u) => u.kind === "luke" && u.closed === true);
   } else {
     const { message } = parsed.data;
     const rawText = message.parts
@@ -321,6 +351,13 @@ export async function POST(request: Request) {
       // Characters that can't be stored (NUL, half a character) are taken out before anything is checked or spent.
       readingSent = { ...sent, lines: cleanReadingLines(sent.lines) };
       userText = "Avlesningen stemmer.";
+    }
+    const practicePart = boardV2Enabled() ? message.parts.find((p) => p.type === "data-oving") : undefined;
+    if (practicePart) {
+      const sent = practiceSchema.safeParse(practicePart.data).data;
+      if (!sent || imagePart || pointerPart || gapPart || readingPart) return jsonError(400, "Ugyldig valg.");
+      practiceSent = sent;
+      userText = PRACTICE_LABELS[sent.choice];
     }
   }
 
@@ -371,7 +408,7 @@ export async function POST(request: Request) {
   const retrievalPlan: RetrievalPlan =
     imageMeta || !boardV2Enabled()
       ? { kind: "skip" }
-      : followsUp || gapSent || readingSent || boardPointing
+      : followsUp || gapSent || readingSent || boardPointing || practiceSent
         ? { kind: "reuse", unitIds: [] }
         : userText
           ? { kind: "search", text: userText }
@@ -446,6 +483,14 @@ export async function POST(request: Request) {
       }
     }
 
+    // «Prøv en lignende» takes the offer on the latest answer, by its id: checked under the reservation, before any of
+    // the demo's answers is spent (no CAS yet), so an old or repeated press costs nothing.
+    const practiceTaken = practiceSent ? await takenOffer(user.id, conversationId, practiceSent) : null;
+    if (practiceSent && !practiceTaken) {
+      await release();
+      return jsonError(409, "Denne øvingen gjelder ikke lenger. Spør gjerne om en ny oppgave.");
+    }
+
     if (demo) {
       const allowance = await takeDemoAnswer(user.id, guest ? { guestDailyLimit: guestAnswerLimit() } : undefined);
       if (!allowance.allowed) {
@@ -474,7 +519,17 @@ export async function POST(request: Request) {
       }
       stepWrite = { fromVersion: gapBoard.board.version, state: result.state, secrets: result.secrets, step: result.step };
       codeStep = result.step;
-      gapUi = { kind: "luke", gap: gapSent.gap, answer: result.answer, latex: casToLatex(result.answer) ?? "", verdict: result.verdict };
+      // The last open gap answered right: the task is done, and code offers one like it after the tutor's sentence.
+      const closed = result.verdict === "ok" && taskClosed(result.secrets);
+      if (closed) closedBoard = result.state;
+      gapUi = {
+        kind: "luke",
+        gap: gapSent.gap,
+        answer: result.answer,
+        latex: casToLatex(result.answer) ?? "",
+        verdict: result.verdict,
+        ...(closed ? { closed: true } : {}),
+      };
       userText = `Svaret mitt i luka: ${result.answer}`;
     }
 
@@ -501,13 +556,37 @@ export async function POST(request: Request) {
       userText = result.corrected ? "Jeg har rettet avlesningen. Nå stemmer den." : "Avlesningen stemmer.";
     }
 
+    if (practiceSent && practiceTaken) {
+      // A code step before the model, like a gap's answer: a variant of the finished task, its answer computed by the
+      // CAS within this answer's budget, on a fresh board. Written with the student's message, on top of exactly this
+      // version.
+      const started = performance.now();
+      const stored = await loadBoard(user.id, conversationId);
+      const history = await practiceHistory(user.id, conversationId);
+      const result = await buildPractice(stored, practiceTaken, practiceSent.choice, history, codeStepCas(answerBudget, reservedAt + answerTimeoutMs()));
+      if (!result.ok) {
+        await release();
+        return jsonError(result.status, result.message);
+      }
+      console.info(`[tavla] ${JSON.stringify({ practice: result.ui.template, level: result.ui.level, ms: Math.round(performance.now() - started) })}`);
+      stepWrite = { fromVersion: stored.board.version, state: result.state, secrets: result.secrets, step: result.step };
+      codeStep = result.step;
+      practiceUi = result.ui;
+    }
+
     if (!("retry" in parsed.data)) {
       const saved = await insertMessage(user.id, {
         conversationId,
         role: "user",
         content: userText || IMAGE_ONLY_PROMPT,
         imageId: image?.id ?? null,
-        ui: [...(pointer ? [pointer] : []), ...(gapUi ? [gapUi] : []), ...(boardPointing ? [boardPointing] : []), ...(readingUi ? [readingUi] : [])],
+        ui: [
+          ...(pointer ? [pointer] : []),
+          ...(gapUi ? [gapUi] : []),
+          ...(boardPointing ? [boardPointing] : []),
+          ...(readingUi ? [readingUi] : []),
+          ...(practiceUi ? [practiceUi] : []),
+        ],
         reservedBy: requestId,
         ...(stepWrite ? { boardStep: stepWrite } : {}),
       }).catch((error: unknown) => {
@@ -787,6 +866,20 @@ export async function POST(request: Request) {
         });
         failure = result.failure;
         usage = result.usage;
+        // After the tutor's sentence on a finished task: «Prøv en lignende» (code found the task's template on the board).
+        const finished = closedBoard ?? (retryClosed ? storedBoard?.board : undefined);
+        if (finished && boardV2Enabled() && !failure && !turnControl.signal.aborted) {
+          const offer = await practiceHistory(user.id, conversationId)
+            .then((history) => practiceOffer(finished, history))
+            .catch((error: unknown) => {
+              console.error(`[chat] practice offer failed: ${describeError(error)}`);
+              return null;
+            });
+          if (offer) {
+            ui.push(offer);
+            send({ type: "data-ovelse", id: "ovelse", data: offer });
+          }
+        }
         if (board) {
           await board.extension.settled();
           // Times, counts and fixed codes only: the reasons can quote the student's maths.

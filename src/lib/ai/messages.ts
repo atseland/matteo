@@ -8,7 +8,7 @@ import type {
 } from "@earendil-works/pi-ai";
 import type { Message } from "@/lib/rag/context";
 import { describeGapAnswer } from "@/lib/board/server/answer";
-import { describePointer, MARKER, type Board, type BoardLine, type Figure, type BoardPointingUi, type GapAnswerUi, type MessageUi, type Pointer, type ReadingUi, type Video } from "@/lib/ui-types";
+import { describePointer, MARKER, type Board, type BoardLine, type Figure, type BoardPointingUi, type GapAnswerUi, type MessageUi, type Pointer, type PracticeTaskUi, type ReadingUi, type Video } from "@/lib/ui-types";
 
 /** A graph as the model reads it in the history. The id lets it point at the graph again with `pek`. */
 function describeFigure(f: Figure): string {
@@ -76,7 +76,12 @@ export function historyContent(message: { content: string; ui: MessageUi[] }): s
   });
   const pointed = ui.find((u): u is Pointer => u.kind === "pointer");
   const gap = ui.find((u): u is GapAnswerUi => u.kind === "luke");
-  const withGap = gap ? `${content}\n\n${describeGapAnswer(gap.gap, gap.answer, gap.verdict)}` : content;
+  const practice = ui.find((u): u is PracticeTaskUi => u.kind === "oving");
+  const withGap = gap
+    ? `${content}\n\n${describeGapAnswer(gap.gap, gap.answer, gap.verdict, gap.closed)}`
+    : practice
+      ? `${content}\n\n${practice.block}`
+      : content;
   // What the student pointed at on the board v2, as the server wrote it from the stored board.
   // The reading of the student's photo, as the student approved it, with what code found.
   const reading = ui.find((u): u is ReadingUi => u.kind === "avlesning");
