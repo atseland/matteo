@@ -23,6 +23,8 @@ jobs:
           --health-timeout 3s
           --health-retries 10
     env:
+      # The owner: migrations and the database roles run as this; the tests run as matteo_app (below).
+      ADMIN_DATABASE_URL: postgres://mattelaereren:mattelaereren@localhost:5432/mattelaereren
       DATABASE_URL: postgres://mattelaereren:mattelaereren@localhost:5432/mattelaereren
       # Throwaway values for CI only.
       BETTER_AUTH_SECRET: ci-only-secret-not-used-anywhere-else-0000
@@ -47,7 +49,20 @@ jobs:
       - run: npm ci
       - run: npm run cas:fetch
       - run: npm run db:migrate
+      - name: Create the app's database role
+        # The same SQL as production (deploy/db-roles.sh). Then the tests run as that role, with no superuser.
+        run: |
+          { printf '\\set app_password ci-only-app-password\n'; cat deploy/db-roles.sql; } |
+            psql "$ADMIN_DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -f -
+          # Two test files seed and delete knowledge-graph fixtures, which the app itself only reads.
+          psql "$ADMIN_DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -c "GRANT INSERT, UPDATE, DELETE ON kg_goals, kg_nodes, kg_edges, content_units, unit_nodes, unit_refs, unit_embeddings, node_embeddings TO matteo_app"
       - run: npm run typecheck
       - run: npm run lint
-      - run: npm run test
+      - name: Test as the app's database role
+        run: npm run test
+        env:
+          DATABASE_URL: postgres://matteo_app:ci-only-app-password@localhost:5432/mattelaereren
       - run: npm run build
+      - name: Build the Docker image
+        # Not pushed: proves the production Dockerfile still builds (Giac fetch and hash check included).
+        run: docker build -t matteo-app:ci .
