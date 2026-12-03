@@ -53,6 +53,90 @@ describe("casToLatex", () => {
     ]);
   });
 
+  it("gives a product without a star Giac's precedence: tighter than «*» and «/»", () => {
+    // Checked with `npm run cas`: each reads as on the right there.
+    cases([
+      ["1/2x", "\\frac{1}{2x}"],
+      ["1/2 x", "\\frac{1}{2x}"],
+      ["1/2(x+1)", "\\frac{1}{2(x+1)}"],
+      ["1/(2)(x)", "\\frac{1}{2x}"],
+      ["x/2x", "\\frac{x}{2x}"],
+      ["1/2x^2", "\\frac{1}{2x^{2}}"],
+      ["1/2pi", "\\frac{1}{2\\pi}"],
+      ["1/2sin(x)", "\\frac{1}{2\\sin(x)}"],
+      ["1/(x+1)(x-1)", "\\frac{1}{(x+1)(x-1)}"],
+      ["2x/3x", "\\frac{2x}{3x}"],
+      ["1/2x*y", "\\frac{1}{2x}y"],
+      ["a/2x+1", "\\frac{a}{2x}+1"],
+      ["-1/2x", "-\\frac{1}{2x}"],
+      ["1/2*x", "\\frac{1}{2}x"],
+      ["(x^2)(x+1)", "x^{2}(x+1)"],
+      ["2sin(x)^2", "2\\sin^{2}(x)"],
+      ["2sqrt(x)^2", "2\\left(\\sqrt{x}\\right)^{2}"],
+    ]);
+  });
+
+  it("shows the raw text where Giac's reading of a product is not what it looks like", () => {
+    // Giac: x^(2x), 2^(3x), e^(2x), x^(2(x+1)), (2(x+1))^2, (2x(x+1))^2, ((x+1)(x-1))^2, (2x)!, 1/(2x)^2, e, pi.
+    for (const cas of ["x^2x", "2^3x", "e^2x", "x^2(x+1)", "x^(2)(x+1)", "-x^2x", "2(x+1)^2", "2x(x+1)^2", "(x+1)(x-1)^2", "2x!", "1/2(x)^2", "e(x+1)", "pi(x+1)"]) {
+      expect(casToLatex(cas), cas).toBeNull();
+    }
+  });
+
+  it("reads when(c, a, b) as one condition with an otherwise, and refuses other shapes", () => {
+    cases([["when(x<1, 2, 3)", "\\begin{cases}2,&x<1\\\\3,&\\text{ellers}\\end{cases}"]]);
+    // Giac's fourth argument is not another branch.
+    expect(casToLatex("when(x<1,2,3,4)")).toBeNull();
+    expect(casToLatex("when(x<1,2)")).toBeNull();
+  });
+
+  it("writes sin^n only for a positive whole power, since sin^{-1} means arcsin", () => {
+    cases([
+      ["sin(x)^3", "\\sin^{3}(x)"],
+      ["sin(x)^(-1)", "(\\sin(x))^{-1}"],
+      ["cos(x)^-2", "(\\cos(x))^{-2}"],
+      ["sin(x)^0", "(\\sin(x))^{0}"],
+      ["sin(x)^n", "(\\sin(x))^{n}"],
+      ["tan(x)^(1/2)", "(\\tan(x))^{\\frac{1}{2}}"],
+    ]);
+  });
+
+  it("writes d/dx in full where a prime would not say what is differentiated by", () => {
+    cases([
+      // Giac differentiates by x when no variable is named: both of these are 0.
+      ["diff(t^2)", "\\frac{d}{dx}(t^{2})"],
+      ["diff(f(t))", "\\frac{d}{dx}(f(t))"],
+      ["diff(a*x^2)", "\\frac{d}{dx}(ax^{2})"],
+      ["diff(5,x)", "\\frac{d}{dx}(5)"],
+      ["diff(pi*x^2,x)", "(\\pi x^{2})'"],
+      ["diff(e^x)", "(e^{x})'"],
+      ["diff(f(x))", "f'(x)"],
+    ]);
+    expect(casToLatex("diff(x^2,x,0)")).toBeNull();
+  });
+
+  it("never drops a prime from a function with a notation of its own", () => {
+    cases([
+      ["sqrt'(x)", "\\operatorname{sqrt}'(x)"],
+      ["exp'(x)", "\\exp'(x)"],
+      ["abs''(x)", "\\operatorname{abs}''(x)"],
+      ["sin'(x)", "\\sin'(x)"],
+      ["ln'(x)", "\\ln'(x)"],
+      ["abs'(x)^2", "(\\operatorname{abs}'(x))^{2}"],
+    ]);
+    for (const cas of ["diff'(x^2)", "nthroot'(x,3)", "int'(x,x)"]) expect(casToLatex(cas), cas).toBeNull();
+  });
+
+  it("brackets a compound limit point before its side mark", () => {
+    cases([
+      ["limit(1/(x-4),x,2^2,1)", "\\lim_{x\\to(2^{2})^{+}}\\frac{1}{x-4}"],
+      ["limit(1/x,x,1e6,-1)", "\\lim_{x\\to(10^{6})^{-}}\\frac{1}{x}"],
+      ["limit(1/x,x,1/2,1)", "\\lim_{x\\to\\left(\\frac{1}{2}\\right)^{+}}\\frac{1}{x}"],
+      ["limit(1/(x+2),x,-2,1)", "\\lim_{x\\to-2^{+}}\\frac{1}{x+2}"],
+      ["limit(1/x,x,2^2)", "\\lim_{x\\to2^{2}}\\frac{1}{x}"],
+    ]);
+  });
+
   it("prints division as fractions, with the sign in front", () => {
     cases([
       ["(x^2-4)/(x-2)", "\\frac{x^{2}-4}{x-2}"],
@@ -213,6 +297,7 @@ describe("casToLatex", () => {
     const all = [
       "(x^2-4)/(x-2)", "-3*x^3+sqrt(x)", "diff(x^4,x,2)", "int(x^2,x,0,1)", "limit(1/x,x,0,1)", "sum(1/k^2,k=1..inf)",
       "x>0 and x<2", "abs(1/x)", "floor(x)", "piecewise(x<1, x+1, x-1)", "logb(8,2)", "speed*t", "simplify(x^2)", "1.5e-05", "f'(x)", "x_0", "[1,2]",
+      "1/2x", "when(x<1,2,3)", "sin(x)^(-1)", "diff(t^2)", "sqrt'(x)", "abs'(x)^2", "limit(1/(x-4),x,2^2,1)", "limit(1/x,x,1e6,-1)", "limit(1/x,x,x_0,1)",
     ];
     for (const cas of all) {
       const latex = casToLatex(cas);

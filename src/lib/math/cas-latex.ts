@@ -6,7 +6,9 @@
  * prints `12\cdot x^{2}` for 12x² and loses the derivative in diff(x^4,x,2).
  *
  * Giac's meaning wins where it differs from school notation: log(x) is the natural logarithm (printed \ln), log10
- * and lg are base 10.
+ * and lg are base 10, and a product written without a star binds tighter than a division (1/2x is 1/(2x)). Where
+ * Giac's reading of such a product is one no student would guess (2^3x is 2^(3x), 2(x+1)^2 is (2(x+1))^2), the answer
+ * is null.
  */
 
 type Node =
@@ -94,6 +96,8 @@ const RELATIONS = new Set(["=", "==", "!=", "<", "<=", ">", ">=", ":="]);
 class Parser {
   private at = 0;
   private depth = 0;
+  /** Nodes that were written in brackets of their own. */
+  private grouped = new WeakSet<Node>();
   constructor(private tokens: Token[]) {}
 
   parse(): Node {
@@ -168,30 +172,62 @@ class Parser {
   }
 
   private product(): Node {
-    let node = this.unary();
+    let node = this.juxtaposed();
     const factors: Node[] = [];
     const flush = () => {
       if (factors.length) {
-        node = { t: "mul", factors: [node, ...factors] };
+        node = { t: "mul", factors: [...this.factorsOf(node), ...factors] };
         factors.length = 0;
       }
     };
     for (;;) {
       if (this.isOp("*")) {
         this.at++;
-        factors.push(this.unary());
+        factors.push(...this.factorsOf(this.juxtaposed()));
       } else if (this.isOp("/")) {
         this.at++;
         flush();
-        const d = this.unary();
+        const d = this.juxtaposed();
         // -b/(2a) is read as -(b/(2a)): the sign stands in front of the fraction.
         node = node.t === "neg" ? { t: "neg", x: { t: "div", n: node.x, d } } : { t: "div", n: node, d };
-      } else if (this.implicitNext()) {
-        factors.push(this.unary());
       } else break;
     }
     flush();
     return node;
+  }
+
+  /** A product's factors, to join it with a longer one; a product in its own brackets stays whole. */
+  private factorsOf(n: Node): Node[] {
+    return n.t === "mul" && !this.grouped.has(n) ? n.factors : [n];
+  }
+
+  /**
+   * Factors written without a star: «2x», «2(x+1)». As in Giac they hold together against «*» and «/» on both sides:
+   * 1/2x is 1/(2x). Giac also lets such a product take in an exponent before it (x^2x is x^(2x)) and a power or
+   * factorial after it (2(x+1)^2 is (2(x+1))^2, 2x! is (2x)!); those are refused rather than printed either way.
+   */
+  private juxtaposed(): Node {
+    const first = this.unary();
+    if (!this.implicitNext()) return first;
+    const factors = [first];
+    while (this.implicitNext()) {
+      if (this.endsInExponent(factors[factors.length - 1])) throw new Unsupported("product in an exponent");
+      const bracketed = this.isOp("(");
+      const next = this.unary();
+      const base = next.t === "pow" ? next.b : next;
+      if (base.t === "fact") throw new Unsupported("factorial of a product");
+      // 2x^2 and 2sin(x)^2 are what they look like.
+      if (next.t === "pow" && (bracketed || (base.t === "call" && !isFunctionName(base.name)))) {
+        throw new Unsupported("power of a product");
+      }
+      factors.push(next);
+    }
+    return { t: "mul", factors };
+  }
+
+  private endsInExponent(n: Node): boolean {
+    if (this.grouped.has(n)) return false;
+    return n.t === "pow" || (n.t === "neg" && this.endsInExponent(n.x));
   }
 
   private unary(): Node {
@@ -263,6 +299,7 @@ class Parser {
       this.at++;
       node = this.logic();
       this.expect(")");
+      this.grouped.add(node);
     } else if (t.v === "[") {
       this.at++;
       node = { t: "list", items: this.args("]") };
@@ -293,6 +330,17 @@ const OPERATOR_NAMES: Record<string, string> = {
 
 const TRIG = new Set(["sin", "cos", "tan", "cot", "sec", "csc", "sinh", "cosh", "tanh"]);
 
+/** Functions of one argument with a notation of their own; with a prime they are printed by name: sqrt'(x). */
+const OWN_NOTATION = new Set(["sqrt", "exp", "abs", "norm", "floor", "ceil"]);
+
+/** Commands with a notation of their own that has no place for a prime. */
+const NO_PRIME = new Set(["nthroot", "surd", "root", "logb", "diff", "derive", "int", "integrate", "limit", "sum", "product", "piecewise", "when", "dot"]);
+
+const isFunctionName = (name: string) => Object.hasOwn(OPERATOR_NAMES, name) || OWN_NOTATION.has(name);
+
+/** Names that stand for a number, not a variable. */
+const CONSTANTS = new Set(["pi", "e", "i", "infinity", "inf"]);
+
 /** A number with a decimal comma, as in Norwegian print; 1.5e-05 as 1{,}5 \cdot 10^{-5}. */
 function number(text: string): string {
   const [mantissa, exponent] = text.toLowerCase().split("e");
@@ -307,7 +355,7 @@ function number(text: string): string {
 function symbol(name: string, primes = 0): string {
   const tick = "'".repeat(primes);
   if (name === "pi") return `\\pi${tick}`;
-  if (name === "infinity" || name === "inf") return "\\infty";
+  if (name === "infinity" || name === "inf") return `\\infty${tick}`;
   if (GREEK.has(name)) return `\\${name}${tick}`;
   // x1, x_1 → x_{1}; a longer name keeps its letters together.
   const sub = /^([A-Za-z]+)_?(\d+|_[A-Za-z0-9]+)$/.exec(name);
@@ -379,7 +427,50 @@ function printMul(factors: Node[]): string {
   return out;
 }
 
-/** A derivative: (x^4)'' for x, d/dt for another variable. */
+/** The variables an expression names. */
+function variables(n: Node, found = new Set<string>()): Set<string> {
+  const visit = (...nodes: Node[]) => nodes.forEach((x) => variables(x, found));
+  switch (n.t) {
+    case "sym":
+      if (!CONSTANTS.has(n.name)) found.add(n.name);
+      break;
+    case "neg":
+    case "fact":
+      visit(n.x);
+      break;
+    case "add":
+      visit(...n.terms.map((term) => term.x));
+      break;
+    case "mul":
+      visit(...n.factors);
+      break;
+    case "div":
+      visit(n.n, n.d);
+      break;
+    case "pow":
+      visit(n.b, n.e);
+      break;
+    case "call":
+      visit(...n.args);
+      break;
+    case "list":
+      visit(...n.items);
+      break;
+    case "range":
+      visit(n.from, n.to);
+      break;
+    case "rel":
+    case "logic":
+      visit(...n.xs);
+      break;
+  }
+  return found;
+}
+
+/**
+ * A derivative: f'(x), or (x^4)'' where x is the only letter, so the prime can't mean anything else; otherwise d/dx
+ * or d/dt in full: diff(t^2) differentiates by x (Giac's default), which (t^2)' would hide.
+ */
 function printDiff(args: Node[]): string {
   const [f, v = { t: "sym", name: "x", primes: 0 }, times] = args;
   if (!f || v.t !== "sym" || args.length > 3) throw new Unsupported("diff");
@@ -387,18 +478,29 @@ function printDiff(args: Node[]): string {
   if (times) {
     if (times.t !== "num" || !/^\d+$/.test(times.text)) throw new Unsupported("diff order");
     n = Number(times.text);
+    if (n < 1) throw new Unsupported("diff order");
   }
   const variable = symbol(v.name);
   // f(x) differentiated by x is f'(x).
   if (f.t === "call" && f.args.length === 1 && f.args[0].t === "sym" && f.args[0].name === v.name && /^[a-zA-Z]$/.test(f.name) && n <= 3) {
     return `${f.name}${"'".repeat(f.primes + n)}(${variable})`;
   }
-  if (v.name === "x" && n <= 3) {
+  const letters = variables(f);
+  if (v.name === "x" && n <= 3 && letters.size === 1 && letters.has("x")) {
     const inner = print(f);
     return `${f.t === "sym" ? inner : paren(inner)}${"'".repeat(n)}`;
   }
   const order = n === 1 ? "" : `^{${n}}`;
   return `\\frac{d${order}}{d${variable}${order}}${paren(print(f))}`;
+}
+
+const cases = (rows: string[]) => `\\begin{cases} ${rows.join(" \\\\ ")} \\end{cases}`;
+
+/** Whether a limit point can carry the side mark as it is: a letter or a number, with or without a minus. */
+function isPlainPoint(n: Node): boolean {
+  if (n.t === "neg") return n.x.t !== "neg" && isPlainPoint(n.x);
+  if (n.t === "sym") return n.primes === 0;
+  return n.t === "num" && !/e/i.test(n.text);
 }
 
 function printCall(n: Extract<Node, { t: "call" }>): string {
@@ -412,6 +514,15 @@ function printCall(n: Extract<Node, { t: "call" }>): string {
     if (args.length !== 1) throw new Unsupported(`${name} takes one argument`);
     return arg(0);
   };
+  // Giac reads e(x+1) and pi(x+1) as the constant, not as the product they look like.
+  if (name === "e" || name === "pi") throw new Unsupported(`${name} used as a function`);
+  if (n.primes > 0) {
+    if (NO_PRIME.has(name)) throw new Unsupported(`${name}'`);
+    if (OWN_NOTATION.has(name)) {
+      const head = name === "exp" ? "\\exp" : `\\operatorname{${name}}`;
+      return `${head}${"'".repeat(n.primes)}${paren(one())}`;
+    }
+  }
   switch (name) {
     case "sqrt":
       return `\\sqrt{${one()}}`;
@@ -466,7 +577,9 @@ function printCall(n: Extract<Node, { t: "call" }>): string {
         if (!side) throw new Unsupported("limit direction");
       }
       const body = args[0].t === "add" ? paren(arg(0)) : arg(0);
-      return `\\lim_{${symbol(variable.name)}\\to ${print(at)}${side}} ${body}`;
+      // 2^2 from above is (2^2)^+: the mark can't follow an exponent.
+      const point = side && !isPlainPoint(at) ? paren(print(at)) : print(at);
+      return `\\lim_{${symbol(variable.name)}\\to ${point}${side}} ${body}`;
     }
     case "sum":
     case "product": {
@@ -484,14 +597,18 @@ function printCall(n: Extract<Node, { t: "call" }>): string {
       const body = args[0].t === "add" ? paren(arg(0)) : arg(0);
       return `${big}_{${symbol(k.name)}=${print(from)}}^{${print(to)}} ${body}`;
     }
-    case "piecewise":
     case "when": {
+      // when(condition, then, else): one condition, unlike piecewise.
+      if (args.length !== 3) throw new Unsupported(name);
+      return cases([`${arg(1)}, & ${arg(0)}`, `${arg(2)}, & \\text{ellers}`]);
+    }
+    case "piecewise": {
       // piecewise(cond1, a, cond2, b, …[, otherwise]) as cases, the value first and its condition after.
       if (args.length < 2) throw new Unsupported(name);
       const rows: string[] = [];
       for (let i = 0; i + 1 < args.length; i += 2) rows.push(`${print(args[i + 1])}, & ${print(args[i])}`);
       if (args.length % 2) rows.push(`${print(args[args.length - 1])}, & \\text{ellers}`);
-      return `\\begin{cases} ${rows.join(" \\\\ ")} \\end{cases}`;
+      return cases(rows);
     }
     case "dot":
       if (args.length !== 2) throw new Unsupported(name);
@@ -530,11 +647,12 @@ function print(n: Node): string {
       return `\\frac{${print(n.n)}}{${print(n.d)}}`;
     case "pow": {
       const e = print(n.e);
-      // sin(x)^2 is printed \sin^{2}(x), as in a book.
-      if (n.b.t === "call" && TRIG.has(n.b.name) && n.b.args.length === 1 && n.b.primes === 0) {
+      // sin(x)^2 is printed \sin^{2}(x), as in a book; only for a positive whole power, since \sin^{-1} means arcsin.
+      const counts = n.e.t === "num" && /^[1-9]\d*$/.test(n.e.text);
+      if (counts && n.b.t === "call" && TRIG.has(n.b.name) && n.b.args.length === 1 && n.b.primes === 0) {
         return `${OPERATOR_NAMES[n.b.name]}^{${e}}${paren(print(n.b.args[0]))}`;
       }
-      const atomic = n.b.t === "sym" || (n.b.t === "num" && /^\d+$/.test(n.b.text)) || (n.b.t === "call" && /^(abs|norm|floor|ceil)$/.test(n.b.name));
+      const atomic = n.b.t === "sym" || (n.b.t === "num" && /^\d+$/.test(n.b.text)) || (n.b.t === "call" && n.b.primes === 0 && /^(abs|norm|floor|ceil)$/.test(n.b.name));
       const base = atomic ? print(n.b) : paren(print(n.b));
       return `${base}^{${e}}`;
     }
