@@ -1,8 +1,8 @@
 /**
  * The student's answer in a gap («luke»), as a code step before the model writes (no model round, a CAS call or two).
  * Code checks the answer with the CAS against the gap's fasit (or, without one, the filled-in line against the line
- * before it), writes the student's answer into the line, and marks the gap answered, so the guard no longer watches
- * it. A line that holds gets the ✓; one that doesn't gets a ring in the focus colour with «holder ikke», never red.
+ * before it) and writes the student's answer into the line. Only an answer the CAS finds right marks the gap
+ * answered, so the guard stops watching its fasit; after a wrong or undecided one the fasit stays guarded. A line that holds gets the ✓; one that doesn't gets a ring in the focus colour with «holder ikke», never red.
  * Code says no sentence of its own: the tutor's sentence comes after, with the result in the student's message.
  */
 import type { Cas } from "../cas";
@@ -30,7 +30,7 @@ export type GapAnswer = {
 export const MAX_GAP_ANSWER = 200;
 
 /** What the student is told when the answer can't be used: calm words, never the error colour on the board. */
-export type GapRefusal = { ok: false; reason: "lukket" | "uleselig" | "intern"; message: string };
+export type GapRefusal = { ok: false; reason: "lukket" | "endret" | "uleselig" | "intern"; message: string };
 
 const WORDS: Record<GapVerdict, string> = { ok: "lik fasit", feil: "ikke lik fasit", uavklart: "kunne ikke avgjøre" };
 
@@ -44,9 +44,13 @@ export async function answerGap(
   secrets: BoardSecrets,
   gapId: string,
   typed: string,
+  /** The board's version the student answered on: a gap is one gap only on the board it was shown on. */
+  shown: number,
   cas: Cas
 ): Promise<({ ok: true } & GapAnswer) | GapRefusal> {
   const closed: GapRefusal = { ok: false, reason: "lukket", message: "Luka er ikke åpen lenger." };
+  // Another device moved the board on (and may have made a new gap with the same id): this answer was to the old one.
+  if (shown !== state.version) return { ok: false, reason: "endret", message: "Tavla er endret siden du svarte. Se på tavla og svar på nytt." };
   const gap = Object.hasOwn(secrets.gaps, gapId) ? secrets.gaps[gapId] : undefined;
   if (!gap || gap.answered) return closed;
   const field = state.fields.find((f) => f.id === gap.field);
@@ -91,7 +95,8 @@ export async function answerGap(
     while (next.marks.some((m) => m.id === id) || next.fields.some((f) => f.id === id));
     next.marks.push({ kind: "ring", id, target: lineId, text: "holder ikke", byCode: true });
   }
-  nextSecrets.gaps[gapId] = { ...gap, answered: true };
+  // Solved only when the CAS says so: until then the guard keeps the fasit from the tutor's words.
+  nextSecrets.gaps[gapId] = verdict === "ok" ? { ...gap, answered: true } : gap;
   next.version = state.version + 1;
 
   const before = boardView(state);

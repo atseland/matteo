@@ -15,6 +15,7 @@
 import { casToLatex } from "@/lib/math/cas-latex";
 import type { Cas } from "../cas";
 import { checkHole, checkStep, definitions, type StepCheck } from "../check";
+import { curveFunctions, drawable } from "../curves";
 import { boardViewSchema, objectPath, TARGET_PATH, type BoardView, type GraphObjectView, type MarkView } from "../content";
 import { CONSTANTS, GAP, MATH_FUNCTIONS, NOTATION_COMMANDS, freeNames, parseExpr, parseLine, toGiac, VARIABLE, walk, type CasNode } from "../expr";
 import { casSyntaxProblem, revealsAnswer, texProblem } from "../guard";
@@ -760,7 +761,12 @@ class StepRun {
         if (parsed.node.t === "rel") return "skriv bare uttrykket for funksjonen, uten f(x)=";
         const giac = toGiac(parsed.node);
         const label = casToLatex(`${a.id}(x)=${giac}`) ?? casToLatex(giac) ?? a.id;
-        return { kind: "kurve", id: a.id, giac, label, ...slotPart };
+        const view: GraphObjectView = { kind: "kurve", id: a.id, giac, label, ...slotPart };
+        // The browser samples the curve with the board's evaluator: what it can't draw is never shown.
+        const params = Object.fromEntries(g.parameters.map((p) => [p.id, p.value]));
+        const fns = curveFunctions([...g.objects.slice(0, index).map((o) => o.view), view], params);
+        if (!drawable(fns[a.id], g.x)) return "kurven kan ikke tegnes; skriv funksjonsuttrykket ut, uten diff, limit, int eller sum";
+        return view;
       }
       case "punkt": {
         const x = await num(a.x);

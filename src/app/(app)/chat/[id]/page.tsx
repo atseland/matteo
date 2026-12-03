@@ -21,7 +21,6 @@ import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { TavlaChatContext, type TavlaChat } from "@/components/tavla/chat";
 import { TavlaBoard } from "@/components/tavla/TavlaBoard";
 import { TavlaLayout } from "@/components/tavla/TavlaLayout";
-import { colourMap } from "@/components/tavla/timeline";
 import { fetchBoard, usePlayer } from "@/components/tavla/usePlayer";
 import type { BoardHistory } from "@/lib/board/server/history";
 import { AI_NOT_CONNECTED, ALREADY_SENT, DEMO_USED_UP, type ChatUIMessage, type LoadedConversation } from "@/lib/chat-types";
@@ -50,7 +49,12 @@ const SETTLE_MS = 20_000;
 
 type Loaded = LoadedConversation<ChatUIMessage> & { boardHistory?: BoardHistory | null };
 
+/** How long opening a conversation waits for its board (fetched alongside the messages). */
+const BOARD_WAIT_MS = 2_500;
+
 async function loadConversation(id: string, withBoard = false): Promise<Loaded | "not_found" | null> {
+  // Asked for at once, beside the messages; without the board v2 the server says 404 and nothing is shown.
+  const board = withBoard ? fetchBoard(id, BOARD_WAIT_MS) : null;
   const res = await fetch(`/api/conversations/${id}/messages`, {
     cache: "no-store",
     signal: AbortSignal.timeout(LOAD_TIMEOUT_MS),
@@ -58,8 +62,9 @@ async function loadConversation(id: string, withBoard = false): Promise<Loaded |
   if (!res) return null;
   if (!res.ok) return res.status === 404 ? "not_found" : null;
   const body: LoadedConversation<StoredMessage> = await res.json();
-  // With the board v2, the board comes with the conversation, so the page is laid out once, with the board in it.
-  const boardHistory = withBoard && body.board ? await fetchBoard(id) : null;
+  // With the board v2, the board usually comes with the conversation, so the page is laid out once, with the board in
+  // it; it never holds the conversation up (the player fetches it itself when it isn't there).
+  const boardHistory = body.board && board ? await board : null;
   return { ...body, messages: body.messages.map(toUIMessage), boardHistory };
 }
 
@@ -179,7 +184,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
   const boardV2 = Boolean(initial.board);
   const [boardHistory] = useState(initial.boardHistory);
   const player = usePlayer(conversationId, boardV2, boardHistory);
-  const [chosen, setChosen] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<{ version: number; option: string } | null>(null);
   const [gapNotice, setGapNotice] = useState<string | null>(null);
   const [returnedGap, setReturnedGap] = useState<ReturnedGap | null>(null);
   const [progress, setProgress] = useState<WaitStatus | null>(null);
@@ -242,6 +247,8 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
         return;
       }
       if (!sent) return;
+      // A pressed answer button that wasn't taken can be pressed again.
+      setChosen(null);
       if (sent.canvasGap) {
         // The answer stays typed in its gap; why it wasn't taken is said there, calmly.
         setMessages((current) => (current.at(-1)?.role === "user" ? current.slice(0, -1) : current));
@@ -495,12 +502,12 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
     [clearError, player, resend, sendMessage, messages.length]
   );
   const handleGapAnswer = useCallback(
-    (gap: string, answer: string) => sendFromCanvas([{ type: "data-luke", data: { gap, answer } }], "", true),
+    (gap: string, answer: string, version: number) => sendFromCanvas([{ type: "data-luke", data: { gap, answer, version } }], "", true),
     [sendFromCanvas]
   );
   const handleChoose = useCallback(
-    (choice: string) => {
-      setChosen(choice);
+    (choice: string, version: number) => {
+      setChosen({ version, option: choice });
       sendFromCanvas([{ type: "text", text: choice }], choice, false);
     },
     [sendFromCanvas]
@@ -570,11 +577,11 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
       boardV2
         ? {
             latestId: messages.findLast((m) => m.role === "assistant")?.id ?? null,
-            pending: player.snap.pending,
-            colours: colourMap([...player.snap.steps.values()]),
+            played: player.snap.played,
+            steps: player.snap.steps,
           }
         : null,
-    [boardV2, messages, player.snap.pending, player.snap.steps]
+    [boardV2, messages, player.snap.played, player.snap.steps]
   );
   const latestSources = useMemo(() => {
     const parts = messages.findLast((m) => m.parts.some((p) => p.type === "data-sources"))?.parts;

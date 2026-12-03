@@ -88,16 +88,41 @@ export function signPath(box: Rect, side: "under" | "over"): string {
  * The short stroke from a term to its note: from the term's edge nearest the note to the note's. Null when there is no
  * room for one, or when the note stands so far to the side that the stroke would lie along the line.
  */
-export function connectorPath(target: Rect, note: Rect): string | null {
+export function connectorPath(target: Rect, note: Rect, others: readonly Rect[] = []): string | null {
   const below = note.y >= bottom(target) - 2;
   const above = bottom(note) <= target.y + 2;
   if (!below && !above) return null;
-  const x1 = centerX(target);
-  const x2 = Math.min(Math.max(x1, note.x + 10), right(note) - 10);
   const y1 = below ? bottom(target) + 2 : target.y - 2;
   const y2 = below ? note.y - 1 : bottom(note) + 1;
   const rise = below ? y2 - y1 : y1 - y2;
-  return rise < 3 || Math.abs(x2 - x1) > Math.max(24, rise * 2) ? null : `M${pt(x1, y1)} L${pt(x2, y2)}`;
+  if (rise < 3) return null;
+  // The other notes between the term and this one (stacked under the same line): the stroke goes round them.
+  const between = others.filter((r) => right(r) > Math.min(target.x, note.x) && r.x < Math.max(right(target), right(note)) && bottom(r) > Math.min(y1, y2) && r.y < Math.max(y1, y2));
+  const clear = (x1: number, x2: number) =>
+    between.every((r) => {
+      for (let k = 0; k <= 16; k++) {
+        const x = x1 + ((x2 - x1) * k) / 16;
+        const y = y1 + ((y2 - y1) * k) / 16;
+        if (x > r.x - 3 && x < right(r) + 3 && y > r.y - 3 && y < bottom(r) + 3) return false;
+      }
+      return true;
+    });
+  const x1 = centerX(target);
+  const x2 = Math.min(Math.max(x1, note.x + 10), right(note) - 10);
+  if (Math.abs(x2 - x1) > Math.max(24, rise * 2)) return null;
+  if (clear(x1, x2)) return `M${pt(x1, y1)} L${pt(x2, y2)}`;
+  // Straight down beside the notes between, where the term and this note both reach.
+  const lo = Math.max(target.x + 4, note.x + 10);
+  const hi = Math.min(right(target) - 4, right(note) - 10);
+  for (const x of [...between.map((r) => right(r) + 8), ...between.map((r) => r.x - 8)].sort((p, q) => Math.abs(p - x1) - Math.abs(q - x1))) {
+    if (x >= lo && x <= hi && clear(x, x)) return `M${pt(x, y1)} L${pt(x, y2)}`;
+  }
+  // Round them on the left: down (or up) left of everything between, then into the note's side.
+  const xl = Math.min(note.x, ...between.map((r) => r.x)) - 8;
+  if (xl < 1) return null;
+  const mid = centerY(note);
+  const start = Math.max(target.x + 4, xl);
+  return `M${pt(start, y1)} L${pt(xl, y1 + (below ? 6 : -6))} L${pt(xl, mid)} L${pt(note.x - 1, mid)}`;
 }
 
 type Side = "top" | "bottom" | "left" | "right";

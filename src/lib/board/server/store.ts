@@ -102,46 +102,81 @@ export async function saveBoardStep(
       [conversationId, userId, input.answerId]
     );
     if (!held.rowCount) return false;
-    const written = await client.query(
-      `INSERT INTO board_states (conversation_id, user_id, version, state, secrets)
-       SELECT c.id, c.user_id, $3, $4, $5 FROM conversations c WHERE c.id = $1 AND c.user_id = $2
-       ON CONFLICT (conversation_id) DO UPDATE
-         SET version = EXCLUDED.version, state = EXCLUDED.state, secrets = EXCLUDED.secrets, updated_at = now()
-         WHERE board_states.version = $6 AND board_states.user_id = $2
-       RETURNING version`,
-      [conversationId, userId, input.state.version, JSON.stringify(input.state), JSON.stringify(input.secrets), input.fromVersion]
-    );
-    // Nothing was written: the board moved on, or the conversation isn't the user's.
-    if (written.rowCount !== 1) return false;
-    await client.query(
-      `INSERT INTO board_steps (conversation_id, answer_id, n, version, step, state, secrets)
-       SELECT c.id, $3, $4, $5, $6, $7, $8 FROM conversations c WHERE c.id = $1 AND c.user_id = $2`,
-      [
-        conversationId,
-        userId,
-        input.answerId,
-        input.step.n,
-        input.step.version,
-        JSON.stringify(input.step),
-        JSON.stringify(input.state),
-        JSON.stringify(input.secrets),
-      ]
-    );
-    return true;
+    return writeBoardStep(client, userId, conversationId, input, null);
   });
 }
 
-/** The steps of a conversation the user owns, oldest first (for replaying answers); limited to one message if given. */
-export async function boardSteps(userId: string, conversationId: string, messageId?: string): Promise<(BoardStep & { messageId: string | null })[]> {
+/** The board moved on (or isn't the user's) since the step was built: nothing of it was written. */
+export class BoardMovedError extends Error {
+  constructor() {
+    super("the board moved on");
+  }
+}
+
+/** A step of code's own, written with the student's message (insertMessage `boardStep`): one transaction for both. */
+export type MessageBoardStep = { fromVersion: number; state: BoardState; secrets: BoardSecrets; step: BoardStep };
+
+/**
+ * Writes the board after a step and the step, inside a transaction that already holds the answer's reservation
+ * (the conversation row is locked): on top of `fromVersion` only, in a conversation the user owns. With `messageId`
+ * the step is tied to that message at once (a code step with the student's message), so no failed answer drops it.
+ */
+export async function writeBoardStep(
+  client: PoolClient,
+  userId: string,
+  conversationId: string,
+  input: { fromVersion: number; state: BoardState; secrets: BoardSecrets; answerId: string; step: BoardStep },
+  messageId: string | null
+): Promise<boolean> {
+  const written = await client.query(
+    `INSERT INTO board_states (conversation_id, user_id, version, state, secrets)
+     SELECT c.id, c.user_id, $3, $4, $5 FROM conversations c WHERE c.id = $1 AND c.user_id = $2
+     ON CONFLICT (conversation_id) DO UPDATE
+       SET version = EXCLUDED.version, state = EXCLUDED.state, secrets = EXCLUDED.secrets, updated_at = now()
+       WHERE board_states.version = $6 AND board_states.user_id = $2
+     RETURNING version`,
+    [conversationId, userId, input.state.version, JSON.stringify(input.state), JSON.stringify(input.secrets), input.fromVersion]
+  );
+  // Nothing was written: the board moved on, or the conversation isn't the user's.
+  if (written.rowCount !== 1) return false;
+  await client.query(
+    `INSERT INTO board_steps (conversation_id, answer_id, n, version, step, state, secrets, message_id)
+     SELECT c.id, $3, $4, $5, $6, $7, $8, $9 FROM conversations c WHERE c.id = $1 AND c.user_id = $2`,
+    [
+      conversationId,
+      userId,
+      input.answerId,
+      input.step.n,
+      input.step.version,
+      JSON.stringify(input.step),
+      JSON.stringify(input.state),
+      JSON.stringify(input.secrets),
+      messageId,
+    ]
+  );
+  return true;
+}
+
+/**
+ * The steps of a conversation the user owns, oldest first (for replaying answers); limited to one message if given,
+ * and to the newest `limit` steps.
+ */
+export async function boardSteps(
+  userId: string,
+  conversationId: string,
+  messageId?: string,
+  limit?: number
+): Promise<(BoardStep & { messageId: string | null })[]> {
   const rows = await query<{ step: BoardStep; message_id: string | null }>(
     `SELECT s.step, s.message_id
      FROM board_steps s
      JOIN conversations c ON c.id = s.conversation_id
      WHERE s.conversation_id = $1 AND c.user_id = $2 AND ($3::uuid IS NULL OR s.message_id = $3)
-     ORDER BY s.version`,
-    [conversationId, userId, messageId ?? null]
+     ORDER BY s.version DESC
+     LIMIT $4`,
+    [conversationId, userId, messageId ?? null, limit ?? null]
   );
-  return rows.map((r) => ({ ...r.step, messageId: r.message_id }));
+  return rows.reverse().map((r) => ({ ...r.step, messageId: r.message_id }));
 }
 
 /** The store for one conversation of one user. */

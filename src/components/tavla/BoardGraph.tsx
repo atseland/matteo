@@ -4,29 +4,13 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { BoardTex } from "@/components/canvas/BoardTex";
 import type { GraphField } from "@/components/canvas";
 import type { GraphObjectView } from "@/lib/board/content";
-import { evaluate, parseExpr, VARIABLE } from "@/lib/board/expr";
+import { curveFunctions } from "@/lib/board/curves";
 import { fmtNumber } from "@/lib/graph-data";
 import { ticks } from "@/lib/plot";
 import { motionStore, type GraphMotion } from "./motion";
 
 const PAD = { left: 36, right: 16, top: 16, bottom: 26 };
 const SAMPLES = 240;
-
-type Fns = Record<string, (v: number) => number>;
-
-/** The graph's curves as closed functions of x, with the parameters at `params` (they may call each other). */
-function curveFunctions(field: GraphField, params: Readonly<Record<string, number>>): Fns {
-  const fns: Fns = {};
-  const names = new Set([...Object.keys(params), ...field.objects.filter((o) => o.kind === "kurve").map((o) => o.id)]);
-  for (const o of field.objects) {
-    if (o.kind !== "kurve") continue;
-    const parsed = parseExpr(o.giac, { names });
-    if (!parsed.ok) continue;
-    const node = parsed.node;
-    fns[o.id] = (v) => evaluate(node, { ...params, [VARIABLE]: v }, fns);
-  }
-  return fns;
-}
 
 /** A curve as SVG path data, broken where it is undefined or leaves the window far. */
 function curvePath(f: (v: number) => number, x: [number, number], y: [number, number], sx: (v: number) => number, sy: (v: number) => number): string {
@@ -79,7 +63,7 @@ export function BoardGraph({ field }: { field: GraphField }) {
   const moving: GraphMotion | null = motion?.graph === field.id ? motion : null;
   const params = useMemo(() => Object.fromEntries(field.parameters.map((p) => [p.id, p.value])), [field.parameters]);
   const live = useMemo(() => ({ ...params, ...moving?.params }), [params, moving?.params]);
-  const fns = useMemo(() => curveFunctions(field, live), [field, live]);
+  const fns = useMemo(() => curveFunctions(field.objects, live), [field.objects, live]);
 
   const W = Math.max(width, 240);
   const H = Math.round(Math.min(380, Math.max(220, W * 0.62)));

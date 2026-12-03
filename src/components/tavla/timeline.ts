@@ -15,9 +15,6 @@ export const STOP_MS = 900;
 
 export const readMs = (sentence: string) => Math.max(900, 35 * sentence.length);
 
-/** A step's sentence as the chat matches it: the text the server said for it. */
-const sentenceOf = (s: Pick<BoardStep, "si">) => s.si.trim();
-
 /** The motion of one step, in ms: entrances (staggered), glows, sweeps, glides and pauses, in order of the ops. */
 export function motionMs(step: Pick<BoardStep, "ops">, reduced: boolean): number {
   let entrances = 0;
@@ -42,23 +39,34 @@ export function stepMs(step: Pick<BoardStep, "ops" | "si">, reduced: boolean): n
 /** Whether the player stops for «Neste» before this step: a new sub-goal that isn't where an answer starts. */
 export const stopsBefore = (step: Pick<BoardStep, "n" | "overskrift">) => step.n > 1 && Boolean(step.overskrift);
 
+/** A piece of an answer's text and the step it goes with (null: said before the first step). */
+export type Chunk = { text: string; version: number | null };
+
 /**
- * The part of an answer's text the chat shows while the board plays: everything before the sentence of the first
- * step not yet played. The server says each step's sentence as its own paragraph, just before it sends the step, and
- * a sentence after a step belongs after it, so cutting at the first pending sentence keeps chat and board in step.
+ * An answer's text by the steps of that answer: the server says each step's sentence as its own paragraph just
+ * before it sends the step, so the sentences are matched in order, each to the next step that says it, and a
+ * sentence after a step goes with that step. A step whose sentence isn't in the text holds nothing back.
  */
-export function shownText(text: string, pending: readonly Pick<BoardStep, "si">[]): string {
-  const first = pending.find((s) => sentenceOf(s));
-  if (!first) return text;
-  const paragraphs = text.split(/\n{2,}/);
-  const at = paragraphs.findIndex((p) => p.trim() === sentenceOf(first));
-  if (at < 0) return text;
-  return paragraphs.slice(0, at).join("\n\n");
+export function chunksOf(text: string, steps: readonly Pick<BoardStep, "version" | "si">[]): Chunk[] {
+  const said = [...steps].filter((s) => s.si.trim()).sort((a, b) => a.version - b.version);
+  const chunks: Chunk[] = [];
+  let next = 0;
+  let owner: number | null = null;
+  for (const paragraph of text.split(/\n{2,}/)) {
+    const at = said.findIndex((s, i) => i >= next && s.si.trim() === paragraph.trim());
+    if (at >= 0) {
+      owner = said[at].version;
+      next = at + 1;
+    }
+    const last = chunks.at(-1);
+    if (last && last.version === owner) last.text = `${last.text}\n\n${paragraph}`;
+    else chunks.push({ text: paragraph, version: owner });
+  }
+  return chunks;
 }
 
-/** The colours of the maths in the steps' sentences, by the LaTeX as written ($u'$ → "u'"): the board's role slots. */
-export function colourMap(steps: readonly Pick<BoardStep, "colours">[]): Map<string, string> {
-  const map = new Map<string, string>();
-  for (const s of steps) for (const c of s.colours) map.set(c.math.trim(), c.slot);
-  return map;
+/** What the chat shows while the board plays: everything before the first piece whose step isn't shown yet. */
+export function shownChunks(chunks: readonly Chunk[], played: number): Chunk[] {
+  const cut = chunks.findIndex((c) => c.version !== null && c.version > played);
+  return cut < 0 ? [...chunks] : chunks.slice(0, cut);
 }

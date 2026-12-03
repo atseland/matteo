@@ -33,8 +33,8 @@ export type ChatUIMessage = UIMessage<
      * (src/lib/board/stream.ts). Stored in board_steps, not in the message.
      */
     tavle: BoardStep;
-    /** The student's answer in a gap on the board v2: sent as `{ gap, answer }`, stored and shown as GapAnswerUi. */
-    luke: GapAnswerUi | { gap: string; answer: string };
+    /** The student's answer in a gap on the board v2: sent as `{ gap, answer, version }`, stored and shown as GapAnswerUi. */
+    luke: GapAnswerUi | { gap: string; answer: string; version: number };
   }
 >;
 

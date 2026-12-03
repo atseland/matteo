@@ -44,4 +44,17 @@ describe.skipIf(!hasDatabase)("the board history (Postgres)", () => {
     const theirs = await boardHistory(bob.id, conversation);
     expect(theirs).toEqual({ version: 0, view: { fields: [], marks: [], legend: [] }, steps: [] });
   });
+
+  it("gives only the newest steps' sentences, however long the conversation", async () => {
+    const conversation = (await createConversation(alice.id)).id;
+    const answer = randomUUID();
+    expect((await reserveAnswer(alice.id, conversation, answer, { ttlMs: 600_000, perUser: 100, everyone: 1000 })).ok).toBe(true);
+    for (let v = 1; v <= 5; v++) {
+      const s = { ...step, version: v, si: `Steg ${v}.` };
+      expect(await saveBoardStep(alice.id, conversation, { fromVersion: v - 1, state: { ...task, version: v }, secrets, answerId: answer, step: s })).toBe(true);
+    }
+    const history = await boardHistory(alice.id, conversation, { steps: 3 });
+    expect(history.version).toBe(5);
+    expect(history.steps.map((s) => s.version)).toEqual([3, 4, 5]);
+  });
 });

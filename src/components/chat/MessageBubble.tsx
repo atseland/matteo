@@ -5,8 +5,8 @@ import Image from "next/image";
 import { useContext, useId, useMemo, useRef, useState } from "react";
 import { BoardTex } from "@/components/canvas/BoardTex";
 import { gapPreview } from "@/components/canvas/gap-preview";
-import { TavlaChatContext } from "@/components/tavla/chat";
-import { shownText } from "@/components/tavla/timeline";
+import { stepsOf, TavlaChatContext, type TavlaChat } from "@/components/tavla/chat";
+import { chunksOf, shownChunks } from "@/components/tavla/timeline";
 import type { ChatUIMessage } from "@/lib/chat-types";
 import type { MessageSource } from "@/lib/repo/conversations";
 import type { Figure, Video } from "@/lib/ui-types";
@@ -53,10 +53,8 @@ export function MessageBubble({ message }: { message: ChatUIMessage }) {
   }
 
   if (tavla) {
-    // The board v2: the newest answer's sentences come as the board shows their steps.
-    const shown = message.id === tavla.latestId ? shownText(text, tavla.pending) : text;
-    if (!shown.trim()) return null;
-    return <BoardAnswer text={shown} colours={tavla.colours} sources={sources} model={model} casCalls={casCalls} />;
+    // The board v2: the sentences come as the board shows their steps.
+    return <BoardAnswer message={message} text={text} tavla={tavla} figures={figures} videos={videos} sources={sources} model={model} />;
   }
   if (!text) return null;
   return (
@@ -122,44 +120,50 @@ function GapAnswer({ answer }: { answer: { answer: string; latex?: string } }) {
 }
 
 /**
- * The tutor's answer beside the board v2: short sentences that go with the board, the maths in them in the roles'
- * colours, and the same footer. Nothing to point at here (the board is where the maths is).
+ * The tutor's answer beside the board v2: short sentences that go with the board, each coming as its step is shown, the
+ * maths in each in the colours of its own step's roles. No CAS line (the board's ✓ says it), and the sources as one
+ * quiet line under the newest answer only. Nothing to point at here: the board is where the maths is.
  */
 function BoardAnswer({
+  message,
   text,
-  colours,
+  tavla,
+  figures,
+  videos,
   sources,
   model,
-  casCalls,
 }: {
+  message: ChatUIMessage;
   text: string;
-  colours: ReadonlyMap<string, string>;
+  tavla: TavlaChat;
+  figures: Map<string, Figure>;
+  videos: Map<string, Video>;
   sources: MessageSource[];
   model?: string | null;
-  casCalls: number;
 }) {
   const tutor = useTutorName();
-  const count = shortSources(sources).length;
+  const steps = stepsOf(message, tavla);
+  const chunks = shownChunks(chunksOf(text, steps), tavla.played);
+  const colours = (version: number | null) =>
+    new Map((steps.find((s) => s.version === version)?.colours ?? []).map((c) => [c.math.trim(), c.slot] as const));
+  const count = message.id === tavla.latestId ? shortSources(sources).length : 0;
+  if (!chunks.some((c) => c.text.trim())) return null;
   return (
     <article aria-label={`Svar fra ${tutor}`} className="flex min-w-0 max-w-full flex-col gap-3 animate-fade-in" data-model={model || undefined}>
       <div className="rollefarger min-w-0" aria-live="polite">
-        <RoleColoursContext.Provider value={colours}>
-          <MarkdownRenderer content={text} />
-        </RoleColoursContext.Provider>
+        {chunks.map((chunk, i) => (
+          <RoleColoursContext.Provider key={i} value={colours(chunk.version)}>
+            <MarkdownRenderer content={chunk.text} figures={figures} videos={videos} />
+          </RoleColoursContext.Provider>
+        ))}
       </div>
-      {(casCalls > 0 || count > 0) && (
-        <footer className="flex flex-col gap-2">
-          {casCalls > 0 && <CasCheck model={model} />}
-          {/* The sources as one quiet line: the board is what the student looks at. */}
-          {count > 0 && (
-            <details className="text-[0.9375rem] text-[var(--text-secondary)]">
-              <summary className="min-h-11 cursor-pointer content-center">Kilder ({count})</summary>
-              <div className="pt-2">
-                <SourceReferences sources={sources} />
-              </div>
-            </details>
-          )}
-        </footer>
+      {count > 0 && (
+        <details className="text-[0.9375rem] text-[var(--text-secondary)]">
+          <summary className="min-h-11 cursor-pointer content-center">Kilder ({count})</summary>
+          <div className="pt-2">
+            <SourceReferences sources={sources} />
+          </div>
+        </details>
       )}
     </article>
   );

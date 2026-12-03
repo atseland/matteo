@@ -30,9 +30,11 @@ export type PlayerSnapshot = {
   steps: ReadonlyMap<number, StepSummary>;
   /** The board has been fetched once. */
   loaded: boolean;
+  /** What a screen reader is told about the board now: a stop for «Neste», a new gap (kept in a live region). */
+  announce: string;
 };
 
-const INITIAL: PlayerSnapshot = { view: EMPTY_VIEW, played: 0, paused: false, heading: null, highlights: [], valg: null, pending: [], steps: new Map(), loaded: false };
+const INITIAL: PlayerSnapshot = { view: EMPTY_VIEW, played: 0, paused: false, heading: null, highlights: [], valg: null, pending: [], steps: new Map(), loaded: false, announce: "" };
 
 const sleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {
@@ -66,8 +68,10 @@ const summary = (s: BoardStep, messageId: string | null = null): StepSummary => 
 });
 
 /** The board as stored, or null when it can't be had (or isn't valid). */
-export async function fetchBoard(conversationId: string): Promise<BoardHistory | null> {
-  const res = await fetch(`/api/conversations/${conversationId}/board`, { cache: "no-store" }).catch(() => null);
+export async function fetchBoard(conversationId: string, timeoutMs = 15_000): Promise<BoardHistory | null> {
+  const res = await fetch(`/api/conversations/${conversationId}/board`, { cache: "no-store", signal: AbortSignal.timeout(timeoutMs) }).catch(
+    () => null
+  );
   if (!res?.ok) return null;
   const body = (await res.json().catch(() => null)) as Partial<BoardHistory> | null;
   const view = boardViewSchema.safeParse(body?.view);
@@ -110,6 +114,8 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
   const stage = useRef<HTMLDivElement>(null);
   const entering = useRef<{ ops: readonly BoardOp[]; before: BoardView; done: () => void } | null>(null);
   const glowId = useRef(0);
+  /** A stored board fetched while steps were being shown: taken once they are done. */
+  const deferred = useRef<BoardHistory | null>(null);
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
 
   const pendingNow = () => queue.current.filter((s) => s.version > current.current.played);
@@ -151,7 +157,7 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
       const reduced = prefersLessMotion();
       const read = sleep(step.si.trim() ? readMs(step.si) : 0, signal);
       const entered = new Promise<void>((done) => (entering.current = { ops: step.ops, before, done }));
-      update({ view, played: step.version, valg, heading, pending: pendingNow() });
+      update({ view, played: step.version, valg, heading, pending: pendingNow(), announce: "" });
       await Promise.race([entered, sleep(4000, signal)]);
       const lasting: Promise<void>[] = [read];
       for (const op of step.ops) {
@@ -172,9 +178,13 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
         } else if (op.op === "vent") {
           await sleep(op.seconds * 1000, signal);
         } else if (op.op === "fokus") {
-          // The gap the student answers in gets focus (not on a phone, where the keyboard would cover the board).
+          // The gap gets focus only when nothing else has it (never the student's input, never on a phone, where the
+          // keyboard would cover the board); it is always said.
+          update({ announce: "Det er en luke på tavla. Skriv svaret ditt der." });
           const input = stage.current?.querySelector<HTMLInputElement>(`[data-gap="${CSS.escape(op.gap)}"] input`);
-          if (input && window.matchMedia("(pointer: fine)").matches) input.focus({ preventScroll: true });
+          const active = document.activeElement;
+          const free = !active || active === document.body || Boolean(stage.current?.contains(active));
+          if (input && free && window.matchMedia("(pointer: fine)").matches) input.focus({ preventScroll: true });
         }
       }
       motionStore.set(null);
@@ -182,6 +192,17 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
       await sleep(STEP_GAP_MS, signal);
     },
     [glow, update]
+  );
+
+  /** The stored board, drawn whole (no motion), with what each of its steps said; what it already holds is dropped. */
+  const take = useCallback(
+    (history: BoardHistory) => {
+      const known = new Map(current.current.steps);
+      for (const s of history.steps) known.set(s.version, s);
+      queue.current = queue.current.filter((s) => s.version > history.version);
+      update({ ...restored(history), steps: known, loaded: true });
+    },
+    [update]
   );
 
   const run = useCallback(async () => {
@@ -194,20 +215,30 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
           queue.current.shift();
           continue;
         }
+        if (step.version !== current.current.played + 1) {
+          // A step is missing (another device drew, or the board wasn't fetched yet): the stored board, not a guess.
+          const history = await fetchBoard(conversationId);
+          if (!history || history.version < step.version - 1) break;
+          take(history);
+          continue;
+        }
         if (stopsBefore(step) && !fast.current.signal.aborted) {
-          update({ paused: true });
+          update({ paused: true, announce: `Tavla venter. Trykk «Neste» for neste delmål: ${step.overskrift}.` });
           await new Promise<void>((resolve) => (proceed.current = resolve));
           proceed.current = null;
-          update({ paused: false });
+          update({ paused: false, announce: "" });
         }
         queue.current.shift();
         await play(step);
       }
     } finally {
       running.current = false;
+      const later = deferred.current;
+      deferred.current = null;
+      if (later && later.version !== current.current.played && !queue.current.length) take(later);
       update({ pending: pendingNow() });
     }
-  }, [play, update]);
+  }, [conversationId, play, take, update]);
 
   /** A step from the stream: validated, queued in version order, and played when its turn comes. */
   const receive = useCallback(
@@ -238,17 +269,24 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
     settle();
   }, []);
 
-  /** The board as stored: taken when nothing is playing, so it never jumps under a step being shown. */
+  /**
+   * The board as stored: taken at once when nothing is playing, otherwise once the steps being shown are done, so it
+   * never jumps under a step. What its steps said is known at once (the chat's sentences and colours).
+   */
   const refresh = useCallback(async () => {
     if (!enabled) return;
     const history = await fetchBoard(conversationId);
     if (!history) return update({ loaded: true });
     const known = new Map(current.current.steps);
     for (const s of history.steps) known.set(s.version, s);
-    const idle = !running.current && !queue.current.some((s) => s.version > current.current.played);
-    const take = idle && (history.version !== current.current.played || !current.current.loaded);
-    update({ steps: known, loaded: true, ...(take ? restored(history) : {}) });
-  }, [conversationId, enabled, update]);
+    if (running.current) {
+      deferred.current = history;
+      return update({ steps: known, loaded: true });
+    }
+    if (history.version !== current.current.played || !current.current.loaded) take(history);
+    else update({ steps: known, loaded: true });
+    if (queue.current.length) void run();
+  }, [conversationId, enabled, run, take, update]);
 
   // Restored with the conversation when the page had it; otherwise fetched now.
   useEffect(() => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BoardStep } from "@/lib/board/stream";
-import { colourMap, motionMs, readMs, shownText, stepMs, stopsBefore } from "./timeline";
+import { chunksOf, motionMs, readMs, shownChunks, stepMs, stopsBefore } from "./timeline";
 
 const step = (n: number, si: string, extra: Partial<BoardStep> = {}): BoardStep => ({ version: n, n, si, colours: [], ops: [], ...extra });
 
@@ -33,20 +33,35 @@ describe("the player's timing", () => {
 
 describe("the chat in step with the board", () => {
   const text = "Se på tavla.\n\nFørst $u'$.\n\nSå $v'$.\n\nHva blir summen?";
+  const one = step(11, "Først $u'$.", { colours: [{ math: "u'", slot: "1d" }] });
+  const two = step(12, "Så $v'$.", { colours: [{ math: "v'", slot: "2d" }] });
 
-  it("shows what comes before the first step not yet played", () => {
-    expect(shownText(text, [])).toBe(text);
-    expect(shownText(text, [step(2, "Så $v'$.")])).toBe("Se på tavla.\n\nFørst $u'$.");
-    expect(shownText(text, [step(1, "Først $u'$."), step(2, "Så $v'$.")])).toBe("Se på tavla.");
-    // A step that says nothing (code's own) holds nothing back.
-    expect(shownText(text, [step(1, "")])).toBe(text);
-    // A sentence not in the text yet: what is there is shown.
-    expect(shownText("Se på tavla.", [step(1, "Først $u'$.")])).toBe("Se på tavla.");
+  it("gives each sentence to its own step, in order, and a sentence after a step to that step", () => {
+    expect(chunksOf(text, [one, two])).toEqual([
+      { text: "Se på tavla.", version: null },
+      { text: "Først $u'$.", version: 11 },
+      { text: "Så $v'$.\n\nHva blir summen?", version: 12 },
+    ]);
   });
 
-  it("colours the maths of the sentences by role", () => {
-    const colours = colourMap([step(1, "", { colours: [{ math: "u'", slot: "1d" }] }), step(2, "", { colours: [{ math: " v ", slot: "2" }] })]);
-    expect(colours.get("u'")).toBe("1d");
-    expect(colours.get("v")).toBe("2");
+  it("shows what comes before the first step not yet played", () => {
+    const shown = (played: number) => shownChunks(chunksOf(text, [one, two]), played).map((c) => c.text).join("\n\n");
+    expect(shown(12)).toBe(text);
+    expect(shown(11)).toBe("Se på tavla.\n\nFørst $u'$.");
+    expect(shown(10)).toBe("Se på tavla.");
+  });
+
+  it("is not fooled by a sentence said twice: the step already shown keeps its own", () => {
+    const again = "Se på dette.\n\nSe på dette.\n\nFerdig.";
+    const first = step(1, "Se på dette.");
+    const second = step(2, "Se på dette.");
+    const chunks = chunksOf(again, [first, second]);
+    expect(chunks.map((c) => c.version)).toEqual([1, 2]);
+    expect(shownChunks(chunks, 1).map((c) => c.text)).toEqual(["Se på dette."]);
+  });
+
+  it("holds nothing back for a step that says nothing, or a sentence that isn't in the text", () => {
+    expect(chunksOf(text, [step(1, "")])).toEqual([{ text, version: null }]);
+    expect(chunksOf("Se på tavla.", [one])).toEqual([{ text: "Se på tavla.", version: null }]);
   });
 });

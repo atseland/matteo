@@ -13,7 +13,7 @@ import { openBoardSession } from "@/lib/board/server/extension";
 import { boardV2Enabled, onlyActiveTools, tutorTools } from "@/lib/board/server/flag";
 import { budgetedCas, casBudget, type CasBudget } from "@/lib/board/server/budget";
 import { giacCas } from "@/lib/board/server/giac";
-import { loadBoard, postgresBoardStore, saveBoardStep } from "@/lib/board/server/store";
+import { BoardMovedError, loadBoard, postgresBoardStore, type MessageBoardStep } from "@/lib/board/server/store";
 import { answerGap, MAX_GAP_ANSWER } from "@/lib/board/server/answer";
 import type { BoardStep } from "@/lib/board/stream";
 import { casToLatex } from "@/lib/math/cas-latex";
@@ -166,7 +166,12 @@ const pointerSchema = z.union([
 ]);
 
 /** The student's answer in a gap on the board v2: only which gap and what was typed; code checks it with the CAS. */
-const gapAnswerSchema = z.object({ gap: z.string().min(1).max(64), answer: z.string().min(1).max(MAX_GAP_ANSWER) });
+const gapAnswerSchema = z.object({
+  gap: z.string().min(1).max(64),
+  answer: z.string().min(1).max(MAX_GAP_ANSWER),
+  /** The board's version the student saw: the gap is the one on that board, never a newer one with the same id. */
+  version: z.number().int().min(0),
+});
 
 /**
  * The pointer as it is stored and read by the tutor. A pointer at the board or at a graph is resolved from what is
@@ -241,6 +246,7 @@ export async function POST(request: Request) {
   // An answer in a gap (board v2): checked and written on the board by code once the answer is reserved.
   let gapSent: z.infer<typeof gapAnswerSchema> | undefined;
   let gapStep: BoardStep | undefined;
+  let gapWrite: MessageBoardStep | undefined;
   let gapUi: GapAnswerUi | undefined;
   const [last] = "retry" in parsed.data ? await recentMessages(user.id, conversationId, 1) : [];
   if ("retry" in parsed.data) {
@@ -265,9 +271,10 @@ export async function POST(request: Request) {
       pointer = (await resolvePointer(user.id, conversationId, sentPointer)) ?? undefined;
       if (!pointer) return jsonError(400, "Fant ikke det du pekte på. Pek på nytt.");
     }
-    const gapPart = message.parts.find((p) => p.type === "data-luke");
+    // Without the board v2 a gap's part is ignored, like any part the route doesn't know.
+    const gapPart = boardV2Enabled() ? message.parts.find((p) => p.type === "data-luke") : undefined;
     if (gapPart) {
-      const sent = boardV2Enabled() ? gapAnswerSchema.safeParse(gapPart.data).data : undefined;
+      const sent = gapAnswerSchema.safeParse(gapPart.data).data;
       if (!sent || imagePart || pointerPart) return jsonError(400, "Ugyldig svar i luka.");
       gapSent = sent;
       // What the tutor reads is set once code has checked it; until then the message isn't empty.
@@ -369,23 +376,15 @@ export async function POST(request: Request) {
     if (gapSent) {
       // A code step before the model (under 0.1 s plus the CAS): the answer goes into its line, ✓ or a ring, and the
       // gap is closed, so the guard no longer watches its answer. Stored under this answer, like the tutor's steps.
+      // Read while this answer holds the reservation; the step is written with the student's message, on top of
+      // exactly this version, in one transaction (insertMessage below).
       const stored = await loadBoard(user.id, conversationId);
-      const result = await answerGap(stored.board, stored.secrets, gapSent.gap, gapSent.answer, giacCas({ timeoutMs: 8000 }));
+      const result = await answerGap(stored.board, stored.secrets, gapSent.gap, gapSent.answer, gapSent.version, giacCas({ timeoutMs: 8000 }));
       if (!result.ok) {
         await release();
-        return jsonError(result.reason === "intern" ? 500 : 400, result.message);
+        return jsonError(result.reason === "intern" ? 500 : result.reason === "endret" ? 409 : 400, result.message);
       }
-      const written = await saveBoardStep(user.id, conversationId, {
-        fromVersion: stored.board.version,
-        state: result.state,
-        secrets: result.secrets,
-        answerId: requestId,
-        step: result.step,
-      });
-      if (!written) {
-        await release();
-        return jsonError(409, "Tavla ble endret imens. Prøv igjen.");
-      }
+      gapWrite = { fromVersion: stored.board.version, state: result.state, secrets: result.secrets, step: result.step };
       gapStep = result.step;
       gapUi = { kind: "luke", gap: gapSent.gap, answer: result.answer, latex: casToLatex(result.answer) ?? "", verdict: result.verdict };
       userText = `Svaret mitt i luka: ${result.answer}`;
@@ -399,7 +398,15 @@ export async function POST(request: Request) {
         imageId: image?.id ?? null,
         ui: [...(pointer ? [pointer] : []), ...(gapUi ? [gapUi] : [])],
         reservedBy: requestId,
+        ...(gapWrite ? { boardStep: gapWrite } : {}),
+      }).catch((error: unknown) => {
+        if (error instanceof BoardMovedError) return "moved" as const;
+        throw error;
       });
+      if (saved === "moved") {
+        await release();
+        return jsonError(409, "Tavla er endret siden du svarte. Se på tavla og svar på nytt.");
+      }
       if (!saved) {
         await release();
         return jsonError(404, "Fant ikke samtalen.");

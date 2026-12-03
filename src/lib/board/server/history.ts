@@ -25,9 +25,12 @@ export function summarize(step: BoardStep & { messageId: string | null }): StepS
   };
 }
 
-export async function boardHistory(userId: string, conversationId: string): Promise<BoardHistory> {
+/** The newest steps a reload gets the sentences of: about as many answers as the chat's first page of messages. */
+export const HISTORY_STEPS = 120;
+
+export async function boardHistory(userId: string, conversationId: string, options: { steps?: number } = {}): Promise<BoardHistory> {
   const { board } = await loadBoard(userId, conversationId);
-  const steps = await boardSteps(userId, conversationId);
+  const steps = await boardSteps(userId, conversationId, undefined, options.steps ?? HISTORY_STEPS);
   return {
     version: board.version,
     view: boardView(board),
