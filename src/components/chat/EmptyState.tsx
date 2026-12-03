@@ -3,6 +3,7 @@
 import { useTutorName } from "@/lib/client/tutor-name";
 import Link from "next/link";
 import { LogoMark } from "@/components/brand/Logo";
+import { PhoneIcon } from "./phone/icons";
 
 /** What the student sends when choosing a suggestion, and how it looks on the button (maths in the maths font). */
 const EXAMPLE_PROMPTS: { text: string; label: React.ReactNode }[] = [
@@ -57,9 +58,11 @@ function M({ children }: { children: React.ReactNode }) {
 type Props = {
   onPromptClick: (text: string) => void;
   needsConnection?: boolean;
+  /** Show how to send a photo from the phone into this conversation. */
+  onSendFromPhone: () => void;
 };
 
-export function EmptyState({ onPromptClick, needsConnection }: Props) {
+export function EmptyState({ onPromptClick, needsConnection, onSendFromPhone }: Props) {
   const tutor = useTutorName();
   if (needsConnection) {
     return (
@@ -120,13 +123,22 @@ export function EmptyState({ onPromptClick, needsConnection }: Props) {
             </p>
           </div>
           <div className="flex items-start gap-3 rounded-2xl bg-[var(--surface-secondary)] px-4 py-3.5">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0">
-              <rect x="7" y="2.5" width="10" height="19" rx="2.5" />
-              <path d="M11 18h2" />
-            </svg>
+            <PhoneIcon className="shrink-0 text-[var(--accent)]" />
             <p>
-              <strong className="font-semibold">Regnet på papir?</strong> Ta bilde av utregningen med mobilen, og send
-              det i denne samtalen. Åpne samme samtale på mobilen, så kommer bildet inn her.
+              <strong className="font-semibold">Regnet på papir?</strong>{" "}
+              {/* On a phone there is nothing to send it from: the photo is added right here. */}
+              <span className="md:hidden">Ta bilde av utregningen med + ved skrivefeltet.</span>
+              <span className="hidden md:inline">
+                Ta bilde med mobilen, så kommer det inn i samtalen her.{" "}
+                <button
+                  type="button"
+                  onClick={onSendFromPhone}
+                  aria-haspopup="dialog"
+                  className="-my-2.5 inline-flex min-h-11 items-center font-medium text-[var(--accent)] underline underline-offset-2"
+                >
+                  Send bilde fra mobilen
+                </button>
+              </span>
             </p>
           </div>
         </div>

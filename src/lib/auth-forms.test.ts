@@ -29,6 +29,32 @@ describe("safeNextPath", () => {
     expect(safeNextPath("https://evil.example/chat")).toBeNull();
   });
 
+  it("never yields a path that leaves the app after normalization", () => {
+    const hostile = [
+      "/./\\evil.com",
+      "/./\\/evil.com",
+      "/.//evil.com",
+      "/..//evil.com",
+      "/a/..//evil.com",
+      "/%2e//evil.com",
+      "/%2e%2e//evil.com",
+      "/%2F%2Fevil.com",
+      "/%5Cevil.com",
+      "/chat/..//evil.com/path?x=1",
+      "/.\t/evil.com",
+      "/./\u0000/evil.com",
+    ];
+    for (const value of hostile) {
+      const result = safeNextPath(value);
+      if (result === null) continue;
+      expect(result.startsWith("//"), value).toBe(false);
+      expect(new URL(result, "https://app.test").origin, value).toBe("https://app.test");
+    }
+    expect(safeNextPath("/..//evil.com")).toBeNull();
+    expect(safeNextPath("/.//evil.com")).toBeNull();
+    expect(safeNextPath("/%2e%2e//evil.com")).toBeNull();
+  });
+
   it("never sends back to an auth page", () => {
     expect(safeNextPath("/login")).toBeNull();
     expect(safeNextPath("/reset-password/new?token=x")).toBeNull();

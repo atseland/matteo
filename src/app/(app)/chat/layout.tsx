@@ -1,5 +1,5 @@
-import { AppShell } from "@/components/chat/AppShell";
+import { ChatFrame } from "@/components/chat/phone/ChatFrame";
 
 export default function ChatLayout({ children }: { children: React.ReactNode }) {
-  return <AppShell desktopHeader>{children}</AppShell>;
+  return <ChatFrame>{children}</ChatFrame>;
 }

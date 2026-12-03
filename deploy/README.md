@@ -50,6 +50,7 @@ Optional limits, with their defaults. An invalid number stops the app at start i
 | `IMAGE_MIN_FREE_DISK_MB`, `IMAGE_MAX_CONCURRENT_UPLOADS` | 5120, 2 | Uploads stop below this much free disk; uploads processed at once |
 | `CAS_MAX_QUEUE` | 8 | Giac calls waiting or running; more are turned away at once |
 | `SIGNUP_DAILY_LIMIT` | 200 | New accounts per day |
+| `PHONE_LINK_DAILY_LIMIT` | 100 | «Send lenken til e-posten min» mails per day for everyone (5 per student per hour), so confirmation and password mail keeps room in the mailbox. 0 turns them off |
 | `TUTOR_GUEST_DAILY_LIMIT` | 15 | Demo answers per guest per day. `TUTOR_DEMO_TOTAL_DAILY_LIMIT` applies to guests and students together |
 | `TUTOR_GUEST_TOTAL_DAILY_LIMIT` | 200 | Demo answers per day for all guests together, so they can't use up the students' share of the total |
 | `GUEST_PER_IP_DAILY_LIMIT`, `GUEST_DAILY_LIMIT` | 5, 100 | New guests per client address and in all per day. `GUEST_DAILY_LIMIT=0` turns guests off |

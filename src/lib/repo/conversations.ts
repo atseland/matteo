@@ -293,6 +293,16 @@ export function getImageMeta(userId: string, imageId: string) {
   );
 }
 
+/** Whether a conversation the user owns already has a message with this photo. */
+export async function hasImageMessage(userId: string, conversationId: string, imageId: string) {
+  const row = await queryOne(
+    `SELECT 1 FROM messages m JOIN conversations c ON c.id = m.conversation_id
+     WHERE c.id = $1 AND c.user_id = $2 AND m.image_id = $3 LIMIT 1`,
+    [conversationId, userId, imageId]
+  );
+  return Boolean(row);
+}
+
 /** Limits on answers being written at once, counted from the live reservations in the database. */
 export type AnswerLimits = {
   /** How long a reservation lasts if it isn't released (the server died). */

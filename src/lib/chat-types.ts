@@ -48,3 +48,5 @@ export type LoadedConversation<M> = {
 
 /** Error body returned when the user has not connected an AI provider. */
 export const AI_NOT_CONNECTED = "ai_not_connected";
+/** Error code: this photo is already in the conversation, so the message is a repeat of one that arrived. */
+export const ALREADY_SENT = "already_sent";

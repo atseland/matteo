@@ -8,10 +8,11 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ChatInput, type ChatInputHandle } from "@/components/chat/ChatInput";
-import { ChatTitleContext } from "@/components/chat/chat-title";
+import { ChatHeaderActionsContext, ChatTitleContext } from "@/components/chat/chat-title";
 import { highlightOnPage, PointingContext } from "@/components/chat/pointing";
 import { EmptyState } from "@/components/chat/EmptyState";
 import { MessageList } from "@/components/chat/MessageList";
+import { SendFromPhoneButton, SendFromPhoneDialog } from "@/components/chat/phone/SendFromPhone";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { AI_NOT_CONNECTED, type ChatUIMessage, type LoadedConversation } from "@/lib/chat-types";
 import {
@@ -21,20 +22,26 @@ import {
   parseChatError,
   toUIMessage,
 } from "@/lib/client/conversations";
+import { createSerial } from "@/lib/client/serial";
 import type { StoredMessage } from "@/lib/repo/conversations";
 import type { Pointer } from "@/lib/ui-types";
 
 /** How often an open conversation looks for messages from the student's other device (the phone's photo). */
 const SYNC_MS = 10_000;
-/** How often it looks while an answer is written elsewhere (after a reload), or a stopped answer is being saved. */
+/** How often it looks while it waits: for an answer written elsewhere, a stopped one being saved, or a phone's photo. */
 const WAIT_MS = 2_500;
+/** A fetch of the conversation that hangs is given up, so the ones waiting behind it can run. */
+const LOAD_TIMEOUT_MS = 15_000;
 /** Give up waiting for a stopped answer to be saved after this. */
 const SETTLE_MS = 20_000;
 
 type Loaded = LoadedConversation<ChatUIMessage>;
 
 async function loadConversation(id: string): Promise<Loaded | "not_found" | null> {
-  const res = await fetch(`/api/conversations/${id}/messages`, { cache: "no-store" }).catch(() => null);
+  const res = await fetch(`/api/conversations/${id}/messages`, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(LOAD_TIMEOUT_MS),
+  }).catch(() => null);
   if (!res) return null;
   if (!res.ok) return res.status === 404 ? "not_found" : null;
   const body: LoadedConversation<StoredMessage> = await res.json();
@@ -169,6 +176,16 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
   const needsConnection = aiConnected === false || chatError?.code === AI_NOT_CONNECTED;
   const isBusy = status === "streaming" || status === "submitted";
 
+  // «Send bilde fra mobilen»: from the header (on a laptop) and from the empty conversation's tip.
+  const [phoneOpen, setPhoneOpen] = useState(false);
+  const openPhone = useCallback(() => setPhoneOpen(true), []);
+  const closePhone = useCallback(() => setPhoneOpen(false), []);
+  const setHeaderActions = useContext(ChatHeaderActionsContext);
+  useEffect(() => {
+    setHeaderActions(<SendFromPhoneButton onClick={openPhone} />);
+    return () => setHeaderActions(null);
+  }, [setHeaderActions, openPhone]);
+
   // Older messages than the newest page are fetched on request.
   const [hasOlder, setHasOlder] = useState(initial.hasMore);
   const [loadingOlderState, setLoadingOlderState] = useState(false);
@@ -184,10 +201,14 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
   });
 
   /** Fetch the conversation and show what changed elsewhere: the other device, or an answer saved on the server. */
-  const sync = useCallback(async () => {
+  const [serial] = useState(createSerial);
+  const refresh = useCallback(async () => {
     if (busyRef.current) return;
+    const before = messagesRef.current;
     const loaded = await loadConversation(conversationId);
     if (!loaded || loaded === "not_found" || busyRef.current) return;
+    // The conversation changed on screen while this was fetched (a send, older messages): the copy may be behind.
+    if (messagesRef.current !== before) return;
     setServerAnswering(loaded.answering);
     if (!loaded.answering) setSettling(false);
     setTitle(loaded.title);
@@ -201,6 +222,8 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
       notifyConversationsChanged();
     }
   }, [conversationId, setMessages]);
+  // One fetch at a time: a slow, older answer must not replace what a newer one showed.
+  const sync = useCallback(() => serial(refresh), [serial, refresh]);
 
   /** "Vis eldre meldinger": the page before the oldest message on screen, put in front of what is shown. */
   const showOlder = useCallback(async () => {
@@ -241,7 +264,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
     };
     const timer = window.setInterval(
       () => visible() && void sync(),
-      serverAnswering || settling ? WAIT_MS : SYNC_MS
+      serverAnswering || settling || phoneOpen ? WAIT_MS : SYNC_MS
     );
     document.addEventListener("visibilitychange", onReturn);
     window.addEventListener("focus", onReturn);
@@ -250,7 +273,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
       document.removeEventListener("visibilitychange", onReturn);
       window.removeEventListener("focus", onReturn);
     };
-  }, [sync, serverAnswering, settling]);
+  }, [sync, serverAnswering, settling, phoneOpen]);
 
   useEffect(() => {
     if (!settling) return;
@@ -338,7 +361,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
     <PointingContext.Provider value={needsConnection ? null : setPointer}>
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {messages.length === 0 ? (
-          <EmptyState onPromptClick={handleSend} needsConnection={needsConnection} />
+          <EmptyState onPromptClick={handleSend} needsConnection={needsConnection} onSendFromPhone={openPhone} />
         ) : (
           <MessageList
             messages={messages}
@@ -379,6 +402,10 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
           pointer={pointer}
           onPointerClear={() => setPointer(null)}
         />
+
+        {phoneOpen && (
+          <SendFromPhoneDialog conversationId={conversationId} title={title} messages={messages} onClose={closePhone} />
+        )}
       </div>
     </PointingContext.Provider>
   );
