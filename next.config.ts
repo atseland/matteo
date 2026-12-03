@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["@earendil-works/pi-ai"],
   // Don't let `next dev` write AGENTS.md; the project's agent rules live in CLAUDE.md.
   agentRules: false,
+  poweredByHeader: false,
   async headers() {
     return [
       {

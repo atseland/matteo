@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { connection } from "next/server";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -17,11 +18,14 @@ export const metadata: Metadata = {
   description: "AI-drevet R1-mattetutor for videregående elever",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // Every page renders per request: the Content-Security-Policy nonce (see src/proxy.ts) can't be put on a page built
+  // ahead of time.
+  await connection();
   return (
     <html lang="no">
       <body
