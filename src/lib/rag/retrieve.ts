@@ -55,6 +55,11 @@ export type RetrieveOptions = {
   model?: EmbeddingModel;
   /** Precomputed embedding of the question (formatted with model.query), e.g. from the eval's cache. */
   queryEmbedding?: number[];
+  /**
+   * Ask Opper for the embedding when none is given (default true). False searches on text and the graph alone: what a
+   * search does when the embedding didn't come in time (src/lib/rag/turn-retrieval.ts).
+   */
+  embed?: boolean;
   vector?: boolean;
   /** Full-text search. By default only when there is no embedding (no Opper key, or the call failed). */
   text?: boolean;
@@ -187,11 +192,13 @@ type UnitRow = {
   videos: RetrievedUnit["videos"];
   exam: RetrievedUnit["exam"];
   targets: string[] | null;
+  subject: string;
+  searchable: boolean;
 };
 
 async function loadUnits(ids: string[]): Promise<Map<string, UnitRow>> {
   const rows = await query<UnitRow>(
-    `SELECT u.id, u.doc_id, u.doc_title, u.headings, u.role, u.focus, u.context, u.source_url, u.videos, u.exam,
+    `SELECT u.id, u.doc_id, u.doc_title, u.headings, u.role, u.focus, u.context, u.source_url, u.videos, u.exam, u.subject, u.searchable,
             array_agg(un.node_id) FILTER (WHERE un.relation = 'target') AS targets
      FROM content_units u LEFT JOIN unit_nodes un ON un.unit_id = u.id
      WHERE u.id = ANY($1) GROUP BY u.id`,
@@ -279,6 +286,7 @@ export async function retrieve(
     perDocument = 2,
     weights = {},
     budget = true,
+    embed: mayEmbed = true,
     signal,
   } = options;
   signal?.throwIfAborted();
@@ -286,7 +294,7 @@ export async function retrieve(
   if (!question) return { units: [], concepts: [], videos: [] };
 
   let embedding = options.queryEmbedding ?? null;
-  if (!embedding && (vector || graph) && opperConfigured()) {
+  if (!embedding && mayEmbed && (vector || graph) && opperConfigured()) {
     try {
       [embedding] = await embed(model.id, [model.query(question)], 10_000, budget ? takeSupportCall : undefined, signal);
     } catch (error) {
@@ -295,12 +303,12 @@ export async function retrieve(
     }
   }
 
-  const concepts = graph ? await matchConcepts(question, embedding, model.id, subject) : [];
+  const matched = graph ? await matchConcepts(question, embedding, model.id, subject) : [];
   const [byVector, byText, byGraph] = await Promise.all([
     vector && embedding ? vectorUnits(embedding, model.id, subject) : Promise.resolve([]),
     // Full-text search lowered the eval scores next to embeddings; it is the fallback when there are none.
     (useText ?? !embedding) ? textUnits(question, subject) : Promise.resolve([]),
-    graph ? graphUnits(concepts.map((c) => c.id), embedding, model.id, subject) : Promise.resolve([]),
+    graph ? graphUnits(matched.map((c) => c.id), embedding, model.id, subject) : Promise.resolve([]),
   ]);
 
   const fused = reciprocalRankFusion(
@@ -349,12 +357,18 @@ export async function retrieve(
     if (units.length >= limit) break;
   }
 
-  // The question's concepts: those it names or is closest to, what a matched typical error is about, and what the
-  // best units are about.
+  const [concepts, videos] = await Promise.all([questionConcepts(units, matched.map((c) => c.id), subject), videosFor(units)]);
+  return { units, concepts, videos };
+}
+
+/**
+ * The question's concepts: those it names or is closest to (`named`, best first), what a matched typical error is
+ * about, and what the best units are about.
+ */
+async function questionConcepts(units: RetrievedUnit[], named: string[], subject: string): Promise<RetrievedConcept[]> {
   const counts = new Map<string, number>();
   for (const u of units.slice(0, 3)) for (const t of u.targets) counts.set(t, (counts.get(t) ?? 0) + 1);
   const fromUnits = [...counts].sort((a, b) => b[1] - a[1]).map(([id]) => id);
-  const named = concepts.map((c) => c.id);
   const edges = named.length
     ? await query<{ source: string; relation: string; target: string }>(
         `WITH RECURSIVE down(source, target, depth) AS (
@@ -375,6 +389,41 @@ export async function retrieve(
   const matched = named.filter((id) => !underneath.has(id)).slice(0, 3);
   const about = edges.filter((e) => e.relation === "about" && matched.includes(e.source));
   const conceptIds = [...new Set([...about.map((a) => a.target), ...matched, ...fromUnits.slice(0, matched.length ? 1 : 2)])].slice(0, 4);
-  const [described, videos] = await Promise.all([describeConcepts(conceptIds, subject), videosFor(units)]);
-  return { units, concepts: described, videos };
+  return describeConcepts(conceptIds, subject);
+}
+
+/**
+ * The units with these ids again, in this order, with the concepts they are about and their videos: what an answer
+ * that follows up on the previous one builds on (an answer in a gap, a pointing at the board), without a new search.
+ * Units no longer in the subject or no longer searchable are left out.
+ */
+export async function retrieveByIds(
+  ids: string[],
+  options: { subject?: string } = {}
+): Promise<{ units: RetrievedUnit[]; concepts: RetrievedConcept[]; videos: RetrievedVideo[] }> {
+  const { subject = "r1" } = options;
+  const wanted = [...new Set(ids)].slice(0, 10);
+  if (!wanted.length) return { units: [], concepts: [], videos: [] };
+  const rows = await loadUnits(wanted);
+  const units: RetrievedUnit[] = [];
+  for (const id of wanted) {
+    const row = rows.get(id);
+    if (!row || row.subject !== subject || !row.searchable) continue;
+    units.push({
+      id,
+      docId: row.doc_id,
+      docTitle: row.doc_title,
+      headings: row.headings,
+      role: row.role,
+      focus: row.focus,
+      context: row.context,
+      sourceUrl: row.source_url,
+      videos: row.videos,
+      exam: row.exam,
+      targets: row.targets ?? [],
+      score: 0,
+    });
+  }
+  const [concepts, videos] = await Promise.all([questionConcepts(units, [], subject), videosFor(units)]);
+  return { units, concepts, videos };
 }
