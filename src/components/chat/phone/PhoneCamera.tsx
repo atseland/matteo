@@ -10,6 +10,7 @@ import { authClient } from "@/lib/auth-client";
 import { MAX_MESSAGE_LENGTH } from "@/lib/chat-types";
 import { saveDraft, sendPhoto, takeDraft, uploadImage } from "@/lib/client/phone-photo";
 import { useTutorName } from "@/lib/client/tutor-name";
+import { prepareImage } from "@/lib/client/prepare-image";
 import { ALLOWED_IMAGE_TYPES, validateImageFile } from "@/lib/images";
 import { isConversationId, loginForCameraPath } from "@/lib/phone-link";
 
@@ -21,7 +22,8 @@ const textLink = "flex min-h-11 items-center justify-center text-center text-[0.
 
 type Found =
   | { state: "loading" }
-  | { state: "ready"; title: string }
+  /** `board`: the board v2 is on, and its photo flow shrinks the photo here first. */
+  | { state: "ready"; title: string; board: boolean }
   | { state: "missing" }
   | { state: "failed"; message: string };
 
@@ -65,7 +67,7 @@ export function PhoneCamera({ conversationId }: { conversationId: string }) {
       if (!res?.ok || !body) {
         return setFound({ state: "failed", message: res?.status === 403 && body?.error ? body.error : "Får ikke kontakt. Sjekk nettet og prøv igjen." });
       }
-      setFound({ state: "ready", title: body.title });
+      setFound({ state: "ready", title: body.title, board: Boolean(body.board) });
       const draft = takeDraft(conversationId);
       if (draft === null) return;
       setQuestion(draft);
@@ -95,7 +97,9 @@ export function PhoneCamera({ conversationId }: { conversationId: string }) {
     previousStep.current = step;
   }, [step]);
 
-  function choose(file: File) {
+  async function choose(chosen: File) {
+    const board = found.state === "ready" && found.board;
+    const file = board ? await prepareImage(chosen) : chosen;
     const invalid = validateImageFile(file);
     if (invalid) return setError(invalid.message);
     turn.current += 1;

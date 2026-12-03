@@ -13,8 +13,12 @@ import { openBoardSession } from "@/lib/board/server/extension";
 import { boardV2Enabled, onlyActiveTools, tutorTools } from "@/lib/board/server/flag";
 import { budgetedCas, casBudget, type CasBudget } from "@/lib/board/server/budget";
 import { giacCas } from "@/lib/board/server/giac";
-import { BoardMovedError, loadBoard, postgresBoardStore, type MessageBoardStep } from "@/lib/board/server/store";
+import { BoardMovedError, loadBoard, postgresBoardStore, saveBoardStep, type MessageBoardStep } from "@/lib/board/server/store";
 import { answerGap, MAX_GAP_ANSWER } from "@/lib/board/server/answer";
+import { kgMisconceptions } from "@/lib/board/server/candidates";
+import { readPhoto } from "@/lib/board/server/reading";
+import { MAX_READING_LINE, MAX_READING_LINES } from "@/lib/board/sheet";
+import { confirmProblem, confirmReading, PHOTO_UNREAD, photoReply } from "@/lib/board/server/student-work";
 import type { BoardStep } from "@/lib/board/stream";
 import { casToLatex } from "@/lib/math/cas-latex";
 import { CAS_TOOL_NAME, MAX_CAS_CALLS } from "@/lib/ai/cas-tool";
@@ -54,7 +58,7 @@ import {
 } from "@/lib/repo/conversations";
 import { getImage, type StoredImage } from "@/lib/repo/images";
 import { getTutorName } from "@/lib/repo/settings";
-import { marker, type BoardPointingUi, type Figure, type GapAnswerUi, type MessageUi, type Pointer, type Sentence } from "@/lib/ui-types";
+import { marker, type BoardPointingUi, type Figure, type GapAnswerUi, type MessageUi, type Pointer, type ReadingUi, type Sentence } from "@/lib/ui-types";
 import { resolveBoardPointing } from "@/lib/board/server/pointing";
 import { sanitizeText, storable, validateMessageLength } from "@/lib/validation";
 import { createWaitTracker } from "@/lib/wait-steps";
@@ -174,6 +178,14 @@ const gapAnswerSchema = z.object({
   key: z.string().min(1).max(64),
 });
 
+/** The student approves the reading of a photo on the board v2, as corrected: which field, which reading, its lines. */
+const readingSchema = z.object({
+  field: z.string().regex(/^[a-z][a-z0-9]{0,11}$/),
+  /** The reading's id: only the reading on the board now can be approved (not one an older tab shows). */
+  reading: z.uuid(),
+  lines: z.array(z.string().max(MAX_READING_LINE)).min(1).max(MAX_READING_LINES),
+});
+
 /**
  * The pointer as it is stored and read by the tutor. A pointer at the board or at a graph is resolved from what is
  * stored in the student's own conversation; null when it names nothing there.
@@ -246,10 +258,13 @@ export async function POST(request: Request) {
   let pointer: Pointer | undefined;
   // An answer in a gap (board v2): checked and written on the board by code once the answer is reserved.
   let gapSent: z.infer<typeof gapAnswerSchema> | undefined;
-  let gapStep: BoardStep | undefined;
-  let gapWrite: MessageBoardStep | undefined;
+  let codeStep: BoardStep | undefined;
+  let stepWrite: MessageBoardStep | undefined;
   let gapUi: GapAnswerUi | undefined;
   let boardPointing: BoardPointingUi | undefined;
+  // The student approves the reading of a photo (board v2): checked again and written on the board by code first.
+  let readingSent: z.infer<typeof readingSchema> | undefined;
+  let readingUi: ReadingUi | undefined;
   const [last] = "retry" in parsed.data ? await recentMessages(user.id, conversationId, 1) : [];
   if ("retry" in parsed.data) {
     if (last?.role !== "user") return jsonError(409, "Meldingen er allerede besvart.");
@@ -288,6 +303,13 @@ export async function POST(request: Request) {
       gapSent = sent;
       // What the tutor reads is set once code has checked it; until then the message isn't empty.
       userText = "Svaret mitt i luka.";
+    }
+    const readingPart = boardV2Enabled() ? message.parts.find((p) => p.type === "data-avlesning") : undefined;
+    if (readingPart) {
+      const sent = readingSchema.safeParse(readingPart.data).data;
+      if (!sent || imagePart || pointerPart || gapPart) return jsonError(400, "Ugyldig avlesning.");
+      readingSent = sent;
+      userText = "Avlesningen stemmer.";
     }
   }
 
@@ -345,6 +367,8 @@ export async function POST(request: Request) {
     );
 
   let image: StoredImage | null = null;
+  // One hard CAS budget for the answer (board v2): the approval of a reading's checks and the tutor's turn take from it.
+  const answerBudget = casBudget();
   try {
     if ("retry" in parsed.data) {
       // Another request may have saved an answer between reading the message and reserving. Checked before the demo
@@ -380,10 +404,21 @@ export async function POST(request: Request) {
         await release();
         return jsonError(result.reason === "intern" ? 500 : result.reason === "endret" ? 409 : 400, result.message);
       }
-      gapWrite = { fromVersion: stored.board.version, state: result.state, secrets: result.secrets, step: result.step };
-      gapStep = result.step;
+      stepWrite = { fromVersion: stored.board.version, state: result.state, secrets: result.secrets, step: result.step };
+      codeStep = result.step;
       gapUi = { kind: "luke", gap: gapSent.gap, answer: result.answer, latex: casToLatex(result.answer) ?? "", verdict: result.verdict };
       userText = `Svaret mitt i luka: ${result.answer}`;
+    }
+
+    // The approval of a photo's reading is checked against the board under the reservation, by the reading's id,
+    // before any of the demo's answers is spent (no CAS yet), so a stale or repeated approval costs nothing.
+    const readingBoard = readingSent ? await loadBoard(user.id, conversationId) : null;
+    if (readingSent && readingBoard) {
+      const problem = confirmProblem(readingBoard.board, readingSent.field, readingSent.reading, readingSent.lines);
+      if (problem) {
+        await release();
+        return jsonError(problem.status, problem.message);
+      }
     }
 
     if (demo) {
@@ -399,15 +434,38 @@ export async function POST(request: Request) {
       }
     }
 
+    if (readingSent && readingBoard) {
+      // The same kind of code step as a gap's: the lines as the student approved them, checked with the CAS within
+      // this answer's budget (which the tutor's turn then takes from), and the data the tutor reads about them.
+      // Written with the student's message, on top of exactly this version.
+      const result = await confirmReading(
+        readingBoard.board,
+        readingBoard.secrets,
+        readingSent.field,
+        readingSent.reading,
+        readingSent.lines,
+        budgetedCas(giacCas({ timeoutMs: 8000 }), answerBudget),
+        kgMisconceptions
+      );
+      if (!result.ok) {
+        await release();
+        return jsonError(result.status, result.message);
+      }
+      stepWrite = { fromVersion: readingBoard.board.version, state: result.state, secrets: result.secrets, step: result.step };
+      codeStep = result.step;
+      readingUi = { kind: "avlesning", field: readingSent.field, corrected: result.corrected, block: result.block };
+      userText = result.corrected ? "Jeg har rettet avlesningen. Nå stemmer den." : "Avlesningen stemmer.";
+    }
+
     if (!("retry" in parsed.data)) {
       const saved = await insertMessage(user.id, {
         conversationId,
         role: "user",
         content: userText || IMAGE_ONLY_PROMPT,
         imageId: image?.id ?? null,
-        ui: [...(pointer ? [pointer] : []), ...(gapUi ? [gapUi] : []), ...(boardPointing ? [boardPointing] : [])],
+        ui: [...(pointer ? [pointer] : []), ...(gapUi ? [gapUi] : []), ...(boardPointing ? [boardPointing] : []), ...(readingUi ? [readingUi] : [])],
         reservedBy: requestId,
-        ...(gapWrite ? { boardStep: gapWrite } : {}),
+        ...(stepWrite ? { boardStep: stepWrite } : {}),
       }).catch((error: unknown) => {
         if (error instanceof BoardMovedError) return "moved" as const;
         throw error;
@@ -475,6 +533,8 @@ export async function POST(request: Request) {
       let started = false;
       let failure: string | undefined;
       let casCalls = 0;
+      // The reading of a photo stands on the board, waiting for the student: the step is tied to this message.
+      let readingShown = false;
       const sources: MessageSource[] = [];
       // What the tools put into this answer, kept with it.
       const ui: MessageUi[] = [];
@@ -500,10 +560,50 @@ export async function POST(request: Request) {
       try {
         send({ type: "data-model", data: modelLabel });
         // The code step for an answer in a gap comes first, before anything the model writes.
-        if (gapStep) send({ type: "data-tavle", id: `tavle-${gapStep.version}`, data: gapStep });
+        if (codeStep) send({ type: "data-tavle", id: `tavle-${codeStep.version}`, data: codeStep });
         // What the student pointed at lights up at once, as the server found it.
         if (boardPointing) send({ type: "data-tavlepek", data: boardPointing.paths, transient: true });
-        progress.start({ text: Boolean(userText), photo: Boolean(image) });
+        // The board v2 reads a photo of the student's work first (the photo's one answer, with the student's model, or
+        // the demo tutor's), and the student approves the reading before anyone explains anything. It fails closed:
+        // the photo never goes to the tutor here; a reading that can't be used is told to the student.
+        const readsSheet = boardV2Enabled() && image !== null;
+        progress.start({ text: Boolean(userText) && !readsSheet, photo: Boolean(image) });
+        if (readsSheet) {
+          const reading = await readPhoto({
+            models: chatModels,
+            model: chatModel,
+            image: { data: image!.data, mimeType: image!.mime_type },
+            signal: turnControl.signal,
+          });
+          console.info(`[tavla] ${JSON.stringify({ photoRead: reading.ok ? reading.lines.length : reading.reason, ms: reading.ms })}`);
+          // The provider failed: the student is told why, as for any answer (below).
+          if (!reading.ok && reading.reason === "model") throw new Error(reading.failure ?? "the reading failed");
+          const stored = await loadBoard(user.id, conversationId);
+          const reply = photoReply(reading.ok ? reading.lines : null, stored.board);
+          const saved =
+            reply.ok &&
+            (await saveBoardStep(user.id, conversationId, {
+              fromVersion: stored.board.version,
+              state: reply.shown.state,
+              secrets: reply.shown.secrets,
+              answerId: requestId,
+              step: reply.shown.step,
+            }));
+          if (reply.ok && saved) {
+            const step = reply.shown.step;
+            sentences.push({ at: answer.length, version: step.version });
+            send({ type: "data-setninger", id: "setninger", data: [...sentences] });
+            send({ type: "data-tavle", id: `tavle-${step.version}`, data: step });
+            progress.writes();
+            emit(step.si);
+            // The tutor waits for the student: the message is saved with the step (below), and nothing more is said.
+            readingShown = true;
+          } else {
+            progress.writes();
+            emit(reply.ok ? PHOTO_UNREAD : reply.message);
+          }
+          return;
+        }
         const [retrieved, tutorName] = await Promise.all([
           userText ? retrieveSafely(userText, turnControl.signal, deadline) : NOTHING_FOUND,
           getTutorName(user.id),
@@ -550,7 +650,7 @@ export async function POST(request: Request) {
         };
 
         if (boardV2Enabled()) {
-          budget = casBudget();
+          budget = answerBudget;
           board = openBoardSession({
             userId: user.id,
             conversationId,
@@ -654,7 +754,7 @@ export async function POST(request: Request) {
               ui,
               reservedBy: requestId,
               // The board's steps (stored under this request id) are tied to the message in the same transaction.
-              ...(board ? { boardAnswer: true } : {}),
+              ...(board || readingShown ? { boardAnswer: true } : {}),
             });
             if (!saved) console.error("[chat] the answer was not saved: the conversation is gone or the reservation is no longer ours");
           }

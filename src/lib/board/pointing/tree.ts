@@ -5,6 +5,7 @@
  * server checks a pointing against. It is built from the drawn board alone, so client and server see the same paths.
  */
 import { objectPath, TARGET_PATH, type BoardView, type FieldView, type LineView, type TermView } from "../content";
+import { isPendingSheet } from "../sheet";
 
 export type NodeKind = "felt" | "linje" | "ledd" | "rad" | "celle" | "fortegn" | "tallpunkt" | "intervall" | "grafobjekt";
 
@@ -65,7 +66,8 @@ export function pointTree(view: BoardView): PointTree {
 
   const roots: string[] = [];
   for (const field of view.fields) {
-    if (standsElsewhere(view, field)) continue;
+    // A sheet the student hasn't approved can't be pointed at: nothing on it is the student's work yet.
+    if (standsElsewhere(view, field) || isPendingSheet(field)) continue;
     const id = field.id;
     if (!add({ path: id, field: id, kind: "felt", parent: null })) continue;
     roots.push(id);

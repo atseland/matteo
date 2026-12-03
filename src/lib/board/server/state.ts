@@ -18,6 +18,8 @@ export type LineState = {
   /** The line in Giac, or null for a `tex` line. */
   source: string | null;
   tex?: string;
+  /** The student's work only: a line read from the photo that couldn't be read, as read (the student fixes it). */
+  raw?: string;
   role: LineView["role"];
   check: LineView["check"];
   domain?: LineView["domain"];
@@ -42,7 +44,16 @@ export type GraphActionType = "funksjon" | "punkt" | "hull" | "linje" | "tangent
 
 export type FieldState =
   | { kind: "utregning"; id: string; column: Column; lines: LineState[] }
-  | { kind: "elevarbeid"; id: string; column: Column; lines: LineState[]; source: "bilde" | "tekst"; confirmed: boolean }
+  | {
+      kind: "elevarbeid";
+      id: string;
+      column: Column;
+      lines: LineState[];
+      source: "bilde" | "tekst";
+      confirmed: boolean;
+      /** The reading of a photo: its id (the id of the step that put it on the board), the only one that can be approved. */
+      reading?: string;
+    }
   | {
       kind: "graf";
       id: string;
@@ -99,7 +110,7 @@ export function lineViews(field: Extract<FieldState, { kind: "utregning" | "elev
       ...(l.gap && l.gapKey ? { gapKey: l.gapKey } : {}),
       ...(l.gap && l.attempt ? { attempt: { latex: casToLatex(l.attempt.source) ?? "\\text{…}", check: l.attempt.check } } : {}),
     };
-    if (l.source === null) return texLineView(id, l.tex ?? "", extra);
+    if (l.source === null) return { ...texLineView(id, l.tex ?? "", extra), ...(l.raw !== undefined ? { source: l.raw } : {}) };
     const addressed = addressLine(id, l.source, { roles, dels: l.dels, gap: Boolean(l.gap) });
     // Every stored line was addressed when it was written; this is only a guard against a library change.
     if (!addressed.ok) return texLineView(id, "\\text{…}", extra);
@@ -119,6 +130,7 @@ export function fieldView(field: FieldState, roles: readonly Role[]): FieldView 
         lines: lineViews(field, roles),
         source: field.source,
         confirmed: field.confirmed,
+        ...(field.reading ? { reading: field.reading } : {}),
       };
     case "graf":
       return {

@@ -11,6 +11,7 @@
  * When the board takes away or rewrites what is pointed at, the pointing is dropped and `onPoint(null)` says so.
  */
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import type { BoardView } from "@/lib/board/content";
 import { nodePhrase, pointingPhrase, spoken, type Phrase } from "@/lib/board/pointing/describe";
 import { MAX_TARGETS, pathOf, targetOf, type Direction, type Tavlepeking } from "@/lib/board/pointing/schema";
@@ -53,6 +54,11 @@ export type PointingProps = {
   announceMarks?: boolean;
   /** When it changes, what is pointed at is let go without a word (the caller has sent it with a question). */
   resetKey?: number;
+  /**
+   * Where the bar with «Marker», «Peker på …» and the chips stands: a place the caller keeps outside what scrolls the
+   * board (null until it is there). Without one it stands under the board. It never lies over the board.
+   */
+  dock?: HTMLElement | null;
 };
 
 type Choice =
@@ -132,16 +138,17 @@ const besideBox = (r: Rect, side: Direction): Point =>
     ? { x: r.x + r.w / 2, y: side === "over" ? r.y - BESIDE : r.y + r.h + BESIDE }
     : { x: side === "venstre" ? r.x - BESIDE : r.x + r.w + BESIDE, y: r.y + r.h / 2 };
 
-/** Scrolls a part of the board into view if it is out of it, or under the bar at the bottom. */
-function reveal(el: Element | null, below: number) {
+/** Scrolls a part of the board into view if it is out of it: the room the bar takes may have pushed it out. */
+function reveal(el: Element | null) {
   if (!(el instanceof HTMLElement) && !(el instanceof SVGElement)) return;
   if (typeof el.scrollIntoView !== "function") return;
-  el.style.scrollMarginBlock = `64px ${below + 16}px`;
+  // Clear of a row of the board's own controls at the bottom («Neste»).
+  el.style.scrollMarginBlock = "48px 72px";
   el.scrollIntoView({ block: "nearest", inline: "nearest" });
   el.style.scrollMarginBlock = "";
 }
 
-export function Pointing({ view, version, stepId, onPoint, children, disabled = false, announceMarks = true, resetKey = 0 }: PointingProps) {
+export function Pointing({ view, version, stepId, onPoint, children, disabled = false, announceMarks = true, resetKey = 0, dock }: PointingProps) {
   const tree = useMemo(() => pointTree(view), [view]);
   const root = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -279,15 +286,15 @@ export function Pointing({ view, version, stepId, onPoint, children, disabled = 
     chip?.focus({ preventScroll: true });
   }, [chosen]);
 
-  // A new choice mustn't end up under the bar that comes with it.
+  // A new choice mustn't be pushed out of sight by the bar that comes with it.
   const first = kept.at(-1) ?? (choice ? pathsOf(choice)[0] : null);
   useEffect(() => {
     if (!first || !stage.current) return;
-    reveal(stage.current.querySelector(`[data-t="${first}"], [data-obj="${first}"]`), bar.current?.offsetHeight ?? 0);
+    reveal(stage.current.querySelector(`[data-t="${first}"], [data-obj="${first}"]`));
   }, [first]);
   useEffect(() => {
     if (!focus || !stage.current) return;
-    reveal(stage.current.querySelector(`[data-t="${focus}"], [data-obj="${focus}"]`), bar.current?.offsetHeight ?? 0);
+    reveal(stage.current.querySelector(`[data-t="${focus}"], [data-obj="${focus}"]`));
   }, [focus]);
 
   const origin = () => {
@@ -334,7 +341,8 @@ export function Pointing({ view, version, stepId, onPoint, children, disabled = 
     if (spot) {
       // Where a graph's objects crowd, each of them is also a choice of its own.
       choose({ kind: "spot", spot: bare(spot) }, VIA[kind]);
-      return setHere(spot.near.length > 1 ? { paths: spot.near.slice(0, 6), spot } : null);
+      // The graph as a whole is one more of those choices, in the same row.
+      return setHere(spot.near.length > 1 ? { paths: [...spot.near.slice(0, 5), spot.graf], spot } : null);
     }
     const { p, o, hit } = hitAt(clientX, clientY, kind);
     if (!hit) return;
@@ -465,6 +473,52 @@ export function Pointing({ view, version, stepId, onPoint, children, disabled = 
           ? { selected: choice.spot.sti, base: choice.spot.sti, current: false }
           : null;
 
+  /** The bar: under the board, or in the caller's dock. */
+  const lines = !disabled && (
+    <div ref={bar} className="peking-linje lerret-farger" data-open={choice || focus || marking || basket.length ? "" : undefined}>
+      <div className="peking-topp">
+        <button type="button" className="peking-brikke peking-marker" aria-pressed={marking} onClick={() => setMarkMode(!marking)}>
+          <MarkerIcon />
+          Marker
+        </button>
+        <p className="peking-hva">
+          {marker && Number.isFinite(marker.y) ? (
+            <>
+              Markøren: <PhraseText phrase={pointingPhrase(tree, pointingFor({ kind: "spot", spot: marker }, version, stepId))} />. Enter peker.
+            </>
+          ) : basket.length ? (
+            `${basket.length} merket.`
+          ) : marking ? (
+            "Trykk på det du vil ha med, eller dra rundt det."
+          ) : choice ? (
+            <>
+              Peker på <PhraseText phrase={pointingPhrase(tree, pointingFor(choice, version, stepId))} />
+            </>
+          ) : null}
+          {!marker && focus && tree.nodes.has(focus) && !(choice && pathsOf(choice).includes(focus)) && (
+            <span className="peking-hint">
+              Enter peker på <PhraseText phrase={nodePhrase(tree, focus)} />. Mellomrom merker flere, Shift og pil peker ved siden av.
+            </span>
+          )}
+        </p>
+        {choice && !marking && (
+          <button type="button" className="peking-brikke peking-lukk" aria-label="Slutt å peke" onClick={clear}>
+            <span aria-hidden="true">×</span>
+          </button>
+        )}
+      </div>
+      {basket.length > 0 && (
+        <div className="peking-rad">
+          <button type="button" className="peking-brikke peking-bekreft" onClick={confirm}>
+            {basket.length === 1 ? "Pek på den merkede" : `Pek på de ${basket.length} merkede`}
+          </button>
+        </div>
+      )}
+      {offered.length > 0 && <HereChips tree={tree} paths={offered} chosen={marking ? kept : choice ? pathsOf(choice) : []} onPick={offer} />}
+      {chips && !marking && <Chips tree={tree} {...chips} offered={offered} onPick={(path) => pick(path, chips.base)} />}
+    </div>
+  );
+
   return (
     <div
       ref={root}
@@ -502,50 +556,7 @@ export function Pointing({ view, version, stepId, onPoint, children, disabled = 
         {children}
         {!disabled && <PointLayer drawn={drawn} lasso={lasso} />}
       </div>
-      {!disabled && (
-        <div ref={bar} className="peking-linje" data-open={choice || focus || marking || basket.length ? "" : undefined}>
-          <div className="peking-topp">
-            <button type="button" className="peking-brikke peking-marker" aria-pressed={marking} onClick={() => setMarkMode(!marking)}>
-              <MarkerIcon />
-              Marker
-            </button>
-            <p className="peking-hva">
-              {marker && Number.isFinite(marker.y) ? (
-                <>
-                  Markøren: <PhraseText phrase={pointingPhrase(tree, pointingFor({ kind: "spot", spot: marker }, version, stepId))} />. Enter peker.
-                </>
-              ) : basket.length ? (
-                `${basket.length} merket.`
-              ) : marking ? (
-                "Trykk på det du vil ha med, eller dra rundt det."
-              ) : choice ? (
-                <>
-                  Peker på <PhraseText phrase={pointingPhrase(tree, pointingFor(choice, version, stepId))} />
-                </>
-              ) : null}
-              {!marker && focus && tree.nodes.has(focus) && !(choice && pathsOf(choice).includes(focus)) && (
-                <span className="peking-hint">
-                  Enter peker på <PhraseText phrase={nodePhrase(tree, focus)} />. Mellomrom merker flere, Shift og pil peker ved siden av.
-                </span>
-              )}
-            </p>
-            {choice && !marking && (
-              <button type="button" className="peking-brikke peking-lukk" aria-label="Slutt å peke" onClick={clear}>
-                <span aria-hidden="true">×</span>
-              </button>
-            )}
-          </div>
-          {basket.length > 0 && (
-            <div className="peking-rad">
-              <button type="button" className="peking-brikke peking-bekreft" onClick={confirm}>
-                {basket.length === 1 ? "Pek på den merkede" : `Pek på de ${basket.length} merkede`}
-              </button>
-            </div>
-          )}
-          {offered.length > 0 && <HereChips tree={tree} paths={offered} chosen={marking ? kept : choice ? pathsOf(choice) : []} onPick={offer} />}
-          {chips && !marking && <Chips tree={tree} {...chips} onPick={(path) => pick(path, chips.base)} />}
-        </div>
-      )}
+      {dock === undefined ? lines : dock && lines && createPortal(lines, dock)}
       <p className="sr-only" aria-live="polite" data-testid="peking-sagt">
         <span key={said.n}>{said.text}</span>
       </p>

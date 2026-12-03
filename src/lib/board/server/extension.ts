@@ -24,6 +24,7 @@ import { claimProblem, claimsCorrect } from "./claims";
 import { describeBoard } from "./describe";
 import { executeStep, leakProblem, type RefusalCode } from "./executor";
 import { BOARD_INSTRUCTIONS } from "./instructions";
+import { PHOTO_INSTRUCTIONS } from "./instructions-photo";
 import { LineReader, type ReadItem } from "./reader";
 import type { BoardSecrets, BoardState } from "./state";
 import type { BoardStore } from "./store";
@@ -205,7 +206,7 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
   return {
     name: "tavla",
     ownsText: true,
-    systemSection: () => BOARD_INSTRUCTIONS,
+    systemSection: () => `${BOARD_INSTRUCTIONS}\n\n${PHOTO_INSTRUCTIONS}`,
     turnContext: (state) => describeBoard(state.board, state.secrets),
     onTextDelta(delta, host) {
       io = host;

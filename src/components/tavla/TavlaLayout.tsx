@@ -1,6 +1,7 @@
 "use client";
 
 import { Children, useState, type ReactNode } from "react";
+import { BoardDockContext } from "./dock";
 import "./tavla.css";
 
 /**
@@ -18,6 +19,7 @@ export function TavlaLayout({ board, empty, children }: { board: ReactNode; empt
   const conversation = parts.slice(0, -1);
   // On a phone the board can be folded away to give the conversation the screen.
   const [folded, setFolded] = useState(false);
+  const [dock, setDock] = useState<HTMLDivElement | null>(null);
   return (
     <div className="tavla2" data-empty={empty || undefined} data-folded={folded || undefined}>
       <section className="tavla2-tavle" aria-label="Tavla">
@@ -27,10 +29,17 @@ export function TavlaLayout({ board, empty, children }: { board: ReactNode; empt
             {folded ? "Vis tavla" : "Skjul tavla"}
           </button>
         </div>
-        <div className="tavla2-innhold">{board}</div>
+        <BoardDockContext.Provider value={dock}>
+          <div className="tavla2-innhold">{board}</div>
+        </BoardDockContext.Provider>
+        {/* The pointing bar's own place, under what scrolls. */}
+        <div ref={setDock} className="tavla2-dokk" />
       </section>
       <div className="tavla2-samtale">
-        <div className="tavla2-meldinger">{conversation}</div>
+        {/* Focusable so keyboard users can scroll the conversation (WCAG 2.1.1). */}
+        <div className="tavla2-meldinger" tabIndex={0} role="region" aria-label="Samtalen">
+          {conversation}
+        </div>
         <div className="tavla2-input">{input}</div>
       </div>
     </div>

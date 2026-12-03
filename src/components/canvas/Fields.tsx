@@ -8,6 +8,7 @@ import { useCanvas } from "./context";
 import { within, type GraphField } from "./layout";
 import { Lines } from "./Lines";
 import { Notes } from "./Notes";
+import { ReadingReview } from "./ReadingReview";
 import { ScrollBox } from "./ScrollBox";
 import { numberLine, numberLineWords, type NumberLineField } from "./number-line";
 
@@ -209,6 +210,32 @@ export function GraphPlaceholder({ field }: { field: GraphField }) {
   );
 }
 
+/**
+ * The student's work. Read from a photo and not yet confirmed, it says so; where the student can approve it, the
+ * approval stands under the lines (ReadingReview).
+ */
+function StudentWork({ field }: { field: Of<"elevarbeid"> }) {
+  const { reading, gap } = useCanvas();
+  const review = reading && reading.field === field.id && field.source === "bilde" && !field.confirmed ? reading : null;
+  return (
+    <Frame
+      field={field}
+      title={field.source === "bilde" ? "Fra arket ditt" : "Ditt arbeid"}
+      aside={
+        !field.confirmed &&
+        !review && (
+          <p className="lerret-ubekreftet" data-block="">
+            Stemmer avlesningen? Den er ikke bekreftet ennå.
+          </p>
+        )
+      }
+    >
+      <Lines field={field} />
+      {review && <ReadingReview state={review} names={gap.names} />}
+    </Frame>
+  );
+}
+
 export function Field({ field, renderGraph }: { field: FieldView; renderGraph?: (field: GraphField) => ReactNode }) {
   switch (field.kind) {
     case "oppgave":
@@ -224,21 +251,7 @@ export function Field({ field, renderGraph }: { field: FieldView; renderGraph?: 
         </Frame>
       );
     case "elevarbeid":
-      return (
-        <Frame
-          field={field}
-          title={field.source === "bilde" ? "Fra arket ditt" : "Ditt arbeid"}
-          aside={
-            !field.confirmed && (
-              <p className="lerret-ubekreftet" data-block="">
-                Stemmer avlesningen? Den er ikke bekreftet ennå.
-              </p>
-            )
-          }
-        >
-          <Lines field={field} />
-        </Frame>
-      );
+      return <StudentWork field={field} />;
     case "tabell":
       return (
         <Frame field={field} title="Tabell">

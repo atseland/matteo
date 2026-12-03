@@ -6,6 +6,8 @@ import { createConversation, hasImageMessage, insertMessage, listMessages, reser
 import { insertImage } from "@/lib/repo/images";
 import { windowStart } from "@/lib/rate-limit";
 import { createTestUser, hasDatabase } from "@/test/db";
+import { emptyBoard } from "@/lib/board/server/state";
+import { readingStep } from "@/lib/board/server/student-work";
 
 const session = vi.hoisted(() => ({ user: { id: "", email: "", name: "" } }));
 vi.mock("@/lib/http", async (importOriginal) => ({
@@ -175,5 +177,79 @@ describe.skipIf(!hasDatabase)("POST /api/chat with an answer in a gap that isn't
     expect(res.status).toBe(400);
     expect(await spent()).toBe(before);
     expect((await listMessages(user.id, conversation.id)).messages).toHaveLength(0);
+  });
+});
+
+describe.skipIf(!hasDatabase)("POST /api/chat approving the reading of a photo", () => {
+  const users: Awaited<ReturnType<typeof createTestUser>>[] = [];
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    for (const user of users.splice(0)) {
+      await query("DELETE FROM rate_limits WHERE key = ANY($1)", [[`chat:${user.id}`, `demo:${user.id}`]]);
+      await user.cleanup();
+    }
+  });
+
+  /** A student whose photo was read: the sheet stands on the board, confirmed or not. */
+  async function withSheet(confirmed: boolean) {
+    const user = await createTestUser();
+    users.push(user);
+    const conversation = await createConversation(user.id);
+    const shown = readingStep(emptyBoard(), ["f(x)=x^2*e^x", "f'(x)=2*x*e^x"]);
+    const state = structuredClone(shown!.state);
+    const sheet = state.fields[0];
+    if (sheet.kind === "elevarbeid") sheet.confirmed = confirmed;
+    await query(`INSERT INTO board_states (conversation_id, user_id, version, state, secrets) VALUES ($1, $2, $3, $4, '{}')`, [
+      conversation.id,
+      user.id,
+      state.version,
+      JSON.stringify(state),
+    ]);
+    return { user, conversation: conversation.id, reading: shown!.step.id };
+  }
+
+  function approve(userId: string, conversationId: string, reading: string) {
+    session.user = { id: userId, email: "", name: "" };
+    const message = { role: "user", parts: [{ type: "data-avlesning", data: { field: "ark", reading, lines: ["f(x)=x^2*e^x", "f'(x)=2*x*e^x"] } }] };
+    return POST(new Request("http://app.test/api/chat", { method: "POST", body: JSON.stringify({ conversationId, message }) }));
+  }
+
+  function demo() {
+    vi.stubEnv("TAVLE_V2", "1");
+    vi.stubEnv("TUTOR_MAX_ACTIVE_ANSWERS", "1000");
+    vi.stubEnv("TUTOR_DEMO", "1");
+    vi.stubEnv("OPPER_API_KEY", "op-test");
+    vi.stubEnv("DEV_CODEX_LOGIN", "");
+  }
+
+  it("never reaches another student's sheet", async () => {
+    demo();
+    const alice = await withSheet(false);
+    const bob = await createTestUser();
+    users.push(bob);
+    expect((await approve(bob.id, alice.conversation, alice.reading)).status).toBe(404);
+    expect((await listMessages(alice.user.id, alice.conversation)).messages).toHaveLength(0);
+    const [board] = await query<{ version: number }>(`SELECT version FROM board_states WHERE conversation_id = $1`, [alice.conversation]);
+    expect(board.version).toBe(1);
+  });
+
+  it("turns away a reading that is already confirmed, before any of the demo's answers is spent", async () => {
+    demo();
+    const { user, conversation, reading } = await withSheet(true);
+    const res = await approve(user.id, conversation, reading);
+    expect(res.status).toBe(409);
+    expect((await listMessages(user.id, conversation)).messages).toHaveLength(0);
+    expect((await query(`SELECT 1 FROM rate_limits WHERE key = $1`, [`demo:${user.id}`])).length).toBe(0);
+  });
+
+  it("turns away an approval of another reading (a tab showing an older photo), before any of the demo's answers is spent", async () => {
+    demo();
+    const { user, conversation } = await withSheet(false);
+    const res = await approve(user.id, conversation, crypto.randomUUID());
+    expect(res.status).toBe(409);
+    expect((await listMessages(user.id, conversation)).messages).toHaveLength(0);
+    expect((await query(`SELECT 1 FROM rate_limits WHERE key = $1`, [`demo:${user.id}`])).length).toBe(0);
+    const [board] = await query<{ version: number }>(`SELECT version FROM board_states WHERE conversation_id = $1`, [conversation]);
+    expect(board.version).toBe(1);
   });
 });

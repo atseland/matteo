@@ -30,6 +30,13 @@ describe("validateImageFile", () => {
     expect(validateImageFile({ type: "application/pdf", size: 10 })?.type).toBe("invalid_type");
   });
 
+  it("tells the student a HEIC photo the browser couldn't turn into JPEG can't be sent, and what to do", () => {
+    const heic = validateImageFile({ type: "image/heic", size: 10, name: "IMG_0001.HEIC" });
+    expect(heic?.type).toBe("heic");
+    expect(heic?.message).toMatch(/HEIC/);
+    expect(validateImageFile({ type: "", size: 10, name: "IMG_0001.heic" })?.type).toBe("heic");
+  });
+
   it("rejects files over 10 MB", () => {
     expect(validateImageFile({ type: "image/jpeg", size: MAX_IMAGE_BYTES + 1 })?.type).toBe("too_large");
   });

@@ -103,6 +103,8 @@ export const fieldViewSchema = z.discriminatedUnion("kind", [
     source: z.enum(["bilde", "tekst"]),
     /** Whether the student has approved the transcription (photo flow): until then nothing is explained. */
     confirmed: z.boolean(),
+    /** The reading's id (a photo's): what the student approves. */
+    reading: z.string().optional(),
   }),
   z.strictObject({
     kind: z.literal("graf"),

@@ -51,26 +51,35 @@ export type ChipsProps = {
   base: string;
   /** Whether `selected` itself is what is pointed at (not a spot beside it or in it). */
   current: boolean;
+  /** Targets offered already (under «Her»): each target has one chip in the bar. */
+  offered?: readonly string[];
   onPick: (path: string) => void;
 };
 
-export function Chips({ tree, selected, base, current, onPick }: ChipsProps) {
+const NONE: readonly string[] = [];
+
+export function Chips({ tree, selected, base, current, offered = NONE, onPick }: ChipsProps) {
   const chain = chainOf(tree, base);
-  const up = chain.includes(selected) ? chain : chainOf(tree, selected);
+  const path = chain.includes(selected) ? chain : chainOf(tree, selected);
+  const fresh = (p: string) => !offered.includes(p);
+  const up = path.filter(fresh);
   const node = tree.nodes.get(selected)!;
   // Beside the maths or in a graph there is only the way up; inside and beside are for a choice that missed a little.
-  const inside = current ? node.children.filter((c) => !up.includes(c)).slice(0, MAX_INSIDE) : [];
+  const inside = current ? node.children.filter((c) => !path.includes(c) && fresh(c)).slice(0, MAX_INSIDE) : [];
   // The fields beside each other aren't a choice anyone makes from here.
   const siblings = current && node.parent ? siblingsOf(tree, selected) : [];
   const i = siblings.indexOf(selected);
-  const beside = [siblings[i - 1], siblings[i + 1]].filter((p): p is string => p !== undefined);
+  const beside = [siblings[i - 1], siblings[i + 1]].filter((p): p is string => p !== undefined && fresh(p));
+  if (!up.length && !inside.length && !beside.length) return null;
   return (
     <div className="peking-brikker">
-      <div className="peking-rad" role="group" aria-label="Utvid valget">
-        {up.map((path) => (
-          <Chip key={path} tree={tree} path={path} pressed={current && path === selected} onPick={onPick} />
-        ))}
-      </div>
+      {up.length > 0 && (
+        <div className="peking-rad" role="group" aria-label="Utvid valget">
+          {up.map((path) => (
+            <Chip key={path} tree={tree} path={path} pressed={current && path === selected} onPick={onPick} />
+          ))}
+        </div>
+      )}
       {(inside.length > 0 || beside.length > 0) && (
         <div className="peking-rad">
           {inside.length > 0 && (

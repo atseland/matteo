@@ -8,6 +8,7 @@ import { CanvasContext, type CanvasState } from "./context";
 import { Field } from "./Fields";
 import { columnRows, columnsOf, describeHighlight, markDescriptions, placeNotes, type GraphField } from "./layout";
 import { MarkLayer } from "./MarkLayer";
+import type { ReadingReviewState } from "./ReadingReview";
 import { drawMarks, targetPaths, type Highlight, type Measurement } from "./marks";
 import { useBoardMeasurement } from "./useBoardMeasurement";
 import { useWide } from "./useWide";
@@ -27,6 +28,8 @@ export type CanvasProps = {
   gapBusy?: boolean;
   /** Draws a graph field; without it the field says what the graph will show. */
   renderGraph?: (field: GraphField) => ReactNode;
+  /** The approval of a photo's reading (board v2): shown under the sheet while it is unconfirmed. */
+  reading?: ReadingReviewState | null;
   label?: string;
 };
 
@@ -36,7 +39,7 @@ export type CanvasProps = {
  * scroll stay). Over (and behind) them lies the mark layer, anchored to the terms' ids and measured again whenever the
  * board changes or reflows, so a mark follows its term onto a phone.
  */
-export function Canvas({ view, highlights = NO_HIGHLIGHTS, onGapSubmit, gapBusy = false, renderGraph, label = "Tavla" }: CanvasProps) {
+export function Canvas({ view, highlights = NO_HIGHLIGHTS, onGapSubmit, gapBusy = false, renderGraph, reading = null, label = "Tavla" }: CanvasProps) {
   const root = useRef<HTMLDivElement>(null);
   const [drafts, setDrafts] = useState<ReadonlyMap<string, string>>(() => new Map());
   const wide = useWide(root);
@@ -44,7 +47,9 @@ export function Canvas({ view, highlights = NO_HIGHLIGHTS, onGapSubmit, gapBusy 
   const placement = useMemo(() => placeNotes(view), [view]);
   const descriptions = useMemo(() => markDescriptions(view), [view]);
   const paths = useMemo(() => targetPaths(view.marks, highlights, [...placement.notes.values()].flat()), [view, highlights, placement]);
-  const content = useMemo(() => JSON.stringify([view, highlights, wide]), [view, highlights, wide]);
+  // The approval under a photo's sheet changes the board's height (editing, a line added): measured again then.
+  const reviewShape = reading ? `${reading.editing}:${reading.lines.length}` : "";
+  const content = useMemo(() => JSON.stringify([view, highlights, wide, reviewShape]), [view, highlights, wide, reviewShape]);
   const two = wide === true && columnsOf(placement.fields) !== null;
   const rowsOf = (m: Measurement | null) => (two && m ? columnRows(placement.fields, m.heights) : null);
   const { value: measured, fresh } = useBoardMeasurement(root, paths, content, wide !== null, (m) => JSON.stringify([[...(rowsOf(m) ?? [])], m?.overwide]));
@@ -65,6 +70,7 @@ export function Canvas({ view, highlights = NO_HIGHLIGHTS, onGapSubmit, gapBusy 
       busy: gapBusy,
       names: view.legend.map((l) => l.name),
     },
+    reading,
   };
 
   return (
