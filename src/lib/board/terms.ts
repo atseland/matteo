@@ -10,8 +10,9 @@
  * «… or …»). A path depends only on the line as written: `e.2.h.f2` stays the same however the line is marked.
  *
  * Runs: products and sums are flat in the parser, so the «2x» of 2x·eˣ is not a node of its own. A stretch of a
- * longer product or sum that a role or a `del` names becomes a run: a term with a range segment (`e.2.h.f1-2`) whose
- * children keep the paths they had (`e.2.h.f1`, `e.2.h.f2`). It is printed exactly as before.
+ * longer product or sum that a role or a `del` names becomes a run: one more node, with a range segment
+ * (`e.2.h.f1-2`), over children that keep their nodes and paths (`e.2.h.f1`, `e.2.h.f2`). It is printed exactly as
+ * before, and no existing path ever moves.
  */
 import { printDecorated } from "@/lib/math/cas-latex";
 import { TERM_PATH } from "@/lib/math/katex";
@@ -104,10 +105,9 @@ export function groupRuns(n: CasNode, wanted: readonly CasNode[]): CasNode {
     for (let i = 0; i < inner.terms.length; ) {
       const r = ranges.find(([a]) => a === i);
       if (r) {
-        const slice = inner.terms.slice(r[0], r[1]);
-        // The run carries its own first sign: a - b + c with the run «-b+c» is a + (−b + c).
-        const first = slice[0].minus ? { minus: false, x: { t: "neg" as const, x: slice[0].x } } : slice[0];
-        terms.push({ minus: false, x: { t: "add", terms: [first, ...slice.slice(1)], run: true } });
+        // The run keeps its terms as they are, signs included (a − b + c with the run «−b + c»), so every term keeps
+        // its node and its path; the run is one more node over them.
+        terms.push({ minus: false, x: { t: "add", terms: inner.terms.slice(r[0], r[1]), run: true } });
         i = r[1];
       } else terms.push(inner.terms[i++]);
     }

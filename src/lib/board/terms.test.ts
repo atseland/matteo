@@ -33,6 +33,15 @@ describe("paths", () => {
     expect(byPath(marked)["r.2.h.t4"].giac).toBe("b");
   });
 
+  it("8: never move, also when a run starts with a minus term", () => {
+    const plain = line("a.1", "a-b+c");
+    const marked = line("a.1", "a-b+c", { dels: ["-b+c"] });
+    const after = new Map(marked.terms.map((t) => [t.path, t.giac]));
+    for (const t of plain.terms) expect(after.get(t.path), t.path).toBe(t.giac);
+    expect(after.get("a.1.t2-3")).toBe("-b+c");
+    expect(plainLatex(marked.latex)).toBe(casToLatex("a-b+c"));
+  });
+
   it("hang a node the printer folds into its own notation on the nearest ancestor", () => {
     const l = line("a.1", "y=sin(x)^2");
     expect(byPath(l)["a.1.h.b"]).toBeUndefined();
@@ -58,6 +67,11 @@ describe("printAddressed", () => {
     const book = bookFractions(l.latex);
     expect(book).toMatch(/\\dfrac\{\\htmlData\{t=a\.1\.h\.t1\.n\}/);
     expect(book).toMatch(/e\^\{\\htmlData\{t=a\.1\.h\.t2\.e\}\{\\frac/);
+  });
+
+  it("7: prints a one-sided limit with its direction", () => {
+    const l = line("a.1", "y=limit(1/x,x,0,1)");
+    expect(plainLatex(l.latex)).toBe(`y = ${casToLatex("limit(1/x,x,0,1)")}`);
   });
 
   it("aligns a continuation on its sign and boxes a gap in the gap's slot", () => {

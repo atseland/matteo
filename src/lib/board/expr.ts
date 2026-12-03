@@ -5,6 +5,7 @@
  * the path segment the board addresses them by, and evaluates a tree with closed functions (for plotting).
  */
 import { parseCas, type CasNode } from "@/lib/math/cas-latex";
+import type { CasText } from "./cas";
 
 export type { CasNode };
 
@@ -222,7 +223,7 @@ function level(n: CasNode): number {
 
 /**
  * A tree as Giac text, with just the brackets it needs: what the model sees in candidate lists and what subtrees are
- * compared by. Not for the CAS: use casText.
+ * compared by. Not for the CAS: use toCas.
  */
 export function toGiac(n: CasNode): string {
   const w = (c: CasNode, min: number) => (level(c) < min ? `(${toGiac(c)})` : toGiac(c));
@@ -237,7 +238,7 @@ export function toGiac(n: CasNode): string {
       return n.terms
         .map((t, i) => {
           if (i === 0) return t.minus ? `-${w(t.x, 5)}` : toGiac(t.x);
-          if (!t.minus && t.x.t === "add" && t.x.run) return t.x.terms[0].x.t === "neg" ? toGiac(t.x) : `+${toGiac(t.x)}`;
+          if (!t.minus && t.x.t === "add" && t.x.run) return t.x.terms[0].minus ? toGiac(t.x) : `+${toGiac(t.x)}`;
           return `${t.minus ? "-" : "+"}${w(t.x, t.minus ? 5 : 4)}`;
         })
         .join("");
@@ -264,19 +265,6 @@ export function toGiac(n: CasNode): string {
   }
 }
 
-/** Why a tree can't go to the CAS as it stands, or null. */
-export function casProblem(n: CasNode, known: ReadonlySet<string> = new Set()): string | null {
-  for (const node of walk(n)) {
-    if (node.t === "sym" && node.name === GAP_NAME) return "uttrykket har en luke";
-    if (node.t === "sym" && node.primes > 0) return `${node.name}${"'".repeat(node.primes)} er ikke definert`;
-    if (node.t === "call" && !(MATH_FUNCTIONS.has(node.name) || NOTATION_COMMANDS.has(node.name) || known.has(node.name))) {
-      return `funksjonen ${node.name} er ikke definert`;
-    }
-    if (node.t === "call" && node.primes > 0 && !known.has(node.name)) return `${node.name}' er ikke definert`;
-  }
-  return null;
-}
-
 /** A number as an exact Giac value: 0.25 is (25/100), 1.5e-5 is (15/10^6). Floats would make simplify inexact. */
 function exactNumber(text: string): string {
   const m = /^(\d*)\.?(\d*)(?:[eE]([+-]?\d+))?$/.exec(text);
@@ -291,18 +279,47 @@ function exactNumber(text: string): string {
 /** The board's own functions, f(x) = …: a name and its body in x. */
 export type Definitions = ReadonlyMap<string, CasNode>;
 
+/** What a tree's names mean to the CAS: the board's functions, and roles by name (u, u') to their expressions. */
+export type CasEnv = { defs?: Definitions; roles?: ReadonlyMap<string, CasNode> };
+
+/** Names the CAS may see as variables: one letter (with an index), Greek letters, and the constants. */
+const CAS_NAME = /^[A-Za-z](_?\d{1,2})?$/;
+const CAS_RELATIONS = new Set(["=", "==", "!=", "<", "<=", ">", ">="]);
+
+class Refused extends Error {}
+
 /**
- * A tree as Giac text for the CAS: fully bracketed (nothing in it can change how Giac groups it), numbers exact, a
- * prime after brackets as diff, and a call to one of `defs` written out (f'(2) is subst(diff(body,x),x=2)). Call
- * casProblem first: names it doesn't define are sent as they are.
+ * The only way a tree becomes Giac text (the CAS boundary): every name is checked against the allowlist (the maths
+ * functions, the board's notation, the board's own f(x) = …, plain variable names) and role names are resolved to
+ * their expressions first, so no name the model chose can reach Giac as a command. The text is fully bracketed,
+ * numbers are exact, a prime after brackets is diff, and f'(2) is subst(diff(body,x),x=2).
  */
-export function casText(n: CasNode, defs: Definitions = new Map()): string {
-  const c = (m: CasNode) => casText(m, defs);
+export function toCas(n: CasNode, env: CasEnv = {}): { ok: true; text: CasText } | { ok: false; message: string } {
+  try {
+    return { ok: true, text: serialise(n, env, 0) as CasText };
+  } catch (error) {
+    if (error instanceof Refused) return { ok: false, message: error.message };
+    throw error;
+  }
+}
+
+function serialise(n: CasNode, env: CasEnv, depth: number): string {
+  if (depth > 8) throw new Refused("rollene viser til hverandre");
+  const c = (m: CasNode) => serialise(m, env, depth);
   switch (n.t) {
     case "num":
+      if (!/^(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(n.text)) throw new Refused(`tallet ${n.text} kan ikke leses`);
       return exactNumber(n.text);
-    case "sym":
-      return n.name === "inf" ? "infinity" : n.name + "'".repeat(n.primes);
+    case "sym": {
+      if (n.name === GAP_NAME) throw new Refused("uttrykket har en luke");
+      const role = env.roles?.get(n.name + "'".repeat(n.primes));
+      // A role's expression is serialised without the roles, so roles can't refer to each other in a loop.
+      if (role) return `(${serialise(role, { defs: env.defs }, depth + 1)})`;
+      if (n.primes) throw new Refused(`${n.name}${"'".repeat(n.primes)} er ikke definert`);
+      if (CONSTANTS.has(n.name)) return n.name === "inf" ? "infinity" : n.name;
+      if (!GREEK.has(n.name) && !CAS_NAME.test(n.name)) throw new Refused(`navnet ${n.name} er ikke definert`);
+      return n.name;
+    }
     case "neg":
       return `(-${c(n.x)})`;
     case "add":
@@ -314,14 +331,17 @@ export function casText(n: CasNode, defs: Definitions = new Map()): string {
     case "pow":
       return `(${c(n.b)}^${c(n.e)})`;
     case "call": {
-      const body = defs.get(n.name);
+      const body = env.defs?.get(n.name);
       if (body && n.args.length === 1) {
-        let inner = casText(body);
+        let inner = serialise(body, { defs: env.defs }, depth + 1);
         for (let i = 0; i < n.primes; i++) inner = `diff(${inner},${VARIABLE})`;
         const arg = n.args[0];
-        return arg.t === "sym" && arg.name === VARIABLE ? `(${inner})` : `subst(${inner},${VARIABLE}=${c(arg)})`;
+        return arg.t === "sym" && arg.name === VARIABLE && !arg.primes ? `(${inner})` : `subst(${inner},${VARIABLE}=${c(arg)})`;
       }
-      return `${n.name}${"'".repeat(n.primes)}(${n.args.map(c).join(",")})`;
+      if (n.primes || !(MATH_FUNCTIONS.has(n.name) || NOTATION_COMMANDS.has(n.name))) {
+        throw new Refused(`funksjonen ${n.name}${"'".repeat(n.primes)} er ikke definert`);
+      }
+      return `${n.name}(${n.args.map(c).join(",")})`;
     }
     case "prime": {
       let inner = c(n.x);
@@ -333,11 +353,12 @@ export function casText(n: CasNode, defs: Definitions = new Map()): string {
     case "list":
       return `[${n.items.map(c).join(",")}]`;
     case "range":
-      return `${c(n.from)}..${c(n.to)}`;
+      throw new Refused("områder (a..b) er ikke lov");
     case "rel":
+      if (!n.ops.every((op) => CAS_RELATIONS.has(op))) throw new Refused("relasjonen er ikke lov");
       return n.xs.map((x, i) => (i === 0 ? c(x) : `${n.ops[i - 1] === "==" ? "=" : n.ops[i - 1]}${c(x)}`)).join("");
     case "logic":
-      return n.xs.map((x, i) => (i === 0 ? c(x) : ` ${n.ops[i - 1]} ${c(x)}`)).join("");
+      return n.xs.map((x, i) => (i === 0 ? c(x) : ` ${n.ops[i - 1] === "and" ? "and" : "or"} ${c(x)}`)).join("");
   }
 }
 
@@ -379,6 +400,21 @@ export function factorKeys(n: CasNode): string[] {
   return m.t === "mul" ? m.factors.map(keyOf) : [keyOf(m)];
 }
 
+/** An exponent written as a fraction of whole numbers, reduced: 2/3, -1/3, -(4/6) is -2/3; null otherwise. */
+function rational(n: CasNode): { p: number; q: number } | null {
+  if (n.t === "neg") {
+    const r = rational(n.x);
+    return r && { p: -r.p, q: r.q };
+  }
+  if (n.t !== "div" || n.n.t !== "num" || n.d.t !== "num" || !/^\d+$/.test(n.n.text) || !/^\d+$/.test(n.d.text)) return null;
+  const p = Number(n.n.text);
+  const q = Number(n.d.text);
+  if (!q) return null;
+  const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+  const g = gcd(p, q);
+  return { p: p / g, q: q / g };
+}
+
 const UNARY: Record<string, (v: number) => number> = {
   sin: Math.sin, cos: Math.cos, tan: Math.tan, cot: (v) => 1 / Math.tan(v),
   asin: Math.asin, acos: Math.acos, atan: Math.atan, arcsin: Math.asin, arccos: Math.acos, arctan: Math.atan,
@@ -417,10 +453,12 @@ export function evaluate(
     case "pow": {
       const b = ev(n.b);
       const e = ev(n.e);
-      // A real odd root of a negative number: (-8)^(1/3) is -2.
-      if (b < 0 && !Number.isInteger(e) && n.e.t === "div" && n.e.n.t === "num" && n.e.d.t === "num") {
-        const q = Number(n.e.d.text);
-        if (q % 2 === 1) return -Math.pow(-b, e);
+      // A negative base with a rational exponent p/q, q odd, is the real root, as in a textbook: (-8)^(2/3) is
+      // ((-8)^(1/3))^2 = 4, and (-8)^(1/3) is -2. With q even there is no real value.
+      if (b < 0 && !Number.isInteger(e)) {
+        const r = rational(n.e);
+        if (!r || r.q % 2 === 0) return NaN;
+        return (r.p % 2 === 0 ? 1 : -1) * Math.pow(-b, r.p / r.q);
       }
       return Math.pow(b, e);
     }

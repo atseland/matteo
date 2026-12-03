@@ -40,6 +40,11 @@ describe("the board language", () => {
     expect(s.gjør[1]).toMatchObject({ id: "g" });
   });
 
+  it("7: accepts a line that continues the one before it", () => {
+    const [s] = steps([{ si: "x", gjør: [{ type: "utregning", id: "r", linjer: ["f(x)=(x+1)^2", "=x^2+2*x+1"] }, { type: "elevarbeid", id: "e", linjer: ["x^2=4", "=4"] }] }]);
+    expect(s.gjør[0]).toMatchObject({ linjer: [{ uttrykk: "f(x)=(x+1)^2" }, { uttrykk: "=x^2+2*x+1" }] });
+  });
+
   it("refuses with messages that say where and what", () => {
     const fail = (step: unknown) => {
       const r = parseStep(step);

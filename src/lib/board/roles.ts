@@ -7,8 +7,9 @@
  * A role's expression may hold letters that stand for any subexpression (u in ytre = e^u); a role's name can also be
  * used as a function (ytre(indre(x))) or a letter (u′·v), and is coloured as the role.
  */
-import { GAP_NAME, VARIABLE, CONSTANTS, casProblem, casText, freeNames, keyOf, parseExpr, children, toGiac, type CasNode } from "./expr";
-import type { Cas } from "./cas";
+import { parseCas } from "@/lib/math/cas-latex";
+import { GAP_NAME, VARIABLE, CONSTANTS, freeNames, keyOf, parseExpr, children, toCas, toGiac, type CasNode } from "./expr";
+import { giac, type Cas, type CasText } from "./cas";
 
 /** Every role slot a term can carry in data-r. Kept in step with ROLE_SLOT in src/lib/math/katex.ts (a test checks). */
 export const ROLE_SLOTS = ["1", "2", "3", "4", "1d", "2d", "3d", "4d", "fokus", "operasjon", "hjelp", "luke"] as const;
@@ -81,10 +82,14 @@ export function parseRoles(sett: Readonly<Record<string, string>>): { roles: Rol
 export async function completeRoles(roles: readonly Role[], cas: Cas): Promise<{ roles: Role[]; problems: string[] }> {
   const out: Role[] = [];
   const problems: string[] = [];
-  const derivative = async (base: Role) => {
-    if (base.wildcards.size || casProblem(base.node) || !freeNames(base.node).has(VARIABLE)) return null;
-    const res = await cas(`simplify(diff(${casText(base.node)},${VARIABLE}))`);
-    return res.ok ? res.output.trim() : null;
+  /** The family's derivative from the CAS, as a tree; every text sent goes through toCas (the CAS boundary). */
+  const derivative = async (base: Role): Promise<{ node: CasNode; text: CasText } | null> => {
+    const text = toCas(base.node);
+    if (base.wildcards.size || !text.ok || !freeNames(base.node).has(VARIABLE)) return null;
+    const res = await cas(giac`simplify(diff(${text.text},${VARIABLE as CasText}))`);
+    const node = res.ok ? parseCas(res.output.trim()) : null;
+    const back = node ? toCas(node) : null;
+    return node && back?.ok ? { node, text: back.text } : null;
   };
   for (const role of roles) {
     if (!role.derived) {
@@ -92,23 +97,30 @@ export async function completeRoles(roles: readonly Role[], cas: Cas): Promise<{
       continue;
     }
     const base = roles.find((r) => r.name === role.family);
-    const right = base ? await derivative(base) : null;
-    if (base && right !== null) {
-      const diff = await cas(`simplify((${right})-(${casText(role.node)}))`);
-      if (diff.ok && diff.output.trim() !== "0") {
-        problems.push(`${role.name} er ${right}, ikke ${role.expr}`);
-        continue;
-      }
+    // A family with letters for any subexpression (ytre = e^u) has no derivative to check against.
+    if (!base || base.wildcards.size) {
+      out.push(role);
+      continue;
+    }
+    const right = await derivative(base);
+    const given = toCas(role.node);
+    if (!right || !given.ok) {
+      problems.push(`${role.name} = ${role.expr} kan ikke sjekkes${given.ok ? "" : ` (${given.message})`}`);
+      continue;
+    }
+    const diff = await cas(giac`simplify(${right.text}-(${given.text}))`);
+    if (!diff.ok || diff.output.trim() !== "0") {
+      problems.push(`${role.name} er ${toGiac(right.node)}, ikke ${role.expr}`);
+      continue;
     }
     out.push(role);
   }
   for (const base of roles.filter((r) => !r.derived)) {
     if (out.some((r) => r.family === base.family && r.derived)) continue;
     const right = await derivative(base);
-    const parsed = right !== null ? parseExpr(right) : null;
     // A constant derivative (u = 3x gives u′ = 3) would colour every 3 on the board.
-    if (!parsed?.ok || parsed.node.t === "num" || !freeNames(parsed.node).size) continue;
-    out.push({ ...base, name: `${base.name}'`, derived: true, expr: toGiac(parsed.node), node: parsed.node, wildcards: new Set(), added: true });
+    if (!right || right.node.t === "num" || !freeNames(right.node).size) continue;
+    out.push({ ...base, name: `${base.name}'`, derived: true, expr: toGiac(right.node), node: right.node, wildcards: new Set(), added: true });
   }
   return { roles: out, problems };
 }
