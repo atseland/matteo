@@ -1,36 +1,110 @@
 # Matteo in production: the app, Postgres with pgvector, and Caddy for HTTPS. Only Caddy publishes ports; Docker
-# publishes past ufw, so the database must never get a `ports:` entry. Settings and secrets are in deploy/.env.
+# publishes past ufw, so neither the database nor the app may ever get a `ports:` entry (deploy.sh checks). Settings and
+# secrets are in two files in deploy/, both root-only (0600): .env for the app (and for the ${...} values below), and
+# db.env with the database admin password (POSTGRES_PASSWORD and PGPASSWORD, the same value), which only db and migrate get.
+#
+# Networks: Caddy and the app share `frontend`; the app and the database share `backend`, which has no route out, so
+# a compromised Caddy can't reach the database and the database can't call out.
+# Limits suit a 2 vCPU / 7.8 GB server: together at most 3.25 GB of memory, which leaves the rest for the host, the
+# page cache and backups.
 name: matteo
+
+x-hardened: &hardened
+  security_opt:
+    - no-new-privileges:true
 
 services:
   db:
-    image: pgvector/pgvector:pg18
+    <<: *hardened
+    image: pgvector/pgvector:0.8.7-pg18-bookworm
     restart: unless-stopped
+    env_file: db.env
     environment:
       POSTGRES_USER: matteo
       POSTGRES_DB: matteo
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in deploy/.env}
     volumes:
       - db-data:/var/lib/postgresql
+    networks: [backend]
+    # The entrypoint starts as root, fixes ownership of the data directory and drops to the postgres user (gosu).
+    # That needs these and nothing else.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID]
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    cpus: 1.5
+    pids_limit: 256
+    # Docker's default of 64 MB is small for parallel queries and index builds.
+    shm_size: 256m
+    # No init process here: Postgres gets the stop signal directly and shuts down cleanly (fast shutdown).
+    stop_grace_period: 30s
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U matteo -d matteo"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U matteo -d matteo"]
       interval: 5s
       timeout: 3s
       retries: 20
 
   app:
+    <<: *hardened
     build: ..
-    image: matteo-app
+    image: ${APP_IMAGE:-matteo-app}
     restart: unless-stopped
+    init: true
+    # deploy/.env holds the app's settings (and no database admin password; deploy.sh checks). The database URL is the
+    # app's own restricted role (deploy/db-roles.sql).
     env_file: .env
     environment:
-      DATABASE_URL: postgres://matteo:${POSTGRES_PASSWORD}@db:5432/matteo
+      DATABASE_URL: postgres://matteo_app:${APP_DB_PASSWORD:?set in deploy/.env}@db:5432/matteo
+      # About 75% of the memory limit, so V8 collects before the kernel kills the container.
+      NODE_OPTIONS: --max-old-space-size=1152
     depends_on:
       db:
         condition: service_healthy
+    networks: [frontend, backend]
+    read_only: true
+    # What Next writes while running (image and fetch caches) and temporary files; nothing survives a restart.
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+      - /app/.next/cache:size=128m,uid=1000,gid=1000
+    cap_drop: [ALL]
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    cpus: 1.5
+    pids_limit: 512
+    stop_grace_period: 30s
+    # Ready when the database answers and the newest migration is applied (src/app/api/health/route.ts).
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  # Applies the migrations as the database owner: docker compose run --rm migrate (deploy.sh does). Same image as the
+  # app, which only has the restricted role. Migrations must work with the previous app version still running.
+  migrate:
+    <<: *hardened
+    init: true
+    image: ${APP_IMAGE:-matteo-app}
+    pull_policy: never
+    profiles: [tools]
+    command: ["npm", "run", "-s", "db:migrate"]
+    # The password comes from PGPASSWORD in db.env, which the pg client reads when the URL has none.
+    env_file: db.env
+    environment:
+      DATABASE_URL: postgres://matteo@db:5432/matteo
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [backend]
+    cap_drop: [ALL]
+    mem_limit: 512m
+    cpus: 1
+    pids_limit: 128
 
   caddy:
-    image: caddy:2
+    <<: *hardened
+    init: true
+    image: caddy:2.11.9
     restart: unless-stopped
     ports:
       - "80:80"
@@ -43,7 +117,21 @@ services:
       - caddy-data:/data
       - caddy-config:/config
     depends_on:
-      - app
+      app:
+        condition: service_healthy
+    networks: [frontend]
+    # Runs as root in the image; binding ports 80 and 443 is the only privilege it needs.
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 0.5
+    pids_limit: 256
+
+networks:
+  frontend:
+  backend:
+    internal: true
 
 volumes:
   db-data:
