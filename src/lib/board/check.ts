@@ -113,12 +113,16 @@ function restrictions(n: CasNode): Restriction[] | null {
         if (m.b.t === "sym" && m.b.name === "e") return all(m.e);
         const r = rationalExponent(m.e);
         if (r) {
-          if (r.p < 0) nonzero(m.b);
+          // 0⁰ and 0 to a negative power are undefined; an even root needs a base ≥ 0; an odd root (surd) doesn't.
+          if (r.p <= 0) nonzero(m.b);
           if (r.q % 2 === 0) put("≥0", m.b);
           return all(m.b);
         }
         if (!hasVariable(m.e)) {
-          put("≥0", m.b);
+          // A constant exponent that isn't a fraction (π, √2): a base ≥ 0 when it is positive, > 0 when negative.
+          if (positive(m.e)) put("≥0", m.b);
+          else if (m.e.t === "neg" && positive(m.e.x)) put(">0", m.b);
+          else return false;
           return all(m.b, m.e);
         }
         // A variable exponent: the base must be positive.
@@ -518,7 +522,7 @@ function positive(n: CasNode): boolean {
     case "pow":
       return (n.b.t === "sym" && n.b.name === "e") || positive(n.b);
     case "call":
-      return (n.name === "exp" && n.args.length === 1) || (n.name === "sqrt" && positive(n.args[0]));
+      return n.args.length === 1 && (n.name === "exp" || (n.name === "sqrt" && positive(n.args[0])));
     case "mul":
       return n.factors.every(positive);
     case "div":
@@ -790,6 +794,11 @@ export async function checkHole(
   const X = toCas(at);
   if (!f.ok) return { ok: false, message: f.message };
   if (!X.ok) return { ok: false, message: X.message };
+  // The hole's x must be a defined, finite real number (1/(h−h) is not one, though Giac has a limit «there»).
+  const atDomain = restrictions(at);
+  const atDefined = atDomain ? await constantsHold(atDomain, ctx) : null;
+  const xValue = atDefined ? await call(ctx, giac`evalf(${X.text},15)`) : null;
+  if (atDefined !== true || xValue === null || toFloat(xValue) === null) return { ok: false, message: `x = ${shown} er ikke et reelt tall` };
   const rs = restrictions(expanded.node);
   if (!rs) return { ok: false, message: "koden kan ikke avgjøre hvor kurven er definert" };
   const defined = await definedAt(rs, VARIABLE, X.text, ctx);
@@ -798,6 +807,7 @@ export async function checkHole(
   const X_ = VARIABLE as CasText;
   const [limit, value] = (await callList(ctx, [giac`limit(${f.text},${X_},${X.text})`, giac`evalf(limit(${f.text},${X_},${X.text}),15)`])) ?? [];
   if (limit === undefined) return { ok: false, message: "Giac kunne ikke regne ut grenseverdien" };
-  if (/undef|infinity/.test(limit)) return { ok: false, message: `kurven har ingen endelig grenseverdi i x = ${shown} (bruk asymptote)` };
-  return { ok: true, y: limit, value: value === undefined ? null : toFloat(value) };
+  const height = value === undefined ? null : toFloat(value);
+  if (/undef|infinity/.test(limit) || height === null) return { ok: false, message: `kurven har ingen endelig, reell grenseverdi i x = ${shown} (bruk asymptote)` };
+  return { ok: true, y: limit, value: height };
 }

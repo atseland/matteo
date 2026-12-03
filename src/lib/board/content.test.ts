@@ -52,5 +52,10 @@ describe("1: marks on graph objects", () => {
     }
     expect(renderMath("\\htmlData{t=g.A}{x}", boardMathOptions())).not.toContain("data-t");
     expect(objectPath("g", "A")).toBe("g.A");
+    // 6: a deep term path (17 nested roots) is still a valid target.
+    const deep = addressLine("a.1", `y=${"sqrt(".repeat(17)}x${")".repeat(17)}`);
+    const longest = deep.ok ? deep.line.terms.map((t) => t.path).sort((a, b) => b.length - a.length)[0] : "";
+    expect(longest.split(".").length).toBeGreaterThan(18);
+    expect(boardViewSchema.safeParse({ ...board, marks: [{ kind: "ring", id: "m", target: longest, byCode: false }] }).success).toBe(true);
   });
 });
