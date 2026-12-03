@@ -3,6 +3,7 @@
  * browser can draw, broken where the function is undefined, complex or jumps (an asymptote).
  */
 import { casEval } from "@/lib/cas/giac";
+import { MAX_COORDINATE, plottable } from "@/lib/plot";
 import type { Figure } from "@/lib/ui-types";
 
 const SAMPLES = 240;
@@ -131,7 +132,12 @@ export async function buildFigure(id: string, req: GraphRequest, budget?: CasBud
 
 async function drawFigure(id: string, req: GraphRequest, budget?: CasBudget): Promise<Figure | string> {
   const [from, to] = req.x;
-  if (!(to > from) || to - from > 1e6) return "x-intervallet må ha x_min < x_max.";
+  if (!plottable([from, to])) {
+    return `x-intervallet kan ikke tegnes: x_min må være mindre enn x_max, begge mellom −${MAX_COORDINATE} og ${MAX_COORDINATE}, og intervallet ikke for smalt.`;
+  }
+  if (req.y && !plottable(req.y)) {
+    return `y-intervallet kan ikke tegnes: y_min må være mindre enn y_max, begge mellom −${MAX_COORDINATE} og ${MAX_COORDINATE}, og intervallet ikke for smalt.`;
+  }
   const xs = Array.from({ length: SAMPLES + 1 }, (_, k) => from + (k * (to - from)) / SAMPLES);
   const labels = req.functions.map((f, i) => f.label || ["f", "g", "h", "p"][i] || `f${i + 1}`);
   const sampled: (number | null)[][] = [];
@@ -163,7 +169,8 @@ async function drawFigure(id: string, req: GraphRequest, budget?: CasBudget): Pr
   }
 
   const finite = sampled.flat().filter((v): v is number => v !== null);
-  const y = req.y && req.y[1] > req.y[0] ? req.y : viewRange(finite, points.map((p) => p.y));
+  const y = req.y ?? viewRange(finite, points.map((p) => p.y));
+  if (!plottable(y)) return "Verdiene er for store til å tegnes. Gi y_min og y_max, eller velg et annet x-intervall.";
   return {
     kind: "figure",
     id,

@@ -19,6 +19,7 @@ import remarkMath from "remark-math";
 import "katex/dist/katex.min.css";
 import { isAllowedVideoUrl } from "@/lib/video-hosts";
 import { formulaKey, MARKER, type Figure, type Video } from "@/lib/ui-types";
+import { BoardMention } from "@/components/board/BoardMention";
 import { Graph } from "./Graph";
 import { PointingContext } from "./pointing";
 import { remarkYourTurn, YOUR_TURN_CLASS } from "./your-turn";
@@ -85,12 +86,14 @@ const KATEX_OPTIONS = { throwOnError: false, strict: "ignore" } as const;
 /** Anything in double brackets that isn't a marker the server placed: models sometimes imitate one ("[[g1]]"). */
 const STRAY_MARKER = /\[\[[\w:.-]{1,40}\]\]/g;
 
+type MarkerKind = "figur" | "video" | "tavle";
+
 /**
- * Text and the figures and videos placed in it ([[figur:g1]], [[video:v1]]), in order. Each figure or video is shown
- * once, where it was first placed, and other double-bracket tokens are dropped.
+ * Text and the figures, videos and board mentions placed in it ([[figur:g1]], [[video:v1]], [[tavle:t-…]]), in
+ * order. Each is shown once, where it was first placed, and other double-bracket tokens are dropped.
  */
-export function splitMarkers(content: string): ({ text: string } | { kind: "figur" | "video"; id: string })[] {
-  const out: ({ text: string } | { kind: "figur" | "video"; id: string })[] = [];
+export function splitMarkers(content: string): ({ text: string } | { kind: MarkerKind; id: string })[] {
+  const out: ({ text: string } | { kind: MarkerKind; id: string })[] = [];
   const seen = new Set<string>();
   const text = (t: string) => {
     const clean = t.replace(STRAY_MARKER, "");
@@ -100,7 +103,7 @@ export function splitMarkers(content: string): ({ text: string } | { kind: "figu
   for (const m of content.matchAll(MARKER)) {
     text(content.slice(last, m.index));
     const key = `${m[1]}:${m[2]}`;
-    if (!seen.has(key)) out.push({ kind: m[1] as "figur" | "video", id: m[2] });
+    if (!seen.has(key)) out.push({ kind: m[1] as MarkerKind, id: m[2] });
     seen.add(key);
     last = m.index + m[0].length;
   }
@@ -367,6 +370,8 @@ export function MarkdownRenderer({
       const figure = figures?.get(part.id);
       return figure ? <Graph key={i} figure={figure} /> : null;
     }
+    // The board itself is beside the conversation; the answer says so where the tutor wrote on it.
+    if (part.kind === "tavle") return <BoardMention key={i} id={part.id} />;
     const video = videos?.get(part.id);
     return video ? <VideoEmbed key={i} video={video} /> : null;
   });

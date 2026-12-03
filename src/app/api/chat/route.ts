@@ -18,8 +18,10 @@ import { assembleContext, ROLE_LABELS, unitTitle, type Retrieved } from "@/lib/r
 import { withQueryDeadline } from "@/lib/query-deadline";
 import { retrieve } from "@/lib/rag/retrieve";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { resolveBoardPointer } from "@/lib/board";
 import {
   answerTimeoutMs,
+  findBoard,
   getConversation,
   getImageMeta,
   hasImageMessage,
@@ -36,7 +38,7 @@ import {
 import { getImage, type StoredImage } from "@/lib/repo/images";
 import { getTutorName } from "@/lib/repo/settings";
 import { marker, type Figure, type MessageUi, type Pointer } from "@/lib/ui-types";
-import { sanitizeText, validateMessageLength } from "@/lib/validation";
+import { sanitizeText, storable, validateMessageLength } from "@/lib/validation";
 
 const CHAT_RATE_LIMIT = envInt("CHAT_RATE_LIMIT", 60, { min: 1 });
 const IMAGE_ONLY_PROMPT = "Analyser dette matematiske arbeidet.";
@@ -53,6 +55,7 @@ const TOOL_STATUS: Record<string, string> = {
   fasit: "Ser på løsningsforslaget",
   vis_graf: "Tegner graf",
   vis_video: "Finner videoen",
+  tavle: "Skriver på tavla",
 };
 
 /** The tutor can answer without curriculum context, so a failing search shouldn't fail the answer. */
@@ -126,7 +129,35 @@ const pointerSchema = z.union([
     x: z.number().finite(),
     y: z.number().finite(),
   }),
+  // On the board the client sends only which board, line or part (offsets) and graph spot; any content it sends is
+  // dropped, and what the tutor reads is looked up in the board stored in this conversation.
+  z.object({
+    kind: z.literal("pointer"),
+    target: z.literal("board"),
+    board: z.string().regex(/^[a-z0-9-]{1,20}$/),
+    line: z.number().int().min(1).max(40),
+    start: z.number().int().min(0).max(1000).optional(),
+    end: z.number().int().min(0).max(1000).optional(),
+  }),
+  z.object({
+    kind: z.literal("pointer"),
+    target: z.literal("board-graph"),
+    board: z.string().regex(/^[a-z0-9-]{1,20}$/),
+    label: z.string().min(1).max(60),
+    x: z.number().finite(),
+    y: z.number().finite(),
+  }),
 ]);
+
+/**
+ * The pointer as it is stored and read by the tutor. A pointer at the board is resolved from the board stored in the
+ * student's own conversation; null when it names nothing there.
+ */
+async function resolvePointer(userId: string, conversationId: string, sent: z.infer<typeof pointerSchema>): Promise<Pointer | null> {
+  if (sent.target !== "board" && sent.target !== "board-graph") return storable(sent);
+  const board = await findBoard(userId, conversationId, sent.board);
+  return board ? resolveBoardPointer(board, sent) : null;
+}
 
 /** What a student in the demo can do when it stops: sign in with ChatGPT, or, for a guest, create an account. */
 const demoWayOn = (guest: boolean) => (guest ? "lag en gratis konto" : "logg inn med ChatGPT under Innstillinger");
@@ -204,8 +235,12 @@ export async function POST(request: Request) {
     if (imagePart && !imageId) return jsonError(400, "Ugyldig bilde.");
     userText = sanitizeText(rawText).trim();
     const pointerPart = message.parts.find((p) => p.type === "data-pointer");
-    pointer = pointerPart ? pointerSchema.safeParse(pointerPart.data).data : undefined;
-    if (pointerPart && !pointer) return jsonError(400, "Ugyldig peking.");
+    const sentPointer = pointerPart ? pointerSchema.safeParse(pointerPart.data).data : undefined;
+    if (pointerPart && !sentPointer) return jsonError(400, "Ugyldig peking.");
+    if (sentPointer) {
+      pointer = (await resolvePointer(user.id, conversationId, sentPointer)) ?? undefined;
+      if (!pointer) return jsonError(400, "Fant ikke det du pekte på. Pek på nytt.");
+    }
   }
 
   const lengthError = validateMessageLength(userText, MAX_MESSAGE_LENGTH);
@@ -365,7 +400,9 @@ export async function POST(request: Request) {
       // What the tools put into this answer, kept with it.
       const ui: MessageUi[] = [];
 
-      const emit = (delta: string) => {
+      const emit = (raw: string) => {
+        // NUL can't be stored; a half character split across deltas is mended when the answer is saved.
+        const delta = raw.replace(/\u0000/g, "");
         if (!delta) return;
         if (!started) {
           send({ type: "text-start", id: textId });
@@ -409,7 +446,8 @@ export async function POST(request: Request) {
           place(item) {
             ui.push(item);
             if (item.kind === "figure") send({ type: "data-figure", id: item.id, data: item });
-            else send({ type: "data-video", id: item.id, data: item });
+            else if (item.kind === "video") send({ type: "data-video", id: item.id, data: item });
+            else send({ type: "data-board", id: item.id, data: item });
             emit(`\n\n${marker(item)}\n\n`);
           },
           highlight(h) {
@@ -441,10 +479,11 @@ export async function POST(request: Request) {
             if (!started) status("");
             emit(delta);
           },
-          onCasCalls: (count) => send({ type: "data-cas", id: "cas", data: count }),
+          onCasCalls: (count) => send({ type: "data-cas", id: "cas", data: count + (turn.boardChecks ?? 0) }),
         });
         failure = result.failure;
-        casCalls = result.casCalls;
+        // The board's checks of the lines it marks are CAS calls the student is told about too.
+        casCalls = result.casCalls + (turn.boardChecks ?? 0);
         if (!failure && !turnControl.signal.aborted) {
           // What the student reads next to the answer when it was cut short, or instead of an empty one.
           const hasText = answer.replace(/\[\[[^\]]*\]\]/g, "").trim().length > 0;

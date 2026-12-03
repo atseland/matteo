@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { casEval, getGiac, giacPath } from "@/lib/cas/giac";
 import { query } from "@/lib/db";
 import { hasDatabase } from "@/test/db";
-import type { Figure, Highlight, Video } from "@/lib/ui-types";
+import type { Board, Figure, Highlight, Video } from "@/lib/ui-types";
 import { branchPoints, buildFigure, parseValue, segments, viewRange } from "./graph";
 import { MAX_CAS_CALLS } from "../cas-tool";
 import { runTutorTurn } from "../tutor-turn";
@@ -15,7 +15,7 @@ const call = (name: string, args: ToolCall["arguments"]): ToolCall => ({ type: "
 const text = (r: Awaited<ReturnType<typeof runTutorTool>>) => r.content.map((c) => (c.type === "text" ? c.text : "")).join("");
 
 function context(over: Partial<TurnContext> = {}) {
-  const placed: (Figure | Video)[] = [];
+  const placed: (Figure | Video | Board)[] = [];
   const highlights: Highlight[] = [];
   const ctx: TurnContext = {
     subject: "r1",
@@ -196,6 +196,103 @@ describe.skipIf(!existsSync(giacPath()))("buildFigure (real Giac)", { timeout: 3
       delete process.env.CAS_MAX_QUEUE;
     }
   }, 30_000);
+
+  it("writes the student's calculation on the board, with the checked lines, the marker and the gap", async () => {
+    const { ctx, placed } = context();
+    const result = await runTutorTool(
+      call("tavle", {
+        tittel: "Oppgave 3: Deriver funksjonen",
+        linjer: [
+          { latex: "f(x) = x^2 \\cdot e^x" },
+          { latex: "(u \\cdot v)' = u'v + uv'" },
+          { latex: "u = x^2 \\to u' = 2x", status: "riktig", kontroll: "diff(x^2,x)=2*x" },
+          { latex: "f'(x) = 2x \\cdot e^x", status: "feil", kontroll: "diff(x^2*exp(x),x)=2*x*exp(x)" },
+          { latex: "f'(x) = 2x \\cdot e^x + \\square", status: "din_tur" },
+        ],
+        tusj: [{ linje: 2, utsnitt: "uv'", tekst: "Se her: dette leddet mangler i linje 4" }],
+        steg: { n: 3, av: 3 },
+      }),
+      ctx,
+      0
+    );
+    expect(result.isError).toBe(false);
+    expect(text(result)).toMatch(/CAS bekreftet linje 3/);
+    const board = placed[0] as Board;
+    expect(board.kind).toBe("board");
+    expect(board.lines.map((l) => l.status)).toEqual([undefined, undefined, "riktig", "feil", "din_tur"]);
+    // The «riktig» line is the checked equation as the CAS writes it, not the model's LaTeX.
+    expect(board.lines[2].latex).toBe("\\frac{\\mathrm{d} \\left(x^{2}\\right)}{\\mathrm{d} x} = 2 x");
+    expect(board.lines[3].latex).toBe("f'(x) = 2x \\cdot e^x");
+    const line2 = board.lines[1].latex;
+    expect(board.marks).toEqual([{ line: 2, start: line2.indexOf("uv'"), end: line2.length, label: "Se her: dette leddet mangler i linje 4" }]);
+    expect(board.step).toEqual({ n: 3, of: 3 });
+    // The checks (and writing the checked line) are CAS calls in the answer's budget, and the student is told.
+    expect(ctx.graphCasCalls).toBe(3);
+    expect(ctx.boardChecks).toBe(3);
+  });
+
+  it("refuses a line marked right that the CAS doesn't confirm, or that wasn't checked", async () => {
+    const wrong = await runTutorTool(
+      call("tavle", { linjer: [{ latex: "f'(x) = 2x e^x", status: "riktig", kontroll: "diff(x^2*exp(x),x)=2*x*exp(x)" }] }),
+      context().ctx,
+      0
+    );
+    expect(text(wrong)).toMatch(/linje 1 ikke stemmer/);
+    const unchecked = await runTutorTool(call("tavle", { linjer: [{ latex: "u' = 2x", status: "riktig" }] }), context().ctx, 0);
+    expect(text(unchecked)).toMatch(/uten kontroll/);
+    const marker = await runTutorTool(call("tavle", { linjer: [{ latex: "a + b" }], tusj: [{ linje: 1, utsnitt: "c", tekst: "Se her" }] }), context().ctx, 0);
+    expect(text(marker)).toMatch(/står ikke i linjen/);
+    const latex = await runTutorTool(call("tavle", { linjer: [{ latex: "\\frac{1}{" }] }), context().ctx, 0);
+    expect(text(latex)).toMatch(/Linje 1 er ikke gyldig LaTeX/);
+  });
+
+  it("leaves the badge off a right line the CAS can't write as what it checked", async () => {
+    const { ctx, placed } = context();
+    const result = await runTutorTool(
+      call("tavle", { linjer: [{ latex: "x = 2 \\lor x = 3", status: "riktig", kontroll: "solve(x^2-5*x+6=0,x)=[2,3]" }] }),
+      ctx,
+      0
+    );
+    expect(result.isError).toBe(false);
+    const board = placed[0] as Board;
+    expect(board.lines).toEqual([{ latex: "x = 2 \\lor x = 3" }]);
+    expect(text(result)).toMatch(/Linje 1 stemmer, men vises uten «riktig»/);
+  });
+
+  it("cleans NUL and half characters out of what the model writes on the board", async () => {
+    const { ctx, placed } = context();
+    const result = await runTutorTool(
+      call("tavle", { tittel: "Opp\u0000gave", linjer: [{ latex: "a +\u0000 b", notat: "se\ud800 her" }] }),
+      ctx,
+      0
+    );
+    expect(result.isError).toBe(false);
+    const board = placed[0] as Board;
+    expect(board.title).toBe("Oppgave");
+    expect(board.lines[0]).toEqual({ latex: "a + b", note: "se\ufffd her" });
+  });
+
+  it("refuses a graph whose range can't be drawn", async () => {
+    expect(await buildFigure("g1", { functions: [{ expression: "x" }], x: [1e15, 1e15 + 1] })).toMatch(/x-intervallet kan ikke tegnes/);
+    expect(await buildFigure("g1", { functions: [{ expression: "x" }], x: [0, 1], y: [2, 2] })).toMatch(/y-intervallet kan ikke tegnes/);
+  });
+
+  it("draws a graph on the board, with the marker over an interval", async () => {
+    const { ctx, placed } = context();
+    const result = await runTutorTool(
+      call("tavle", {
+        linjer: [{ latex: "\\lim_{x \\to 2} f(x) = \\square", status: "din_tur" }],
+        graf: { funksjoner: [{ uttrykk: "(x^2-4)/(x-2)", navn: "f" }], x_min: -3, x_max: 6, punkter: [{ navn: "hull", x: 2, apen: true }], tusj: { fra: 1.5, til: 2.5, tekst: "Se her" } },
+      }),
+      ctx,
+      0
+    );
+    expect(result.isError).toBe(false);
+    const board = placed[0] as Board;
+    expect(board.graph?.points).toEqual([{ label: "hull", x: 2, y: 4, open: true }]);
+    expect(board.graph?.band).toEqual({ from: 1.5, to: 2.5, label: "Se her" });
+    expect(ctx.drawn).toBe(1);
+  });
 
   it("tells the model when an expression can't be drawn or a point isn't defined", async () => {
     expect(await buildFigure("g1", { functions: [{ expression: "x:=2" }], x: [0, 1] })).toMatch(/kan ikke tegnes/);

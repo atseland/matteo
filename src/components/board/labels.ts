@@ -1,0 +1,24 @@
+import type { Board } from "@/lib/ui-types";
+
+/** A number as Norwegian text: decimal comma, real minus sign. */
+export const fmt = (v: number) =>
+  Math.abs(v) < 1e-9 ? "0" : String(Number(v.toPrecision(3))).replace(".", ",").replace("-", "−");
+
+/** What the student points at on the board's graph, in words: «kurven f ved x ≈ 3,5», «hull (2, 4)», «punktet (1, 2)». */
+export function boardGraphLabel(label: string, x: number, y?: number): string {
+  if (label.startsWith("kurven")) return `${label} ved x ≈ ${fmt(x)}`;
+  if (label === "punktet" && y !== undefined) return `punktet (${fmt(x)}; ${fmt(y)})`;
+  return y !== undefined ? `${label} (${fmt(x)}; ${fmt(y)})` : label;
+}
+
+const STATUS_LABEL = { riktig: "riktig", feil: "se på denne", din_tur: "din tur" } as const;
+
+/** A line's status as the list and screen readers say it. */
+export const statusLabel = (status: Board["lines"][number]["status"]) => (status ? STATUS_LABEL[status] : "");
+
+/** The lines an answer points the student to: those the tutor marked, flagged, or left to the student; at most three. */
+export function notableLines(board: Board): number[] {
+  const lines = new Set<number>(board.marks.map((m) => m.line));
+  board.lines.forEach((l, i) => l.status && l.status !== "riktig" && lines.add(i + 1));
+  return [...lines].sort((a, b) => a - b).slice(0, 3);
+}

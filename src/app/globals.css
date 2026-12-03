@@ -30,7 +30,11 @@
 
     /* The marker: what the tutor points at ("se her") */
     --tusj: #ffe08a;
-    --tusj-edge: #7a4d00;
+    --tusj-edge: #7a4d00; /* 5.3:1 on --tusj and on --tusj-soft */
+    --tusj-soft: #fff6d6; /* a whole marked line on the board */
+    --on-tusj: #17211c; /* text on --tusj, in every theme */
+    --board-grid: #e3e9f0; /* the board's squared paper */
+    --tusj-blend: multiply; /* the marker over a graph */
 
     --border: #dcdfd8; /* dividers and card edges */
     --border-hover: #7f8983; /* controls: 3:1 or better against the paper */
@@ -86,6 +90,9 @@
     --accent-text: #a6e3c8;
     --tusj: #ffe08a;
     --tusj-edge: #ffe08a;
+    --tusj-soft: #362f17;
+    --board-grid: #21302a;
+    --tusj-blend: screen;
     --border: #34493f;
     --border-hover: #62786c;
     --focus: #ffe08a;
@@ -120,6 +127,9 @@
     --on-accent: #ffffff;
     --accent-text: #000000;
     --tusj-edge: #000000;
+    --tusj-soft: #fff3c4;
+    --on-tusj: #000000;
+    --board-grid: #c9d0cc;
     --border: #3a453f;
     --border-hover: #000000;
     --focus: #1d4ed8;
@@ -157,6 +167,9 @@
       --on-accent: #0f1a16;
       --accent-text: #a6e3c8;
       --tusj-edge: #ffe08a;
+      --tusj-soft: #362f17;
+      --board-grid: #21302a;
+      --tusj-blend: screen;
       --border: #34493f;
       --border-hover: #62786c;
       --focus: #ffe08a;
@@ -648,4 +661,124 @@ g.pek-glow circle:last-of-type {
 /* On the dark panels (sidebar, the login page's panel), the focus ring is the marker yellow: blue doesn't show there. */
 .on-dark {
   --focus: #ffe08a;
+}
+
+/* ── The board (src/components/board/) ─────────────────────
+   The tutor's yellow marker («tusj», with the tokens --tusj, --tusj-edge, --tusj-soft and --on-tusj above) and the
+   board's squared paper (--board-grid). Text on the marker is always --on-tusj, dark ink, in every theme. */
+
+/* The conversation and the board: side by side on a laptop; on a phone one at a time, behind a switch, above the input. */
+.tavle-oppsett {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: "bytt" "hoved" "input";
+}
+.tavle-bytt { grid-area: bytt; }
+.tavle-samtale,
+.tavle-panel { grid-area: hoved; }
+.tavle-input { grid-area: input; }
+.tavle-oppsett[data-tab="chat"] .tavle-panel,
+.tavle-oppsett[data-tab="board"] .tavle-samtale { display: none; }
+@media (min-width: 1024px) {
+  .tavle-oppsett {
+    grid-template-columns: minmax(360px, 2fr) minmax(0, 3fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "hoved panel" "input panel";
+  }
+  .tavle-oppsett .tavle-bytt { display: none; }
+  .tavle-oppsett[data-tab] .tavle-samtale,
+  .tavle-oppsett[data-tab] .tavle-panel { display: flex; }
+  .tavle-oppsett .tavle-panel { grid-area: panel; }
+  .tavle-oppsett[data-hidden] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "hoved" "input";
+  }
+  .tavle-oppsett[data-hidden][data-tab] .tavle-panel { display: none; }
+  .tavle-oppsett[data-empty] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "hoved" "input";
+  }
+}
+/* No board yet: the same elements, laid out as the plain conversation, so nothing remounts when the first one comes. */
+.tavle-oppsett[data-empty][data-tab] .tavle-bytt,
+.tavle-oppsett[data-empty][data-tab] .tavle-panel { display: none; }
+.tavle-oppsett[data-empty][data-tab] .tavle-samtale { display: flex; }
+
+.tavle-flate {
+  min-height: 100%;
+  background-color: var(--surface);
+  background-image: linear-gradient(var(--board-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--board-grid) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+.tavle-flate .tavle-uttrykk {
+  font-size: calc(1.3rem * var(--tavle-zoom, 1));
+}
+@media (min-width: 1024px) {
+  .tavle-flate .tavle-uttrykk {
+    font-size: calc(1.6rem * var(--tavle-zoom, 1));
+  }
+}
+.tavle-flate .tavle-graf {
+  max-width: calc(640px * var(--tavle-zoom, 1));
+}
+.tavle-linje {
+  padding: 2px 6px 2px 0;
+}
+.tavle-uttrykk .katex-display {
+  margin: 0 !important;
+}
+
+/* A part of a line the student can point at; the pointed-at part gets a ring. */
+.tavle-del {
+  padding: 0 4px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+@media (hover: hover) {
+  .tavle-del:hover {
+    background-color: var(--surface-secondary);
+  }
+}
+.tavle-del-pekt {
+  padding-left: 2px;
+  border-color: var(--accent);
+  background-color: var(--accent-light);
+}
+
+/* The tutor's marker: over a part of a line (KaTeX \htmlClass), over a whole line, and the labels beside it. */
+.tavle-tusj {
+  padding: 0 0.2em;
+  border-radius: 6px;
+  background-color: var(--tusj);
+  color: var(--on-tusj);
+  /* Inset, so a formula's own scroll box never clips it. */
+  box-shadow: inset 0 0 0 2px var(--tusj-edge);
+}
+.tavle-tusj-linje {
+  background-color: var(--tusj-soft);
+  box-shadow: inset 4px 0 0 var(--tusj-edge);
+}
+.tavle-merkelapp {
+  padding: 4px 10px;
+  border-radius: 8px;
+  background-color: var(--tusj);
+  outline: 2px solid var(--tusj-edge);
+  color: var(--on-tusj);
+}
+
+/* The gap in a «din tur» line. */
+.tavle-hull {
+  border: 2px dashed var(--tusj-edge);
+  background-color: var(--tusj-soft);
+  font-family: KaTeX_Math, "Times New Roman", serif;
+}
+.tavle-hull::placeholder {
+  color: var(--tusj-edge);
+  opacity: 1;
+}
+.tavle-liste-uttrykk {
+  font-size: 1.25rem;
 }

@@ -23,27 +23,83 @@ export type Figure = {
 /** An NDLA video shown in the answer. Only videos the search found can be shown. */
 export type Video = { kind: "video"; id: string; title: string; url: string; page: string };
 
+/** A line on the board: standard LaTeX, with what the tutor says about it. */
+export type BoardLine = {
+  latex: string;
+  /**
+   * riktig: the CAS confirmed what the line claims. feil: something in it doesn't hold. din_tur: the student's turn;
+   * a `\square` in the LaTeX is the gap the student fills.
+   */
+  status?: "riktig" | "feil" | "din_tur";
+  /** A short note beside the line. */
+  note?: string;
+};
+
+/**
+ * The tutor's yellow marker («tusj») over a part of a line: the characters `start`–`end` of its LaTeX (a balanced
+ * sub-expression the server found), or the whole line when they are left out.
+ */
+export type BoardMark = { line: number; start?: number; end?: number; label: string };
+
+/** A graph on the board, drawn as vis_graf draws it, with an optional marked x-interval («tusj» over it). */
+export type BoardGraph = Figure & { band?: { from: number; to: number; label?: string } };
+
+/**
+ * The board (tavle): a panel beside the conversation where the tutor writes a calculation line by line, marks it, and
+ * may draw a graph. The newest board in the conversation is the one shown; the student can point at any of it.
+ */
+export type Board = {
+  kind: "board";
+  id: string;
+  title?: string;
+  lines: BoardLine[];
+  marks: BoardMark[];
+  graph?: BoardGraph;
+  /** Where the work stands, as the tutor counts it: step `n` of `of`. */
+  step?: { n: number; of: number };
+};
+
 /** What the student pointed at when asking. */
 export type Pointer =
   | { kind: "pointer"; target: "formula"; latex: string }
-  | { kind: "pointer"; target: "point"; figure: string; label: string; x: number; y: number };
+  | { kind: "pointer"; target: "point"; figure: string; label: string; x: number; y: number }
+  /**
+   * A line on the board, or the part of it at `start`–`end` (offsets into the line's LaTeX). `latex` is what is
+   * pointed at; the server fills it in from the stored board, and the client's copy is only for showing.
+   */
+  | { kind: "pointer"; target: "board"; board: string; line: number; start?: number; end?: number; latex: string }
+  /** A spot on the board's graph: a marked point, the curve, or anywhere in the plot. Resolved on the server too. */
+  | { kind: "pointer"; target: "board-graph"; board: string; label: string; x: number; y: number };
 
-/** Persisted with a message (messages.ui). Figures and videos sit in the text as [[figur:id]] and [[video:id]]. */
-export type MessageUi = Figure | Video | Pointer;
+/**
+ * Persisted with a message (messages.ui). Figures, videos and boards sit in the text as [[figur:id]], [[video:id]]
+ * and [[tavle:id]].
+ */
+export type MessageUi = Figure | Video | Board | Pointer;
 
 /** A highlight the tutor asks for: a formula already in the conversation, or a graph (and a point on it). Not stored. */
 export type Highlight = { target: "formula"; latex: string } | { target: "figure"; figure: string; point?: string };
 
-/** The marker that places a figure or video in the answer text. */
-export const marker = (item: Figure | Video) => `[[${item.kind === "figure" ? "figur" : "video"}:${item.id}]]`;
-export const MARKER = /\[\[(figur|video):([a-z0-9-]+)\]\]/g;
+const MARKER_KIND = { figure: "figur", video: "video", board: "tavle" } as const;
+
+/** The marker that places a figure, a video or a mention of the board in the answer text. */
+export const marker = (item: Figure | Video | Board) => `[[${MARKER_KIND[item.kind]}:${item.id}]]`;
+export const MARKER = /\[\[(figur|video|tavle):([a-z0-9-]+)\]\]/g;
 
 /** LaTeX compared without spacing, so "f'(x) = 2x" and "f'(x)=2x" are the same formula. */
 export const formulaKey = (latex: string) => latex.replace(/\s+/g, "").replace(/\\[,;!: ]/g, "");
 
 /** How a pointer reads to the model, appended to the student's message. */
 export function describePointer(p: Pointer): string {
-  return p.target === "formula"
-    ? `(Eleven peker på denne formelen i samtalen: $$${p.latex}$$)`
-    : `(Eleven peker på punktet «${p.label}» (${p.x}, ${p.y}) på grafen ${p.figure}.)`;
+  switch (p.target) {
+    case "formula":
+      return `(Eleven peker på denne formelen i samtalen: $$${p.latex}$$)`;
+    case "point":
+      return `(Eleven peker på punktet «${p.label}» (${p.x}, ${p.y}) på grafen ${p.figure}.)`;
+    // Read from the stored board, not from the student's message.
+    case "board":
+      return `(Eleven peker på tavla ${p.board}, linje ${p.line}${p.start !== undefined ? ", en del av linjen" : ""}: $$${p.latex}$$)`;
+    case "board-graph":
+      return `(Eleven peker på grafen på tavla ${p.board}: ${p.label} ved x ≈ ${p.x}, y ≈ ${p.y}.)`;
+  }
 }

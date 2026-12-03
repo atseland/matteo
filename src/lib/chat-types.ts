@@ -1,6 +1,6 @@
 import type { UIMessage } from "ai";
 import type { MessageSource } from "@/lib/repo/conversations";
-import type { Figure, Highlight, Pointer, Video } from "@/lib/ui-types";
+import type { Board, Figure, Highlight, Pointer, Video } from "@/lib/ui-types";
 
 /** Message type shared by the chat API stream and useChat on the client. */
 export type ChatUIMessage = UIMessage<
@@ -18,6 +18,8 @@ export type ChatUIMessage = UIMessage<
     figure: Figure;
     /** An NDLA video the tutor showed; placed by its [[video:id]] marker. */
     video: Video;
+    /** What the tutor wrote on the board; shown beside the conversation, and mentioned where its [[tavle:id]] marker is. */
+    board: Board;
     /** Something the tutor points at on the page. Transient: it lights up, and isn't kept. */
     pek: Highlight;
     /** What the student pointed at when asking. */

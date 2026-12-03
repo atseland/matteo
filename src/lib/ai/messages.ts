@@ -7,7 +7,7 @@ import type {
   TextContent,
 } from "@earendil-works/pi-ai";
 import type { Message } from "@/lib/rag/context";
-import { describePointer, MARKER, type Figure, type MessageUi, type Pointer, type Video } from "@/lib/ui-types";
+import { describePointer, MARKER, type Board, type Figure, type MessageUi, type Pointer, type Video } from "@/lib/ui-types";
 
 /** A graph as the model reads it in the history. The id lets it point at the graph again with `pek`. */
 function describeFigure(f: Figure): string {
@@ -25,6 +25,35 @@ function describeFigure(f: Figure): string {
     .concat("]");
 }
 
+const STATUS_TEXT = {
+  riktig: "riktig, kontrollert med CAS",
+  feil: "feil",
+  din_tur: "elevens tur; \\square er hullet eleven fyller",
+} as const;
+
+/**
+ * The board as the model reads it in the history: every line with its number, status and marks, so the tutor knows
+ * what the student sees beside the conversation and what «linje 3» means.
+ */
+export function describeBoard(b: Board): string {
+  const lines = b.lines.map((l, i) => {
+    const n = i + 1;
+    const notes = [l.status && STATUS_TEXT[l.status], l.note && `notat: «${l.note}»`].filter(Boolean).join("; ");
+    const marks = b.marks
+      .filter((m) => m.line === n)
+      .map((m) => `tusj ${m.start !== undefined ? `over $${l.latex.slice(m.start, m.end)}$` : "over hele linjen"}: «${m.label}»`);
+    return `linje ${n}: $${l.latex}$${notes ? ` (${notes})` : ""}${marks.length ? `; ${marks.join("; ")}` : ""}`;
+  });
+  const band = b.graph?.band;
+  const graph = b.graph
+    ? `graf på tavla: ${describeFigure(b.graph).replace(/^\[GRAF vist, id [^:]+: /, "").replace(/\]$/, "")}${
+        band ? `; tusj over x fra ${band.from} til ${band.to}${band.label ? ` («${band.label}»)` : ""}` : ""
+      }`
+    : "";
+  const head = `[TAVLE ${b.id} ved siden av samtalen${b.title ? `, «${b.title}»` : ""}${b.step ? `, steg ${b.step.n} av ${b.step.of}` : ""}:`;
+  return [head, ...lines, graph].filter(Boolean).join("\n").concat("]");
+}
+
 const describeVideo = (v: Video) => `[VIDEO vist: «${v.title}» fra NDLA-siden «${v.page}»]`;
 
 /**
@@ -34,10 +63,11 @@ const describeVideo = (v: Video) => `[VIDEO vist: «${v.title}» fra NDLA-siden 
  */
 export function historyContent(message: { content: string; ui: MessageUi[] }): string {
   const ui = message.ui ?? [];
-  const content = message.content.replace(MARKER, (_, kind: string, id: string) => {
-    const item = ui.find((u): u is Figure | Video => u.kind === (kind === "figur" ? "figure" : "video") && u.id === id);
+  const kinds = { figur: "figure", video: "video", tavle: "board" } as const;
+  const content = message.content.replace(MARKER, (_, kind: keyof typeof kinds, id: string) => {
+    const item = ui.find((u): u is Figure | Video | Board => u.kind === kinds[kind] && u.id === id);
     if (!item) return "";
-    return item.kind === "figure" ? describeFigure(item) : describeVideo(item);
+    return item.kind === "figure" ? describeFigure(item) : item.kind === "video" ? describeVideo(item) : describeBoard(item);
   });
   const pointed = ui.find((u): u is Pointer => u.kind === "pointer");
   return pointed ? `${content}\n\n${describePointer(pointed)}` : content;
