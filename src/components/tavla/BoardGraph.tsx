@@ -77,6 +77,10 @@ export function BoardGraph({ field }: { field: GraphField }) {
   const values = field.objects.filter((o): o is Extract<GraphObjectView, { kind: "verdi" }> => o.kind === "verdi");
   const sliders = field.parameters.filter((p) => p.slider || moving?.params?.[p.id] !== undefined);
 
+  // A point's name stands right of it; of two points close together, the one on the left has its name on the left.
+  const spots = field.objects.flatMap((o) => (o.kind === "punkt" || o.kind === "hull" ? [{ id: o.id, px: sx(o.x), py: sy(o.y) }] : []));
+  const labelSide = (id: string, px: number, py: number) =>
+    spots.some((s) => s.id !== id && Math.hypot(s.px - px, s.py - py) < 28 && (s.px > px || (s.px === px && s.id > id))) ? -1 : 1;
   // Holes last, so a point that runs up to one never covers the ring that says the curve has none there.
   const order = [...field.objects.filter((o) => o.kind !== "hull"), ...field.objects.filter((o) => o.kind === "hull")];
   const drawn = order.map((o) => {
@@ -91,10 +95,11 @@ export function BoardGraph({ field }: { field: GraphField }) {
       case "punkt": {
         const at = moving?.point?.id === o.id ? { x: moving.point.x, y: o.on && fns[o.on] ? fns[o.on](moving.point.x) : o.y } : o;
         if (!Number.isFinite(at.y)) return null;
+        const side = labelSide(o.id, sx(at.x), sy(at.y));
         return (
           <g key={key} {...common} className="tavla-punkt">
             <circle cx={sx(at.x)} cy={sy(at.y)} r={5} />
-            <text x={sx(at.x) + 8} y={sy(at.y) - 8}>
+            <text x={sx(at.x) + 8 * side} y={sy(at.y) - 8} textAnchor={side < 0 ? "end" : "start"}>
               {o.id}
             </text>
           </g>
