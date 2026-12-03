@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { PgCredentialStore } from "@/lib/ai/credential-store";
 import { getProviderOption } from "@/lib/ai/providers";
-import { getUser, jsonError } from "@/lib/http";
+import { getUser, jsonError, readJsonWithLimit } from "@/lib/http";
 
 const apiKeySchema = z.object({ apiKey: z.string().trim().min(10).max(500) });
 
@@ -14,7 +14,9 @@ export async function PUT(request: Request, ctx: RouteContext<"/api/ai/[provider
   const option = getProviderOption(providerId);
   if (!option || option.devOnly) return jsonError(404, "Ukjent leverandør.");
 
-  const parsed = apiKeySchema.safeParse(await request.json().catch(() => null));
+  const body = await readJsonWithLimit(request, 2048);
+  if (body === "too_large") return jsonError(413, "Forespørselen er for stor.");
+  const parsed = apiKeySchema.safeParse(body);
   if (!parsed.success) return jsonError(400, "API-nøkkelen ser ikke gyldig ut.");
 
   await new PgCredentialStore(user.id).modify(providerId, async () => ({
