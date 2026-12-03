@@ -6,7 +6,8 @@ import { casEval, getGiac, giacPath } from "@/lib/cas/giac";
 import { query } from "@/lib/db";
 import { hasDatabase } from "@/test/db";
 import type { Board, Figure, Highlight, Video } from "@/lib/ui-types";
-import { branchPoints, buildFigure, parseValue, segments, viewRange } from "./graph";
+import { valueTable } from "@/lib/graph-data";
+import { branchPoints, buildFigure, exactNumber, parseValue, segments, viewRange } from "./graph";
 import { MAX_CAS_CALLS } from "../cas-tool";
 import { runTutorTurn } from "../tutor-turn";
 import { readArguments, runTutorTool, TUTOR_TOOLS, type TurnContext } from "./index";
@@ -70,6 +71,18 @@ describe("graph values", () => {
 
 // A test that ends by discarding the Giac worker (a full queue, a timeout) makes the next one load the engine again,
 // which can take several seconds on a CI runner: hence the longer timeout for each test.
+describe("exactNumber", () => {
+  it("writes a number as the fraction its decimals are", () => {
+    expect([1.23456, -0.5, 2, 1e-7, 2.5e21].map(exactNumber)).toEqual([
+      "(123456)/10^5",
+      "(-5)/10^1",
+      "(2)*10^0",
+      "(1)/10^7",
+      "(25)*10^20",
+    ]);
+  });
+});
+
 describe.skipIf(!existsSync(giacPath()))("buildFigure (real Giac)", { timeout: 30_000 }, () => {
   // The first call loads the WebAssembly engine, which can take seconds on a CI runner; keep it out of the tests.
   beforeAll(() => casEval("1+1"), 60_000);
@@ -130,6 +143,48 @@ describe.skipIf(!existsSync(giacPath()))("buildFigure (real Giac)", { timeout: 3
     expect(figure.points).toEqual([{ label: "hull", x: 2, y: 4, open: true }]);
   });
 
+  it("computes a table of values around a hole, exactly, in one call of the answer's CAS budget", async () => {
+    let taken = 0;
+    const figure = await buildFigure(
+      "g1",
+      { functions: [{ expression: "(x^2-4)/(x-2)" }, { expression: "x^2" }], x: [0, 4], points: [{ label: "hull", x: 2, y: 4, open: true }] },
+      { take: () => (taken++, true) }
+    );
+    if (typeof figure === "string") throw new Error(figure);
+    expect(figure.table).toEqual({
+      x: [1.9, 1.99, 2, 2.01, 2.1],
+      values: [
+        [3.9, 3.99, null, 4.01, 4.1],
+        [3.61, 3.9601, 4, 4.0401, 4.41],
+      ],
+    });
+    // One call per curve, and one for the table.
+    expect(taken).toBe(3);
+  });
+
+  it("looks at a hole at its exact x, which is only rounded where it is shown", async () => {
+    const figure = await buildFigure("g1", {
+      functions: [{ expression: "(x^2-1.23456^2)/(x-1.23456)" }],
+      x: [0, 3],
+      points: [{ label: "hull", x: 1.23456, open: true }],
+    });
+    if (typeof figure === "string") throw new Error(figure);
+    expect(figure.points[0]).toMatchObject({ x: 1.23456, y: 2.469 });
+    const row = figure.table!.x.indexOf(1.23456);
+    expect(row).toBeGreaterThan(-1);
+    expect(figure.table!.values[0][row]).toBeNull();
+    expect(figure.table!.values[0].filter((v) => v === null)).toHaveLength(1);
+  });
+
+  it("leaves the table to the samples when the budget has no room for it", async () => {
+    let room = 1;
+    const figure = await buildFigure("g1", { functions: [{ expression: "x^2" }], x: [-2, 2] }, { take: () => room-- > 0 });
+    if (typeof figure === "string") throw new Error(figure);
+    expect(figure.table).toBeUndefined();
+    expect(valueTable(figure)).toMatchObject({ exact: false });
+    expect(valueTable(figure).rows.length).toBeGreaterThan(0);
+  });
+
   it("draws a piecewise function as separate pieces", async () => {
     const figure = await buildFigure("g1", { functions: [{ expression: "piecewise(x<1, x+1, x-1)" }], x: [-2, 4] });
     if (typeof figure === "string") throw new Error(figure);
@@ -144,8 +199,8 @@ describe.skipIf(!existsSync(giacPath()))("buildFigure (real Giac)", { timeout: 3
       { take: () => (taken++, true) }
     );
     expect(typeof figure).toBe("object");
-    // One call per curve, and one for the point's value.
-    expect(taken).toBe(3);
+    // One call per curve, one for the point's value and one for the table.
+    expect(taken).toBe(4);
 
     const spent = await buildFigure("g1", { functions: [{ expression: "x^2" }], x: [-2, 2] }, { take: () => false });
     expect(spent).toMatch(/CAS-budsjettet/);

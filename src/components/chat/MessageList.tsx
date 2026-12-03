@@ -5,12 +5,27 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { LoadingDots } from "@/components/ui/LoadingDots";
 import { prefersLessMotion } from "@/lib/client/display";
 import type { ChatUIMessage } from "@/lib/chat-types";
+import type { HeldQuestion } from "@/lib/client/held-question";
+import { MARKER } from "@/lib/ui-types";
+import type { WaitStatus } from "@/lib/wait-steps";
+import { HeldMessage } from "./DemoLimit";
 import { MessageBubble } from "./MessageBubble";
+import { PointingTip } from "./PointingTip";
+import { WaitingSteps } from "./WaitingSteps";
 
 type Props = {
   messages: ChatUIMessage[];
-  /** The tutor is answering: dots, with what it is doing if there is something to say. */
-  waiting?: { label?: string } | null;
+  /**
+   * The tutor is answering: the steps of the answer when they are streamed here (`compact` once it has text),
+   * otherwise dots, with what it is doing if there is something to say.
+   */
+  waiting?: { label?: string; progress?: WaitStatus; compact?: boolean } | null;
+  /** The student's question that wasn't sent (the demo is used up). */
+  held?: HeldQuestion | null;
+  /** The waiting question is stored in this browser, not only on the page. */
+  heldStored?: boolean;
+  /** An answer is being written: the last one isn't finished. */
+  writing?: boolean;
   /** The last message is the student's and has no answer: offer to send it again. */
   onRetry?: () => void;
   /** There are older messages than these: a button above the first one loads them. */
@@ -22,8 +37,15 @@ const ANSWER_MARGIN = 72;
 
 const hasText = (m: ChatUIMessage) => m.parts.some((p) => p.type === "text" && p.text);
 
-export function MessageList({ messages, waiting, onRetry, older }: Props) {
+/** An answer with a display formula or a graph: something to point at. */
+const pointable = (m: ChatUIMessage) =>
+  m.role === "assistant" &&
+  m.parts.some((p) => p.type === "data-figure" || (p.type === "text" && p.text.replace(MARKER, "").includes("$$")));
+
+export function MessageList({ messages, waiting, onRetry, older, held, heldStored, writing }: Props) {
   const tutor = useTutorName();
+  // The tip about pointing stands above the newest finished answer that has something to point at.
+  const tipAt = messages.findLast((m, i) => pointable(m) && !(writing && i === messages.length - 1))?.id;
   const scrollRef = useRef<HTMLDivElement>(null);
   // Follow the newest answer until the student scrolls on their own.
   const follow = useRef(true);
@@ -85,6 +107,17 @@ export function MessageList({ messages, waiting, onRetry, older }: Props) {
     }
   }, [messages, position, waiting]);
 
+  // A question that wasn't sent is shown last, and the notice below takes room from the list: bring it into view.
+  useEffect(() => {
+    if (!held) return;
+    follow.current = false;
+    const frame = requestAnimationFrame(() => {
+      const box = scrollRef.current;
+      box?.scrollTo({ top: box.scrollHeight, behavior: "instant" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [held, messages.length]);
+
   useEffect(() => {
     const box = scrollRef.current;
     if (!box) return;
@@ -116,17 +149,23 @@ export function MessageList({ messages, waiting, onRetry, older }: Props) {
         {messages.map((message) =>
           message.role === "assistant" && !hasText(message) ? null : (
             <div key={message.id} data-message-id={message.id}>
+              {message.id === tipAt && <PointingTip />}
               <MessageBubble message={message} />
             </div>
           )
         )}
-        {waiting && (
-          <div className="flex items-center gap-3" role="status" aria-live="polite">
-            <LoadingDots />
-            {waiting.label && (
-              <span className="text-sm text-[var(--text-secondary)] animate-fade-in">{waiting.label} …</span>
-            )}
-          </div>
+        {held && <HeldMessage held={held} stored={heldStored} />}
+        {waiting?.progress ? (
+          <WaitingSteps status={waiting.progress} compact={waiting.compact} />
+        ) : (
+          waiting && (
+            <div className="flex items-center gap-3" role="status" aria-live="polite">
+              <LoadingDots />
+              {waiting.label && (
+                <span className="text-sm text-[var(--text-secondary)] animate-fade-in">{waiting.label} …</span>
+              )}
+            </div>
+          )
         )}
         {onRetry && (
           <div className="flex flex-wrap items-center justify-end gap-3 text-sm text-[var(--text-secondary)]">

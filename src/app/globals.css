@@ -490,8 +490,7 @@
   box-shadow: none;
 }
 
-/* Pointing (src/components/chat/pointing.ts). The tutor's pek lights an element up; in answers, the student can tap a
-   display formula to ask about it. */
+/* Lines the board lights up («Vis på tavla», src/components/board/). */
 .pek-glow {
   animation: pek-glow 2.6s ease-out;
   border-radius: var(--radius-sm);
@@ -507,15 +506,45 @@
     box-shadow: 0 0 0 3px transparent;
   }
 }
-g.pek-glow circle:last-of-type {
-  animation: pek-point 2.6s ease-out;
+
+/* Pointing (src/components/chat/pointing.ts). The tutor's «se her» is the yellow marker with an edge and the words,
+   never colour alone; it holds still, so it also shows with less motion. In answers, the student can tap a formula to
+   ask about it. */
+.formel.se-her {
+  background-color: var(--tusj);
+  color: var(--on-tusj);
+  box-shadow: 0 0 0 2px var(--tusj-edge);
 }
-@keyframes pek-point {
-  0%,
-  60% {
-    r: 9px;
-    fill: var(--accent);
-  }
+.formel.se-her::before,
+figure.se-her::before {
+  content: "Se her";
+  position: absolute;
+  bottom: calc(100% - 4px);
+  left: 4px;
+  z-index: 11;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--tusj);
+  outline: 2px solid var(--tusj-edge);
+  color: var(--on-tusj);
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+figure.se-her {
+  position: relative;
+  outline: 4px solid var(--tusj);
+  box-shadow: 0 0 0 6px var(--tusj-edge);
+}
+.graf-se-her {
+  display: none;
+}
+g.se-her .graf-se-her {
+  display: inline;
 }
 .pekbar .formel[role="button"] {
   cursor: pointer;
@@ -525,8 +554,13 @@ g.pek-glow circle:last-of-type {
   outline: none;
 }
 .pekbar .formel[role="button"]:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
+}
+/* The formula the student points at: the full green ring, as on a graph. */
+.pekbar .formel[aria-pressed="true"] {
+  background-color: var(--accent-light);
+  box-shadow: 0 0 0 3px var(--accent);
 }
 .pekbar .formel[role="button"]:active {
   background-color: var(--surface-tertiary);
@@ -603,15 +637,32 @@ g.pek-glow circle:last-of-type {
   z-index: 10;
 }
 @media (hover: none) {
+  /* The icon is a 44 px action in room of its own, beside the formula, never over the text around it. */
   .pekbar .formel-display {
-    padding-right: 30px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 44px;
+    padding-right: 44px;
   }
   .pekbar .formel-display .formel-hint {
     top: 50%;
     transform: translateY(-50%);
-    padding: 5px;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
     opacity: 1;
     color: var(--text-tertiary);
+  }
+  .pekbar .formel-display .formel-hint::before {
+    content: "";
+    position: absolute;
+    inset: 9px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-full);
   }
   .pekbar .formel-display .formel-hint-text {
     display: none;

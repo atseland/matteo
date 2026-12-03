@@ -1,6 +1,6 @@
 import { query, queryOne, withTransaction } from "@/lib/db";
 import { envInt } from "@/lib/env";
-import type { Board, MessageUi } from "@/lib/ui-types";
+import type { Board, Figure, MessageUi } from "@/lib/ui-types";
 import { storable, storableText } from "@/lib/validation";
 
 /**
@@ -208,6 +208,24 @@ export async function findBoard(userId: string, conversationId: string, boardId:
     [conversationId, userId, boardId]
   );
   return row?.board ?? null;
+}
+
+/**
+ * A graph in an answer of a conversation the user owns, by its id and, when given, the answer it is in; null when there
+ * is none (another user's graph included). Without a message, the newest graph with the id.
+ */
+export async function findFigure(userId: string, conversationId: string, figureId: string, messageId?: string) {
+  const row = await queryOne<{ figure: Figure; message: string }>(
+    `SELECT item AS figure, m.id AS message
+     FROM messages m
+     JOIN conversations c ON c.id = m.conversation_id
+     CROSS JOIN LATERAL jsonb_array_elements(m.ui) AS item
+     WHERE m.conversation_id = $1 AND c.user_id = $2 AND m.role = 'assistant'
+       AND item->>'kind' = 'figure' AND item->>'id' = $3 AND ($4::uuid IS NULL OR m.id = $4)
+     ORDER BY m.created_at DESC, m.id DESC LIMIT 1`,
+    [conversationId, userId, figureId, messageId ?? null]
+  );
+  return row ?? null;
 }
 
 /** The most recent `limit` messages of a conversation the user owns, returned oldest first. */

@@ -60,9 +60,9 @@ export function jsonError(status: number, message: string, extra?: Record<string
   return Response.json({ error: message, ...extra }, { status });
 }
 
-export function rateLimited(retryAfterSeconds: number, message: string) {
+export function rateLimited(retryAfterSeconds: number, message: string, extra?: Record<string, unknown>) {
   return Response.json(
-    { error: message },
+    { error: message, ...extra },
     { status: 429, headers: { "Retry-After": String(retryAfterSeconds) } }
   );
 }

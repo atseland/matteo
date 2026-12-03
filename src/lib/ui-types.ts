@@ -18,6 +18,12 @@ export type Figure = {
   points: { label: string; x: number; y: number; open?: boolean }[];
   /** Vertical or horizontal lines, e.g. asymptotes. */
   lines: { label: string; axis: "x" | "y"; value: number }[];
+  /**
+   * A table of values around what the graph is about, computed by the CAS when the graph was made: `values[curve][row]`
+   * at `x[row]`, null where the curve is undefined. Graphs saved without it show a table read off the samples
+   * (src/lib/graph-data.ts).
+   */
+  table?: { x: number[]; values: (number | null)[][] };
 };
 
 /** An NDLA video shown in the answer. Only videos the search found can be shown. */
@@ -67,7 +73,13 @@ export type Board = {
 /** What the student pointed at when asking. */
 export type Pointer =
   | { kind: "pointer"; target: "formula"; latex: string }
-  | { kind: "pointer"; target: "point"; figure: string; label: string; x: number; y: number }
+  /**
+   * A point of a graph in an answer. `message` is the answer the graph is in (graph ids repeat in a long
+   * conversation); `expression` is the curve's, for a spot on a curve, filled in by the server.
+   */
+  | { kind: "pointer"; target: "point"; figure: string; label: string; x: number; y: number; message?: string; expression?: string }
+  /** A whole curve of a graph in an answer, by its name; `message` and `expression` as for a point. */
+  | { kind: "pointer"; target: "curve"; figure: string; label: string; message?: string; expression?: string }
   /**
    * A line on the board, or the part of it at `start`–`end` (offsets into the line's LaTeX). `latex` is what is
    * pointed at; the server fills it in from the stored board, and the client's copy is only for showing.
@@ -107,10 +119,12 @@ export function describePointer(p: Pointer): string {
     p.target === "formula"
       ? { target: "formula", latex: p.latex }
       : p.target === "point"
-        ? { target: "graph-point", graph: p.figure, label: p.label, x: p.x, y: p.y }
-        : p.target === "board"
-          ? { target: p.start !== undefined ? "board-line-part" : "board-line", board: p.board, line: p.line, latex: p.latex }
-          : { target: "board-graph", board: p.board, label: p.label, x: p.x, y: p.y };
+        ? { target: "graph-point", graph: p.figure, label: p.label, x: p.x, y: p.y, expression: p.expression }
+        : p.target === "curve"
+          ? { target: "graph-curve", graph: p.figure, label: p.label, expression: p.expression }
+          : p.target === "board"
+            ? { target: p.start !== undefined ? "board-line-part" : "board-line", board: p.board, line: p.line, latex: p.latex }
+            : { target: "board-graph", board: p.board, label: p.label, x: p.x, y: p.y };
   const json = JSON.stringify(data).replace(/</g, "\\u003c").replace(/>/g, "\\u003e");
   return `<${POINTER_TAG}>${json}</${POINTER_TAG}>`;
 }

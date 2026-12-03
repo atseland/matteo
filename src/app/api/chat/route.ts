@@ -2,17 +2,24 @@ import { randomUUID } from "node:crypto";
 import { createUIMessageStream, createUIMessageStreamResponse } from "ai";
 import { after } from "next/server";
 import { z } from "zod";
-import { CAS_TOOL_NAME } from "@/lib/ai/cas-tool";
-import { createDemoModels, demoEnabled, takeDemoAnswer } from "@/lib/ai/demo";
+import { createDemoModels, DEMO_DAILY_LIMIT, demoEnabled, takeDemoAnswer } from "@/lib/ai/demo";
 import { friendlyModelError, historyContent, toPiMessages } from "@/lib/ai/messages";
 import { createUserModels, CredentialsUnreadableError, getProviderOption, resolveChatModel } from "@/lib/ai/providers";
 import { runTutorTool, TUTOR_TOOLS, type TurnContext } from "@/lib/ai/tools";
 import { startTurn } from "@/lib/ai/turns";
 import { runTutorTurn } from "@/lib/ai/tutor-turn";
 import { describeError, describeModelFailure } from "@/lib/chat-log";
-import { AI_NOT_CONNECTED, ALREADY_SENT, MAX_MESSAGE_LENGTH, type ChatUIMessage } from "@/lib/chat-types";
+import {
+  AI_NOT_CONNECTED,
+  ALREADY_SENT,
+  DEMO_USED_UP,
+  MAX_MESSAGE_LENGTH,
+  type ChatUIMessage,
+  type DemoLimitInfo,
+} from "@/lib/chat-types";
 import { envInt } from "@/lib/env";
 import { guestAnswerLimit } from "@/lib/guest/config";
+import { resolveGraphPointer } from "@/lib/graph-pointer";
 import { jsonError, rateLimited, readJsonWithLimit, requireUser } from "@/lib/http";
 import { assembleContext, ROLE_LABELS, unitTitle, type Retrieved } from "@/lib/rag/context";
 import { withQueryDeadline } from "@/lib/query-deadline";
@@ -39,24 +46,13 @@ import { getImage, type StoredImage } from "@/lib/repo/images";
 import { getTutorName } from "@/lib/repo/settings";
 import { marker, type Figure, type MessageUi, type Pointer } from "@/lib/ui-types";
 import { sanitizeText, storable, validateMessageLength } from "@/lib/validation";
+import { createWaitTracker } from "@/lib/wait-steps";
 
 const CHAT_RATE_LIMIT = envInt("CHAT_RATE_LIMIT", 60, { min: 1 });
 const IMAGE_ONLY_PROMPT = "Analyser dette matematiske arbeidet.";
 const MAX_BODY_BYTES = 64 * 1024;
 
 const NOTHING_FOUND: Retrieved = { units: [], concepts: [], videos: [] };
-
-/** What the student sees next to the waiting dots while a tool runs. Tools not listed are too quick to mention. */
-const TOOL_STATUS: Record<string, string> = {
-  [CAS_TOOL_NAME]: "Regner med CAS",
-  fagstoff: "Slår opp i pensum",
-  begrep: "Slår opp begrepet",
-  ovingsoppgaver: "Finner øvingsoppgaver",
-  fasit: "Ser på løsningsforslaget",
-  vis_graf: "Tegner graf",
-  vis_video: "Finner videoen",
-  tavle: "Skriver på tavla",
-};
 
 /** The tutor can answer without curriculum context, so a failing search shouldn't fail the answer. */
 async function retrieveSafely(text: string, signal: AbortSignal, deadline: number): Promise<Retrieved> {
@@ -128,6 +124,14 @@ const pointerSchema = z.union([
     label: z.string().min(1).max(40),
     x: z.number().finite(),
     y: z.number().finite(),
+    message: z.uuid().optional(),
+  }),
+  z.object({
+    kind: z.literal("pointer"),
+    target: z.literal("curve"),
+    figure: z.string().regex(/^[a-z0-9-]{1,20}$/),
+    label: z.string().min(1).max(12),
+    message: z.uuid().optional(),
   }),
   // On the board the client sends only which board, line or part (offsets) and graph spot; any content it sends is
   // dropped, and what the tutor reads is looked up in the board stored in this conversation.
@@ -150,11 +154,12 @@ const pointerSchema = z.union([
 ]);
 
 /**
- * The pointer as it is stored and read by the tutor. A pointer at the board is resolved from the board stored in the
- * student's own conversation; null when it names nothing there.
+ * The pointer as it is stored and read by the tutor. A pointer at the board or at a graph is resolved from what is
+ * stored in the student's own conversation; null when it names nothing there.
  */
 async function resolvePointer(userId: string, conversationId: string, sent: z.infer<typeof pointerSchema>): Promise<Pointer | null> {
-  if (sent.target !== "board" && sent.target !== "board-graph") return storable(sent);
+  if (sent.target === "formula") return storable(sent);
+  if (sent.target === "point" || sent.target === "curve") return resolveGraphPointer(userId, conversationId, storable(sent));
   const board = await findBoard(userId, conversationId, sent.board);
   return board ? resolveBoardPointer(board, sent) : null;
 }
@@ -325,7 +330,12 @@ export async function POST(request: Request) {
       const allowance = await takeDemoAnswer(user.id, guest ? { guestDailyLimit: guestAnswerLimit() } : undefined);
       if (!allowance.allowed) {
         await release();
-        return rateLimited(allowance.retryAfterSeconds, demoUsedUp(guest, allowance.scope));
+        const used: DemoLimitInfo = {
+          scope: allowance.scope ?? "student",
+          limit: guest ? guestAnswerLimit() : DEMO_DAILY_LIMIT,
+          guest,
+        };
+        return rateLimited(allowance.retryAfterSeconds, demoUsedUp(guest, allowance.scope), { code: DEMO_USED_UP, demo: used });
       }
     }
 
@@ -389,7 +399,8 @@ export async function POST(request: Request) {
           // The student left; the answer is still saved below.
         }
       };
-      const status = (text: string) => send({ type: "data-status", data: text, transient: true });
+      // The steps the student reads while waiting.
+      const progress = createWaitTracker((data) => send({ type: "data-status", data, transient: true }));
 
       const textId = randomUUID();
       let answer = "";
@@ -414,12 +425,15 @@ export async function POST(request: Request) {
 
       try {
         send({ type: "data-model", data: modelLabel });
-        status(image ? "Leser bildet" : "Slår opp i pensum");
+        progress.start({ text: Boolean(userText), photo: Boolean(image) });
         const [retrieved, tutorName] = await Promise.all([
           userText ? retrieveSafely(userText, turnControl.signal, deadline) : NOTHING_FOUND,
           getTutorName(user.id),
         ]);
-        if (!image) status("Tenker");
+        sources.push(
+          ...retrieved.units.map((u) => ({ id: u.id, title: unitTitle(u), kind: ROLE_LABELS[u.role], url: u.sourceUrl }))
+        );
+        progress.retrieved(sources[0]);
 
         const recent = await recentMessages(user.id, conversationId, 10);
         // Markers become what the student saw, and what the student pointed at is part of the question.
@@ -428,9 +442,6 @@ export async function POST(request: Request) {
           recent.flatMap((m) => m.ui).filter((u): u is Figure => u.kind === "figure").map((f) => [f.id, f])
         );
         const { system, messages } = assembleContext(retrieved, history, { mode: image ? "image" : "text", tutorName });
-        sources.push(
-          ...retrieved.units.map((u) => ({ id: u.id, title: unitTitle(u), kind: ROLE_LABELS[u.role], url: u.sourceUrl }))
-        );
         if (sources.length > 0) send({ type: "data-sources", data: sources });
 
         const turn: TurnContext = {
@@ -458,12 +469,14 @@ export async function POST(request: Request) {
         const result = await runTutorTurn({
           tools: TUTOR_TOOLS,
           runTool: async (call, casCallsSoFar) => {
-            const label = TOOL_STATUS[call.name];
-            if (label) status(label);
+            progress.toolStart(call.name);
+            let ok = false;
             try {
-              return await runTutorTool(call, turn, casCallsSoFar);
+              const result = await runTutorTool(call, turn, casCallsSoFar);
+              ok = !result.isError;
+              return result;
             } finally {
-              if (label) status(started ? "" : "Tenker");
+              progress.toolEnd(call.name, ok);
             }
           },
           models: chatModels,
@@ -476,7 +489,7 @@ export async function POST(request: Request) {
           ),
           signal: turnControl.signal,
           onText: (delta) => {
-            if (!started) status("");
+            if (delta.trim()) progress.writes();
             emit(delta);
           },
           onCasCalls: (count) => send({ type: "data-cas", id: "cas", data: count + (turn.boardChecks ?? 0) }),

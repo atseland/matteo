@@ -21,7 +21,8 @@ import { isAllowedVideoUrl } from "@/lib/video-hosts";
 import { formulaKey, MARKER, type Figure, type Video } from "@/lib/ui-types";
 import { BoardMention } from "@/components/board/BoardMention";
 import { Graph } from "./Graph";
-import { PointingContext } from "./pointing";
+import { PointedContext, PointingContext } from "./pointing";
+import { Ring } from "./Ring";
 import { remarkYourTurn, YOUR_TURN_CLASS } from "./your-turn";
 
 /**
@@ -166,7 +167,14 @@ function Formula({ latex, display }: { latex: string; display: boolean }) {
   );
   // A lone number or letter ("$4$", "$x$") is not worth a stop in the tab order; anything more can be asked about.
   const pointable = ask && (display || !TRIVIAL.test(latex));
-  const props = { "data-formel": formulaKey(latex), "data-latex": latex, ...(pointable ? asButton(latex, ask) : {}) };
+  const { pointer, clear } = useContext(PointedContext);
+  const pointed = Boolean(pointable) && pointer?.target === "formula" && formulaKey(pointer.latex) === formulaKey(latex);
+  const props = {
+    "data-formel": formulaKey(latex),
+    "data-latex": latex,
+    // Asked again about the formula already pointed at, it lets go: the button is pressed or not.
+    ...(pointable ? { ...asButton(latex, pointed ? clear : ask), "aria-pressed": pointed } : {}),
+  };
   if (!display) {
     return (
       <span className="formel formel-inline" {...props}>
@@ -179,7 +187,7 @@ function Formula({ latex, display }: { latex: string; display: boolean }) {
       <ScrollEdges html={html} />
       {ask && (
         <span className="formel-hint" aria-hidden="true">
-          <AskIcon />
+          <Ring size={14} />
           <span className="formel-hint-text">Spør om denne</span>
         </span>
       )}
@@ -209,16 +217,6 @@ function ScrollEdges({ html }: { html: string }) {
     <span className="formel-scroll-wrap" data-more-left={edges.left || undefined} data-more-right={edges.right || undefined}>
       <span ref={ref} className="formel-scroll" onScroll={measure} dangerouslySetInnerHTML={{ __html: html }} />
     </span>
-  );
-}
-
-function AskIcon() {
-  return (
-    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
-      <path d="M9.8 9.6a2.3 2.3 0 0 1 4.4.9c0 1.5-2.2 2-2.2 2" />
-      <path d="M12 15.5h.01" />
-    </svg>
   );
 }
 

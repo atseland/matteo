@@ -13,6 +13,7 @@ import {
   type Ref,
 } from "react";
 import { MAX_MESSAGE_LENGTH } from "@/lib/chat-types";
+import { withRestored } from "@/lib/client/held-question";
 import type { Pointer } from "@/lib/ui-types";
 import { ImageUpload } from "./ImageUpload";
 import { PointerChip } from "./PointerChip";
@@ -49,6 +50,8 @@ type Props = {
   onImageError: (message: string) => void;
   imagePreviewUrl: string | null;
   uploading?: boolean;
+  /** What is said meanwhile, when it isn't an upload. */
+  uploadingText?: string;
   uploadError?: string | null;
   /** Nothing works (no AI connected). */
   disabled?: boolean;
@@ -70,6 +73,7 @@ export function ChatInput({
   onImageError,
   imagePreviewUrl,
   uploading,
+  uploadingText,
   uploadError,
   disabled,
   answering,
@@ -84,7 +88,7 @@ export function ChatInput({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const coarse = useCoarsePointer();
 
-  useImperativeHandle(ref, () => ({ restore: (text) => setInput(text) }), []);
+  useImperativeHandle(ref, () => ({ restore: (text) => setInput((draft) => withRestored(draft, text)) }), []);
 
   // On a laptop, a new or opened conversation is ready to type in. Not on a phone, where it would pop up the keyboard.
   useEffect(() => {
@@ -113,7 +117,7 @@ export function ChatInput({
   const whyNot = tooLong
     ? `Meldingen er for lang. Kort den ned til ${MAX_MESSAGE_LENGTH} tegn.`
     : uploading
-      ? "Venter på at bildet lastes opp."
+      ? (uploadingText ?? "Venter på at bildet lastes opp.")
       : empty
         ? "Skriv en melding eller legg ved et bilde."
         : undefined;
@@ -167,7 +171,7 @@ export function ChatInput({
 
       {uploading && (
         <p className="mb-2 text-sm text-[var(--text-secondary)]">
-          Laster opp bilde …
+          {uploadingText ?? "Laster opp bilde …"}
         </p>
       )}
 
