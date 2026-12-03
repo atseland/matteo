@@ -2,8 +2,9 @@
 
 import { useTutorName } from "@/lib/client/tutor-name";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { ChatHeaderActionsContext, ChatTitleContext } from "@/components/chat/chat-title";
+import { MobileDrawer } from "@/components/chat/MobileDrawer";
 import { Sidebar } from "@/components/chat/Sidebar";
 import { createConversation } from "@/lib/client/conversations";
 
@@ -27,6 +28,8 @@ export function AppShell({
   const tutor = useTutorName();
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const closeSidebar = useCallback(() => setSidebarOpen(false), []);
   const [title, setTitle] = useState<string | null>(null);
   const [actions, setActions] = useState<React.ReactNode | null>(null);
   const shown = pageTitle ?? title ?? tutor;
@@ -48,21 +51,9 @@ export function AppShell({
 
       {/* Phone: the sidebar is a drawer. */}
       {sidebarOpen && (
-        <>
-          <div
-            className="fixed inset-0 z-40 bg-black/50 md:hidden"
-            onClick={() => setSidebarOpen(false)}
-          />
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Samtaler"
-            className="fixed inset-y-0 left-0 z-50 md:hidden animate-fade-in"
-            onKeyDown={(e) => e.key === "Escape" && setSidebarOpen(false)}
-          >
-            <Sidebar onClose={() => setSidebarOpen(false)} />
-          </div>
-        </>
+        <MobileDrawer label="Samtaler" onClose={closeSidebar} returnFocus={menuButton}>
+          <Sidebar onClose={closeSidebar} />
+        </MobileDrawer>
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -72,6 +63,7 @@ export function AppShell({
           }`}
         >
           <button
+            ref={menuButton}
             type="button"
             onClick={() => setSidebarOpen(true)}
             aria-label="Åpne menyen med samtaler"

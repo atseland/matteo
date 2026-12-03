@@ -386,7 +386,11 @@ function ConversationItem({
           role="group"
           aria-label={`Slette «${conversation.title}»?`}
           className="flex flex-wrap items-center gap-1.5 rounded-[10px] bg-[var(--sidebar-hover)] p-2 text-sm"
-          onKeyDown={(e) => e.key === "Escape" && closeAndFocusTrigger()}
+          onKeyDown={(e) => {
+            if (e.key !== "Escape") return;
+            e.preventDefault(); // or the drawer around the list closes too
+            closeAndFocusTrigger();
+          }}
         >
           <span className="min-w-0 flex-1 px-1 text-[var(--sidebar-text)]">Slette samtalen?</span>
           <button onClick={onDelete} className={`${smallButton} bg-[#b42318] text-white hover:bg-[#8f1c13]`}>
