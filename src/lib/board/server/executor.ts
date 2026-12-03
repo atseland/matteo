@@ -13,22 +13,21 @@
  *   call the student's work right where code found a line that doesn't hold.
  */
 import { casToLatex } from "@/lib/math/cas-latex";
-import { TERM_PATH } from "@/lib/math/katex";
 import type { Cas } from "../cas";
-import { checkStep, definitions, type StepCheck } from "../check";
-import { boardViewSchema, type BoardView, type GraphObjectView, type MarkView } from "../content";
-import { CONSTANTS, GAP, freeNames, parseExpr, toGiac, VARIABLE, type CasNode } from "../expr";
+import { checkHole, checkStep, definitions, type StepCheck } from "../check";
+import { boardViewSchema, objectPath, TARGET_PATH, type BoardView, type GraphObjectView, type MarkView } from "../content";
+import { CONSTANTS, GAP, MATH_FUNCTIONS, NOTATION_COMMANDS, freeNames, parseExpr, parseLine, toGiac, VARIABLE, walk, type CasNode } from "../expr";
 import { casSyntaxProblem, revealsAnswer, texProblem } from "../guard";
 import { answerProblem, limitProblem, parseAddress, type Action, type Step } from "../lang";
 import { completeRoles, parseRoles, roleSlot, slotForMath, type Role, type RoleSlot } from "../roles";
-import { diffViews, type BoardOp, type BoardStep } from "../stream";
-import { addressLine, findDel, lineId, nodeAt } from "../terms";
+import { applyOps, diffViews, type BoardOp, type BoardStep } from "../stream";
+import { addressLine, findDel, lineId, nodeAt, plainLatex } from "../terms";
+import type { CasBudget } from "./budget";
 import { claimProblem } from "./claims";
 import {
   analyseSigns,
   cellValue,
   decimalLatex,
-  holeAt,
   numberValue,
   parseScoped,
   plain,
@@ -54,15 +53,23 @@ import {
 type GraphField = Extract<FieldState, { kind: "graf" }>;
 type Entrance = NonNullable<Extract<Action, { type: "utregning" }>["inn"]>;
 
+/**
+ * Why a step was refused, as a fixed code: what the logs may say (the message can quote the student's maths and goes
+ * only to the tutor).
+ */
+export type RefusalCode = "format" | "json" | "regel" | "handling" | "tekst" | "lekk" | "påstand" | "budsjett" | "intern" | "lagring" | "lengde";
+
 export type StepOutcome =
   | { ok: true; state: BoardState; secrets: BoardSecrets; view: BoardView; part: BoardStep }
-  | { ok: false; message: string };
+  | { ok: false; code: RefusalCode; message: string };
 
 export type ExecuteOptions = {
   /** The steps of this answer already shown (for the rules over the whole answer). */
   earlier: readonly Step[];
   /** The step's number in the answer. */
   n: number;
+  /** The answer's CAS budget: a batch (a table) is reserved before it is scheduled. */
+  budget?: CasBudget;
 };
 
 const COLUMN: Record<string, Column> = { venstre: "venstre", høyre: "høyre", under: "venstre" };
@@ -71,27 +78,41 @@ const RESERVED = new Set([VARIABLE, ...CONSTANTS]);
 /** Runs a step on a copy of the board. The board passed in is never changed. */
 export async function executeStep(state: BoardState, secrets: BoardSecrets, step: Step, cas: Cas, options: ExecuteOptions): Promise<StepOutcome> {
   const whole = answerProblem([...options.earlier, step]);
-  if (whole) return { ok: false, message: whole };
+  if (whole) return { ok: false, code: "regel", message: whole };
   const before = boardView(state);
-  const run = new StepRun(structuredClone(state), structuredClone(secrets), cas);
+  const run = new StepRun(structuredClone(state), structuredClone(secrets), cas, options.budget);
   for (const [i, action] of step.gjør.entries()) {
     const problem = await run.act(action);
-    if (problem) return { ok: false, message: `gjør[${i}] (${action.type}): ${problem}` };
+    if (problem) {
+      // Out of budget, the action failed for want of CAS calls, whatever it says.
+      const code = options.budget && options.budget.remaining() === 0 ? "budsjett" : "handling";
+      return { ok: false, code, message: `gjør[${i}] (${action.type}): ${problem}` };
+    }
   }
-  const textProblem = await run.guardTexts(step);
-  if (textProblem) return { ok: false, message: textProblem };
 
   run.state.version = state.version + 1;
   const view = boardView(run.state);
   const valid = boardViewSchema.safeParse(view);
   if (!valid.success) {
-    console.error(`[tavla] the board code built does not validate: ${valid.error.issues[0]?.message ?? "?"}`);
-    return { ok: false, message: "koden kunne ikke tegne steget (prøv en enklere variant)" };
+    console.error("[tavla] the board code built does not validate");
+    return { ok: false, code: "intern", message: "koden kunne ikke tegne steget (prøv en enklere variant)" };
   }
   const ops: BoardOp[] = diffViews(before, view).map((op) => {
     const enter = op.op === "felt" ? run.entrancesFor(op.field.id, op.field) : op.op === "merke" ? run.entrancesFor(op.mark.id) : undefined;
     return enter && (op.op === "felt" || op.op === "merke") ? { ...op, enter } : op;
   });
+  // What the client rebuilds from the step must be the stored board, exactly.
+  if (JSON.stringify(applyOps(before, ops)) !== JSON.stringify(view)) {
+    console.error("[tavla] the step's operations do not rebuild the board");
+    return { ok: false, code: "intern", message: "koden kunne ikke tegne steget (prøv en enklere variant)" };
+  }
+
+  // Every text the step shows anew (and, when it makes a gap, everything on the board) is guarded.
+  const gapsBefore = new Set(Object.keys(secrets.gaps));
+  const newGap = Object.keys(run.secrets.gaps).some((id) => !gapsBefore.has(id));
+  const shown = newGap ? diffViews({ fields: [], marks: [], legend: [] }, view) : ops;
+  const textProblem = await run.guardTexts(step, exposedTexts(shown, run.state));
+  if (textProblem) return { ok: false, ...textProblem };
   const roles = rolesOf(run.state);
   const part: BoardStep = {
     version: run.state.version,
@@ -116,6 +137,67 @@ export function chatColours(text: string, roles: readonly Role[]): BoardStep["co
   return out.slice(0, 12);
 }
 
+/**
+ * The texts a set of operations shows: notes, task text, mark texts, margin notes, the tutor's tex lines, computed
+ * values, the teacher's derived lines (not the student's work, the given or the rules), and the roles' expressions.
+ */
+export function exposedTexts(ops: readonly BoardOp[], state: Pick<BoardState, "roles">): string[] {
+  const out: string[] = [];
+  const math = (latex: string) => `$${plainLatex(latex)}$`;
+  const sides = (source: string) => {
+    const parsed = parseLine(source);
+    if (!parsed.ok) return;
+    const n = parsed.line.node;
+    for (const side of n.t === "rel" ? n.xs : [n]) out.push(toGiac(side));
+  };
+  for (const op of ops) {
+    if (op.op === "felt") {
+      const f = op.field;
+      switch (f.kind) {
+        case "oppgave":
+        case "notat":
+          out.push(f.text);
+          break;
+        case "utregning":
+        case "elevarbeid":
+          for (const l of f.lines) {
+            if (l.fordi) out.push(l.fordi);
+            if (l.kind === "tex") out.push(math(l.align.rest));
+            else if (f.kind === "utregning" && l.role === "steg" && !l.gap) sides(l.source);
+          }
+          break;
+        case "graf":
+          for (const o of f.objects) {
+            if (o.kind === "verdi") out.push(math(o.value));
+            if (o.kind === "intervall" && o.text) out.push(o.text);
+          }
+          break;
+        case "tabell":
+          out.push(...f.rows.flatMap((r) => r.cells.map(math)));
+          break;
+        case "fortegnslinje":
+          out.push(...f.points.map(math));
+          break;
+        case "tallinje":
+          out.push(...f.points.map((p) => math(p.label)));
+          break;
+      }
+    } else if (op.op === "merke" && "text" in op.mark && op.mark.text) out.push(op.mark.text);
+    else if (op.op === "forklaring") out.push(...state.roles.map((r) => r.expr));
+    else if (op.op === "uthev" && op.text) out.push(op.text);
+  }
+  return out.filter(Boolean);
+}
+
+/** Whether a line is a rule template: it holds a symbol other than x (u, v′, a) or a function the board doesn't know (f(x)). */
+function isTemplate(n: CasNode): boolean {
+  for (const m of walk(n)) {
+    if (m.t === "sym" && m.name !== VARIABLE && !CONSTANTS.has(m.name)) return true;
+    if (m.t === "call" && !MATH_FUNCTIONS.has(m.name) && !NOTATION_COMMANDS.has(m.name)) return true;
+  }
+  return false;
+}
+
 class StepRun {
   readonly effects: BoardOp[] = [];
   private readonly entrances = new Map<string, Entrance>();
@@ -125,7 +207,8 @@ class StepRun {
   constructor(
     public state: BoardState,
     public secrets: BoardSecrets,
-    private readonly cas: Cas
+    private readonly cas: Cas,
+    private readonly budget?: CasBudget
   ) {}
 
   private get roles(): Role[] {
@@ -288,7 +371,16 @@ class StepRun {
       const source = l.uttrykk!;
       const addressed = addressLine(id, source, { roles });
       if (!addressed.ok) return `linjer[${i}]: ${addressed.message}`;
-      const role = student ? "elev" : (l.rolle ?? (i === 0 ? "gitt" : "steg"));
+      // «Given» is the first line only: every later line of a calculation is checked, whatever role it claims.
+      const claimed = l.rolle ?? (i === 0 ? "gitt" : "steg");
+      const role = student ? "elev" : claimed === "gitt" && i > 0 ? "steg" : claimed;
+      if (role === "regel" && !isTemplate(addressed.line.node)) {
+        // A «rule» without symbols is a claim about x: it is checked as an identity.
+        const n = addressed.line.node;
+        if (n.t !== "rel" || n.xs.length !== 2 || !(n.ops[0] === "=" || n.ops[0] === "==")) {
+          return `linjer[${i}]: en regel uten symboler (u, v, a, f …) må være en likhet koden kan sjekke`;
+        }
+      }
       lines.push({ source, role, check: null, dels: [], ...(l.rel ? { rel: l.rel } : {}), ...(l.fordi ? { fordi: l.fordi } : {}) });
       if (l.fordi) this.texts.push(l.fordi);
     }
@@ -297,6 +389,12 @@ class StepRun {
     const sources = lines.map((l) => (l.source !== null && l.role !== "regel" ? l.source : null));
     const checks = await Promise.all(
       lines.map(async (l, i): Promise<StepCheck | null> => {
+        if (l.source !== null && l.role === "regel") {
+          const parsed = parseLine(l.source, { names });
+          const n = parsed.ok ? parsed.line.node : null;
+          if (!n || isTemplate(n) || n.t !== "rel") return null;
+          return checkStep(toGiac(n.xs[0]), toGiac(n.xs[1]), this.cas, { names, roles });
+        }
         if (l.source === null || !(l.role === "steg" || (l.role === "elev" && i > 0))) return null;
         const before = sources.slice(0, i).filter((s): s is string => s !== null);
         const prev = before.at(-1) ?? null;
@@ -434,7 +532,7 @@ class StepRun {
     for (const g of this.graphs()) {
       if (g.objects.some((o) => o.view.id === a.object)) {
         if (a.part || a.del) return { error: `et objekt i grafen adresseres som ${g.id}.${a.object}` };
-        return this.markable(`${g.id}.${a.object}`, address, forMark);
+        return this.markable(objectPath(g.id, a.object), address, forMark);
       }
     }
     const there = [
@@ -446,7 +544,7 @@ class StepRun {
   }
 
   private markable(path: string, address: string, forMark: boolean): string | { error: string } {
-    if (forMark && !TERM_PATH.test(path)) return { error: `et merke kan ikke festes til «${address}» ennå (bruk uthev, eller et objekt med liten forbokstav)` };
+    if (forMark && !TARGET_PATH.test(path)) return { error: `et merke kan ikke festes til «${address}»` };
     return path;
   }
 
@@ -676,9 +774,10 @@ class StepRun {
         if (typeof f === "string") return f;
         const x = await num(a.x);
         if (typeof x === "string") return x;
-        const hole = await holeAt(f, x, scope, cas);
-        if ("error" in hole) return `${a.kurve}: ${hole.error}`;
-        return { kind: "hull", id: a.id, curve: a.kurve, x, y: hole.y };
+        const hole = await checkHole(f, x, cas, { defs: scope.defs, params: scope.params });
+        if (!hole.ok) return `${a.kurve}: ${hole.message}`;
+        if (hole.value === null) return `${a.kurve}: høyden til hullet er ikke et reelt tall`;
+        return { kind: "hull", id: a.id, curve: a.kurve, x, y: hole.value };
       }
       case "linje": {
         const A = await this.point(g, a.gjennom[0], index);
@@ -823,6 +922,10 @@ class StepRun {
       if (typeof value !== "number") return value.error;
       xs.push({ value, latex: typeof v === "number" ? decimalLatex(v) : (casToLatex(v) ?? decimalLatex(value)) });
     }
+    // The table's calculations are reserved before any is scheduled.
+    if (this.budget && this.budget.remaining() < xs.length * columns.length) {
+      return `tabellen trenger ${xs.length * columns.length} CAS-kall, men svaret har ${this.budget.remaining()} igjen`;
+    }
     const cells = await Promise.all(
       xs.map((x) =>
         Promise.all(
@@ -867,7 +970,7 @@ class StepRun {
     }
     const productAt = s.points.map((p) => {
       const hit = s.factors.filter((f) => f.zeros.some((z) => Math.abs(z - p.x) < 1e-9));
-      return (hit.some((f) => f.denominator) ? "×" : hit.length ? "0" : "") as "0" | "×" | "";
+      return (p.excluded || hit.some((f) => f.denominator) ? "×" : hit.length ? "0" : "") as "0" | "×" | "";
     });
     const label = a.navn ? (casToLatex(a.navn) ?? a.navn) : (casToLatex(a.uttrykk) ?? toGiac(parsed.node));
     rows.push({ label, signs: s.tests.map((t) => signAt(s.factored, t)), at: productAt });
@@ -907,9 +1010,22 @@ class StepRun {
       const s = await analyseSigns(diff, scope, this.cas);
       if ("error" in s) return s.error;
       const zero = (x: number) => s.factors.some((f) => !f.denominator && f.zeros.some((z) => Math.abs(z - x) < 1e-9));
-      const pole = (x: number) => s.factors.some((f) => f.denominator && f.zeros.some((z) => Math.abs(z - x) < 1e-9));
-      const want = (sign: "+" | "-") => (op === "<" || op === "<=" ? sign === "-" : op === ">" || op === ">=" ? sign === "+" : false);
-      const closed = op === "<=" || op === ">=" || op === "=" || op === "==";
+      const pole = (x: number) =>
+        s.points.some((p) => p.excluded && Math.abs(p.x - x) < 1e-9) || s.factors.some((f) => f.denominator && f.zeros.some((z) => Math.abs(z - x) < 1e-9));
+      // Each relation explicitly: which signs are in the set between the points, and whether a zero is.
+      const RELATIONS: Record<string, { signs: ("+" | "-")[]; zero: boolean }> = {
+        "<": { signs: ["-"], zero: false },
+        "<=": { signs: ["-"], zero: true },
+        ">": { signs: ["+"], zero: false },
+        ">=": { signs: ["+"], zero: true },
+        "=": { signs: [], zero: true },
+        "==": { signs: [], zero: true },
+        "!=": { signs: ["+", "-"], zero: false },
+      };
+      const relation = RELATIONS[op];
+      if (!relation) return `relasjonen ${op} kan ikke vises på en tallinje`;
+      const want = (sign: "+" | "-") => relation.signs.includes(sign);
+      const closed = relation.zero;
       const inSet = s.tests.map((t) => want(signAt(s.factored, t)));
       const pointIn = s.points.map((p) => closed && zero(p.x) && !pole(p.x));
       // Walk the line left to right and collect the intervals (and points) in the set.
@@ -962,15 +1078,16 @@ class StepRun {
    * notes, no open gap's answer, and no claim that the student's work is right where code found a line that doesn't
    * hold.
    */
-  async guardTexts(step: Step): Promise<string | null> {
+  async guardTexts(step: Step, shown: readonly string[]): Promise<{ code: RefusalCode; message: string } | null> {
     for (const t of [...(step.valg ?? []), ...this.texts]) {
       const problem = casSyntaxProblem(t);
-      if (problem) return problem;
+      if (problem) return { code: "tekst", message: problem };
     }
-    const all = [step.si, step.overskrift ?? "", ...(step.valg ?? []), ...this.texts].filter(Boolean);
+    const all = [step.si, step.overskrift ?? "", ...(step.valg ?? []), ...this.texts, ...shown].filter(Boolean);
     const leak = await this.leak(all);
-    if (leak) return leak;
-    return claimProblem([step.si, step.overskrift ?? ""], this.state);
+    if (leak) return { code: "lekk", message: leak };
+    const claim = claimProblem([step.si, step.overskrift ?? ""], this.state);
+    return claim ? { code: "påstand", message: claim } : null;
   }
 
   async leak(texts: readonly string[]): Promise<string | null> {

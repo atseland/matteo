@@ -6,7 +6,7 @@
  */
 import { casToLatex } from "@/lib/math/cas-latex";
 import { giac, parseList, toFloat, type Cas, type CasText } from "../cas";
-import { evaluate, freeNames, parseExpr, toCas, toGiac, VARIABLE, type CasNode, type Definitions } from "../expr";
+import { evaluate, expandNames, freeNames, parseExpr, toCas, toGiac, VARIABLE, walk, type CasNode, type Definitions } from "../expr";
 
 /** What expressions on a graph may refer to: its parameters (by current value) and its functions (f(x) = …). */
 export type Scope = {
@@ -95,20 +95,6 @@ export async function slopeAt(node: CasNode, x: number, scope: Scope, cas: Cas):
   return res.ok ? toFloat(res.output) : null;
 }
 
-/** Where a curve has a hole at x: undefined there, with a finite limit (the hole's height). */
-export async function holeAt(node: CasNode, x: number, scope: Scope, cas: Cas): Promise<{ y: number } | { error: string }> {
-  const f = scopedCas(node, scope);
-  if (typeof f !== "string") return f;
-  const at = numberCas(x);
-  const res = await cas(giac`[evalf(subst(${f},${X}=${at})),evalf(limit(${f},${X},${at}))]`);
-  const [value, limit] = (res.ok && parseList(res.output)) || [];
-  if (value === undefined || limit === undefined) return { error: "CAS kunne ikke regne ut hullet" };
-  if (toFloat(value) !== null) return { error: `kurven er definert i x = ${plain(x)}, så der er det ikke noe hull` };
-  const y = toFloat(limit);
-  if (y === null) return { error: `kurven har ingen endelig grenseverdi i x = ${plain(x)} (bruk asymptote)` };
-  return { y };
-}
-
 /** The value of `node` with x put in, as a float (a table cell); null where it is undefined. */
 export async function cellValue(node: CasNode, variable: string, x: number, scope: Scope, cas: Cas): Promise<number | null> {
   const f = scopedCas(node, scope);
@@ -148,7 +134,8 @@ export const plain = (v: number) => String(Number(v.toPrecision(6))).replace("."
 // --- sign analysis ------------------------------------------------------------------------------------------------
 
 export type Factor = { node: CasNode; denominator: boolean; zeros: number[] };
-export type SignPoint = { x: number; latex: string };
+/** A zero or a point where the expression as written is undefined (`excluded`: a pole, or a factor cancelled away). */
+export type SignPoint = { x: number; latex: string; excluded?: boolean };
 export type SignAnalysis = {
   /** The expression as the CAS factored it. */
   factored: CasNode;
@@ -225,6 +212,22 @@ export async function analyseSigns(node: CasNode, scope: Scope, cas: Cas): Promi
     if (!z) return { error: `CAS fant ikke nullpunktene til ${toGiac(f.node)}` };
     factors.push({ ...f, zeros: z.map((p) => p.x) });
     for (const p of z) if (!points.some((q) => Math.abs(q.x - p.x) < 1e-9)) points.push(p);
+  }
+  // The CAS cancels (x²−4)/(x−2) to x+2; the expression as written is still undefined at 2. Every denominator of
+  // the original (its functions written out) keeps its zeros as excluded points.
+  const expanded = expandNames(node, { defs: scope.defs, params: scope.params });
+  if (!expanded.ok) return { error: expanded.message };
+  const denominators: CasNode[] = [];
+  for (const m of walk(expanded.node)) {
+    if (m.t === "div" && freeNames(m.d).has(VARIABLE)) denominators.push(m.d);
+    if (m.t === "pow" && freeNames(m.b).has(VARIABLE) && evaluate(m.e, {}) < 0) denominators.push(m.b);
+  }
+  const poles = await Promise.all(denominators.map((d) => realZeros(d, cas)));
+  if (poles.some((p) => p === null)) return { error: "CAS fant ikke hvor uttrykket er udefinert" };
+  for (const p of poles.flat()) {
+    const at = points.find((q) => Math.abs(q.x - p!.x) < 1e-9);
+    if (at) at.excluded = true;
+    else points.push({ ...p!, excluded: true });
   }
   points.sort((a, b) => a.x - b.x);
   if (points.length > MAX_POINTS) return { error: `mer enn ${MAX_POINTS} nullpunkter og bruddpunkter` };

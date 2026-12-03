@@ -1,25 +1,32 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { query } from "@/lib/db";
-import { createConversation, insertMessage } from "@/lib/repo/conversations";
+import { createConversation, insertMessage, releaseAnswer, reserveAnswer } from "@/lib/repo/conversations";
 import { createTestUser, hasDatabase } from "@/test/db";
 import type { BoardStep } from "../stream";
 import { emptyBoard, emptySecrets, type BoardState } from "./state";
-import { attachBoardSteps, boardSteps, loadBoard, saveBoardStep } from "./store";
+import { boardSteps, loadBoard, saveBoardStep } from "./store";
 
 const step = (version: number): BoardStep => ({ version, n: 1, si: "Her er tavla.", colours: [], ops: [{ op: "tøm" }] });
 const state = (version: number): BoardState => ({ ...emptyBoard(), version, counter: version });
 const secrets = { gaps: { l: { fasit: "x^2*e^x", line: "e.3", field: "e" } } };
 
+/** A conversation of the user with a live answer reservation; the answer id is the reservation's request id. */
+async function reserved(userId: string) {
+  const conversation = (await createConversation(userId)).id;
+  const answer = randomUUID();
+  const r = await reserveAnswer(userId, conversation, answer, { ttlMs: 600_000, perUser: 100, everyone: 1000 });
+  if (!r.ok) throw new Error(r.reason);
+  return { conversation, answer };
+}
+
 describe.skipIf(!hasDatabase)("the board store (Postgres)", () => {
   let alice: Awaited<ReturnType<typeof createTestUser>>;
   let bob: Awaited<ReturnType<typeof createTestUser>>;
-  let conversation: string;
 
   beforeAll(async () => {
     alice = await createTestUser();
     bob = await createTestUser();
-    conversation = (await createConversation(alice.id)).id;
   });
 
   afterAll(async () => {
@@ -28,7 +35,7 @@ describe.skipIf(!hasDatabase)("the board store (Postgres)", () => {
   });
 
   it("saves steps on top of the version they were built from, and loads the board with its secrets", async () => {
-    const answer = randomUUID();
+    const { conversation, answer } = await reserved(alice.id);
     expect(await loadBoard(alice.id, conversation)).toEqual({ board: emptyBoard(), secrets: emptySecrets() });
     expect(await saveBoardStep(alice.id, conversation, { fromVersion: 0, state: state(1), secrets, answerId: answer, step: step(1) })).toBe(true);
     expect(await saveBoardStep(alice.id, conversation, { fromVersion: 1, state: state(2), secrets, answerId: answer, step: step(2) })).toBe(true);
@@ -36,39 +43,42 @@ describe.skipIf(!hasDatabase)("the board store (Postgres)", () => {
     expect(await saveBoardStep(alice.id, conversation, { fromVersion: 1, state: state(2), secrets, answerId: answer, step: step(2) })).toBe(false);
     expect(await loadBoard(alice.id, conversation)).toEqual({ board: state(2), secrets });
     expect((await boardSteps(alice.id, conversation)).map((s) => s.version)).toEqual([1, 2]);
+  });
 
-    const message = await insertMessage(alice.id, { conversationId: conversation, role: "assistant", content: "svar" });
-    expect(await attachBoardSteps(alice.id, conversation, answer, message!)).toBe(2);
-    expect((await boardSteps(alice.id, conversation, message!)).map((s) => s.messageId)).toEqual([message, message]);
+  it("writes a step only while the answer's reservation is live, and ties the steps to the answer in the same transaction as the message", async () => {
+    const { conversation, answer } = await reserved(alice.id);
+    // An answer that doesn't hold the reservation (taken over, or never reserved) can't write the board.
+    expect(await saveBoardStep(alice.id, conversation, { fromVersion: 0, state: state(1), secrets, answerId: randomUUID(), step: step(1) })).toBe(false);
+    expect(await saveBoardStep(alice.id, conversation, { fromVersion: 0, state: state(1), secrets, answerId: answer, step: step(1) })).toBe(true);
+    const message = await insertMessage(alice.id, { conversationId: conversation, role: "assistant", content: "svar", reservedBy: answer, boardAnswer: true });
+    expect(message).not.toBeNull();
+    expect((await boardSteps(alice.id, conversation, message!)).map((s) => [s.version, s.messageId])).toEqual([[1, message]]);
+    await releaseAnswer(alice.id, conversation, answer);
+    // Released: the late writer is turned away.
+    expect(await saveBoardStep(alice.id, conversation, { fromVersion: 1, state: state(2), secrets, answerId: answer, step: step(2) })).toBe(false);
   });
 
   it("never lets another user read or write the board or its steps", async () => {
-    const answer = randomUUID();
+    const { conversation, answer } = await reserved(alice.id);
+    expect(await saveBoardStep(alice.id, conversation, { fromVersion: 0, state: state(1), secrets, answerId: answer, step: step(1) })).toBe(true);
     // Bob can't read Alice's board (he gets an empty one) or her steps.
     expect(await loadBoard(bob.id, conversation)).toEqual({ board: emptyBoard(), secrets: emptySecrets() });
     expect(await boardSteps(bob.id, conversation)).toEqual([]);
-    // Bob can't write to Alice's conversation, on top of her version or as a first board.
+    // Bob can't write to Alice's conversation, even with her answer's id.
     const before = await loadBoard(alice.id, conversation);
-    expect(await saveBoardStep(bob.id, conversation, { fromVersion: before.board.version, state: state(9), secrets: emptySecrets(), answerId: answer, step: step(9) })).toBe(false);
+    expect(await saveBoardStep(bob.id, conversation, { fromVersion: 1, state: state(9), secrets: emptySecrets(), answerId: answer, step: step(9) })).toBe(false);
     expect(await loadBoard(alice.id, conversation)).toEqual(before);
-    const [{ count }] = await query<{ count: string }>("SELECT count(*) FROM board_steps WHERE answer_id = $1", [answer]);
-    expect(Number(count)).toBe(0);
-    // Nor tie her steps to a message.
-    const steps = await boardSteps(alice.id, conversation);
-    const message = await insertMessage(alice.id, { conversationId: conversation, role: "assistant", content: "svar 2" });
-    const [{ answer_id }] = await query<{ answer_id: string }>("SELECT answer_id FROM board_steps WHERE conversation_id = $1 LIMIT 1", [conversation]);
-    expect(await attachBoardSteps(bob.id, conversation, answer_id, message!)).toBe(0);
-    expect(await boardSteps(alice.id, conversation)).toEqual(steps);
-
     // Nor start the first board in a conversation of hers that has none yet.
-    const fresh = (await createConversation(alice.id)).id;
-    expect(await saveBoardStep(bob.id, fresh, { fromVersion: 0, state: state(1), secrets: emptySecrets(), answerId: answer, step: step(1) })).toBe(false);
-    expect(await query("SELECT 1 FROM board_states WHERE conversation_id = $1", [fresh])).toEqual([]);
-
+    const fresh = await reserved(alice.id);
+    expect(await saveBoardStep(bob.id, fresh.conversation, { fromVersion: 0, state: state(1), secrets: emptySecrets(), answerId: fresh.answer, step: step(1) })).toBe(false);
+    expect(await query("SELECT 1 FROM board_states WHERE conversation_id = $1", [fresh.conversation])).toEqual([]);
+    // Nor have his message take her steps.
+    const own = await reserved(bob.id);
+    const theirs = await insertMessage(bob.id, { conversationId: conversation, role: "assistant", content: "x", reservedBy: answer, boardAnswer: true });
+    expect(theirs).toBeNull();
+    expect((await boardSteps(alice.id, conversation)).map((s) => s.messageId)).toEqual([null]);
     // And a board in Bob's own conversation is his alone.
-    const own = (await createConversation(bob.id)).id;
-    expect(await saveBoardStep(bob.id, own, { fromVersion: 0, state: state(1), secrets: emptySecrets(), answerId: answer, step: step(1) })).toBe(true);
-    expect(await loadBoard(alice.id, own)).toEqual({ board: emptyBoard(), secrets: emptySecrets() });
-    expect(await saveBoardStep(alice.id, own, { fromVersion: 1, state: state(2), secrets, answerId: answer, step: step(2) })).toBe(false);
+    expect(await saveBoardStep(bob.id, own.conversation, { fromVersion: 0, state: state(1), secrets: emptySecrets(), answerId: own.answer, step: step(1) })).toBe(true);
+    expect(await loadBoard(alice.id, own.conversation)).toEqual({ board: emptyBoard(), secrets: emptySecrets() });
   });
 });

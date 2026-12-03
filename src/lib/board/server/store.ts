@@ -30,8 +30,11 @@ export async function loadBoard(userId: string, conversationId: string): Promise
 }
 
 /**
- * Writes the board after a step and the step itself, in one transaction. The board is only written on top of the
- * version the step was built from, and only in a conversation the user owns.
+ * Writes the board after a step and the step itself, in one transaction, before the step is shown. The board is only
+ * written while the answer still holds the conversation's reservation (`answerId` is its request id; the row is
+ * locked, so a takeover waits), on top of the version the step was built from, and only in a conversation the user
+ * owns. The steps are tied to the answer's message when it is saved, in the same transaction as the message
+ * (insertMessage with `boardAnswer`).
  */
 export async function saveBoardStep(
   userId: string,
@@ -39,6 +42,13 @@ export async function saveBoardStep(
   input: { fromVersion: number; state: BoardState; secrets: BoardSecrets; answerId: string; step: BoardStep }
 ): Promise<boolean> {
   return withTransaction(async (client) => {
+    const held = await client.query(
+      `SELECT 1 FROM conversations
+       WHERE id = $1 AND user_id = $2 AND answer_request_id = $3 AND answer_expires_at > now()
+       FOR UPDATE`,
+      [conversationId, userId, input.answerId]
+    );
+    if (!held.rowCount) return false;
     const written = await client.query(
       `INSERT INTO board_states (conversation_id, user_id, version, state, secrets)
        SELECT c.id, c.user_id, $3, $4, $5 FROM conversations c WHERE c.id = $1 AND c.user_id = $2
@@ -57,19 +67,6 @@ export async function saveBoardStep(
     );
     return true;
   });
-}
-
-/** Ties an answer's steps to the message it was saved as (both in a conversation the user owns). */
-export async function attachBoardSteps(userId: string, conversationId: string, answerId: string, messageId: string): Promise<number> {
-  const rows = await query<{ id: string }>(
-    `UPDATE board_steps s SET message_id = $4
-     FROM conversations c
-     WHERE c.id = s.conversation_id AND c.user_id = $2 AND s.conversation_id = $1 AND s.answer_id = $3
-       AND EXISTS (SELECT 1 FROM messages m WHERE m.id = $4 AND m.conversation_id = $1)
-     RETURNING s.id`,
-    [conversationId, userId, answerId, messageId]
-  );
-  return rows.length;
 }
 
 /** The steps of a conversation the user owns, oldest first (for replaying answers); limited to one message if given. */

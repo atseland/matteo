@@ -1,15 +1,16 @@
 import { existsSync } from "node:fs";
 import { createModels, type Message } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxProvider, type FauxResponseStep } from "@earendil-works/pi-ai/providers/faux";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { casEval, getGiac, giacPath } from "@/lib/cas/giac";
 import { runTutorTurn } from "@/lib/ai/tutor-turn";
 import { boardViewSchema } from "../content";
 import { applyOps, boardStepSchema, EMPTY_VIEW, type BoardStep } from "../stream";
+import { budgetedCas, casBudget } from "./budget";
 import { openBoardSession, type BoardTurnState } from "./extension";
 import { giacCas } from "./giac";
 import { boardView, emptyBoard, emptySecrets } from "./state";
-import { memoryBoardStore } from "./store";
+import { memoryBoardStore, type BoardStore } from "./store";
 
 /** E1 from the design: the product rule, with the student's work that misses a term. */
 export const E1 = [
@@ -22,19 +23,20 @@ export const E1 = [
 
 const question: Message[] = [{ role: "user", content: "Jeg deriverte x^2*e^x og fikk 2x*e^x", timestamp: 0 }];
 
-function setup(responses: FauxResponseStep[], board?: BoardTurnState) {
+function setup(responses: FauxResponseStep[], board?: BoardTurnState, options: { save?: BoardStore["saveStep"]; casCalls?: number } = {}) {
   const faux = fauxProvider({ tokensPerSecond: 0 });
   const models = createModels();
   models.setProvider(faux.provider);
   faux.setResponses(responses);
   const store = memoryBoardStore();
   const steps: BoardStep[] = [];
+  const budget = casBudget(options.casCalls ?? 200);
   const open = openBoardSession({
     userId: "u",
     conversationId: "c",
     board: board ?? { board: emptyBoard(), secrets: emptySecrets() },
     emit: (e) => steps.push(e.step),
-    deps: { cas: giacCas(), store, answerId: "a" },
+    deps: { cas: budgetedCas(giacCas(), budget), budget, store: options.save ? { saveStep: options.save } : store, answerId: "a" },
   });
   let text = "";
   const run = async () => {
@@ -49,7 +51,7 @@ function setup(responses: FauxResponseStep[], board?: BoardTurnState) {
     await open.extension.settled();
     return result;
   };
-  return { faux, store, steps, run, text: () => text, ...open };
+  return { faux, store, steps, budget, run, text: () => text, ...open };
 }
 
 /** The text of the newest user message the model was given. */
@@ -169,7 +171,7 @@ describe.skipIf(!existsSync(giacPath()))("the board extension (faux model, real 
     const gap = `{"si":"Hva blir den deriverte?","gjør":[{"type":"utregning","id":"r","linjer":["f(x)=x^2"]},{"type":"luke","id":"l","i":"r","uttrykk":"f'(x)=□","fasit":"2*x"}]}`;
     const t = setup([fauxAssistantMessage(`${gap}\nSvaret er $2x$.`), fauxAssistantMessage("Prøv selv.")]);
     await t.run();
-    expect(t.extension.stats().refused[0]).toMatch(/røper svaret i luka l/);
+    expect(t.extension.stats().reasons[0]).toMatch(/røper svaret i luka l/);
     expect(t.text()).toBe("Hva blir den deriverte?\n\nPrøv selv.");
   }, 60_000);
 
@@ -179,14 +181,14 @@ describe.skipIf(!existsSync(giacPath()))("the board extension (faux model, real 
       fauxAssistantMessage("Ok."),
     ]);
     await t.run();
-    expect(t.extension.stats().refused[0]).toMatch(/med fasiten i luka holder ikke linja/);
+    expect(t.extension.stats().reasons[0]).toMatch(/med fasiten i luka holder ikke linja/);
   }, 60_000);
 
   it("refuses a sentence that calls the student's work right when code found a line that doesn't hold", async () => {
     const work = `{"si":"Riktig, alt stemmer.","gjør":[{"type":"elevarbeid","id":"e","linjer":["f(x)=x^2*e^x","f'(x)=2*x*e^x"]}]}`;
     const t = setup([fauxAssistantMessage(work), fauxAssistantMessage("Ok.")]);
     await t.run();
-    expect(t.extension.stats().refused[0]).toMatch(/sier at elevens arbeid er riktig, men koden fant at e\.2 ikke holder/);
+    expect(t.extension.stats().reasons[0]).toMatch(/sier at elevens arbeid er riktig, men koden fant at e\.2 ikke holder/);
   }, 60_000);
 
   it("holds «Riktig!» until the board shows the student's work, and refuses it when a line doesn't hold", async () => {
@@ -210,7 +212,7 @@ describe.skipIf(!existsSync(giacPath()))("the board extension (faux model, real 
     const t = setup([fauxAssistantMessage(`${step}\n${step}\n{"si":"halv`), fauxAssistantMessage("Ferdig.")]);
     await t.run();
     expect(t.steps).toHaveLength(1);
-    expect(t.extension.stats().refused[0]).toMatch(/ikke gyldig JSON/);
+    expect(t.extension.stats().reasons[0]).toMatch(/ikke gyldig JSON/);
     expect(t.text()).toBe("En graf.\n\nFerdig.");
   }, 60_000);
 
@@ -254,14 +256,151 @@ describe.skipIf(!existsSync(giacPath()))("the board extension (faux model, real 
       fauxAssistantMessage("Ok."),
     ]);
     await t.run();
-    expect(t.extension.stats().refused[0]).toMatch(/definert i x = 1, så der er det ikke noe hull/);
+    expect(t.extension.stats().reasons[0]).toMatch(/definert i x = 1, så der er det ikke noe hull/);
   }, 60_000);
 
   it("continues on the board stored from an earlier answer", async () => {
     const first = setup([fauxAssistantMessage(E1)]);
     await first.run();
-    const later = setup([fauxAssistantMessage(`{"si":"Se på pila.","gjør":[{"type":"uthev","mål":"m1"}]}`)], first.store.current);
+    const later = setup([fauxAssistantMessage(`{"si":"Se på pila.","gjør":[{"type":"uthev","mål":"m1"}]}`)], first.store.current, { save: memoryBoardStore(first.store.current).saveStep });
     await later.run();
+    expect(later.extension.stats().reasons).toEqual([]);
     expect(later.steps[0]).toMatchObject({ version: 5, n: 1, ops: [{ op: "uthev", target: "m1" }] });
+  }, 60_000);
+  it("publishes a step only after it is stored, and stops the board when a write fails", async () => {
+    const save = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    const t = setup(
+      [
+        fauxAssistantMessage(
+          [
+            `{"si":"Første.","gjør":[{"type":"notat","id":"a","tekst":"en"}]}`,
+            `{"si":"Andre.","gjør":[{"type":"notat","id":"b","tekst":"to"}]}`,
+            `{"si":"Tredje.","gjør":[{"type":"notat","id":"c","tekst":"tre"}]}`,
+          ].join("\n")
+        ),
+        fauxAssistantMessage("Skal ikke komme."),
+      ],
+      undefined,
+      { save }
+    );
+    await t.run();
+    expect(t.steps.map((s) => s.si)).toEqual(["Første."]);
+    expect(t.text()).toBe("Første.");
+    expect(t.faux.state.callCount).toBe(1);
+    expect(t.extension.stats()).toMatchObject({ steps: 1, refused: ["lagring"], corrections: 0 });
+    // The board in memory is the stored one: the step that wasn't written is not on it.
+    expect(t.state.board.version).toBe(1);
+    expect(save).toHaveBeenCalledTimes(2);
+  }, 60_000);
+
+  it("keeps to the answer's CAS budget: checks without budget show without ✓, values without budget are refused", async () => {
+    const t = setup(
+      [
+        fauxAssistantMessage(
+          [
+            `{"si":"Vi ganger ut.","gjør":[{"type":"utregning","id":"r","linjer":["(x+1)^2","x^2+2*x+1"]}]}`,
+            `{"si":"En tabell.","gjør":[{"type":"tabell","id":"t","variabel":"x","verdier":[1,2,3,4],"kolonner":[{"navn":"y","uttrykk":"x^2"}]}]}`,
+          ].join("\n")
+        ),
+      ],
+      undefined,
+      { casCalls: 0 }
+    );
+    await t.run();
+    const r = t.state.board.fields[0];
+    expect(r.kind === "utregning" && r.lines.map((l) => l.check)).toEqual([null, "uavklart"]);
+    expect(t.extension.stats().refused).toEqual(["budsjett"]);
+    // Out of budget, a correction round can't help.
+    expect(t.faux.state.callCount).toBe(1);
+  }, 60_000);
+
+  it("stops reading an answer with more lines than an answer may have", async () => {
+    const lines = Array.from({ length: 40 }, (_, i) => `Setning ${i + 1}.`).join("\n");
+    const t = setup([fauxAssistantMessage(lines)]);
+    await t.run();
+    expect(t.extension.stats().refused).toEqual(["lengde"]);
+    expect(t.text().split("\n\n").length).toBeLessThan(40);
+  }, 60_000);
+
+  it("refuses any newly shown text that gives away an open gap's answer, a task field included", async () => {
+    const gap = `{"si":"Hva blir den deriverte?","gjør":[{"type":"utregning","id":"r","linjer":["f(x)=x^2"]},{"type":"luke","id":"l","i":"r","uttrykk":"f'(x)=□","fasit":"2*x"}]}`;
+    const task = `{"si":"Her er oppgaven.","gjør":[{"type":"oppgave","id":"o","tekst":"Svaret er $2x$."}]}`;
+    const t = setup([fauxAssistantMessage(`${gap}\n${task}`), fauxAssistantMessage("Prøv selv.")]);
+    await t.run();
+    expect(t.extension.stats().refused).toEqual(["lekk"]);
+    expect(t.steps).toHaveLength(1);
+  }, 60_000);
+
+  it("refuses a gap whose answer the board already shows", async () => {
+    const note = `{"si":"Et notat.","gjør":[{"type":"utregning","id":"r","linjer":["f(x)=x^2"]},{"type":"notat","id":"n","tekst":"Husk: $2x$."}]}`;
+    const gap = `{"si":"Hva blir den deriverte?","gjør":[{"type":"luke","id":"l","i":"r","uttrykk":"f'(x)=□","fasit":"2*x"}]}`;
+    const t = setup([fauxAssistantMessage(`${note}\n${gap}`), fauxAssistantMessage("Ok.")]);
+    await t.run();
+    expect(t.extension.stats().refused).toEqual(["lekk"]);
+  }, 60_000);
+
+  it("logs reason codes and counts, never the tutor's or the student's maths", async () => {
+    const logs: string[] = [];
+    const spies = (["warn", "error", "info", "log"] as const).map((k) => vi.spyOn(console, k).mockImplementation((...a: unknown[]) => void logs.push(a.join(" "))));
+    try {
+      const t = setup([
+        fauxAssistantMessage(`{"si":"Hemmelig setning.","gjør":[{"type":"utregning","id":"r","linjer":["(x+7)^2","x^2+49"]}]}`),
+        fauxAssistantMessage(`{"si":"Annen hemmelighet.","gjør":[{"type":"elevarbeid","id":"e","linjer":["f(x)=x^3","f'(x)=x^9"]},{"type":"ring","mål":"e.2[x^5]"}]}`),
+      ]);
+      await t.run();
+      expect(t.extension.stats().refused).toEqual(["handling", "handling"]);
+    } finally {
+      spies.forEach((s) => s.mockRestore());
+    }
+    expect(logs.length).toBeGreaterThan(0);
+    for (const line of logs) expect(line).not.toMatch(/Hemmelig|hemmelighet|x\^|\+49|x\+7/);
+  }, 60_000);
+
+  it("checks every line after the first in a calculation, whatever role the tutor gives it", async () => {
+    const t = setup([
+      fauxAssistantMessage(`{"si":"Vi ganger ut.","gjør":[{"type":"utregning","id":"r","linjer":["(x+1)^2",{"uttrykk":"x^2+1","rolle":"gitt"}]}]}`),
+      fauxAssistantMessage(`{"si":"En regel.","gjør":[{"type":"utregning","id":"r","linjer":[{"uttrykk":"(x+1)^2=x^2+1","rolle":"regel"}]}]}`),
+    ]);
+    await t.run();
+    expect(t.extension.stats().refused).toEqual(["handling", "handling"]);
+    expect(t.steps).toHaveLength(0);
+  }, 60_000);
+
+  it("keeps a rule with symbols unchecked, and checks a «rule» in x as an identity", async () => {
+    const t = setup([
+      fauxAssistantMessage(
+        `{"si":"Regler.","gjør":[{"type":"utregning","id":"r","linjer":[{"uttrykk":"(u*v)'=u'*v+u*v'","rolle":"regel"},{"uttrykk":"(x+1)^2=x^2+2*x+1","rolle":"regel"}]}]}`
+      ),
+    ]);
+    await t.run();
+    const r = t.state.board.fields[0];
+    expect(r.kind === "utregning" && r.lines.map((l) => [l.role, l.check])).toEqual([
+      ["regel", null],
+      ["regel", "ok"],
+    ]);
+  }, 60_000);
+
+  it("keeps the points where the expression as written is undefined, and reads ≠ (number line, sign chart)", async () => {
+    const t = setup([
+      fauxAssistantMessage(
+        `{"si":"Løsningene.","gjør":[{"type":"tallinje","id":"a","ulikhet":"(x^2-4)/(x-2)>0"},{"type":"tallinje","id":"b","ulikhet":"x!=0"},{"type":"fortegnslinje","id":"fl","uttrykk":"(x^2-4)/(x-2)"}]}`
+      ),
+    ]);
+    await t.run();
+    expect(t.extension.stats().refused).toEqual([]);
+    const v = boardView(t.state.board);
+    const a = v.fields.find((f) => f.id === "a");
+    expect(a?.kind === "tallinje" && a.intervals).toEqual([
+      { from: -2, to: 2, openFrom: true, openTo: true },
+      { from: 2, to: null, openFrom: true, openTo: true },
+    ]);
+    const b = v.fields.find((f) => f.id === "b");
+    expect(b?.kind === "tallinje" && b.intervals).toEqual([
+      { from: null, to: 0, openFrom: true, openTo: true },
+      { from: 0, to: null, openFrom: true, openTo: true },
+    ]);
+    const fl = v.fields.find((f) => f.id === "fl");
+    expect(fl?.kind === "fortegnslinje" && fl.points).toEqual(["-2", "2"]);
+    expect(fl?.kind === "fortegnslinje" && fl.rows.at(-1)?.at).toEqual(["0", "×"]);
   }, 60_000);
 });

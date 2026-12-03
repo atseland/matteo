@@ -10,8 +10,10 @@ import { startTurn } from "@/lib/ai/turns";
 import { runTutorTurn } from "@/lib/ai/tutor-turn";
 import { openBoardSession } from "@/lib/board/server/extension";
 import { boardV2Enabled, tutorTools } from "@/lib/board/server/flag";
+import { budgetedCas, casBudget, type CasBudget } from "@/lib/board/server/budget";
 import { giacCas } from "@/lib/board/server/giac";
-import { attachBoardSteps, loadBoard, postgresBoardStore } from "@/lib/board/server/store";
+import { loadBoard, postgresBoardStore } from "@/lib/board/server/store";
+import { CAS_TOOL_NAME, MAX_CAS_CALLS } from "@/lib/ai/cas-tool";
 import { describeError, describeModelFailure } from "@/lib/chat-log";
 import {
   AI_NOT_CONNECTED,
@@ -418,6 +420,8 @@ export async function POST(request: Request) {
       const ui: MessageUi[] = [];
       // The board v2 (TAVLE_V2=1): the extension that owns the board for this answer. Null leaves the turn as before.
       let board: ReturnType<typeof openBoardSession> | null = null;
+      // With the board, one hard CAS budget for the answer: the board's checks and the CAS tool take from it.
+      let budget: CasBudget | null = null;
 
       const emit = (raw: string) => {
         // NUL can't be stored; a half character split across deltas is mended when the answer is saved.
@@ -475,13 +479,15 @@ export async function POST(request: Request) {
         };
 
         if (boardV2Enabled()) {
+          budget = casBudget();
           board = openBoardSession({
             userId: user.id,
             conversationId,
             board: await loadBoard(user.id, conversationId),
             emit: (event) => send({ type: "data-tavle", id: `tavle-${event.step.version}`, data: event.step }),
             deps: {
-              cas: giacCas({ signal: turnControl.signal }),
+              cas: budgetedCas(giacCas({ signal: turnControl.signal }), budget),
+              budget,
               store: postgresBoardStore(user.id, conversationId),
               answerId: requestId,
               startedAt: reservedAt,
@@ -498,7 +504,9 @@ export async function POST(request: Request) {
             progress.toolStart(call.name);
             let ok = false;
             try {
-              const result = await runTutorTool(call, turn, casCallsSoFar);
+              // Over the answer's budget, the CAS tool answers as it does past its own limit.
+              const overBudget = budget !== null && call.name === CAS_TOOL_NAME && !budget.take(1);
+              const result = await runTutorTool(call, turn, overBudget ? MAX_CAS_CALLS : casCallsSoFar);
               ok = !result.isError;
               return result;
             } finally {
@@ -523,9 +531,9 @@ export async function POST(request: Request) {
         failure = result.failure;
         if (board) {
           await board.extension.settled();
-          // Times and counts only: the reasons can quote the student's maths.
-          const { refused, ...stats } = board.extension.stats();
-          console.info(`[tavla] ${JSON.stringify({ ...stats, refused: refused.length })}`);
+          // Times, counts and fixed codes only: the reasons can quote the student's maths.
+          const { firstTextMs, firstStepMs, steps, refused, corrections } = board.extension.stats();
+          console.info(`[tavla] ${JSON.stringify({ firstTextMs, firstStepMs, steps, refused, corrections, casCalls: budget?.used() })}`);
         }
         // The board's checks of the lines it marks are CAS calls the student is told about too.
         casCalls = result.casCalls + (turn.boardChecks ?? 0);
@@ -566,13 +574,10 @@ export async function POST(request: Request) {
               casCalls,
               ui,
               reservedBy: requestId,
+              // The board's steps (stored under this request id) are tied to the message in the same transaction.
+              ...(board ? { boardAnswer: true } : {}),
             });
             if (!saved) console.error("[chat] the answer was not saved: the conversation is gone or the reservation is no longer ours");
-            if (saved && board) {
-              await attachBoardSteps(user.id, conversationId, requestId, saved).catch((error) =>
-                console.error(`[chat] board steps not tied to the answer: ${describeError(error)}`)
-              );
-            }
           }
         } finally {
           // Ends the turn for clients that wait for it (the reservation shows as "answering"), however it ended.
