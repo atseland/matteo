@@ -7,6 +7,7 @@ import { DefaultChatTransport } from "ai";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { ReturnedGapContext, type ReturnedGap } from "@/components/board/BoardContext";
 import { BoardLayout } from "@/components/board/BoardLayout";
 import { ChatInput, type ChatInputHandle } from "@/components/chat/ChatInput";
 import { ChatHeaderActionsContext, ChatTitleContext } from "@/components/chat/chat-title";
@@ -144,12 +145,23 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
 
   const inputRef = useRef<ChatInputHandle>(null);
   // What the last send held, to give it back to the student if the server turns it down.
-  // A question from the board (`board`) left the input alone, so the input is left alone when it comes back too.
-  const lastSend = useRef<{ text: string; imageId: string | null; pointer: Pointer | null; board?: boolean } | null>(null);
+  // A question from the board (`board`) left the input alone, so the input is left alone when it comes back too; an
+  // answer from a gap on the board (`gap`) goes back into that gap.
+  const lastSend = useRef<{
+    text: string;
+    imageId: string | null;
+    pointer: Pointer | null;
+    board?: boolean;
+    gap?: Omit<ReturnedGap, "nonce">;
+  } | null>(null);
+  const [returnedGap, setReturnedGap] = useState<ReturnedGap | null>(null);
   const [progress, setProgress] = useState<WaitStatus | null>(null);
   // What the student points at in an answer (a formula, a point on a graph), sent with the next question.
   const [pointer, setPointer] = useState<Pointer | null>(null);
   const [image, setImage] = useState<PendingImage | null>(null);
+
+  const returnGap = (gap: Omit<ReturnedGap, "nonce">) =>
+    setReturnedGap((current) => ({ ...gap, nonce: (current?.nonce ?? 0) + 1 }));
 
   const { messages, setMessages, sendMessage, regenerate, stop, status, error, clearError } = useChat<ChatUIMessage>({
     id: conversationId,
@@ -179,6 +191,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
           saveHeld(conversationId, question);
         }
         demoLimit.reached(demo, question);
+        if (sent?.gap) returnGap(sent.gap);
         notifyConversationsChanged();
         return;
       }
@@ -186,8 +199,10 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
       // Not saved: take the message out of the conversation and put it back in the input, to shorten or send later.
       setMessages((current) => (current.at(-1)?.role === "user" ? current.slice(0, -1) : current));
       if (sent.board) {
-        // The student's draft in the input stays; what the board question pointed at is pointed at again.
+        // The student's draft in the input stays; what the board question pointed at is pointed at again, and an
+        // answer typed in a gap goes back into it.
         if (sent.pointer) setPointer(sent.pointer);
+        if (sent.gap) returnGap(sent.gap);
         return;
       }
       inputRef.current?.restore(sent.text);
@@ -394,10 +409,12 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
    * question points at the same thing.
    */
   const handleBoardAsk = useCallback(
-    (text: string, pointedAt: Pointer) => {
+    (text: string, pointedAt: Pointer, gapValue?: string) => {
       clearError();
       setProgress(null);
-      lastSend.current = { text, imageId: null, pointer: pointedAt, board: true };
+      const gap = gapValue !== undefined && pointedAt.target === "board" ? { board: pointedAt.board, line: pointedAt.line, value: gapValue } : undefined;
+      lastSend.current = { text, imageId: null, pointer: pointedAt, board: true, gap };
+      setReturnedGap(null);
       busyRef.current = true;
       void sendMessage({ parts: [{ type: "data-pointer", data: pointedAt }, { type: "text", text }] });
       if (messages.length === 0) notifyConversationsChanged();
@@ -452,64 +469,66 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
     <PointingContext.Provider value={closed ? null : setPointer}>
       <PointedContext.Provider value={pointed}>
       {/* The board (tavle), beside the conversation on a laptop and behind a switch on a phone, once there is one. */}
-      <BoardLayout
-        messages={messages}
-        pointer={pointer}
-        onPoint={closed ? null : setPointer}
-        onAsk={closed || isBusy || serverAnswering || settling ? null : handleBoardAsk}
-        busy={isBusy || serverAnswering}
-      >
-        {messages.length === 0 && !held ? (
-          <EmptyState onPromptClick={handleSend} needsConnection={needsConnection} onSendFromPhone={openPhone} />
-        ) : (
-          <MessageList
-            messages={messages}
-            waiting={waiting}
-            held={held}
-            writing={isBusy || serverAnswering}
-            older={hasOlder ? { loading: loadingOlderState, failed: olderError, onLoad: () => void showOlder() } : undefined}
-            onRetry={unanswered && (!chatError || chatError.code === DEMO_USED_UP) && !closed ? handleRetry : undefined}
-          />
-        )}
-
-        {chatError && chatError.code !== DEMO_USED_UP && (
-          <div className="mx-auto w-full max-w-3xl px-4 pb-2 sm:px-6">
-            <ErrorMessage
-              message={chatError.message}
-              action={
-                chatError.code === AI_NOT_CONNECTED
-                  ? { label: "Koble til", href: "/settings" }
-                  : unanswered && !rejected
-                    ? { label: "Send på nytt", onClick: handleRetry }
-                    : { label: "Lukk", onClick: clearError }
-              }
+      <ReturnedGapContext.Provider value={returnedGap}>
+        <BoardLayout
+          messages={messages}
+          pointer={pointer}
+          onPoint={closed ? null : setPointer}
+          onAsk={closed || isBusy || serverAnswering || settling ? null : handleBoardAsk}
+          busy={isBusy || serverAnswering}
+        >
+          {messages.length === 0 && !held ? (
+            <EmptyState onPromptClick={handleSend} needsConnection={needsConnection} onSendFromPhone={openPhone} />
+          ) : (
+            <MessageList
+              messages={messages}
+              waiting={waiting}
+              held={held}
+              writing={isBusy || serverAnswering}
+              older={hasOlder ? { loading: loadingOlderState, failed: olderError, onLoad: () => void showOlder() } : undefined}
+              onRetry={unanswered && (!chatError || chatError.code === DEMO_USED_UP) && !closed ? handleRetry : undefined}
             />
-          </div>
-        )}
+          )}
 
-        <div className="min-w-0">
-          {limit && <DemoLimitNotice limit={limit} held={Boolean(held)} sources={latestSources} />}
-          {/* Hidden, not removed: what the student has written stays in it. */}
-          <div hidden={Boolean(limit)}>
-            <ChatInput
-              ref={inputRef}
-              onSend={handleSend}
-              onStop={handleStop}
-              onImageSelect={handleImageSelect}
-              onImageClear={clearImage}
-              onImageError={setUploadError}
-              imagePreviewUrl={image?.previewUrl ?? null}
-              uploading={image?.uploading ?? false}
-              uploadError={uploadError}
-              disabled={needsConnection}
-              answering={(isBusy || serverAnswering) && !settling}
-              sendBlocked={settling}
-              pointer={pointer}
-              onPointerClear={() => setPointer(null)}
-            />
+          {chatError && chatError.code !== DEMO_USED_UP && (
+            <div className="mx-auto w-full max-w-3xl px-4 pb-2 sm:px-6">
+              <ErrorMessage
+                message={chatError.message}
+                action={
+                  chatError.code === AI_NOT_CONNECTED
+                    ? { label: "Koble til", href: "/settings" }
+                    : unanswered && !rejected
+                      ? { label: "Send på nytt", onClick: handleRetry }
+                      : { label: "Lukk", onClick: clearError }
+                }
+              />
+            </div>
+          )}
+
+          <div className="min-w-0">
+            {limit && <DemoLimitNotice limit={limit} held={Boolean(held)} sources={latestSources} />}
+            {/* Hidden, not removed: what the student has written stays in it. */}
+            <div hidden={Boolean(limit)}>
+              <ChatInput
+                ref={inputRef}
+                onSend={handleSend}
+                onStop={handleStop}
+                onImageSelect={handleImageSelect}
+                onImageClear={clearImage}
+                onImageError={setUploadError}
+                imagePreviewUrl={image?.previewUrl ?? null}
+                uploading={image?.uploading ?? false}
+                uploadError={uploadError}
+                disabled={needsConnection}
+                answering={(isBusy || serverAnswering) && !settling}
+                sendBlocked={settling}
+                pointer={pointer}
+                onPointerClear={() => setPointer(null)}
+              />
+            </div>
           </div>
-        </div>
-      </BoardLayout>
+        </BoardLayout>
+      </ReturnedGapContext.Provider>
 
       {/* A modal: its place in the tree doesn't matter for the layout. */}
       {phoneOpen && (

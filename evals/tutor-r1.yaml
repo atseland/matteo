@@ -104,7 +104,7 @@ cases:
         content: "deriver f(x)=(4x-1)^2"
       - role: assistant
         content: "Vi bruker kjerneregelen med kjernen $u = 4x-1$:\n\n$$f'(x)=2(4x-1)\\cdot 4$$\n\nDet gir $f'(x) = 8(4x-1)$."
-    student: "hvorfor ganger vi med 4 her?\n\n(Eleven peker på denne formelen i samtalen: $$f'(x)=2(4x-1)\\cdot 4$$)"
+    student: "hvorfor ganger vi med 4 her?\n\n<peking>{\"target\":\"formula\",\"latex\":\"f'(x)=2(4x-1)\\\\cdot 4\"}</peking>"
     good: >-
       Forklarer at 4 er den deriverte av kjernen 4x-1, slik kjerneregelen sier, gjerne ved å peke på formelen. Kort
       og knyttet til akkurat det eleven pekte på.

@@ -7,7 +7,7 @@ import type {
   TextContent,
 } from "@earendil-works/pi-ai";
 import type { Message } from "@/lib/rag/context";
-import { describePointer, MARKER, type Board, type Figure, type MessageUi, type Pointer, type Video } from "@/lib/ui-types";
+import { describePointer, MARKER, type Board, type BoardLine, type Figure, type MessageUi, type Pointer, type Video } from "@/lib/ui-types";
 
 /** A graph as the model reads it in the history. The id lets it point at the graph again with `pek`. */
 function describeFigure(f: Figure): string {
@@ -26,10 +26,20 @@ function describeFigure(f: Figure): string {
 }
 
 const STATUS_TEXT = {
-  riktig: "riktig, kontrollert med CAS",
   feil: "feil",
   din_tur: "elevens tur; \\square er hullet eleven fyller",
 } as const;
+
+/**
+ * A line's status as the model reads it. For «riktig», only what the CAS confirmed: the check, not the line as drawn.
+ * A riktig line without a check (stored before checks were kept) has no badge on screen, so none is claimed.
+ */
+const statusText = (l: BoardLine) =>
+  l.status === "riktig"
+    ? l.check
+      ? `merket «Riktig»; CAS bekreftet kontrollen ${l.check}, som eleven ser ved merket`
+      : undefined
+    : l.status && STATUS_TEXT[l.status];
 
 /**
  * The board as the model reads it in the history: every line with its number, status and marks, so the tutor knows
@@ -38,7 +48,7 @@ const STATUS_TEXT = {
 export function describeBoard(b: Board): string {
   const lines = b.lines.map((l, i) => {
     const n = i + 1;
-    const notes = [l.status && STATUS_TEXT[l.status], l.note && `notat: «${l.note}»`].filter(Boolean).join("; ");
+    const notes = [statusText(l), l.note && `notat: «${l.note}»`].filter(Boolean).join("; ");
     const marks = b.marks
       .filter((m) => m.line === n)
       .map((m) => `tusj ${m.start !== undefined ? `over $${l.latex.slice(m.start, m.end)}$` : "over hele linjen"}: «${m.label}»`);

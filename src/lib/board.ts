@@ -238,10 +238,13 @@ export function resolveBoardPointer(board: Board, ref: BoardPointerRef): Pointer
   const graph = board.graph;
   if (!graph) return null;
   const base = { kind: "pointer", target: "board-graph", board: board.id } as const;
+  // A spot anywhere in the plot, or on a curve, is where the student clicked: never a marked point, even one the
+  // tutor happened to name like the spot. Rounded first, then held inside the axes, so rounding can't push it out.
+  const spot = ref.label === PLOT_SPOT || graph.curves.some((c) => `kurven ${c.label}` === ref.label);
+  if (spot) {
+    const clamp = (v: number, [lo, hi]: [number, number]) => Math.min(Math.max(round3(v), lo), hi);
+    return { ...base, label: ref.label, x: clamp(ref.x, graph.x), y: clamp(ref.y, graph.y) };
+  }
   const point = graph.points.find((p) => p.label === ref.label);
-  if (point) return { ...base, label: point.label, x: point.x, y: point.y };
-  const curve = ref.label === PLOT_SPOT || graph.curves.some((c) => `kurven ${c.label}` === ref.label);
-  if (!curve) return null;
-  const clamp = (v: number, [lo, hi]: [number, number]) => round3(Math.min(Math.max(v, lo), hi));
-  return { ...base, label: ref.label, x: clamp(ref.x, graph.x), y: clamp(ref.y, graph.y) };
+  return point ? { ...base, label: point.label, x: point.x, y: point.y } : null;
 }
