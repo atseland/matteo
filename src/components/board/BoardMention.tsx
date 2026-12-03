@@ -1,6 +1,9 @@
 "use client";
 
+import { useRef, useState } from "react";
+import type { Board } from "@/lib/ui-types";
 import { useBoards } from "./BoardContext";
+import { BoardView } from "./BoardView";
 import { notableLines } from "./labels";
 
 function TargetIcon() {
@@ -17,29 +20,55 @@ const chip =
 
 /**
  * Where the tutor wrote on the board, the answer says so: «Vis på tavla: Linje 2 · Linje 5». A tap brings the board
- * into view (on a phone, switches to it) and lights those lines up.
+ * into view (on a phone, switches to it) and lights those lines up. Beside the board v2, where the old board has no
+ * panel, the board opens under the answer instead, to read.
  */
 export function BoardMention({ id }: { id: string }) {
   const api = useBoards();
   const board = api?.boards.find((b) => b.id === id);
   if (!api || !board) return null;
+  return api.inline ? <InlineMention board={board} /> : <Mention board={board} show={(lines) => api.show(id, lines)} />;
+}
+
+function Mention({ board, show, expanded }: { board: Board; show: (lines?: number[]) => void; expanded?: boolean }) {
   const lines = notableLines(board);
   return (
     <div className="not-prose my-3 flex flex-wrap items-center gap-2 text-[15px]">
       <span className="text-[var(--text-secondary)]">Vis på tavla:</span>
       {lines.length > 0 ? (
         lines.map((n) => (
-          <button key={n} type="button" className={chip} onClick={() => api.show(id, [n])}>
+          <button key={n} type="button" className={chip} aria-expanded={expanded} onClick={() => show([n])}>
             <TargetIcon />
             Linje {n}
           </button>
         ))
       ) : (
-        <button type="button" className={chip} onClick={() => api.show(id)}>
+        <button type="button" className={chip} aria-expanded={expanded} onClick={() => show()}>
           <TargetIcon />
           {board.graph && !board.lines.length ? "Grafen" : board.title ?? "Tavla"}
         </button>
       )}
     </div>
+  );
+}
+
+/** A board from before the board v2, opened under its answer to read (no pointing, no gaps to answer). */
+function InlineMention({ board }: { board: Board }) {
+  const [flash, setFlash] = useState<{ lines: number[]; nonce: number } | null>(null);
+  const nonce = useRef(0);
+  return (
+    <>
+      <Mention board={board} expanded={flash !== null} show={(lines = []) => setFlash({ lines, nonce: ++nonce.current })} />
+      {flash && (
+        <div data-board-inline="" className="not-prose my-3 overflow-x-auto rounded-xl border border-[var(--border)] bg-[var(--surface)]">
+          <div className="flex justify-end px-2 pt-2">
+            <button type="button" className={chip} onClick={() => setFlash(null)}>
+              Skjul tavla
+            </button>
+          </div>
+          <BoardView board={board} zoom={1} pointer={null} flash={flash} onPoint={null} onAsk={null} />
+        </div>
+      )}
+    </>
   );
 }

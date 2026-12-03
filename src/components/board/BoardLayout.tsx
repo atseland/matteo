@@ -15,6 +15,16 @@ export function boardsIn(messages: ChatUIMessage[]): Board[] {
 }
 
 /**
+ * The boards of a conversation answered before the board v2 was turned on, for a page that shows the board v2: their
+ * mentions («Vis på tavla») open each board under its answer, to read, so turning v2 on hides none of them.
+ */
+export function InlineBoards({ messages, children }: { messages: ChatUIMessage[]; children: ReactNode }) {
+  const boards = useMemo(() => boardsIn(messages), [messages]);
+  const api = useMemo<BoardApi>(() => ({ boards, show: () => {}, inline: true }), [boards]);
+  return <BoardContext.Provider value={api}>{children}</BoardContext.Provider>;
+}
+
+/**
  * The conversation with its board. On a laptop the board is a panel to the right of the conversation (which keeps its
  * input); on a phone, and on narrow screens, a «Samtale | Tavle» switch shows one or the other above the input. Until
  * the tutor has written on a board, the conversation looks as it always did.

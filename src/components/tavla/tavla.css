@@ -49,6 +49,9 @@
   padding: 0.5rem 0.75rem 0.75rem;
 }
 .tavla2[data-folded] .tavla2-innhold { display: none; }
+/* Folded while the board waits for «Neste»: the canvas folds away, the controls stay, or nothing could go on. */
+.tavla2[data-folded] .tavla2-innhold:has(.tavla2-neste) { display: block; }
+.tavla2[data-folded] .tavla2-scene { display: none; }
 /* The pointing bar, under what scrolls the board, so it never covers it. While something is pointed at, the board's
    part grows to make room; the conversation keeps its least height. */
 .tavla2-dokk {
@@ -97,7 +100,8 @@
     flex: 1 1 0;
     padding: 1.25rem 1.5rem 1.5rem;
   }
-  .tavla2[data-folded] .tavla2-innhold { display: block; }
+  .tavla2[data-folded] .tavla2-innhold,
+  .tavla2[data-folded] .tavla2-scene { display: block; }
   .tavla2-tavle:has(.peking-linje[data-open]) { max-height: none; }
   .tavla2-dokk,
   .tavla2[data-folded] .tavla2-dokk { display: block; padding: 0 1.5rem 1rem; }

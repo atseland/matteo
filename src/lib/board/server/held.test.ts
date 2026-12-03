@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { afterAll, describe, expect, it } from "vitest";
 import { getGiac, giacPath } from "@/lib/cas/giac";
+import type { Cas } from "../cas";
 import { parseStep } from "../lang";
 import { answerGap } from "./answer";
 import { describeBoard } from "./describe";
@@ -43,6 +44,19 @@ describe.skipIf(!existsSync(giacPath()))("a derived role that is a gap's answer 
     expect(right.state.roles.find((r) => r.name === "indre'")?.held).toBeUndefined();
     expect(legend(right.state)).toMatch(/6/);
     expect(right.step.ops.some((op) => op.op === "forklaring")).toBe(true);
+  }, 30_000);
+
+  it("stays held back when the CAS can't tell, while the gap is still open", async () => {
+    const shown = await step(emptyBoard(), emptySecrets(), [work, roles, gap]);
+    if (!shown.ok) throw new Error(shown.message);
+    const failing: Cas = async () => ({ ok: false, message: "Giac svarte ikke" });
+    const tried = await answerGap(shown.state, shown.secrets, "l", "6", shown.secrets.gaps.l.key!, failing);
+    expect(tried.ok).toBe(true);
+    if (!tried.ok) return;
+    expect(tried.verdict).toBe("uavklart");
+    expect(tried.state.roles.find((r) => r.name === "indre'")?.held).toBe(true);
+    expect(legend(tried.state)).not.toMatch(/6/);
+    expect(tried.step.ops.some((op) => op.op === "forklaring")).toBe(false);
   }, 30_000);
 
   it("can't be asked for once the student has seen it in the legend", async () => {

@@ -43,20 +43,22 @@ export function describeGapAnswer(gap: string, answer: string, verdict: GapVerdi
   return `[Luka ${gap}: eleven skrev ${answer}; CAS: ${WORDS[verdict]}]`;
 }
 
-export async function answerGap(
-  state: BoardState,
-  secrets: BoardSecrets,
-  gapId: string,
-  typed: string,
-  /** The gap's instance as the student's board showed it (the key on its line). */
-  key: string,
-  cas: Cas
-): Promise<({ ok: true } & GapAnswer) | GapRefusal> {
+/**
+ * The checks on an answer that need no CAS: the gap is open, it is the instance the student answered, and the answer
+ * reads. Cheap, so the route runs it before any of the demo's answers is spent; `answerGap` runs it again.
+ */
+export function gapProblem(state: BoardState, secrets: BoardSecrets, gapId: string, typed: string, key: string): GapRefusal | null {
+  const read = readGapAnswer(state, secrets, gapId, typed, key);
+  return "ok" in read ? read : null;
+}
+
+function readGapAnswer(state: BoardState, secrets: BoardSecrets, gapId: string, typed: string, key: string) {
   const closed: GapRefusal = { ok: false, reason: "lukket", message: "Luka er ikke åpen lenger." };
   const gap = Object.hasOwn(secrets.gaps, gapId) ? secrets.gaps[gapId] : undefined;
   if (!gap || gap.answered) return closed;
   // A gap made later with the same id (another device): this answer was to the one before it.
-  if (!gap.key || gap.key !== key) return { ok: false, reason: "endret", message: "Tavla er endret siden du svarte. Se på tavla og svar på nytt." };
+  const changed: GapRefusal = { ok: false, reason: "endret", message: "Tavla er endret siden du svarte. Se på tavla og svar på nytt." };
+  if (!gap.key || gap.key !== key) return changed;
   const field = state.fields.find((f) => f.id === gap.field);
   if (!field || !isLineField(field)) return closed;
   const index = field.lines.findIndex((l) => l.gap === gapId);
@@ -75,6 +77,22 @@ export async function answerGap(
   const lineId = gap.line;
   const addressed = addressLine(lineId, filled, { roles });
   if (!addressed.ok) return unreadable;
+  return { gap, field, index, line: line as typeof line & { source: string }, roles, names, answer, filled, lineId };
+}
+
+export async function answerGap(
+  state: BoardState,
+  secrets: BoardSecrets,
+  gapId: string,
+  typed: string,
+  /** The gap's instance as the student's board showed it (the key on its line). */
+  key: string,
+  cas: Cas
+): Promise<({ ok: true } & GapAnswer) | GapRefusal> {
+  const closed: GapRefusal = { ok: false, reason: "lukket", message: "Luka er ikke åpen lenger." };
+  const read = readGapAnswer(state, secrets, gapId, typed, key);
+  if ("ok" in read) return read;
+  const { gap, field, index, line, roles, names, answer, filled, lineId } = read;
 
   let verdict: GapVerdict;
   if (gap.fasit) {

@@ -8,7 +8,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ReturnedGapContext, type ReturnedGap } from "@/components/board/BoardContext";
-import { BoardLayout } from "@/components/board/BoardLayout";
+import { BoardLayout, InlineBoards } from "@/components/board/BoardLayout";
 import { ChatInput, type ChatInputHandle } from "@/components/chat/ChatInput";
 import { ChatHeaderActionsContext, ChatTitleContext } from "@/components/chat/chat-title";
 import { highlightOnPage, PointedContext, PointingContext } from "@/components/chat/pointing";
@@ -22,7 +22,7 @@ import { TavlaChatContext, type TavlaChat } from "@/components/tavla/chat";
 import { TavlaBoard } from "@/components/tavla/TavlaBoard";
 import type { PointSelection } from "@/components/canvas/pointing";
 import { TavlaLayout } from "@/components/tavla/TavlaLayout";
-import { fetchBoard, usePlayer } from "@/components/tavla/usePlayer";
+import { boardIsEmpty, fetchBoard, usePlayer } from "@/components/tavla/usePlayer";
 import type { BoardHistory } from "@/lib/board/server/history";
 import { AI_NOT_CONNECTED, ALREADY_SENT, DEMO_USED_UP, type ChatUIMessage, type LoadedConversation } from "@/lib/chat-types";
 import {
@@ -681,8 +681,9 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
       <PointedContext.Provider value={pointed}>
       {boardV2 ? (
         <TavlaChatContext.Provider value={tavlaChat}>
+          <InlineBoards messages={messages}>
           <TavlaLayout
-            empty={player.snap.view.fields.length === 0}
+            empty={boardIsEmpty(player.snap)}
             board={
               <TavlaBoard
                 player={player}
@@ -700,6 +701,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
           >
             {column}
           </TavlaLayout>
+          </InlineBoards>
         </TavlaChatContext.Provider>
       ) : (
       /* The board (tavle), beside the conversation on a laptop and behind a switch on a phone, once there is one. */

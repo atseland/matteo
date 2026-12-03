@@ -55,6 +55,21 @@ describe.skipIf(!hasDatabase)("the board store (Postgres)", () => {
     expect((await boardSteps(alice.id, conversation)).map((s) => s.version)).toEqual([1, 2]);
   });
 
+  it("stores a board and a step with characters Postgres can't hold (NUL, half a character) made storable", async () => {
+    const { conversation, answer } = await reserved(alice.id);
+    const bad = "f(x)=x^2\u0000+\ud800";
+    const withBad: BoardState = {
+      ...state(1),
+      fields: [{ kind: "elevarbeid", id: "ark", column: "venstre", source: "bilde", confirmed: false, reading: randomUUID(), lines: [{ source: null, tex: "?", raw: bad, role: "elev", check: null, dels: [] }] }],
+    } as BoardState;
+    const badStep: BoardStep = { ...step(1), si: bad };
+    expect(await saveBoardStep(alice.id, conversation, { fromVersion: 0, state: withBad, secrets, answerId: answer, step: badStep })).toBe(true);
+    const loaded = await loadBoard(alice.id, conversation);
+    const field = loaded.board.fields[0];
+    expect(field.kind === "elevarbeid" && field.lines[0].raw).toBe("f(x)=x^2+\ufffd");
+    expect((await boardSteps(alice.id, conversation))[0].si).toBe("f(x)=x^2+\ufffd");
+  });
+
   it("writes a step only while the answer's reservation is live, and ties the steps to the answer in the same transaction as the message", async () => {
     const { conversation, answer } = await reserved(alice.id);
     // An answer that doesn't hold the reservation (taken over, or never reserved) can't write the board.

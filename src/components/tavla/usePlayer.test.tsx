@@ -2,7 +2,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BoardStep } from "@/lib/board/stream";
-import { usePlayer } from "./usePlayer";
+import { boardIsEmpty, usePlayer } from "./usePlayer";
 
 const task = (id: string, text: string) => ({ op: "felt" as const, field: { kind: "oppgave" as const, id, column: "venstre" as const, text } });
 const step = (version: number, n: number, extra: Partial<BoardStep> = {}): BoardStep => ({
@@ -122,6 +122,59 @@ describe("the board's player", () => {
     expect(globalThis.fetch).toHaveBeenCalled();
     expect(result.current.snap.played).toBe(6);
     expect(result.current.snap.view.fields.map((f) => f.id)).toEqual(["o6"]);
+  });
+
+  it("redraws from the stored board when a step comes at a version it has shown, made by another step (a dropped answer)", async () => {
+    const A = "00000000-0000-4000-8000-00000000000a";
+    const B = "00000000-0000-4000-8000-00000000000b";
+    const { result } = renderHook(() => usePlayer("c", true, EMPTY));
+    act(() => result.current.receive(step(1, 1, { id: A })));
+    await settle(3000);
+    expect(result.current.snap.stepId).toBe(A);
+    // The answer that drew step 1 was dropped; a new answer's first step has the same version, and another id.
+    const stored = { version: 1, view: { fields: [task("ny", "Ny").field], marks: [], legend: [] }, steps: [], stepId: B };
+    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify(stored))) as never;
+    act(() => result.current.receive(step(1, 1, { id: B, ops: [task("ny", "Ny")] })));
+    await settle(10);
+    expect(globalThis.fetch).toHaveBeenCalled();
+    expect(result.current.snap.stepId).toBe(B);
+    expect(result.current.snap.view.fields.map((f) => f.id)).toEqual(["ny"]);
+    // The step after it follows on the right board.
+    act(() => result.current.receive(step(2, 2)));
+    await settle(3000);
+    expect(result.current.snap.view.fields.map((f) => f.id)).toEqual(["ny", "o2"]);
+  });
+
+  it("takes a fetched board at the version it shows when another step made it", async () => {
+    const A = "00000000-0000-4000-8000-00000000000a";
+    const B = "00000000-0000-4000-8000-00000000000b";
+    const { result } = renderHook(() =>
+      usePlayer("c", true, { version: 2, view: { fields: [task("gammel", "Gammel").field], marks: [], legend: [] }, steps: [], stepId: A })
+    );
+    const stored = { version: 2, view: { fields: [task("ny", "Ny").field], marks: [], legend: [] }, steps: [], stepId: B };
+    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify(stored))) as never;
+    await act(async () => {
+      await result.current.refresh();
+    });
+    expect(result.current.snap.stepId).toBe(B);
+    expect(result.current.snap.view.fields.map((f) => f.id)).toEqual(["ny"]);
+  });
+
+  it("keeps the board in view while it waits for «Neste», even when nothing is drawn on it", async () => {
+    const { result } = renderHook(() => usePlayer("c", true, EMPTY));
+    act(() => {
+      result.current.receive(step(1, 1));
+      result.current.receive(step(2, 2, { ops: [{ op: "fjern", id: "o1" }] }));
+      result.current.receive(step(3, 3, { overskrift: "Neste delmål" }));
+    });
+    await settle(8000);
+    expect(result.current.snap.paused).toBe(true);
+    expect(result.current.snap.view.fields).toEqual([]);
+    expect(boardIsEmpty(result.current.snap)).toBe(false);
+    act(() => result.current.next());
+    await settle(0);
+    expect(boardIsEmpty(result.current.snap)).toBe(false);
+    expect(boardIsEmpty({ ...result.current.snap, view: { fields: [], marks: [], legend: [] }, paused: false, valg: null })).toBe(true);
   });
 
   it("never takes focus from the student's input for a new gap, and says it instead", async () => {

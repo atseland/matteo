@@ -87,3 +87,22 @@ describe("an answer in a gap", () => {
     expect(board.secrets.gaps.l.answered).toBeUndefined();
   });
 });
+
+describe("a gap's answer drawn on a graph", () => {
+  const graphWithPoint = (x: number | string) =>
+    `{"si":"Løs likningen.","gjør":[{"type":"utregning","id":"r","linjer":["2*x=8"]},{"type":"luke","id":"l","i":"r","uttrykk":"x=□","fasit":"4"},{"type":"graf","id":"g","x":[-1,6]},{"type":"funksjon","id":"f","uttrykk":"x^2"},{"type":"punkt","id":"P","x":${JSON.stringify(x)},"på":"f"}]}`;
+
+  it("is refused: the graph reads the point's coordinates aloud", async () => {
+    const step = parseStep(JSON.parse(graphWithPoint(4)));
+    if (!step.ok) throw new Error(step.message);
+    const out = await executeStep(emptyBoard(), emptySecrets(), step.step, cas, { earlier: [], n: 1 });
+    expect(out).toMatchObject({ ok: false, code: "lekk" });
+  }, 30_000);
+
+  it("is left alone when the point is somewhere else", async () => {
+    const step = parseStep(JSON.parse(graphWithPoint(1)));
+    if (!step.ok) throw new Error(step.message);
+    const out = await executeStep(emptyBoard(), emptySecrets(), step.step, cas, { earlier: [], n: 1 });
+    expect(out.ok, out.ok ? "" : out.message).toBe(true);
+  }, 30_000);
+});

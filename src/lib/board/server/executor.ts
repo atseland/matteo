@@ -17,7 +17,7 @@ import { casToLatex } from "@/lib/math/cas-latex";
 import type { Cas } from "../cas";
 import { checkHole, checkStep, definitions, type StepCheck } from "../check";
 import { curveFunctions, drawable } from "../curves";
-import { boardViewSchema, objectPath, TARGET_PATH, type BoardView, type GraphObjectView, type MarkView } from "../content";
+import { boardViewSchema, objectPath, TARGET_PATH, type BoardView, type FieldView, type GraphObjectView, type MarkView } from "../content";
 import { CONSTANTS, GAP, MATH_FUNCTIONS, NOTATION_COMMANDS, freeNames, parseExpr, parseLine, toGiac, VARIABLE, walk, type CasNode } from "../expr";
 import { casSyntaxProblem, revealsAnswer, texProblem } from "../guard";
 import { answerProblem, limitProblem, parseAddress, type Action, type Step } from "../lang";
@@ -162,6 +162,47 @@ function touches(a: Action, id: string): boolean {
   return Object.entries(a).some(([key, v]) => key !== "type" && named(v));
 }
 
+/** The numbers a graph shows or reads aloud (a point's coordinates, a line's slope, an interval's ends, a slider). */
+function graphNumbers(f: Extract<FieldView, { kind: "graf" }>): number[] {
+  const out: number[] = f.parameters.map((p) => p.value);
+  for (const o of f.objects) {
+    switch (o.kind) {
+      case "punkt":
+        out.push(o.x, o.y);
+        break;
+      // A hole's height is never written.
+      case "hull":
+        out.push(o.x);
+        break;
+      case "linje":
+      case "tangent":
+        out.push(...o.through, ...(o.slope === null ? [] : [o.slope]));
+        break;
+      case "segment":
+      case "vektor":
+        out.push(...o.from, ...o.to);
+        break;
+      case "område":
+      case "intervall":
+        out.push(o.from, o.to);
+        break;
+      case "asymptote":
+        if (o.x !== undefined) out.push(o.x);
+        if (o.y !== undefined) out.push(o.y);
+        break;
+    }
+  }
+  return out.filter(Number.isFinite);
+}
+
+/** A number as maths the guard reads: exact, and as the board rounds it (six or four figures, two decimals). */
+function shownNumbers(v: number): string[] {
+  // Plain decimals (never 1e-7, which would read as the numbers 1 and 7).
+  const written = (n: number) => (Math.abs(n) < 1e-9 ? "0" : n.toFixed(12).replace(/\.?0+$/, ""));
+  const forms = [v, Number(v.toPrecision(6)), Number(v.toPrecision(4)), Number(v.toFixed(2))].map(written);
+  return [...new Set(forms)].map((n) => `$${n}$`);
+}
+
 /**
  * The texts a set of operations shows: notes, task text, mark texts, margin notes, the tutor's tex lines, computed
  * values, the teacher's derived lines (not the student's work, the given or the rules), and the roles' expressions.
@@ -197,6 +238,8 @@ export function exposedTexts(ops: readonly BoardOp[], state: Pick<BoardState, "r
             if (o.kind === "verdi") out.push(math(o.name), math(o.value));
             if (o.kind === "intervall" && o.text) out.push(o.text);
           }
+          // The numbers the graph and the pointing read aloud: coordinates, slopes, ends and the sliders' values.
+          out.push(...graphNumbers(f).flatMap(shownNumbers));
           break;
         case "tabell":
           out.push(...f.header.map(math), ...f.rows.flatMap((r) => [math(r.x), ...r.cells.map(math)]));
@@ -452,8 +495,7 @@ class StepRun {
     this.dropOn(a.id);
     const column = COLUMN[a.plass ?? ""] ?? "venstre";
     if (student) {
-      const source = a.kilde ?? "tekst";
-      this.place({ kind: "elevarbeid", id: a.id, column, lines, source, confirmed: source !== "bilde" });
+      this.place({ kind: "elevarbeid", id: a.id, column, lines, source: "tekst", confirmed: true });
       if (firstWrong >= 0) {
         // Code, not the tutor, rings the first line that doesn't hold.
         this.state.marks.push({ kind: "ring", id: `kode-${a.id}`, target: lineId(a.id, firstWrong + 1), byCode: true });
