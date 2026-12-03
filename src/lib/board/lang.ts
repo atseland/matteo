@@ -10,7 +10,7 @@
  */
 import { z } from "zod";
 import { parseCas } from "@/lib/math/cas-latex";
-import { GAP, GAP_NAME } from "./expr";
+import { CONSTANTS, GAP, GAP_NAME, MATH_FUNCTIONS, NOTATION_COMMANDS, VARIABLE } from "./expr";
 
 /** Limits enforced in code, not in the instructions: more than this is clutter, for a teacher too. */
 export const LIMITS = {
@@ -48,6 +48,13 @@ export const OBJECT_ID = /^[A-Za-zÆØÅæøå][A-Za-z0-9_ÆØÅæøå]{0,15}$/;
 
 const fieldId = z.string().regex(FIELD_ID, "id-en må være små bokstaver og tall (høyst 12 tegn), f.eks. «r»");
 const objectId = z.string().regex(OBJECT_ID, "id-en må starte med en bokstav (høyst 16 tegn)");
+
+/** Names maths already uses: a parameter or function may not take one, or it would change what an expression means. */
+const RESERVED: ReadonlySet<string> = new Set([VARIABLE, ...CONSTANTS, ...MATH_FUNCTIONS, ...NOTATION_COMMANDS]);
+/** A parameter's or function's id: it is a name in expressions (and goes to the CAS as its value or definition). */
+const nameId = objectId.refine((id) => !RESERVED.has(id), {
+  error: (issue) => `id-en «${String(issue.input)}» er et navn matematikken bruker selv; velg et annet, f.eks. a eller h`,
+});
 
 const readable = (s: string) => parseCas(s.replaceAll(GAP, ` ${GAP_NAME} `)) !== null;
 /** The sign a continuation line starts with (parseLine reads it the same way). */
@@ -192,10 +199,10 @@ const fields = {
 
 const point = z.union([objectId, z.tuple([value, value])]);
 const graph = {
-  funksjon: z.strictObject({ type: z.literal("funksjon"), id: objectId, uttrykk: expr, rolle: roleRef, inn: entrance }),
+  funksjon: z.strictObject({ type: z.literal("funksjon"), id: nameId, uttrykk: expr, rolle: roleRef, inn: entrance }),
   parameter: z.strictObject({
     type: z.literal("parameter"),
-    id: objectId,
+    id: nameId,
     verdi: number,
     glider: z.tuple([number, number]).optional(),
   }),

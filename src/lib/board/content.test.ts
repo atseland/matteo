@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { boardViewSchema, lineView, roleLegend, texLineView, type BoardView } from "./content";
+import { boardMathOptions, renderMath } from "@/lib/math/katex";
+import { boardViewSchema, lineView, objectPath, roleLegend, texLineView, type BoardView } from "./content";
 import { parseRoles } from "./roles";
 import { addressLine } from "./terms";
 
@@ -31,5 +32,25 @@ describe("the content model", () => {
     expect(boardViewSchema.safeParse(bad).success).toBe(false);
     const slot = { fields: [], marks: [], legend: [{ name: "u", slot: "red", latex: "u", speech: null }] };
     expect(boardViewSchema.safeParse(slot).success).toBe(false);
+  });
+});
+
+describe("1: marks on graph objects", () => {
+  it("accept graph object ids as written, and KaTeX still trusts only lowercase term paths", () => {
+    const board = {
+      fields: [{ kind: "notat", id: "n", column: "høyre", text: "Hullet", at: "g.H" }],
+      marks: [
+        { kind: "ring", id: "m1", target: "g.A", byCode: false },
+        { kind: "pil", id: "m2", from: "g.P1", to: "e.2.h.f1-2" },
+        { kind: "lapp", id: "m3", target: "g.Høyde", text: "her" },
+      ],
+      legend: [],
+    };
+    expect(boardViewSchema.safeParse(board).success).toBe(true);
+    for (const bad of ["g.A<b>", "G.A", "g.A B", `g.${"A".repeat(70)}`]) {
+      expect(boardViewSchema.safeParse({ ...board, marks: [{ kind: "ring", id: "m", target: bad, byCode: false }] }).success, bad).toBe(false);
+    }
+    expect(renderMath("\\htmlData{t=g.A}{x}", boardMathOptions())).not.toContain("data-t");
+    expect(objectPath("g", "A")).toBe("g.A");
   });
 });

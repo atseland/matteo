@@ -15,6 +15,19 @@ import { speak } from "./speech";
 import type { AddressedLine } from "./terms";
 
 const path = z.string().regex(TERM_PATH);
+
+/**
+ * What a mark can point at: a term path (TERM_PATH, the only kind KaTeX ever trusts), or a graph object by the id the
+ * tutor gave it (`g.A`, `g.P1`), which is drawn by the canvas, never by KaTeX. The field id is lowercase; the rest
+ * are segments of letters, digits, _ and - (æøå included).
+ */
+export const TARGET_PATH = /^[a-z][a-z0-9]{0,11}(\.[A-Za-z0-9_\-æøåÆØÅ]{1,16}){0,16}$/;
+const target = z.string().max(64).regex(TARGET_PATH);
+
+/** A graph object's target path: the graph field's id and the object's id as written (`g.A`). */
+export function objectPath(field: string, object: string): string {
+  return `${field}.${object}`;
+}
 const latex = z.string().max(20_000);
 const slot = z.enum(ROLE_SLOTS);
 const column = z.enum(["venstre", "høyre"]);
@@ -111,14 +124,14 @@ export const fieldViewSchema = z.discriminatedUnion("kind", [
     points: z.array(z.strictObject({ x: z.number(), label: latex, open: z.boolean() })),
     intervals: z.array(z.strictObject({ from: z.number().nullable(), to: z.number().nullable(), openFrom: z.boolean(), openTo: z.boolean() })),
   }),
-  z.strictObject({ kind: z.literal("notat"), ...fieldBase, text: z.string(), at: path.optional() }),
+  z.strictObject({ kind: z.literal("notat"), ...fieldBase, text: z.string(), at: target.optional() }),
 ]);
 
 /** A mark targets a path; `byCode` marks (the ring round the first line that doesn't hold) are set by code only. */
 export const markViewSchema = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.enum(["tusj", "ring", "stryk", "understrek"]), id: z.string(), target: path, text: z.string().optional(), byCode: z.boolean() }),
-  z.strictObject({ kind: z.literal("pil"), id: z.string(), from: path, to: path, text: z.string().optional() }),
-  z.strictObject({ kind: z.literal("lapp"), id: z.string(), target: path, text: z.string() }),
+  z.strictObject({ kind: z.enum(["tusj", "ring", "stryk", "understrek"]), id: z.string(), target, text: z.string().optional(), byCode: z.boolean() }),
+  z.strictObject({ kind: z.literal("pil"), id: z.string(), from: target, to: target, text: z.string().optional() }),
+  z.strictObject({ kind: z.literal("lapp"), id: z.string(), target, text: z.string() }),
 ]);
 
 /** A role in the legend under the board («u = x²»), in its slot's colour and sign. */
