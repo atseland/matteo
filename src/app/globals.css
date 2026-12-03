@@ -50,7 +50,7 @@
     --error-bg: #fef3f2;
     --error-strong: #b91c1c; /* error text on the login card and the sign-up page's grey */
     --on-error: #ffffff;
-    --error-hover: #dc2626;
+    --error-hover: var(--color-red-600);
 
     /* Graph curves are told apart by colour and stroke: f solid, g dashed, h dotted; guides dashed. */
     --curve-1: #1d4ed8;
@@ -140,7 +140,7 @@
     --tabs-bg: #171816;
     --tabs-edge: #8a8f8a;
     --tab-selected: #3a3d3a;
-    --tab-selected-edge: transparent;
+    --tab-selected-edge: var(--border-hover);
     --scroll-shadow: rgba(0, 0, 0, 0.5);
     --sidebar-edge: #383b38;
     --mark-ring-light: #7fd1ae;
@@ -236,7 +236,7 @@
       --tabs-bg: #171816;
       --tabs-edge: #8a8f8a;
       --tab-selected: #3a3d3a;
-      --tab-selected-edge: transparent;
+      --tab-selected-edge: var(--border-hover);
       --scroll-shadow: rgba(0, 0, 0, 0.5);
       --sidebar-edge: #383b38;
       --mark-ring-light: #7fd1ae;

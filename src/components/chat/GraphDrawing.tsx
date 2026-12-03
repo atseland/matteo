@@ -404,7 +404,7 @@ export function GraphDrawing({
                 (isMarkedPoint(p) ? (
                   <circle data-ring="valgt" cx={sx(p.x)} cy={sy(p.y)} r={15} fill="var(--accent-light)" stroke="var(--accent)" strokeWidth={3} />
                 ) : (
-                  <circle data-ring="svak" cx={sx(p.x)} cy={sy(p.y)} r={13} fill="var(--accent)" style={{ fillOpacity: "var(--ring-faint-opacity)" }} />
+                  <circle data-ring="svak" cx={sx(p.x)} cy={sy(p.y)} r={13} fill="var(--accent)" stroke="var(--accent)" strokeWidth={1.5} style={{ fillOpacity: "var(--ring-faint-opacity)" }} />
                 ))}
               {/* The tutor's «se her»: the yellow marker, with its edge and the words. */}
               <g className="graf-se-her" pointerEvents="none">

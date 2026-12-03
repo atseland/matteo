@@ -9,14 +9,14 @@ type Props = {
 
 export function ErrorMessage({ message, action }: Props) {
   const actionClass =
-    "shrink-0 rounded-lg bg-[var(--error)] px-3 py-1.5 text-sm font-medium text-[var(--on-error)] transition-colors hover:bg-[var(--error-hover)]";
+    "inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg bg-[var(--error)] px-3 py-1.5 text-sm font-medium text-[var(--on-error)] transition-colors hover:bg-[var(--error-hover)]";
 
   return (
     <div
       role="alert"
       className="flex items-center gap-3 rounded-2xl border border-red-200 bg-[var(--error-bg)] px-4 py-3"
     >
-      <p className="flex-1 text-sm text-red-700">{message}</p>
+      <p className="flex-1 text-sm text-[var(--error-strong)]">{message}</p>
       {action &&
         ("href" in action ? (
           <Link href={action.href} className={actionClass}>
