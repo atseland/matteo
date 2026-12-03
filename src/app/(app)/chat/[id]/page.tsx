@@ -33,7 +33,6 @@ import {
   toUIMessage,
 } from "@/lib/client/conversations";
 import { followResend, saveHeld, type HeldQuestion } from "@/lib/client/held-question";
-import { useDraftPrefetch } from "@/lib/client/draft-prefetch";
 import { createSerial } from "@/lib/client/serial";
 import { useDemoLimit } from "@/lib/client/use-demo-limit";
 import type { StoredMessage } from "@/lib/repo/conversations";
@@ -195,9 +194,6 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
   const [progress, setProgress] = useState<WaitStatus | null>(null);
   // What the student points at in an answer (a formula, a point on a graph), sent with the next question.
   const [pointer, setPointer] = useState<Pointer | null>(null);
-  // With the board v2 the question's draft is sent ahead while the student types, so its search is ready when it is
-  // sent. Not for a question about something pointed at: that builds on the previous answer and searches nothing.
-  const draftAhead = useDraftPrefetch(boardV2 && !pointer && !boardPoint);
   const [image, setImage] = useState<PendingImage | null>(null);
   // Counts the photos put on or taken off, so a late answer about an earlier one is dropped.
   const attachment = useRef(0);
@@ -675,7 +671,6 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
             sendBlocked={settling}
             pointer={pointer}
             onPointerClear={() => setPointer(null)}
-            onDraft={draftAhead}
           />
         </div>
       </div>,

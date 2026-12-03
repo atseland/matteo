@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Retrieved } from "./context";
+import { currentQueryDeadline } from "@/lib/query-deadline";
 import { createQueryEmbeddings } from "./query-embeddings";
 
 const found: Retrieved = { units: [], concepts: [], videos: [{ title: "Video", url: "https://ndla.test/v", page: "Side" }] };
@@ -50,9 +51,9 @@ describe("retrieveForTurn", () => {
     expect(embeddings.lookup("alice", "Hva er kjerneregelen?").source).toBe("cache");
   });
 
-  it("uses the draft's embedding at once", async () => {
+  it("uses the embedding of the same question from a moment ago at once", async () => {
     const embeddings = embeddingsAfter(300);
-    void embeddings.prefetch("alice", "Løs e^(2x)=5");
+    void embeddings.lookup("alice", "Løs e^(2x)=5").vector;
     await vi.advanceTimersByTimeAsync(300);
     const { parts } = await retrieveForTurn({ kind: "search", text: "Løs e^(2x)=5" }, { scope: "alice", embeddings, embedBudgetMs: 600 });
     expect(parts).toMatchObject({ mode: "full", embedding: "cache", embedMs: 0 });
@@ -65,6 +66,17 @@ describe("retrieveForTurn", () => {
     expect(retrieveByIds).toHaveBeenCalledWith(["u1", "u2"]);
     expect(retrieve).not.toHaveBeenCalled();
     expect(embeddings.size()).toBe(0);
+  });
+
+  it("holds the search's database queries to its own hard limit, not only to the answer's deadline", async () => {
+    let deadline: number | undefined;
+    retrieve.mockImplementation(async () => ((deadline = currentQueryDeadline()), found));
+    const started = performance.now();
+    const result = retrieveForTurn({ kind: "search", text: "Hva er en vektor?" }, { scope: "a", embeddings: embeddingsAfter(10), deadline: started + 60_000, hardLimitMs: 1500 });
+    await vi.advanceTimersByTimeAsync(10);
+    await result;
+    expect(deadline).toBeDefined();
+    expect(deadline!).toBeLessThanOrEqual(started + 1500 + 1);
   });
 
   it("answers without curriculum past the hard limit, and when the search fails", async () => {

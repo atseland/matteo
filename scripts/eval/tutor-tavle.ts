@@ -59,7 +59,6 @@ import { casEval, getGiac } from "../../src/lib/cas/giac";
 import { getPool } from "../../src/lib/db";
 import { complete, opperConfigured } from "../../src/lib/opper";
 import { assembleContext } from "../../src/lib/rag/context";
-import { queryEmbeddings } from "../../src/lib/rag/query-embeddings";
 import { retrieveForTurn } from "../../src/lib/rag/turn-retrieval";
 const DEFAULT_JUDGE = "anthropic/claude-sonnet-5-5";
 
@@ -120,8 +119,6 @@ function observer() {
 type RunOptions = {
   retrieval: boolean;
   tools: boolean;
-  /** Simulate the composer's draft: its embedding is fetched this long before the question is sent. */
-  prefetchMs?: number;
   /** The embedding's budget (default: the route's, RETRIEVAL_EMBED_BUDGET_MS). */
   embedBudgetMs?: number;
 };
@@ -132,12 +129,8 @@ async function runOne(models: Models, userId: string, config: string, c: TavleCa
   if (!model) throw new Error(`no model ${modelId} at ${provider}`);
 
   // Each answer has a cache scope of its own, so a repeat never finds the embedding an earlier answer fetched (a
-  // student doesn't send the same question twice); --prefetch gives it the draft's head start instead.
+  // student doesn't send the same question twice).
   const scope = `${userId}:${randomUUID()}`;
-  if (options.retrieval && options.prefetchMs !== undefined) {
-    void queryEmbeddings().prefetch(scope, c.student);
-    await new Promise((resolve) => setTimeout(resolve, options.prefetchMs));
-  }
   // As the route: the answer's clock starts before retrieval (there, when the request comes in).
   const clock = new AnswerClock();
   const startedAt = clock.t0;
@@ -220,7 +213,7 @@ async function runOne(models: Models, userId: string, config: string, c: TavleCa
     reasoning: effort ?? "low",
     extensions: [session],
     clock,
-    sessionId: tutorSessionKey(userId),
+    sessionId: tutorSessionKey(userId, model),
     onToolCall: (t) => toolCalls.push({ name: t.name, at: Math.round(performance.now() - startedAt), ms: t.ms, isError: t.isError }),
   });
   await board.extension.settled();
@@ -262,7 +255,7 @@ async function runOne(models: Models, userId: string, config: string, c: TavleCa
       systemChars: system.length + (session.systemSection().length + 2),
       toolsChars: JSON.stringify(tools).length,
       tools: tools.length,
-      turnChars: messages.at(-1)!.content.length - c.student.length + session.turnContext().length,
+      turnChars: (messages.at(-1)!.appParts ?? []).join("").length + session.turnContext().length,
     },
     checks,
     ...(result.failure ? { failure: failureCode(result.failure) } : {}),
@@ -279,14 +272,12 @@ async function run() {
   const options: RunOptions = {
     retrieval: !flag("--no-retrieval"),
     tools: !flag("--no-tools"),
-    ...(arg("--prefetch") !== undefined ? { prefetchMs: Number(arg("--prefetch")) } : {}),
     ...(arg("--embed-budget") !== undefined ? { embedBudgetMs: Number(arg("--embed-budget")) } : {}),
   };
   // A variant is its own configuration in the report: «gpt-6.1-terra:low@uten-søk».
   const variant = [
     options.retrieval ? "" : "uten-søk",
     options.tools ? "" : "uten-verktøy",
-    options.prefetchMs !== undefined ? `utkast-${options.prefetchMs}ms` : "",
     options.embedBudgetMs !== undefined ? `budsjett-${options.embedBudgetMs}ms` : "",
   ].filter(Boolean).join("+");
   if (options.retrieval && !opperConfigured()) console.log("No OPPER_API_KEY: retrieval falls back to full-text search.");

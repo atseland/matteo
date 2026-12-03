@@ -3,7 +3,7 @@ import { createQueryEmbeddings } from "./query-embeddings";
 
 const model = { id: "test-model", query: (t: string) => `Q: ${t}` };
 
-function setup(options: { maxEntries?: number; ttlMs?: number } = {}) {
+function setup(options: { maxEntries?: number; ttlMs?: number; maxPending?: number } = {}) {
   let now = 0;
   const calls: string[] = [];
   const pending: { resolve: (v: number[]) => void; reject: (e: unknown) => void }[] = [];
@@ -14,6 +14,8 @@ function setup(options: { maxEntries?: number; ttlMs?: number } = {}) {
   const cache = createQueryEmbeddings({ ...options, model, fetch, now: () => now });
   return { cache, calls, pending, tick: (ms: number) => (now += ms) };
 }
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("query embeddings", () => {
   it("fetches once, then answers from the cache, with the model's query form", async () => {
@@ -28,24 +30,23 @@ describe("query embeddings", () => {
     expect(calls).toEqual(["Q: Hva er kjerneregelen?"]);
   });
 
-  it("joins a call still running (the draft's) instead of making another", async () => {
+  it("joins a call still running for the same student and text instead of making another", async () => {
     const { cache, calls, pending } = setup();
-    const draft = cache.prefetch("alice", "Løs e^(2x)=5");
-    const sent = cache.lookup("alice", "Løs e^(2x)=5");
-    expect(sent.source).toBe("pending");
+    const first = cache.lookup("alice", "Løs e^(2x)=5");
+    const second = cache.lookup("alice", "Løs e^(2x)=5");
+    expect(second.source).toBe("pending");
     pending[0].resolve([1]);
-    expect(await sent.vector).toEqual([1]);
-    expect(await draft).toEqual([1]);
+    expect(await second.vector).toEqual([1]);
+    expect(await first.vector).toEqual([1]);
     expect(calls).toHaveLength(1);
   });
 
-  it("is per student: another student's draft is never used", async () => {
+  it("is per student: another student's question never uses it", async () => {
     const { cache, calls, pending } = setup();
-    cache.prefetch("alice", "Hva er en grenseverdi?");
+    cache.lookup("alice", "Hva er en grenseverdi?");
     pending[0].resolve([1]);
-    await Promise.resolve();
-    const bob = cache.lookup("bob", "Hva er en grenseverdi?");
-    expect(bob.source).toBe("opper");
+    await settle();
+    expect(cache.lookup("bob", "Hva er en grenseverdi?").source).toBe("opper");
     expect(calls).toHaveLength(2);
   });
 
@@ -56,22 +57,50 @@ describe("query embeddings", () => {
     pending[0].reject(new Error("boom: the student's text"));
     expect(await first.vector).toBeNull();
     expect(cache.lookup("alice", "Hva er ln?").source).toBe("opper");
-    // The log names the kind of error only.
     expect(errors.mock.calls.flat().join(" ")).not.toContain("student's text");
     errors.mockRestore();
   });
 
-  it("drops entries past their TTL and the oldest past the cap", async () => {
-    const { cache, pending, tick } = setup({ maxEntries: 2, ttlMs: 1000 });
+  it("sweeps out every expired vector, not only the one looked up again", async () => {
+    const { cache, pending, tick } = setup({ ttlMs: 1000 });
+    cache.lookup("a", "en");
+    cache.lookup("a", "to");
+    pending[0].resolve([1]);
+    pending[1].resolve([2]);
+    await settle();
+    expect(cache.size()).toBe(2);
+    tick(1001);
+    cache.sweep();
+    expect(cache.size()).toBe(0);
+  });
+
+  it("keeps at most maxEntries vectors, the oldest going first, and never drops a call still running", async () => {
+    const { cache, pending } = setup({ maxEntries: 2 });
     cache.lookup("a", "en");
     pending[0].resolve([1]);
-    await Promise.resolve();
-    tick(1001);
-    expect(cache.lookup("a", "en").source).toBe("opper");
+    await settle();
     cache.lookup("a", "to");
     cache.lookup("a", "tre");
+    // Two calls running: they are not counted as kept vectors and can't be evicted.
+    expect(cache.lookup("a", "to").source).toBe("pending");
+    pending[1].resolve([2]);
+    pending[2].resolve([3]);
+    await settle();
     expect(cache.size()).toBe(2);
     expect(cache.lookup("a", "en").source).toBe("opper");
+  });
+
+  it("caps the calls running at once: past it, no call (the search goes on without the embedding)", async () => {
+    const { cache, calls, pending } = setup({ maxPending: 2 });
+    cache.lookup("a", "en");
+    cache.lookup("b", "to");
+    const third = cache.lookup("c", "tre");
+    expect(third.source).toBe("busy");
+    expect(await third.vector).toBeNull();
+    expect(calls).toHaveLength(2);
+    pending[0].resolve([1]);
+    await settle();
+    expect(cache.lookup("c", "tre").source).toBe("opper");
   });
 
   it("does nothing without a key or without text", async () => {

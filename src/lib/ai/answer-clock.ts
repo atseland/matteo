@@ -19,8 +19,11 @@ export type Stage = (typeof STAGES)[number];
 export type RetrievalParts = {
   /** full: with the embedding; lexical: text and graph only; reused: the previous answer's units; skipped; failed. */
   mode: "full" | "lexical" | "reused" | "skipped" | "failed";
-  /** Where the query embedding came from: cache (a prefetch or an earlier search), a call still running, Opper, none. */
-  embedding?: "cache" | "pending" | "opper" | "late" | "failed" | "none";
+  /**
+   * Where the query embedding came from: cache (the same question earlier), a call still running, Opper; or why there
+   * was none: late (past the budget), busy (too many calls running), failed, none (no key).
+   */
+  embedding?: "cache" | "pending" | "opper" | "late" | "busy" | "failed" | "none";
   /** Time waiting for the embedding. */
   embedMs?: number;
   /** Time in the database. */

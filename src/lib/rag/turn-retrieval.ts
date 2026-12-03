@@ -6,7 +6,8 @@
  * - the embedding has a budget (RETRIEVAL_EMBED_BUDGET_MS, default 600 ms). Not there by then, the search runs on text
  *   and the graph alone (the fallback without an Opper key), and the answer goes on. The late embedding is still kept,
  *   so a retry of the same question gets it;
- * - an embedding the student's draft already fetched (or one still on its way) is used: src/lib/rag/query-embeddings.ts;
+ * - an embedding of the same question from a moment ago (a retry), or one still on its way, is used:
+ *   src/lib/rag/query-embeddings.ts;
  * - an answer that follows up on the previous one (an answer in a gap, approving a photo's reading, pointing at the
  *   board) doesn't search: it builds on the units the previous answer had, read again by id;
  * - the whole search has a hard ceiling (RETRIEVAL_HARD_LIMIT_MS, default 1500 ms) after which the answer goes on
@@ -71,17 +72,27 @@ export async function retrieveForTurn(
 
   const budget = options.embedBudgetMs ?? embedBudgetMs();
   const ceiling = options.hardLimitMs ?? hardLimitMs();
+  // The search's queries stop at its own hard limit (or the answer's deadline, if that comes first): past it nothing
+  // more is scheduled, a statement running is cancelled, and no connection is waited for, so a slow search can't hold
+  // the pool the history and the board are read from.
+  const deadline = Math.min(options.deadline ?? Infinity, startedAt + ceiling);
   const work = async (): Promise<{ retrieved: Retrieved; parts: RetrievalParts }> => {
     if (plan.kind === "reuse") {
-      const retrieved = await withQueryDeadline(options.deadline, () => retrieveByIds(plan.unitIds));
+      const retrieved = await withQueryDeadline(deadline, () => retrieveByIds(plan.unitIds));
       return { retrieved, parts: { mode: "reused", dbMs: ms() } };
     }
     const lookup = (options.embeddings ?? queryEmbeddings()).lookup(options.scope, plan.text, options.signal);
     const { value: vector, late } = await within(lookup.vector, budget, null, options.signal);
     const embedMs = ms();
     options.signal?.throwIfAborted();
-    const embedding: RetrievalParts["embedding"] = vector ? lookup.source : lookup.source === "none" ? "none" : late ? "late" : "failed";
-    const retrieved = await withQueryDeadline(options.deadline, () =>
+    const embedding: RetrievalParts["embedding"] = vector
+      ? (lookup.source as "cache" | "pending" | "opper")
+      : lookup.source === "none" || lookup.source === "busy"
+        ? lookup.source
+        : late
+          ? "late"
+          : "failed";
+    const retrieved = await withQueryDeadline(deadline, () =>
       retrieve(plan.text, { queryEmbedding: vector ?? undefined, embed: false, signal: options.signal })
     );
     return { retrieved, parts: { mode: vector ? "full" : "lexical", embedding, embedMs, dbMs: ms() - embedMs } };

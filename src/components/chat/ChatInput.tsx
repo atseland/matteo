@@ -64,8 +64,6 @@ type Props = {
   /** What the student points at in an answer, sent with the question. */
   pointer?: Pointer | null;
   onPointerClear?: () => void;
-  /** The text as the student types it (board v2: the draft is sent ahead, src/lib/client/draft-prefetch.ts). */
-  onDraft?: (text: string) => void;
   ref?: Ref<ChatInputHandle>;
 };
 
@@ -85,7 +83,6 @@ export function ChatInput({
   sendBlocked,
   pointer,
   onPointerClear,
-  onDraft,
   ref,
 }: Props) {
   const tutor = useTutorName();
@@ -132,7 +129,6 @@ export function ChatInput({
     if (!canSend) return;
     onSend(trimmed);
     setInput("");
-    onDraft?.("");
   }
 
   function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
@@ -207,10 +203,7 @@ export function ChatInput({
         <textarea
           ref={textareaRef}
           value={input}
-          onChange={(e) => {
-            setInput(e.target.value);
-            onDraft?.(e.target.value);
-          }}
+          onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
