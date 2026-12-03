@@ -63,6 +63,17 @@ describe("the board language", () => {
     expect(fail({ si: "x", gjør: [{ type: "punkt", id: "A", x: 1 }] })).toMatch(/enten på .* eller y/);
   });
 
+  it("2: refuses a parameter or function id that would shadow a constant or a maths function", () => {
+    const fail = (step: unknown) => {
+      const r = parseStep(step);
+      return r.ok ? "" : r.message;
+    };
+    expect(fail({ si: "x", gjør: [{ type: "parameter", id: "hh", verdi: 1 }] })).toBe("");
+    expect(fail({ si: "x", gjør: [{ type: "parameter", id: "e", verdi: 1 }] })).toMatch(/gjør\[0\]\.id: .*e/);
+    expect(fail({ si: "x", gjør: [{ type: "funksjon", id: "sin", uttrykk: "x" }] })).toMatch(/sin/);
+    expect(fail({ si: "x", gjør: [{ type: "parameter", id: "x", verdi: 1 }] })).toMatch(/x/);
+  });
+
   it("splits addresses into object, line and quoted term", () => {
     expect(parseAddress("e.2[2*x*e^x]")).toEqual({ object: "e", part: "2", del: "2*x*e^x" });
     expect(parseAddress("r.1[u'*v]")).toEqual({ object: "r", part: "1", del: "u'*v" });

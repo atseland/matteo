@@ -279,8 +279,21 @@ function exactNumber(text: string): string {
 /** The board's own functions, f(x) = …: a name and its body in x. */
 export type Definitions = ReadonlyMap<string, CasNode>;
 
-/** What a tree's names mean to the CAS: the board's functions, and roles by name (u, u') to their expressions. */
-export type CasEnv = { defs?: Definitions; roles?: ReadonlyMap<string, CasNode> };
+/**
+ * What a tree's names mean to the CAS: the board's functions (any id the language allows, written out), roles by name
+ * (u, u') to their expressions, and a graph's parameters (any id, hh too) at their current values. Declared names
+ * never reach Giac as names, so they can't collide with a Giac command.
+ */
+export type CasEnv = { defs?: Definitions; roles?: ReadonlyMap<string, CasNode>; params?: ReadonlyMap<string, number> };
+
+/** A number as a tree: exact to 12 decimals, a minus as a neg. */
+export function numberNode(v: number): CasNode {
+  if (!Number.isFinite(v)) throw new Refused("verdien er ikke et tall");
+  const abs = Math.abs(v);
+  const text = Number.isInteger(abs) ? String(abs) : abs.toFixed(12).replace(/0+$/, "").replace(/\.$/, "");
+  const num: CasNode = { t: "num", text };
+  return v < 0 ? { t: "neg", x: num } : num;
+}
 
 /** Names the CAS may see as variables: one letter (with an index), Greek letters, and the constants. */
 const CAS_NAME = /^[A-Za-z](_?\d{1,2})?$/;
@@ -330,7 +343,9 @@ function serialise(n: CasNode, env: CasEnv, depth: number, budget: Budget): stri
       if (n.name === GAP_NAME) throw new Refused("uttrykket har en luke");
       const role = env.roles?.get(n.name + "'".repeat(n.primes));
       // A role's expression is serialised without the roles, so roles can't refer to each other in a loop.
-      if (role) return `(${serialise(role, { defs: env.defs }, depth + 1, budget)})`;
+      if (role) return `(${serialise(role, { defs: env.defs, params: env.params }, depth + 1, budget)})`;
+      const param = n.primes ? undefined : env.params?.get(n.name);
+      if (param !== undefined) return `(${serialise(numberNode(param), {}, depth, budget)})`;
       if (n.primes) throw new Refused(`${n.name}${"'".repeat(n.primes)} er ikke definert`);
       if (CONSTANTS.has(n.name)) return n.name === "inf" ? "infinity" : n.name;
       if (!GREEK.has(n.name) && !CAS_NAME.test(n.name)) throw new Refused(`navnet ${n.name} er ikke definert`);
@@ -353,7 +368,7 @@ function serialise(n: CasNode, env: CasEnv, depth: number, budget: Budget): stri
     case "call": {
       const body = env.defs?.get(n.name);
       if (body && n.args.length === 1) {
-        let inner = serialise(body, { defs: env.defs }, depth + 1, budget);
+        let inner = serialise(body, { defs: env.defs, params: env.params }, depth + 1, budget);
         for (let i = 0; i < n.primes; i++) inner = `diff(${inner},${VARIABLE})`;
         const arg = n.args[0];
         return arg.t === "sym" && arg.name === VARIABLE && !arg.primes ? `(${inner})` : `subst(${inner},${VARIABLE}=${c(arg)})`;
@@ -394,7 +409,9 @@ export function expandNames(n: CasNode, env: CasEnv): { ok: true; node: CasNode 
     spend(budget);
     if (m.t === "sym") {
       const role = env.roles?.get(m.name + "'".repeat(m.primes));
-      return role ? go(role, depth + 1) : m;
+      if (role) return go(role, depth + 1);
+      const param = m.primes ? undefined : env.params?.get(m.name);
+      return param !== undefined ? numberNode(param) : m;
     }
     if (m.t === "call") {
       const args = m.args.map((a) => go(a, depth));

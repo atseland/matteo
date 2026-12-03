@@ -15,10 +15,13 @@
  * - roles: `parseRoles` + `completeRoles` (CAS: checks u′, adds the ′-roles left out), `rolesFor`, `slotForMath`
  *   (colour a role in the chat), `ROLE_SLOTS`.
  * - palette: `PALETTES` (light, dark), `ROLE_STYLES` (colour and sign per slot), `boardCssVariables`.
- * - check: `checkStep` (ok / feil / uavklart, with a domain note), `checkAnswer`, `checkHole`, `definitions`.
+ * - check: `checkStep` (ok / feil / uavklart, with a domain note), `checkAnswer`, `checkHole(curve, x, cas, env)` (with
+ *   the graph's parameters and functions as a CasEnv), `definitions`. A CasEnv's `params` are a graph's parameters
+ *   at their values (any declared id, such as hh), `defs` its functions.
  * - guard: `texProblem` (shown ≠ computed for the `tex` escape hatch), `casSyntaxProblem`, `revealsAnswer`.
  * - content: the stored and drawn board (`boardViewSchema`, `FieldView`, `LineView`, `MarkView`), `lineView`,
- *   `texLineView`, `roleLegend`.
+ *   `texLineView`, `roleLegend`. Marks target a term path or a graph object (`objectPath("g", "A")` is `g.A`,
+ *   `TARGET_PATH`); KaTeX only ever trusts lowercase term paths.
  * - speech: `speak` reads a tree in Norwegian, or gives null rather than a wrong reading.
  *
  * Render board LaTeX with `renderMath(latex, boardMathOptions())` from `@/lib/math/katex`: it trusts only the board's
@@ -27,7 +30,7 @@
 export { LIMITS, PLACE, ENTRANCES, FIELD_TYPES, GRAPH_TYPES, MARK_TYPES, TIME_TYPES, actionSchema, stepSchema, lineSchema, parseStep, parseAddress, answerProblem, limitProblem, describeIssues } from "./lang";
 export type { Action, ActionType, Address, BoardCounts, BoardLine, Step } from "./lang";
 
-export { GAP, VARIABLE, parseExpr, parseLine, toGiac, toCas, keyOf, children, freeNames, evaluate } from "./expr";
+export { GAP, VARIABLE, parseExpr, parseLine, toGiac, toCas, keyOf, children, freeNames, evaluate, numberNode } from "./expr";
 export type { CasEnv, CasNode, Definitions, ParseResult, ParsedLine } from "./expr";
 
 export { addressLine, findDel, lineId, nodeAt, plainLatex } from "./terms";
@@ -44,7 +47,7 @@ export type { StepCheck, StepOptions, StepStatus } from "./check";
 
 export { texProblem, casSyntaxProblem, revealsAnswer } from "./guard";
 
-export { boardViewSchema, fieldViewSchema, lineViewSchema, markViewSchema, lineView, texLineView, roleLegend } from "./content";
+export { TARGET_PATH, boardViewSchema, fieldViewSchema, lineViewSchema, markViewSchema, lineView, objectPath, texLineView, roleLegend } from "./content";
 export type { BoardView, FieldView, GraphObjectView, LegendEntry, LineExtra, LineView, MarkView, TermView } from "./content";
 
 export { speak } from "./speech";
