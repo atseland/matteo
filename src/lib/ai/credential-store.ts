@@ -6,7 +6,14 @@ import type {
   CredentialStore,
 } from "@earendil-works/pi-ai";
 import { getPool, query, withTransaction } from "@/lib/db";
-import { decryptJson, encryptJson } from "./crypto";
+import {
+  CredentialKeyError,
+  decryptJson,
+  decryptJsonDetailed,
+  encryptJson,
+  validateKeyConfig,
+  writeFormat,
+} from "./crypto";
 
 /**
  * pi CredentialStore backed by Postgres, scoped to one user.
@@ -35,11 +42,30 @@ export class PgCredentialStore implements CredentialStore {
     try {
       return decryptJson<Credential>(rows[0].ciphertext, this.aad(providerId));
     } catch (error) {
-      // E.g. after rotating CREDENTIALS_ENCRYPTION_KEY. Treat it as missing so
-      // the user can reconnect instead of being locked out of settings.
-      console.error(`[credentials] could not decrypt ${providerId} for ${this.userId}:`, error);
+      // An operational fault (key rotated without the previous key, a damaged row), not "never connected": say so
+      // in the log, without the ciphertext. Reading still returns nothing so the student can reconnect from
+      // settings, and resolveChatModel() refuses to fall back to the demo behind their back.
+      const reason = error instanceof CredentialKeyError ? error.reason : "unreadable";
+      console.error(`[credentials] OPERATIONS: cannot decrypt a stored ${providerId} credential (${reason})`);
       return undefined;
     }
+  }
+
+  /** Providers this user has a stored credential for that cannot be decrypted with the configured keys. */
+  async undecryptable(): Promise<string[]> {
+    const rows = await query<{ provider_id: string; ciphertext: string }>(
+      "SELECT provider_id, ciphertext FROM ai_credentials WHERE user_id = $1",
+      [this.userId]
+    );
+    const broken: string[] = [];
+    for (const row of rows) {
+      try {
+        decryptJson(row.ciphertext, this.aad(row.provider_id));
+      } catch {
+        broken.push(row.provider_id);
+      }
+    }
+    return broken;
   }
 
   /**
@@ -100,4 +126,45 @@ export class PgCredentialStore implements CredentialStore {
       ]);
     });
   }
+}
+
+export type RotationResult = { total: number; rotated: number; alreadyCurrent: number };
+
+/**
+ * Re-encrypts the stored AI credentials with the current key (CREDENTIALS_ENCRYPTION_KEY), in the format the app
+ * writes (CREDENTIALS_FORMAT), in one transaction. The key configuration is validated first. Every row is decrypted
+ * and authenticated, also those already on the current key, so "done" means every credential can be read. If one
+ * can't, nothing changes and the error says which. The binding to user and provider stays the same. Safe to run
+ * again. `userIds` limits it to those users (for tests); the script rotates everything.
+ */
+export async function rotateCredentials(options: { userIds?: string[] } = {}): Promise<RotationResult> {
+  validateKeyConfig();
+  const format = writeFormat();
+  return withTransaction(async (client) => {
+    const { rows } = await client.query<{ user_id: string; provider_id: string; ciphertext: string }>(
+      `SELECT user_id, provider_id, ciphertext FROM ai_credentials
+       WHERE ($1::text[] IS NULL OR user_id = ANY($1))
+       ORDER BY user_id, provider_id FOR UPDATE`,
+      [options.userIds ?? null]
+    );
+    let rotated = 0;
+    for (const row of rows) {
+      const aad = `ai_credentials:${row.user_id}:${row.provider_id}`;
+      let opened: ReturnType<typeof decryptJsonDetailed<Credential>>;
+      try {
+        opened = decryptJsonDetailed<Credential>(row.ciphertext, aad);
+      } catch (error) {
+        const reason = error instanceof CredentialKeyError ? error.reason : "unreadable";
+        throw new Error(`Cannot read the ${row.provider_id} credential of user ${row.user_id} (${reason}); nothing was changed`);
+      }
+      if (opened.currentKey && opened.format === format) continue;
+      await client.query("UPDATE ai_credentials SET ciphertext = $3 WHERE user_id = $1 AND provider_id = $2", [
+        row.user_id,
+        row.provider_id,
+        encryptJson(opened.value, aad),
+      ]);
+      rotated++;
+    }
+    return { total: rows.length, rotated, alreadyCurrent: rows.length - rotated };
+  });
 }

@@ -1,14 +1,41 @@
 import { headers } from "next/headers";
-import { auth } from "@/lib/auth";
+import { auth, emailVerificationRequired } from "@/lib/auth";
 
 export type SessionUser = { id: string; email: string; name: string };
 
-/** The signed-in user, or null. Pass request headers in route handlers. */
-export async function getUser(requestHeaders?: Headers): Promise<SessionUser | null> {
+export const UNVERIFIED_EMAIL_MESSAGE = "Bekreft e-postadressen din først. Sjekk innboksen for lenken vi sendte.";
+
+/** The session's user, with whether the address is confirmed. Null without a session. */
+async function sessionUser(requestHeaders?: Headers) {
   const session = await auth.api.getSession({
     headers: requestHeaders ?? (await headers()),
   });
   return session?.user ?? null;
+}
+
+/**
+ * The signed-in user, or null. Pass request headers in route handlers.
+ *
+ * With REQUIRE_EMAIL_VERIFICATION=1, a session whose address isn't confirmed (made before the flag was turned on)
+ * counts as no user in route handlers, so it reaches nothing paid or stored. Pages (no headers) still load, so the
+ * proxy's redirect between /login and /chat can't loop. Routes that want the precise 403 use requireUser().
+ */
+export async function getUser(requestHeaders?: Headers): Promise<SessionUser | null> {
+  const user = await sessionUser(requestHeaders);
+  if (user && requestHeaders && emailVerificationRequired() && !user.emailVerified) return null;
+  return user;
+}
+
+/** Like getUser for route handlers, but says why: 401 without a session, 403 with an unconfirmed address. */
+export async function requireUser(
+  requestHeaders: Headers
+): Promise<{ user: SessionUser } | { response: Response }> {
+  const user = await sessionUser(requestHeaders);
+  if (!user) return { response: jsonError(401, "Du må logge inn.") };
+  if (emailVerificationRequired() && !user.emailVerified) {
+    return { response: jsonError(403, UNVERIFIED_EMAIL_MESSAGE, { code: "EMAIL_NOT_VERIFIED" }) };
+  }
+  return { user };
 }
 
 export function jsonError(status: number, message: string, extra?: Record<string, unknown>) {
