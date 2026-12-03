@@ -34,3 +34,11 @@ describe("the role colours in the chat", () => {
     }
   });
 });
+
+describe("the pointing bar's dock", () => {
+  it("stands below the board and never over it, with room made for it while something is pointed at", () => {
+    expect(css).toMatch(/\.tavla2-dokk \{[^}]*flex: none;/);
+    expect(css).toMatch(/\.tavla2-tavle:has\(\.peking-linje\[data-open\]\) \{[^}]*max-height:/);
+    expect(css).toContain(".tavla2[data-folded] .tavla2-dokk { display: none; }");
+  });
+});

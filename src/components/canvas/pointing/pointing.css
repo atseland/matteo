@@ -67,24 +67,27 @@
 }
 
 /* ── The bar under the board ─────────────────────────────── */
+/* It takes room of its own, under the board or in the caller's dock: it never lies over the board. */
 .peking-linje {
-  position: sticky;
-  bottom: 0;
-  z-index: 4;
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
   min-width: 0;
-}
-.peking-linje[data-open] {
   margin-top: 0.5rem;
+}
+/* Where it must scroll, a shade at the edge says there is more that way, and goes when the end is reached. */
+.peking-linje[data-open] {
   padding: 0.625rem 0.75rem;
-  background: var(--surface-raised);
+  background:
+    linear-gradient(var(--surface-raised) 40%, transparent) top / 100% 2rem no-repeat local,
+    linear-gradient(transparent, var(--surface-raised) 60%) bottom / 100% 2rem no-repeat local,
+    linear-gradient(color-mix(in srgb, var(--text-primary) 24%, transparent), transparent) top / 100% 0.75rem no-repeat scroll,
+    linear-gradient(transparent, color-mix(in srgb, var(--text-primary) 24%, transparent)) bottom / 100% 0.75rem no-repeat scroll,
+    var(--surface-raised);
   border: 1px solid var(--border-hover);
   border-radius: var(--radius-md);
-  box-shadow: var(--shadow-input);
   max-height: min(45vh, 20rem);
-  overflow-y: auto;
+  overflow: hidden auto;
   overscroll-behavior: contain;
 }
 .peking-topp {
@@ -150,18 +153,6 @@
   margin-left: auto;
   font-size: 1.25rem;
 }
-/* On a phone each row of chips is one line that scrolls sideways, so the bar leaves the board in view. */
-@media (max-width: 760px) {
-  .peking-rad {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    padding: 3px;
-    scrollbar-width: thin;
-  }
-  .peking-rad > *,
-  .peking-gruppe > * { flex: none; }
-  .peking-gruppe { flex-wrap: nowrap; }
-}
 /* «Marker»: mark one thing after another with taps or clicks, or drag round them. */
 .peking-marker { flex: none; }
 .peking-bekreft {
@@ -174,15 +165,6 @@
   font-size: 0.875rem;
   color: var(--text-secondary);
 }
-/* With nothing pointed at, only the button floats, at the right where lines seldom reach, and the row it stands in
-   lets taps through to the board. */
-.peking-linje:not([data-open]) {
-  margin-top: 0.5rem;
-  pointer-events: none;
-}
+/* With nothing pointed at, only the button stands there, at the right. */
 .peking-linje:not([data-open]) .peking-topp { justify-content: flex-end; }
 .peking-linje:not([data-open]) .peking-hva { display: none; }
-.peking-linje:not([data-open]) .peking-marker {
-  box-shadow: var(--shadow-input);
-  pointer-events: auto;
-}

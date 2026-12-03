@@ -92,7 +92,19 @@ function curveDistance(f: (v: number) => number, at: Spot, scale: PlaneScale, re
   return best;
 }
 
-/** What lies within reach of a spot, the best first: points and holes, then curves and lines, intervals, regions. */
+/** Points and holes within this many px of the nearest are as near as it: no finger or mouse tells them apart. */
+const TIE = 4;
+
+/** Of those: the hole, then a point of its own, then one that glides along a curve (up to a limit's hole, say). */
+function precedence(graph: GraphView, id: string): number {
+  const o = graph.objects.find((q) => q.id === id);
+  return o?.kind === "hull" ? 0 : o?.kind === "punkt" && o.on === undefined ? 1 : 2;
+}
+
+/**
+ * What lies within reach of a spot, the best first: points and holes, then curves and lines, intervals, regions. Of
+ * points and holes as near as each other, the hole comes before a point of its own, and that before a gliding one.
+ */
 export function picksAt(graph: GraphView, at: Spot, scale: PlaneScale = scaleOf(graph), tolerance: Tolerance = TOLERANCE): GraphPick[] {
   const fns = curveFunctions(graph);
   const px = (x: number) => (x - at.x) * scale.x;
@@ -147,7 +159,12 @@ export function picksAt(graph: GraphView, at: Spot, scale: PlaneScale = scaleOf(
         break;
     }
   }
-  return out.sort((a, b) => a.rank - b.rank || a.distance - b.distance);
+  out.sort((a, b) => a.rank - b.rank || a.distance - b.distance);
+  const nearest = out[0];
+  if (nearest?.rank !== 0) return out;
+  const tied = (p: GraphPick) => p.rank === 0 && p.distance <= nearest.distance + TIE;
+  const first = out.filter(tied).sort((a, b) => precedence(graph, a.id) - precedence(graph, b.id) || a.distance - b.distance);
+  return [...first, ...out.filter((p) => !tied(p))];
 }
 
 /** A hole of a curve at x, within a two-hundredth of the window: its height is never given. */

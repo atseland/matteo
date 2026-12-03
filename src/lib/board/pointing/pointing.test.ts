@@ -144,6 +144,27 @@ describe("a spot in a graph", () => {
     expect(first(1, 5.5)).toBeNull();
   });
 
+  it("takes the hole, then a point of its own, before a point that glides on the curve, when they are as near", () => {
+    // As on a limit: P and Q glide along f up to the hole from either side, listed before it. 100 px per unit of x.
+    const limit: GraphView = {
+      ...graph,
+      objects: [
+        graph.objects.find((o) => o.id === "f")!,
+        { kind: "punkt", id: "P", x: 1.999, y: 3.999, on: "f" },
+        { kind: "punkt", id: "Q", x: 2.001, y: 4.001, on: "f" },
+        { kind: "punkt", id: "A", x: 2, y: 4.01 },
+        { kind: "hull", id: "H", curve: "f", x: 2, y: 4 },
+      ],
+    };
+    const near = (x: number, y: number) => picksAt(limit, { x, y }, scale).map((p) => p.id);
+    // A tap on Q's own spot: still the hole first, then the fixed point, then the gliding ones.
+    expect(near(2.001, 4.001).slice(0, 4)).toEqual(["H", "A", "Q", "P"]);
+    expect(near(2.02, 4)[0]).toBe("H");
+    // A gliding point that is clearly nearer is what was meant.
+    const apart: GraphView = { ...limit, objects: [{ kind: "punkt", id: "P", x: 1.9, y: 3.9, on: "f" }, { kind: "hull", id: "H", curve: "f", x: 2, y: 4 }] };
+    expect(picksAt(apart, { x: 1.9, y: 3.9 }, scale)[0].id).toBe("P");
+  });
+
   it("gives a point a 44 px target", () => {
     expect(first(2 + 21.9 / 100, 4)).toBe("H");
   });
