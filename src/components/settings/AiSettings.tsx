@@ -67,15 +67,15 @@ export function AiSettings({
     if (loginResult || connect) window.history.replaceState(null, "", "/settings");
   }, [loginResult, connect]);
 
-  // From «Kom i gang»: open the way the student chose, once the providers have loaded.
+  // From «Kom i gang»: go to the way the student chose, once the providers have loaded. The address alone never starts
+  // a login (anyone can link to it, and a new login replaces a pending one); that takes a press on the button.
   const connectHandled = useRef(false);
   useEffect(() => {
     if (!connect || !data || connectHandled.current) return;
     connectHandled.current = true;
-    document.getElementById("tilkoblinger")?.scrollIntoView({ block: "start" });
-    const openai = data.providers.find((p) => p.id === "openai");
-    if (connect === "chatgpt" && openai?.oauthLabel) void startLogin(openai);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- startLogin is a plain function; runs once
+    const card = connect === "chatgpt" ? document.getElementById("provider-card-openai") : null;
+    (card ?? document.getElementById("tilkoblinger"))?.scrollIntoView({ block: card ? "center" : "start" });
+    card?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
   }, [connect, data]);
 
   function clearMessages() {
@@ -288,7 +288,7 @@ export function AiSettings({
             const message = cardMessage?.providerId === provider.id ? cardMessage : null;
             const titleId = `provider-${provider.id}`;
             return (
-              <li key={provider.id} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-[18px] py-4">
+              <li key={provider.id} id={`provider-card-${provider.id}`} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-[18px] py-4">
                 <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
                   <div className="min-w-0 flex-[1_1_17.5rem]">
                     <h3 id={titleId} className="text-[1.0625rem] font-semibold">
