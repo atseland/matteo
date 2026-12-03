@@ -34,9 +34,9 @@ function workedExample(text: string): ReadItem[] {
 const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
 
 describe("the board instructions", () => {
-  it("are short: about 800–900 words, the catalogue included (the photo flow's section comes on top)", () => {
+  it("are short: under 1000 words, the catalogue and the practice rules included (the photo flow's section comes on top)", () => {
     expect(words(boardInstructions())).toBeGreaterThan(600);
-    expect(words(boardInstructions())).toBeLessThanOrEqual(950);
+    expect(words(boardInstructions())).toBeLessThanOrEqual(1000);
   });
 
   it("have exactly one example for every action of the board language", () => {
