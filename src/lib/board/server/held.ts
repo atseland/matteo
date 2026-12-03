@@ -9,16 +9,21 @@ import type { Cas } from "../cas";
 import { checkAnswer } from "../check";
 import { rolesOf, type BoardSecrets, type BoardState } from "./state";
 
-/** Sets `held` on the roles code added that equal (with the CAS) the fasit of a gap still open. */
+/**
+ * Sets `held` on the roles code added that equal (with the CAS) the fasit of a gap still open. Fails closed: a role
+ * held back stays held while its gap is open unless the CAS says it differs (a failed or undecided check keeps it).
+ */
 export async function holdBackRoles(state: BoardState, secrets: BoardSecrets, cas: Cas): Promise<void> {
   const open = Object.values(secrets.gaps).filter((g) => g.fasit && !g.answered).map((g) => g.fasit!);
   const roles = rolesOf(state);
   const names = new Set(roles.map((r) => r.family));
   for (const r of state.roles) {
+    const was = r.held === true;
     let held = false;
     if (r.added && open.length) {
       for (const fasit of open) {
-        if ((await checkAnswer(r.expr, fasit, cas, { names })).status === "ok") {
+        const status = (await checkAnswer(r.expr, fasit, cas, { names })).status;
+        if (status === "ok" || (was && status !== "feil")) {
           held = true;
           break;
         }
