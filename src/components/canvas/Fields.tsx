@@ -2,6 +2,7 @@
 
 import { Fragment, useId, type ReactNode } from "react";
 import type { FieldView } from "@/lib/board/content";
+import { numberLinePath } from "@/lib/board/pointing/tree";
 import { BoardSentence, BoardTex } from "./BoardTex";
 import { useCanvas } from "./context";
 import { within, type GraphField } from "./layout";
@@ -162,6 +163,7 @@ function NumberLine({ field }: { field: NumberLineField }) {
         {stretches.map((s, i) => (
           <span
             key={i}
+            data-t={`${field.id}.i${i + 1}`}
             className="lerret-intervall"
             data-from={s.unboundedFrom ? "open" : undefined}
             data-to={s.unboundedTo ? "open" : undefined}
@@ -170,8 +172,8 @@ function NumberLine({ field }: { field: NumberLineField }) {
         ))}
         {marks.map((m) => (
           <Fragment key={m.x}>
-            <span className="lerret-ende" data-open={m.open || undefined} style={{ left: `${m.at}%` }} />
-            <span className="lerret-tall" style={{ left: `${m.at}%` }}>
+            <span className="lerret-ende" data-t={numberLinePath(field, m.x) ?? undefined} data-open={m.open || undefined} style={{ left: `${m.at}%` }} />
+            <span className="lerret-tall" data-t={numberLinePath(field, m.x) ?? undefined} style={{ left: `${m.at}%` }}>
               <BoardTex latex={m.label} display={false} />
             </span>
           </Fragment>

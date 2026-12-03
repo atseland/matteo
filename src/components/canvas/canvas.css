@@ -4,6 +4,7 @@
  * tests them for contrast and colour blindness; canvas-css.test.ts fails if the two drift apart. Nothing here is red:
  * what the tutor and the code point at is teal.
  */
+.lerret-farger,
 .lerret {
   --rolle-1: #2347c5;
   --rolle-2: #94480a;
@@ -15,6 +16,7 @@
   /* The room made in a formula for the gap's input. */
   --luke-bredde: 7rem;
 }
+:root[data-theme="dark"] .lerret-farger,
 :root[data-theme="dark"] .lerret {
   --rolle-1: #8fb0ff;
   --rolle-2: #f2b25c;
@@ -25,6 +27,7 @@
   --tusj-band: #3b3622;
 }
 @media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"], [data-theme="dark"], [data-theme="contrast"]) .lerret-farger,
   :root:not([data-theme="light"], [data-theme="dark"], [data-theme="contrast"]) .lerret {
     --rolle-1: #8fb0ff;
     --rolle-2: #f2b25c;
@@ -36,16 +39,27 @@
   }
 }
 
+.lerret-farger [data-r="1"],
+.lerret-farger [data-r="1d"],
 .lerret [data-r="1"],
 .lerret [data-r="1d"] { color: var(--rolle-1); }
+.lerret-farger [data-r="2"],
+.lerret-farger [data-r="2d"],
 .lerret [data-r="2"],
 .lerret [data-r="2d"] { color: var(--rolle-2); }
+.lerret-farger [data-r="3"],
+.lerret-farger [data-r="3d"],
 .lerret [data-r="3"],
 .lerret [data-r="3d"] { color: var(--rolle-3); }
+.lerret-farger [data-r="4"],
+.lerret-farger [data-r="4d"],
 .lerret [data-r="4"],
 .lerret [data-r="4d"] { color: var(--rolle-4); }
+.lerret-farger [data-r="fokus"],
+.lerret-farger [data-r="luke"],
 .lerret [data-r="fokus"],
 .lerret [data-r="luke"] { color: var(--fokus); }
+.lerret-farger [data-r="hjelp"],
 .lerret [data-r="hjelp"] { color: var(--hjelp); }
 .lerret [data-r="operasjon"] { color: var(--text-primary); }
 
@@ -129,7 +143,7 @@
   align-items: baseline;
 }
 /* Maths is larger on a phone, which is held further from the eye than its size suggests. */
-.lerret .lerret-formel { font-size: 1.3rem; }
+.lerret .lerret-formel { font-size: 1.5rem; }
 .lerret[data-wide] .lerret-formel { font-size: 1.2rem; }
 .lerret-tegn {
   grid-column: gutter-start;
