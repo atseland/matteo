@@ -15,6 +15,7 @@ import { query } from "@/lib/db";
 import { embed, opperConfigured, rerank as rerankWith } from "@/lib/opper";
 import { embeddingModel, RERANK_MODEL, type EmbeddingModel } from "./models";
 import { reciprocalRankFusion } from "./rerank";
+import { takeSupportCall } from "./support-budget";
 
 export type RetrievedUnit = {
   id: string;
@@ -65,6 +66,11 @@ export type RetrieveOptions = {
   rerankModel?: string;
   /** How much the text and graph matches count against the vector match (1) when the lists are merged. */
   weights?: { text?: number; graph?: number };
+  /**
+   * Count the paid Opper calls (embedding, reranking) against the day's budget (OPPER_SUPPORT_DAILY_LIMIT); when it
+   * is used up, the search runs on text and the graph. Default true; offline evals set it to false.
+   */
+  budget?: boolean;
 };
 
 const CANDIDATES = 40;
@@ -270,12 +276,13 @@ export async function retrieve(
     rerank = false,
     perDocument = 2,
     weights = {},
+    budget = true,
   } = options;
   const question = text.trim().slice(0, 2000);
   if (!question) return { units: [], concepts: [], videos: [] };
 
   let embedding = options.queryEmbedding ?? null;
-  if (!embedding && (vector || graph) && opperConfigured()) {
+  if (!embedding && (vector || graph) && opperConfigured() && (!budget || (await takeSupportCall()))) {
     try {
       [embedding] = await embed(model.id, [model.query(question)], 10_000);
     } catch (error) {
@@ -300,7 +307,7 @@ export async function retrieve(
   const rows = await loadUnits(candidates);
   let ranked = candidates.map((id, i) => ({ id, score: fused[i].score }));
 
-  if (rerank && opperConfigured() && ranked.length > 1) {
+  if (rerank && opperConfigured() && ranked.length > 1 && (!budget || (await takeSupportCall()))) {
     try {
       const docs = ranked.map((r) => rerankText(rows.get(r.id)!));
       const scores = await rerankWith(options.rerankModel ?? RERANK_MODEL, question, docs);
