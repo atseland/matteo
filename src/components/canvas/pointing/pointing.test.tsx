@@ -331,8 +331,19 @@ describe("pointing at the board", () => {
     paint();
     b.tap(201, 80);
     expect(b.last().pointing.mål).toEqual([{ id: "g", sti: "g.H" }]);
-    const here = within(screen.getByRole("group", { name: "Her du trykket" }));
-    fireEvent.click(here.getByRole("button", { name: /^punktet A/ }));
+    // Every target is offered once, whichever row offers it.
+    const offeredOnce = () => {
+      const chips = [...b.container.querySelectorAll(".peking-linje [data-chip]")].map((c) => c.getAttribute("data-chip"));
+      expect(chips).toEqual([...new Set(chips)]);
+      return chips;
+    };
+    expect(offeredOnce()).toEqual(["g.H", "g.A", "g.f", "g"]);
+    // The whole graph is one of them, in the same row; picked, what is inside it is offered there already.
+    expect(screen.queryByRole("group", { name: "Utvid valget" })).toBeNull();
+    fireEvent.click(b.container.querySelector('[aria-label="Her du trykket"] [data-chip="g"]')!);
+    expect(offeredOnce()).toEqual(["g.H", "g.A", "g.f", "g"]);
+    b.tap(201, 80);
+    fireEvent.click(within(screen.getByRole("group", { name: "Her du trykket" })).getByRole("button", { name: /^punktet A/ }));
     expect(b.last().pointing).toMatchObject({ mål: [{ id: "g", sti: "g.A" }], plan: { graf: "g", x: 2.01, y: 4, flate: { b: 400, h: 240 } } });
     // Under «Marker» a spot in the plane is kept as a spot.
     fireEvent.click(screen.getByRole("button", { name: "Marker" }));
@@ -569,6 +580,43 @@ describe("pointing with the keyboard", () => {
   });
 });
 
+describe("where the bar stands", () => {
+  it("is docked where the caller says, outside the board, and works from there", () => {
+    const dock = document.createElement("div");
+    document.body.append(dock);
+    const points: (PointSelection | null)[] = [];
+    const v = view("e1");
+    const rendered = render(
+      <Pointing view={v} version={1} stepId={STEP} onPoint={(s) => points.push(s)} dock={dock}>
+        <Canvas view={v} />
+      </Pointing>,
+    );
+    paint();
+    expect(rendered.container.querySelector(".peking-linje")).toBeNull();
+    expect(dock.querySelector(".peking-linje")).not.toBeNull();
+    const stage = rendered.container.querySelector(".peking-scene")!;
+    const at = { clientX: 85, clientY: 115, pointerType: "mouse", pointerId: 1, isPrimary: true, button: 0 };
+    fireEvent.pointerDown(stage, at);
+    fireEvent.pointerUp(stage, at);
+    paint();
+    fireEvent.click(within(dock).getByRole("button", { name: "Slutt å peke" }));
+    expect(points.at(-1)).toBeNull();
+    rendered.unmount();
+    expect(dock.childElementCount).toBe(0);
+    dock.remove();
+  });
+
+  it("waits for a dock that isn't there yet, rather than standing over the board", () => {
+    const v = view("e1");
+    const rendered = render(
+      <Pointing view={v} version={1} stepId={STEP} onPoint={() => {}} dock={null}>
+        <Canvas view={v} />
+      </Pointing>,
+    );
+    expect(rendered.container.querySelector(".peking-linje")).toBeNull();
+  });
+});
+
 describe("the pointing's styles", () => {
   const css = readFileSync(path.join(import.meta.dirname, "pointing.css"), "utf8");
 
@@ -576,6 +624,12 @@ describe("the pointing's styles", () => {
     expect(css).not.toMatch(/--error|#[0-9a-f]{3,6}\b/i);
     const chip = css.slice(css.indexOf(".peking-brikke {"));
     expect(chip.slice(0, chip.indexOf("}"))).toMatch(/min-width: 44px;\s*min-height: 44px/);
+  });
+
+  it("never lays the bar over the board, and wraps its chips so none runs off the side", () => {
+    expect(css).not.toMatch(/position: (sticky|fixed)/);
+    expect(css).not.toContain("flex-wrap: nowrap");
+    expect(css).toMatch(/\.peking-rad \{[^}]*flex-wrap: wrap;/);
   });
 
   it("offers «Marker» to a mouse too: marking must not need a drag", () => {

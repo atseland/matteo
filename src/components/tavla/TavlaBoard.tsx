@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useContext, useEffect, useRef } from "react";
 import { Canvas, type GraphField } from "@/components/canvas";
 import { useReadingReview } from "./useReadingReview";
 import { gapPreview } from "@/components/canvas/gap-preview";
 import { Pointing, type PointSelection } from "@/components/canvas/pointing";
 import { BoardGraph } from "./BoardGraph";
+import { BoardDockContext } from "./dock";
 import type { Player } from "./usePlayer";
 
 const ignore = () => {};
@@ -48,6 +49,7 @@ export function TavlaBoard({
   onReadingConfirm: ((field: string, lines: string[], changed: boolean) => void) | null;
 }) {
   const { snap, stage, next } = player;
+  const dock = useContext(BoardDockContext);
   const names = snap.view.legend.map((l) => l.name);
   const submit = useCallback(
     (gap: string, answer: string) => {
@@ -107,6 +109,7 @@ export function TavlaBoard({
             onPoint={onPoint ?? ignore}
             disabled={!onPoint}
             resetKey={pointReset}
+            dock={dock}
           >
             {canvas}
           </Pointing>
