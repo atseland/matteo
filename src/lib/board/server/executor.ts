@@ -132,9 +132,9 @@ export async function executeStep(state: BoardState, secrets: BoardSecrets, step
     return { ok: false, code: "intern", message: "koden kunne ikke tegne steget (prøv en enklere variant)" };
   }
 
-  // Every text the step shows anew (and, when it makes a gap, everything on the board) is guarded.
-  const gapsBefore = new Set(Object.keys(secrets.gaps));
-  const newGap = Object.keys(run.secrets.gaps).some((id) => !gapsBefore.has(id));
+  // Every text the step shows anew (and, when it makes a gap, everything on the board) is guarded. A gap is new by its
+  // instance, so one made anew under the id of a gap it replaced is guarded too.
+  const newGap = newGapIn(secrets, run.secrets);
   const shown = newGap ? diffViews({ fields: [], marks: [], legend: [] }, view) : ops;
   const textProblem = await run.guardTexts(step, [...exposedTexts(shown, run.state), ...(newGap ? (options.shownTexts ?? []) : [])]);
   if (textProblem) return { ok: false, ...textProblem };
@@ -150,6 +150,12 @@ export async function executeStep(state: BoardState, secrets: BoardSecrets, step
     ops: [...ops, ...run.effects],
   };
   return { ok: true, state: run.state, secrets: run.secrets, view, part };
+}
+
+/** Whether the secrets after a step hold a gap that wasn't there before: by its instance (`key`), not its id. */
+export function newGapIn(before: BoardSecrets, after: BoardSecrets): boolean {
+  const had = new Set(Object.entries(before.gaps).map(([id, g]) => g.key ?? `id:${id}`));
+  return Object.entries(after.gaps).some(([id, g]) => !had.has(g.key ?? `id:${id}`));
 }
 
 /** Each piece of maths in a sentence that names a role, with the role's slot: the chat colours it as the board does. */
