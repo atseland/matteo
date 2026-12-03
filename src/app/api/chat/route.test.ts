@@ -8,12 +8,31 @@ import { windowStart } from "@/lib/rate-limit";
 import { createTestUser, hasDatabase } from "@/test/db";
 import { emptyBoard } from "@/lib/board/server/state";
 import { readingStep } from "@/lib/board/server/student-work";
+import { executeStep } from "@/lib/board/server/executor";
+import { emptySecrets } from "@/lib/board/server/state";
+import { parseStep } from "@/lib/board/lang";
+import { casEval } from "@/lib/cas/giac";
 
 const session = vi.hoisted(() => ({ user: { id: "", email: "", name: "" } }));
 vi.mock("@/lib/http", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/http")>()),
   requireUser: async () => ({ user: session.user }),
 }));
+
+// Counts the board's CAS calls the route makes; the calls go to the real Giac.
+const giacCalls = vi.hoisted(() => ({ calls: 0 }));
+vi.mock("@/lib/board/server/giac", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/board/server/giac")>();
+  return {
+    giacCas: (options: Parameters<typeof real.giacCas>[0] = {}) => {
+      const cas = real.giacCas(options);
+      return ((expr) => {
+        giacCalls.calls++;
+        return cas(expr);
+      }) as ReturnType<typeof real.giacCas>;
+    },
+  };
+});
 
 import { POST } from "./route";
 
@@ -252,4 +271,53 @@ describe.skipIf(!hasDatabase)("POST /api/chat approving the reading of a photo",
     const [board] = await query<{ version: number }>(`SELECT version FROM board_states WHERE conversation_id = $1`, [conversation]);
     expect(board.version).toBe(1);
   });
+});
+
+describe.skipIf(!hasDatabase)("POST /api/chat with an answer in an open gap when the demo is used up", () => {
+  let user: Awaited<ReturnType<typeof createTestUser>>;
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    await query("DELETE FROM rate_limits WHERE key = ANY($1)", [[`chat:${user.id}`, `demo:${user.id}`]]);
+    await user.cleanup();
+  });
+
+  it("is turned away before the CAS checks the answer", async () => {
+    vi.stubEnv("TAVLE_V2", "1");
+    vi.stubEnv("TUTOR_MAX_ACTIVE_ANSWERS", "1000");
+    vi.stubEnv("TUTOR_DEMO", "1");
+    vi.stubEnv("OPPER_API_KEY", "op-test");
+    vi.stubEnv("DEV_CODEX_LOGIN", "");
+    user = await createTestUser();
+    const conversation = await createConversation(user.id);
+    // A board with the gap f'(x) = □ open, as the tutor's step left it.
+    const step = parseStep({ si: "Hva blir den deriverte?", gjør: [{ type: "utregning", id: "r", linjer: ["f(x)=x^2"] }, { type: "luke", id: "l", i: "r", uttrykk: "f'(x)=□", fasit: "2*x" }] });
+    if (!step.ok) throw new Error(step.message);
+    const cas = async (expr: string) => {
+      const res = await casEval(expr);
+      return res.ok ? { ok: true as const, output: res.output } : { ok: false as const, message: res.message };
+    };
+    const shown = await executeStep(emptyBoard(), emptySecrets(), step.step, cas, { earlier: [], n: 1 });
+    if (!shown.ok) throw new Error(shown.message);
+    await query(`INSERT INTO board_states (conversation_id, user_id, version, state, secrets) VALUES ($1, $2, $3, $4, $5)`, [
+      conversation.id,
+      user.id,
+      shown.state.version,
+      JSON.stringify(shown.state),
+      JSON.stringify(shown.secrets),
+    ]);
+    await query("INSERT INTO rate_limits (key, window_start, count) VALUES ($1, to_timestamp($2 / 1000.0), $3)", [
+      `demo:${user.id}`,
+      windowStart(Date.now(), 24 * 60 * 60 * 1000),
+      DEMO_DAILY_LIMIT,
+    ]);
+    session.user = { id: user.id, email: "", name: "" };
+    giacCalls.calls = 0;
+    const message = { role: "user", parts: [{ type: "data-luke", data: { gap: "l", answer: "2*x", key: shown.secrets.gaps.l.key } }] };
+    const res = await POST(
+      new Request("http://app.test/api/chat", { method: "POST", body: JSON.stringify({ conversationId: conversation.id, message }) })
+    );
+    expect(res.status).toBe(429);
+    expect(giacCalls.calls).toBe(0);
+    expect((await listMessages(user.id, conversation.id)).messages).toHaveLength(0);
+  }, 30_000);
 });

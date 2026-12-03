@@ -14,7 +14,7 @@ import { boardV2Enabled, onlyActiveTools, tutorTools } from "@/lib/board/server/
 import { budgetedCas, casBudget, type CasBudget } from "@/lib/board/server/budget";
 import { giacCas } from "@/lib/board/server/giac";
 import { BoardMovedError, loadBoard, postgresBoardStore, saveBoardStep, type MessageBoardStep } from "@/lib/board/server/store";
-import { answerGap, MAX_GAP_ANSWER } from "@/lib/board/server/answer";
+import { answerGap, gapProblem, MAX_GAP_ANSWER, type GapRefusal } from "@/lib/board/server/answer";
 import { kgMisconceptions } from "@/lib/board/server/candidates";
 import { readPhoto } from "@/lib/board/server/reading";
 import { MAX_READING_LINE, MAX_READING_LINES } from "@/lib/board/sheet";
@@ -214,6 +214,9 @@ function demoUsedUp(guest: boolean, scope: "student" | "guests" | "everyone" | u
   return `${what} ${way[0].toUpperCase()}${way.slice(1)} for å fortsette, eller kom tilbake i morgen.`;
 }
 
+/** The status for a gap's answer that can't be used. */
+const gapStatus = (refusal: GapRefusal) => (refusal.reason === "intern" ? 500 : refusal.reason === "endret" ? 409 : 400);
+
 /** Error whose message is safe to show the student. */
 class UserFacingError extends Error {}
 
@@ -367,8 +370,11 @@ export async function POST(request: Request) {
     );
 
   let image: StoredImage | null = null;
-  // One hard CAS budget for the answer (board v2): the approval of a reading's checks and the tutor's turn take from it.
+  // One hard CAS budget for the answer (board v2): the code step (a gap's answer, the approval of a reading) and the
+  // tutor's turn take from it, and the code step's CAS stops at the answer's deadline.
   const answerBudget = casBudget();
+  const codeStepCas = () =>
+    budgetedCas(giacCas({ timeoutMs: 8000, signal: AbortSignal.timeout(Math.max(1, reservedAt + answerTimeoutMs() - performance.now())) }), answerBudget);
   try {
     if ("retry" in parsed.data) {
       // Another request may have saved an answer between reading the message and reserving. Checked before the demo
@@ -393,21 +399,15 @@ export async function POST(request: Request) {
       }
     }
 
-    if (gapSent) {
-      // A code step before the model (under 0.1 s plus the CAS): a right answer goes into its line with the ✓ and
-      // closes the gap; another stands beside the gap, which stays open. Checked while this answer holds the
-      // reservation, and before any of the demo's answers is spent, so a gap that isn't open costs nothing; the step
-      // is written with the student's message, on top of exactly this version, in one transaction (insertMessage).
-      const stored = await loadBoard(user.id, conversationId);
-      const result = await answerGap(stored.board, stored.secrets, gapSent.gap, gapSent.answer, gapSent.key, giacCas({ timeoutMs: 8000 }));
-      if (!result.ok) {
+    // An answer in a gap is checked cheaply (no CAS) while this answer holds the reservation, and before any of the
+    // demo's answers is spent, so a gap that isn't open costs nothing.
+    const gapBoard = gapSent ? await loadBoard(user.id, conversationId) : null;
+    if (gapSent && gapBoard) {
+      const problem = gapProblem(gapBoard.board, gapBoard.secrets, gapSent.gap, gapSent.answer, gapSent.key);
+      if (problem) {
         await release();
-        return jsonError(result.reason === "intern" ? 500 : result.reason === "endret" ? 409 : 400, result.message);
+        return jsonError(gapStatus(problem), problem.message);
       }
-      stepWrite = { fromVersion: stored.board.version, state: result.state, secrets: result.secrets, step: result.step };
-      codeStep = result.step;
-      gapUi = { kind: "luke", gap: gapSent.gap, answer: result.answer, latex: casToLatex(result.answer) ?? "", verdict: result.verdict };
-      userText = `Svaret mitt i luka: ${result.answer}`;
     }
 
     // The approval of a photo's reading is checked against the board under the reservation, by the reading's id,
@@ -434,6 +434,22 @@ export async function POST(request: Request) {
       }
     }
 
+    if (gapSent && gapBoard) {
+      // A code step before the model (under 0.1 s plus the CAS): a right answer goes into its line with the ✓ and
+      // closes the gap; another stands beside the gap, which stays open. The CAS takes from this answer's budget and
+      // stops at its deadline; the step is written with the student's message, on top of exactly this version, in
+      // one transaction (insertMessage).
+      const result = await answerGap(gapBoard.board, gapBoard.secrets, gapSent.gap, gapSent.answer, gapSent.key, codeStepCas());
+      if (!result.ok) {
+        await release();
+        return jsonError(gapStatus(result), result.message);
+      }
+      stepWrite = { fromVersion: gapBoard.board.version, state: result.state, secrets: result.secrets, step: result.step };
+      codeStep = result.step;
+      gapUi = { kind: "luke", gap: gapSent.gap, answer: result.answer, latex: casToLatex(result.answer) ?? "", verdict: result.verdict };
+      userText = `Svaret mitt i luka: ${result.answer}`;
+    }
+
     if (readingSent && readingBoard) {
       // The same kind of code step as a gap's: the lines as the student approved them, checked with the CAS within
       // this answer's budget (which the tutor's turn then takes from), and the data the tutor reads about them.
@@ -444,7 +460,7 @@ export async function POST(request: Request) {
         readingSent.field,
         readingSent.reading,
         readingSent.lines,
-        budgetedCas(giacCas({ timeoutMs: 8000 }), answerBudget),
+        codeStepCas(),
         kgMisconceptions
       );
       if (!result.ok) {
