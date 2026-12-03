@@ -1,0 +1,131 @@
+{
+  "title": "Eksempel: Kjerneregelen",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Hvordan bruker jeg kjerneregelen? Jeg skal derivere f(x) = (3x² + 1)⁵ og vet ikke hvor jeg skal begynne."
+    },
+    {
+      "role": "assistant",
+      "content": "Kjerneregelen bruker du når én funksjon er satt inni en annen. Her er funksjonen\n\n$$f(x)=(3x^2+1)^5.$$\n\nBegynn med å finne **kjernen**: Det er uttrykket inni parentesen, $u(x)=3x^2+1$. Den ytre funksjonen er å opphøye dette uttrykket i femte potens.\n\nKjerneregelen sier at du skal:\n\n1. Derivere den ytre funksjonen, mens du lar kjernen stå urørt.\n2. Gange med den deriverte av kjernen.\n\n**Prøv første steg:** Hva får du når du deriverer $(3x^2+1)^5$ som en femtepotens og lar parentesen stå urørt?",
+      "model": "openai-codex/gpt-6.1-terra",
+      "casCalls": 0,
+      "sources": [
+        {
+          "id": "ndla-26804#derivasjon-av-sammensatte-funksjoner",
+          "url": "https://ndla.no/r/matematikk-r1/kjerneregelen/5c79eaccb3",
+          "kind": "teori",
+          "title": "Kjerneregelen › Derivasjon av sammensatte funksjoner"
+        },
+        {
+          "id": "ndla-32147#kjerneregelen",
+          "url": "https://ndla.no/r/matematikk-r1/kjerneregelen/cb9f144340",
+          "kind": "oppgave",
+          "title": "Kjerneregelen"
+        },
+        {
+          "id": "ndla-26804#kjerneregelen",
+          "url": "https://ndla.no/r/matematikk-r1/kjerneregelen/5c79eaccb3",
+          "kind": "teori",
+          "title": "Kjerneregelen"
+        },
+        {
+          "id": "ndla-32147#oppgave-1/b",
+          "url": "https://ndla.no/r/matematikk-r1/kjerneregelen/cb9f144340",
+          "kind": "oppgave",
+          "title": "Kjerneregelen › Oppgave 1 › b)"
+        },
+        {
+          "id": "ndla-26807#hva-gjor-vi-nar-eksponenten-er-en-funksjon-av-x",
+          "url": "https://ndla.no/r/matematikk-r1/den-deriverte-til-eksponentialfunksjonen/33b42086dc",
+          "kind": "teori",
+          "title": "Den deriverte til eksponentialfunksjonen › Hva gjør vi når eksponenten er en funksjon av *x*?"
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": "Jeg fikk f'(x) = 5(3x² + 1)⁴. Kan du sjekke om det er riktig?"
+    },
+    {
+      "role": "assistant",
+      "content": "Du har derivert **den ytre funksjonen riktig**: Du tar ned eksponenten 5 og reduserer eksponenten til 4.\n\nMen for å få hele den deriverte må du også gange med den deriverte av kjernen $3x^2+1$:\n\n$$f'(x)=5(3x^2+1)^4\\cdot (3x^2+1)'$$\n\nHva blir den deriverte av kjernen $3x^2+1$?",
+      "model": "openai-codex/gpt-6.1-terra",
+      "casCalls": 1,
+      "sources": [
+        {
+          "id": "ndla-32147#oppgave-1/a",
+          "url": "https://ndla.no/r/matematikk-r1/kjerneregelen/cb9f144340",
+          "kind": "oppgave",
+          "title": "Kjerneregelen › Oppgave 1 › a)"
+        },
+        {
+          "id": "ndla-26804#kjerneregelen/eksempel-1",
+          "url": "https://ndla.no/r/matematikk-r1/kjerneregelen/5c79eaccb3",
+          "kind": "eksempel",
+          "title": "Kjerneregelen › Eksempel 1"
+        },
+        {
+          "id": "ndla-32147#oppgave-1/b",
+          "url": "https://ndla.no/r/matematikk-r1/kjerneregelen/cb9f144340",
+          "kind": "oppgave",
+          "title": "Kjerneregelen › Oppgave 1 › b)"
+        },
+        {
+          "id": "ndla-26830#intro",
+          "url": "https://ndla.no/r/matematikk-r1/derivasjonsregler/2744733dd6",
+          "kind": "teori",
+          "title": "Derivasjonsregler"
+        },
+        {
+          "id": "ndla-26807#hva-gjor-vi-nar-eksponenten-er-en-funksjon-av-x",
+          "url": "https://ndla.no/r/matematikk-r1/den-deriverte-til-eksponentialfunksjonen/33b42086dc",
+          "kind": "teori",
+          "title": "Den deriverte til eksponentialfunksjonen › Hva gjør vi når eksponenten er en funksjon av *x*?"
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": "Å ja. Kjernen derivert blir 6x, så f'(x) = 30x(3x² + 1)⁴. Stemmer det nå?"
+    },
+    {
+      "role": "assistant",
+      "content": "Ja, det stemmer! 🎉\n\nDu deriverte kjernen til $6x$ og ganget den med den deriverte av den ytre funksjonen:\n\n$$\nf'(x)=5(3x^2+1)^4\\cdot 6x\n=30x(3x^2+1)^4.\n$$\n\nDu har brukt kjerneregelen riktig.",
+      "model": "openai-codex/gpt-6.1-terra",
+      "casCalls": 1,
+      "sources": [
+        {
+          "id": "ndla-26804#derivasjon-av-sammensatte-funksjoner",
+          "url": "https://ndla.no/r/matematikk-r1/kjerneregelen/5c79eaccb3",
+          "kind": "teori",
+          "title": "Kjerneregelen › Derivasjon av sammensatte funksjoner"
+        },
+        {
+          "id": "ndla-32147#oppgave-1/a",
+          "url": "https://ndla.no/r/matematikk-r1/kjerneregelen/cb9f144340",
+          "kind": "oppgave",
+          "title": "Kjerneregelen › Oppgave 1 › a)"
+        },
+        {
+          "id": "ndla-26804#kjerneregelen/eksempel-1",
+          "url": "https://ndla.no/r/matematikk-r1/kjerneregelen/5c79eaccb3",
+          "kind": "eksempel",
+          "title": "Kjerneregelen › Eksempel 1"
+        },
+        {
+          "id": "ndla-32147#oppgave-1/c",
+          "url": "https://ndla.no/r/matematikk-r1/kjerneregelen/cb9f144340",
+          "kind": "oppgave",
+          "title": "Kjerneregelen › Oppgave 1 › c)"
+        },
+        {
+          "id": "ndla-26830#intro",
+          "url": "https://ndla.no/r/matematikk-r1/derivasjonsregler/2744733dd6",
+          "kind": "teori",
+          "title": "Derivasjonsregler"
+        }
+      ]
+    }
+  ]
+}
