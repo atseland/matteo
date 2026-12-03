@@ -36,6 +36,14 @@ describe("toPiMessages", () => {
       { type: "text", text: "Se på bildet" },
     ]);
   });
+
+  it("gives the app's parts as text parts of their own after the student's text", () => {
+    const messages = toPiMessages([{ role: "user", content: "Hva er kjerneregelen?", appParts: ["<fagstoff>\nX\n</fagstoff>"] }], model);
+    expect(messages[0].content).toEqual([
+      { type: "text", text: "Hva er kjerneregelen?" },
+      { type: "text", text: "<fagstoff>\nX\n</fagstoff>" },
+    ]);
+  });
 });
 
 describe("friendlyModelError", () => {

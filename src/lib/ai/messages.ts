@@ -123,12 +123,19 @@ export function toPiMessages(
       };
     }
 
+    // What the app adds (the curriculum) goes as text parts of its own, after the student's text.
+    const appParts: TextContent[] = (message.appParts ?? []).map((text) => ({ type: "text", text }));
     if (image && i === lastUserIndex) {
       const content: (TextContent | ImageContent)[] = [
         { type: "image", data: image.data.toString("base64"), mimeType: image.mimeType },
         { type: "text", text: message.content },
+        ...appParts,
       ];
       return { role: "user", content, timestamp: now };
+    }
+    if (appParts.length) {
+      const own: TextContent[] = message.content ? [{ type: "text", text: message.content }] : [];
+      return { role: "user", content: [...own, ...appParts], timestamp: now };
     }
 
     return { role: "user", content: message.content, timestamp: now };
