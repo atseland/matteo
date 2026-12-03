@@ -11,8 +11,11 @@
 # temporary file, checked with pg_restore --list, and moved into place atomically. $DIR/last-success is written
 # only after a verified dump, so monitoring can alert when it gets old.
 #
+# Before dumping it requires free space in $DIR of at least max(2 x the previous dump, MATTEO_BACKUP_MIN_FREE_BYTES,
+# default 5 GiB). The dump is verified by reading the whole archive with pg_restore (not just its table of contents).
+#
 # Overrides (for testing; the defaults are production): MATTEO_COMPOSE_PROJECT, MATTEO_DB_SERVICE, MATTEO_DB_USER,
-# MATTEO_DB_NAME, MATTEO_BACKUP_DIR, MATTEO_BACKUP_KEEP_DAYS, MATTEO_BACKUP_PREFIX.
+# MATTEO_DB_NAME, MATTEO_BACKUP_DIR, MATTEO_BACKUP_KEEP_DAYS, MATTEO_BACKUP_PREFIX, MATTEO_BACKUP_MIN_FREE_BYTES.
 set -eu
 umask 077
 
@@ -23,6 +26,7 @@ DB_NAME=${MATTEO_DB_NAME:-matteo}
 DIR=${MATTEO_BACKUP_DIR:-/var/backups/matteo}
 KEEP_DAYS=${MATTEO_BACKUP_KEEP_DAYS:-14}
 PREFIX=${MATTEO_BACKUP_PREFIX:-matteo}
+MIN_FREE=${MATTEO_BACKUP_MIN_FREE_BYTES:-5368709120}
 
 mkdir -p "$DIR"
 chmod 700 "$DIR"
@@ -35,13 +39,27 @@ case "$DB" in
   *[!0-9a-f]*) echo "expected exactly one $PROJECT db container, got: $DB" >&2; exit 1 ;;
 esac
 
+# Free space: at least twice the previous dump, and never below the minimum reserve.
+NEED=$MIN_FREE
+PREV=$(ls -t "$DIR/$PREFIX"-*.dump 2>/dev/null | head -n 1 || true)
+if [ -n "$PREV" ]; then
+  PREV_BYTES=$(wc -c < "$PREV")
+  [ $((PREV_BYTES * 2)) -gt "$NEED" ] && NEED=$((PREV_BYTES * 2))
+fi
+FREE=$(df -Pk "$DIR" | awk 'NR == 2 { print $4 * 1024 }')
+if [ -z "$FREE" ] || [ "$FREE" -lt "$NEED" ]; then
+  echo "not enough free space in $DIR: ${FREE:-unknown} bytes free, $NEED needed" >&2
+  exit 1
+fi
+
 OUT="$DIR/$PREFIX-$(date +%F).dump"
-TMP=$(mktemp "$DIR/.$PREFIX-XXXXXX.partial")
+TMP=$(mktemp "$DIR/.$PREFIX.partial.XXXXXX")
 trap 'rm -f "$TMP"' EXIT
 
 docker exec "$DB" pg_dump -U "$DB_USER" -d "$DB_NAME" --format=custom > "$TMP"
 [ -s "$TMP" ] || { echo "pg_dump produced an empty file" >&2; exit 1; }
-docker exec -i "$DB" pg_restore --list < "$TMP" > /dev/null
+# Read the whole archive (every data block), not just the table of contents.
+docker exec -i "$DB" pg_restore -f /dev/null < "$TMP"
 
 mv -f "$TMP" "$OUT"
 trap - EXIT
