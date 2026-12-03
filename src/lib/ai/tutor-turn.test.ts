@@ -335,3 +335,37 @@ describe("annotate", () => {
     expect(annotate("solve(x^2=4,x)", "[-2,2]")).toEqual([]);
   });
 });
+
+describe("tutor turn without extensions (TAVLE_V2 unset)", () => {
+  it("gives the model exactly the system prompt, messages, tools and options it was given", async () => {
+    const calls: unknown[][] = [];
+    for (const extensions of [undefined, []]) {
+      const { faux, models, model } = setup();
+      faux.setResponses([fauxAssistantMessage("Faktoriser.")]);
+      const stream = models.streamSimple.bind(models);
+      vi.spyOn(models, "streamSimple").mockImplementation((...args: Parameters<typeof models.streamSimple>) => {
+        calls.push(args);
+        return stream(...args);
+      });
+      const signal = new AbortController().signal;
+      let text = "";
+      await runTutorTurn({
+        models,
+        model,
+        systemPrompt: "Du er en lærer.",
+        messages: question,
+        signal,
+        onText: (d) => (text += d),
+        ...(extensions ? { extensions } : {}),
+      });
+      expect(text).toBe("Faktoriser.");
+      const [, context, options] = calls.at(-1) as [unknown, { systemPrompt: string; messages: Message[]; tools: unknown[] }, { signal: AbortSignal }];
+      expect(context.systemPrompt).toBe("Du er en lærer.");
+      expect(context.messages).toHaveLength(question.length);
+      context.messages.forEach((m, i) => expect(m).toBe(question[i]));
+      expect(options.signal).toBe(signal);
+    }
+    // With extensions left out or empty, the call is the same.
+    expect(JSON.stringify(calls[0].slice(1))).toBe(JSON.stringify(calls[1].slice(1)));
+  });
+});
