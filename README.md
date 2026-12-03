@@ -4,6 +4,8 @@
 
 *Matteo er en digital mattelærer for R1. Appen og læreren snakker norsk; koden er på engelsk.*
 
+**Live:** <https://matteo.lektorseland.no>
+
 | Laptop | Phone: a photo of handwritten work |
 |---|---|
 | ![Matteo explains a limit with a graph of a function with a hole](docs/images/chat-desktop.png) | ![Matteo finds the missing term in a product-rule derivation from a photo](docs/images/photo-mobile.png) |
