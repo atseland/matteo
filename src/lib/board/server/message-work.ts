@@ -12,8 +12,9 @@
  *
  * Code never calls a line of the student's wrong here: a line gets ✓ where the CAS proves it follows from the one
  * before, and no verdict otherwise (how the lines of a message hang together is a guess: two tasks, roots written one
- * by one). Pointing out an error is the tutor's, with its own steps the CAS checks. Roots written one by one
- * («x = 2 og x = 3») are read as one solution set (`x = 2 or x = 3`), so the set can get its ✓.
+ * by one). Pointing out an error is the tutor's, with its own steps the CAS checks: it is told it can write the lines
+ * as its own `elevarbeid` under the same id (one task per field), which code checks and rings as any other. Roots
+ * written one by one («x = 2 og x = 3») are read as one solution set (`x = 2 or x = 3`), so the set can get its ✓.
  */
 import { randomUUID } from "node:crypto";
 import type { Cas } from "../cas";
@@ -151,7 +152,10 @@ export async function messageWorkStep(state: BoardState, secrets: BoardSecrets, 
     state: fair.state,
     secrets: outcome.secrets,
     step,
-    note: `[Koden] Elevens linjer fra meldingen står alt på tavla som ${id} (elevarbeid). Koden har satt ✓ der CAS viser at en linje følger av linja før, og ellers ingen dom, heller ikke der en linje er feil. Skriv dem ikke av på nytt; bygg videre på dem, og vis selv hva som ikke holder.`,
+    note: [
+      `[Koden] Elevens linjer fra meldingen står alt på tavla som ${id} (elevarbeid), med ✓ bare der CAS viser at en linje følger av linja før, og ellers uten dom (også der en linje ikke holder).`,
+      `Skal koden sjekke linjene og ringe inn den første som ikke holder, skriv dem som elevarbeid med id ${id} (de samme linjene, én oppgave per felt); det erstatter feltet. Ellers bygg videre på dem uten å skrive dem av.`,
+    ].join(" "),
   };
 }
 
