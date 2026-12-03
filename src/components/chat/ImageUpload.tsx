@@ -8,7 +8,7 @@ type Props = {
   onFileSelect: (file: File) => void;
   onError: (error: ImageValidationError) => void;
   disabled?: boolean;
-  /** Shrink the photo in the browser first (longest side 1600 px, JPEG) and take HEIC: the board v2's photo flow. */
+  /** Shrink the photo in the browser first (longest side 1600 px, JPEG; HEIC too where the browser reads it): the board v2. */
   prepare?: boolean;
 };
 
@@ -24,7 +24,7 @@ export function ImageUpload({ onFileSelect, onError, disabled, prepare = false }
     if (!chosen) return;
 
     const file = prepare ? await prepareImage(chosen) : chosen;
-    const error = validateImageFile(file, { heic: prepare });
+    const error = validateImageFile(file);
     if (error) {
       onError(error);
     } else {

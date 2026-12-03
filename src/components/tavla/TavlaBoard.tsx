@@ -46,7 +46,7 @@ export function TavlaBoard({
   /** Changed when a pointing was sent with a question: it is let go on the board. */
   pointReset: number;
   /** The student approves the reading of a photo, as corrected; null when nothing can be sent. */
-  onReadingConfirm: ((field: string, lines: string[], changed: boolean) => void) | null;
+  onReadingConfirm: ((field: string, reading: string, lines: string[], changed: boolean) => void) | null;
 }) {
   const { snap, stage, next } = player;
   const dock = useContext(BoardDockContext);
@@ -61,8 +61,8 @@ export function TavlaBoard({
     },
     [onGapAnswer, names, snap.view]
   );
-  // The reading of a photo waits for the student: the corrected lines, checked by code, stand on the board.
-  const reading = useReadingReview(conversationId, snap.view, busy, onReadingConfirm);
+  // The reading of a photo waits for the student: the lines as the student has them stand on the board, unchecked.
+  const reading = useReadingReview(snap.view, busy, onReadingConfirm);
   const canvas = (
     <Canvas
       view={reading.view}

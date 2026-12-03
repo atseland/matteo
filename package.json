@@ -32,7 +32,6 @@
     "@tailwindcss/typography": "^0.5.20",
     "ai": "^7.0.187",
     "better-auth": "^1.7.29",
-    "heic-decode": "2.1.0",
     "katex": "^0.19.1",
     "next": "^16.4.6",
     "nodemailer": "^10.6.2",

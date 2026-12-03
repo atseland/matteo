@@ -3,6 +3,7 @@
  * writes (Giac lines, addresses with quoted terms). It says what code found (✓, «holder ikke», the ring code set) and
  * which gaps are open, and never a gap's fasit.
  */
+import { isPendingSheet } from "../sheet";
 import { addressLine, lineId } from "../terms";
 import type { MarkView } from "../content";
 import { isLineField, rolesOf, type BoardSecrets, type BoardState, type FieldState, type LineState } from "./state";
@@ -44,6 +45,8 @@ function fieldText(f: FieldState, secrets: BoardSecrets): string[] {
   switch (f.kind) {
     case "utregning":
     case "elevarbeid": {
+      // The student hasn't said the reading is right: the lines are not the student's work yet, for the tutor or anyone.
+      if (isPendingSheet(f)) return [`${f.id}: elevarbeid fra bildet (${f.column}): venter på at eleven godkjenner avlesningen. Du ser linjene når eleven har godkjent dem; til da kan du ikke peke på, merke eller fjerne arket.`];
       const head =
         f.kind === "elevarbeid"
           ? `${f.id}: elevarbeid (${f.column}, ${f.source === "bilde" ? `fra bildet, ${f.confirmed ? "eleven har bekreftet avlesningen" : "avlesningen er ikke bekreftet"}` : "fra teksten"})`

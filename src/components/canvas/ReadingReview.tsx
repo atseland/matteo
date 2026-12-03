@@ -2,24 +2,21 @@
 
 import { useEffect, useId, useMemo, useRef } from "react";
 import { parseLine } from "@/lib/board/expr";
+import { MAX_READING_LINE, MAX_READING_LINES } from "@/lib/board/sheet";
 import { printDecorated } from "@/lib/math/cas-latex";
 import { BoardTex } from "./BoardTex";
 import { gapExpression } from "./gap-preview";
 
-/** The longest line and the most lines the server takes (src/lib/board/server/student-work.ts). */
-export const READING_LINE_LENGTH = 200;
-export const READING_MAX_LINES = 16;
-
 /**
  * The approval of a photo's reading, as the board's owner keeps it: the lines as the student has them now, and what
- * to do with them. The board above shows the lines as code checked them.
+ * to do with them. The board above shows the lines as the student has them, unchecked.
  */
 export type ReadingReviewState = {
   field: string;
   lines: readonly string[];
   editing: boolean;
-  /** Code is checking the lines again (after an edit). */
-  checking: boolean;
+  /** The numbers (from 1) of the lines that can't be read as they stand. */
+  unreadable: readonly number[];
   /** A message is on its way: nothing can be sent. */
   busy: boolean;
   onEdit: () => void;
@@ -44,8 +41,8 @@ export function readingPreview(typed: string, names: readonly string[] = []): st
 /**
  * «Stemmer avlesningen?» under the sheet read from the student's photo. The student confirms it as it is, or corrects
  * it: each line in a plain input (CAS syntax is fine: x^2, sqrt, *), with the line typeset under it, a line added or
- * removed; code checks the lines again after every change and the board shows them. Nothing here says a line is
- * wrong: code's ring on the board, in the focus colour, is the only mark.
+ * removed, and the board shows the lines as they stand. Nothing here, or on the board, says whether a line holds:
+ * code checks the lines only once the student has approved them.
  */
 export function ReadingReview({ state, names }: { state: ReadingReviewState; names: readonly string[] }) {
   const id = useId();
@@ -67,6 +64,11 @@ export function ReadingReview({ state, names }: { state: ReadingReviewState; nam
   }, [state.editing, state.lines.length]);
 
   const empty = state.lines.some((l) => !l.trim());
+  const status = empty
+    ? "En linje er tom. Skriv den, eller fjern den."
+    : state.unreadable.length
+      ? `${state.unreadable.length === 1 ? "Linje" : "Linjene"} ${listed(state.unreadable)} kan ikke leses ennå. Skriv med ^ for opphøyd, * for ganger og sqrt for kvadratrot, eller fjern linja.`
+      : "Tavla viser linjene slik du har skrevet dem.";
   if (!state.editing) {
     return (
       <div className="lerret-avlesning" data-block="" role="group" aria-labelledby={`${id}-sporsmal`}>
@@ -122,7 +124,7 @@ export function ReadingReview({ state, names }: { state: ReadingReviewState; nam
         <button
           type="button"
           className="lerret-knapp-ramme"
-          disabled={state.lines.length >= READING_MAX_LINES}
+          disabled={state.lines.length >= MAX_READING_LINES}
           onClick={() => {
             focusLine.current = state.lines.length;
             state.onAdd();
@@ -132,7 +134,7 @@ export function ReadingReview({ state, names }: { state: ReadingReviewState; nam
         </button>
       </div>
       <p className="lerret-avlesning-status" role="status" aria-live="polite">
-        {state.checking ? "Sjekker linjene …" : empty ? "En linje er tom. Skriv den, eller fjern den." : "Tavla viser linjene slik du har skrevet dem."}
+        {status}
       </p>
       <div className="lerret-avlesning-knapper">
         <button type="submit" className="lerret-knapp" disabled={state.busy || empty}>
@@ -145,6 +147,9 @@ export function ReadingReview({ state, names }: { state: ReadingReviewState; nam
     </form>
   );
 }
+
+/** «2», «2 og 4», «1, 2 og 4». */
+const listed = (ns: readonly number[]) => (ns.length === 1 ? String(ns[0]) : `${ns.slice(0, -1).join(", ")} og ${ns.at(-1)}`);
 
 function ReadingLine({
   index,
@@ -178,7 +183,7 @@ function ReadingLine({
           type="text"
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          maxLength={READING_LINE_LENGTH}
+          maxLength={MAX_READING_LINE}
           aria-describedby={`${describedBy} ${id}-lest`}
           autoComplete="off"
           autoCapitalize="off"

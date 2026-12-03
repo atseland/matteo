@@ -115,16 +115,7 @@ describe("HEIC photos", () => {
     expect(isHeic(Buffer.from("0000001c667479706176696600000000617669666d696631", "hex"))).toBe(false);
   });
 
-  it("become JPEG, decoded without any platform tool", async () => {
-    const out = await processImage(HEIC);
-    expect(out.mimeType).toBe("image/jpeg");
-    const meta = await sharp(out.data).metadata();
-    expect([meta.width, meta.height]).toEqual([64, 48]);
-    const { data } = await sharp(out.data).raw().toBuffer({ resolveWithObject: true });
-    expect(data[2]).toBeGreaterThan(data[0]);
-  });
-
-  it("are refused before decoding when they have too many pixels", async () => {
-    await expect(processImage(HEIC, { maxInputPixels: 1000 })).rejects.toBeInstanceOf(ImageProcessingError);
+  it("are refused, never decoded on the server: the browser turns them into JPEG, or the student is told", async () => {
+    await expect(processImage(HEIC)).rejects.toBeInstanceOf(ImageProcessingError);
   });
 });

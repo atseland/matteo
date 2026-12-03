@@ -48,7 +48,7 @@ type Props = {
   onImageSelect: (file: File) => void;
   onImageClear: () => void;
   onImageError: (message: string) => void;
-  /** Shrink photos in the browser and take HEIC (the board v2). */
+  /** Shrink photos in the browser, and make JPEG of HEIC where the browser reads it (the board v2). */
   prepareImages?: boolean;
   imagePreviewUrl: string | null;
   uploading?: boolean;

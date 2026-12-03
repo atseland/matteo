@@ -17,7 +17,8 @@ import { BoardMovedError, loadBoard, postgresBoardStore, saveBoardStep, type Mes
 import { answerGap, MAX_GAP_ANSWER } from "@/lib/board/server/answer";
 import { kgMisconceptions } from "@/lib/board/server/candidates";
 import { readPhoto } from "@/lib/board/server/reading";
-import { confirmReading, MAX_READING_LINE, MAX_READING_LINES, READING_SENTENCE, readingStep } from "@/lib/board/server/student-work";
+import { MAX_READING_LINE, MAX_READING_LINES } from "@/lib/board/sheet";
+import { confirmProblem, confirmReading, PHOTO_UNREAD, photoReply } from "@/lib/board/server/student-work";
 import type { BoardStep } from "@/lib/board/stream";
 import { casToLatex } from "@/lib/math/cas-latex";
 import { CAS_TOOL_NAME, MAX_CAS_CALLS } from "@/lib/ai/cas-tool";
@@ -177,9 +178,11 @@ const gapAnswerSchema = z.object({
   key: z.string().min(1).max(64),
 });
 
-/** The student approves the reading of a photo on the board v2, as corrected: which field, and its lines. */
+/** The student approves the reading of a photo on the board v2, as corrected: which field, which reading, its lines. */
 const readingSchema = z.object({
   field: z.string().regex(/^[a-z][a-z0-9]{0,11}$/),
+  /** The reading's id: only the reading on the board now can be approved (not one an older tab shows). */
+  reading: z.uuid(),
   lines: z.array(z.string().max(MAX_READING_LINE)).min(1).max(MAX_READING_LINES),
 });
 
@@ -364,6 +367,8 @@ export async function POST(request: Request) {
     );
 
   let image: StoredImage | null = null;
+  // One hard CAS budget for the answer (board v2): the approval of a reading's checks and the tutor's turn take from it.
+  const answerBudget = casBudget();
   try {
     if ("retry" in parsed.data) {
       // Another request may have saved an answer between reading the message and reserving. Checked before the demo
@@ -405,19 +410,15 @@ export async function POST(request: Request) {
       userText = `Svaret mitt i luka: ${result.answer}`;
     }
 
-    if (readingSent) {
-      // The same kind of code step: the lines as the student approved them, checked again with the CAS, and what
-      // the tutor reads about them. Written with the student's message, on top of exactly this version.
-      const stored = await loadBoard(user.id, conversationId);
-      const result = await confirmReading(stored.board, stored.secrets, readingSent.field, readingSent.lines, giacCas({ timeoutMs: 8000 }), kgMisconceptions);
-      if (!result.ok) {
+    // The approval of a photo's reading is checked against the board under the reservation, by the reading's id,
+    // before any of the demo's answers is spent (no CAS yet), so a stale or repeated approval costs nothing.
+    const readingBoard = readingSent ? await loadBoard(user.id, conversationId) : null;
+    if (readingSent && readingBoard) {
+      const problem = confirmProblem(readingBoard.board, readingSent.field, readingSent.reading, readingSent.lines);
+      if (problem) {
         await release();
-        return jsonError(result.status, result.message);
+        return jsonError(problem.status, problem.message);
       }
-      stepWrite = { fromVersion: stored.board.version, state: result.state, secrets: result.secrets, step: result.step };
-      codeStep = result.step;
-      readingUi = { kind: "avlesning", field: readingSent.field, changed: result.changed, block: result.block };
-      userText = result.changed ? "Jeg har rettet avlesningen. Nå stemmer den." : "Avlesningen stemmer.";
     }
 
     if (demo) {
@@ -431,6 +432,29 @@ export async function POST(request: Request) {
         };
         return rateLimited(allowance.retryAfterSeconds, demoUsedUp(guest, allowance.scope), { code: DEMO_USED_UP, demo: used });
       }
+    }
+
+    if (readingSent && readingBoard) {
+      // The same kind of code step as a gap's: the lines as the student approved them, checked with the CAS within
+      // this answer's budget (which the tutor's turn then takes from), and the data the tutor reads about them.
+      // Written with the student's message, on top of exactly this version.
+      const result = await confirmReading(
+        readingBoard.board,
+        readingBoard.secrets,
+        readingSent.field,
+        readingSent.reading,
+        readingSent.lines,
+        budgetedCas(giacCas({ timeoutMs: 8000 }), answerBudget),
+        kgMisconceptions
+      );
+      if (!result.ok) {
+        await release();
+        return jsonError(result.status, result.message);
+      }
+      stepWrite = { fromVersion: readingBoard.board.version, state: result.state, secrets: result.secrets, step: result.step };
+      codeStep = result.step;
+      readingUi = { kind: "avlesning", field: readingSent.field, corrected: result.corrected, block: result.block };
+      userText = result.corrected ? "Jeg har rettet avlesningen. Nå stemmer den." : "Avlesningen stemmer.";
     }
 
     if (!("retry" in parsed.data)) {
@@ -539,8 +563,9 @@ export async function POST(request: Request) {
         if (codeStep) send({ type: "data-tavle", id: `tavle-${codeStep.version}`, data: codeStep });
         // What the student pointed at lights up at once, as the server found it.
         if (boardPointing) send({ type: "data-tavlepek", data: boardPointing.paths, transient: true });
-        // The board v2 reads a photo of the student's work first, and the student approves the reading before the
-        // tutor explains anything; a photo without work on it (a printed task) goes to the tutor as before.
+        // The board v2 reads a photo of the student's work first (the photo's one answer, with the student's model, or
+        // the demo tutor's), and the student approves the reading before anyone explains anything. It fails closed:
+        // the photo never goes to the tutor here; a reading that can't be used is told to the student.
         const readsSheet = boardV2Enabled() && image !== null;
         progress.start({ text: Boolean(userText) && !readsSheet, photo: Boolean(image) });
         if (readsSheet) {
@@ -551,32 +576,33 @@ export async function POST(request: Request) {
             signal: turnControl.signal,
           });
           console.info(`[tavla] ${JSON.stringify({ photoRead: reading.ok ? reading.lines.length : reading.reason, ms: reading.ms })}`);
+          // The provider failed: the student is told why, as for any answer (below).
           if (!reading.ok && reading.reason === "model") throw new Error(reading.failure ?? "the reading failed");
-          const stored = reading.ok && reading.lines.length ? await loadBoard(user.id, conversationId) : null;
-          const readingBudget = casBudget();
-          const cas = budgetedCas(giacCas({ signal: turnControl.signal }), readingBudget);
-          const shown = stored && reading.ok ? await readingStep(stored.board, reading.lines, cas) : null;
-          if (stored && shown) {
-            const step = shown.step;
-            const saved = await saveBoardStep(user.id, conversationId, {
+          const stored = await loadBoard(user.id, conversationId);
+          const reply = photoReply(reading.ok ? reading.lines : null, stored.board);
+          const saved =
+            reply.ok &&
+            (await saveBoardStep(user.id, conversationId, {
               fromVersion: stored.board.version,
-              state: shown.state,
-              secrets: shown.secrets,
+              state: reply.shown.state,
+              secrets: reply.shown.secrets,
               answerId: requestId,
-              step,
-            });
-            if (saved) {
-              sentences.push({ at: answer.length, version: step.version });
-              send({ type: "data-setninger", id: "setninger", data: [...sentences] });
-              send({ type: "data-tavle", id: `tavle-${step.version}`, data: step });
-              progress.writes();
-              emit(READING_SENTENCE);
-              casCalls = readingBudget.used();
-              // The tutor waits for the student: the message is saved with the step (below), and nothing more is said.
-              readingShown = true;
-              return;
-            }
+              step: reply.shown.step,
+            }));
+          if (reply.ok && saved) {
+            const step = reply.shown.step;
+            sentences.push({ at: answer.length, version: step.version });
+            send({ type: "data-setninger", id: "setninger", data: [...sentences] });
+            send({ type: "data-tavle", id: `tavle-${step.version}`, data: step });
+            progress.writes();
+            emit(step.si);
+            // The tutor waits for the student: the message is saved with the step (below), and nothing more is said.
+            readingShown = true;
+          } else {
+            progress.writes();
+            emit(reply.ok ? PHOTO_UNREAD : reply.message);
           }
+          return;
         }
         const [retrieved, tutorName] = await Promise.all([
           userText ? retrieveSafely(userText, turnControl.signal, deadline) : NOTHING_FOUND,
@@ -619,7 +645,7 @@ export async function POST(request: Request) {
         };
 
         if (boardV2Enabled()) {
-          budget = casBudget();
+          budget = answerBudget;
           board = openBoardSession({
             userId: user.id,
             conversationId,

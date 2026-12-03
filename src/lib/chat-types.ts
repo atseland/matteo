@@ -45,7 +45,7 @@ export type ChatUIMessage = UIMessage<
     /** What the student pointed at, as the server found it on the stored board: lit at once. Transient. */
     tavlepek: string[];
     /** The student approves the reading of a photo on the board v2, as corrected: sent, never stored as a part. */
-    avlesning: { field: string; lines: string[] };
+    avlesning: { field: string; reading: string; lines: string[] };
   }
 >;
 

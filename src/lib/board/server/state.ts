@@ -44,7 +44,16 @@ export type GraphActionType = "funksjon" | "punkt" | "hull" | "linje" | "tangent
 
 export type FieldState =
   | { kind: "utregning"; id: string; column: Column; lines: LineState[] }
-  | { kind: "elevarbeid"; id: string; column: Column; lines: LineState[]; source: "bilde" | "tekst"; confirmed: boolean }
+  | {
+      kind: "elevarbeid";
+      id: string;
+      column: Column;
+      lines: LineState[];
+      source: "bilde" | "tekst";
+      confirmed: boolean;
+      /** The reading of a photo: its id (the id of the step that put it on the board), the only one that can be approved. */
+      reading?: string;
+    }
   | {
       kind: "graf";
       id: string;
@@ -121,6 +130,7 @@ export function fieldView(field: FieldState, roles: readonly Role[]): FieldView 
         lines: lineViews(field, roles),
         source: field.source,
         confirmed: field.confirmed,
+        ...(field.reading ? { reading: field.reading } : {}),
       };
     case "graf":
       return {

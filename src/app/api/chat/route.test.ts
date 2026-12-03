@@ -6,7 +6,6 @@ import { createConversation, hasImageMessage, insertMessage, listMessages, reser
 import { insertImage } from "@/lib/repo/images";
 import { windowStart } from "@/lib/rate-limit";
 import { createTestUser, hasDatabase } from "@/test/db";
-import { giacCas } from "@/lib/board/server/giac";
 import { emptyBoard } from "@/lib/board/server/state";
 import { readingStep } from "@/lib/board/server/student-work";
 
@@ -196,7 +195,7 @@ describe.skipIf(!hasDatabase)("POST /api/chat approving the reading of a photo",
     const user = await createTestUser();
     users.push(user);
     const conversation = await createConversation(user.id);
-    const shown = await readingStep(emptyBoard(), ["f(x)=x^2*e^x", "f'(x)=2*x*e^x"], giacCas());
+    const shown = readingStep(emptyBoard(), ["f(x)=x^2*e^x", "f'(x)=2*x*e^x"]);
     const state = structuredClone(shown!.state);
     const sheet = state.fields[0];
     if (sheet.kind === "elevarbeid") sheet.confirmed = confirmed;
@@ -206,12 +205,12 @@ describe.skipIf(!hasDatabase)("POST /api/chat approving the reading of a photo",
       state.version,
       JSON.stringify(state),
     ]);
-    return { user, conversation: conversation.id };
+    return { user, conversation: conversation.id, reading: shown!.step.id };
   }
 
-  function approve(userId: string, conversationId: string) {
+  function approve(userId: string, conversationId: string, reading: string) {
     session.user = { id: userId, email: "", name: "" };
-    const message = { role: "user", parts: [{ type: "data-avlesning", data: { field: "ark", lines: ["f(x)=x^2*e^x", "f'(x)=2*x*e^x"] } }] };
+    const message = { role: "user", parts: [{ type: "data-avlesning", data: { field: "ark", reading, lines: ["f(x)=x^2*e^x", "f'(x)=2*x*e^x"] } }] };
     return POST(new Request("http://app.test/api/chat", { method: "POST", body: JSON.stringify({ conversationId, message }) }));
   }
 
@@ -228,7 +227,7 @@ describe.skipIf(!hasDatabase)("POST /api/chat approving the reading of a photo",
     const alice = await withSheet(false);
     const bob = await createTestUser();
     users.push(bob);
-    expect((await approve(bob.id, alice.conversation)).status).toBe(404);
+    expect((await approve(bob.id, alice.conversation, alice.reading)).status).toBe(404);
     expect((await listMessages(alice.user.id, alice.conversation)).messages).toHaveLength(0);
     const [board] = await query<{ version: number }>(`SELECT version FROM board_states WHERE conversation_id = $1`, [alice.conversation]);
     expect(board.version).toBe(1);
@@ -236,10 +235,21 @@ describe.skipIf(!hasDatabase)("POST /api/chat approving the reading of a photo",
 
   it("turns away a reading that is already confirmed, before any of the demo's answers is spent", async () => {
     demo();
-    const { user, conversation } = await withSheet(true);
-    const res = await approve(user.id, conversation);
+    const { user, conversation, reading } = await withSheet(true);
+    const res = await approve(user.id, conversation, reading);
     expect(res.status).toBe(409);
     expect((await listMessages(user.id, conversation)).messages).toHaveLength(0);
     expect((await query(`SELECT 1 FROM rate_limits WHERE key = $1`, [`demo:${user.id}`])).length).toBe(0);
+  });
+
+  it("turns away an approval of another reading (a tab showing an older photo), before any of the demo's answers is spent", async () => {
+    demo();
+    const { user, conversation } = await withSheet(false);
+    const res = await approve(user.id, conversation, crypto.randomUUID());
+    expect(res.status).toBe(409);
+    expect((await listMessages(user.id, conversation)).messages).toHaveLength(0);
+    expect((await query(`SELECT 1 FROM rate_limits WHERE key = $1`, [`demo:${user.id}`])).length).toBe(0);
+    const [board] = await query<{ version: number }>(`SELECT version FROM board_states WHERE conversation_id = $1`, [conversation]);
+    expect(board.version).toBe(1);
   });
 });

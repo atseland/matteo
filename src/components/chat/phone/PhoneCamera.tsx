@@ -100,7 +100,7 @@ export function PhoneCamera({ conversationId }: { conversationId: string }) {
   async function choose(chosen: File) {
     const board = found.state === "ready" && found.board;
     const file = board ? await prepareImage(chosen) : chosen;
-    const invalid = validateImageFile(file, { heic: board });
+    const invalid = validateImageFile(file);
     if (invalid) return setError(invalid.message);
     turn.current += 1;
     setError(null);

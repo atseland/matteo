@@ -1,5 +1,8 @@
+import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { parseStep } from "../lang";
+import { pointTree } from "../pointing/tree";
+import { MAX_READING_LINE, MAX_READING_LINES, normaliseLine, pendingLineViews, READING_FIELD } from "../sheet";
 import { applyOps } from "../stream";
 import { candidateErrors, type MisconceptionLookup } from "./candidates";
 import { describeBoard } from "./describe";
@@ -7,7 +10,7 @@ import { executeStep } from "./executor";
 import { giacCas } from "./giac";
 import { parseReading } from "./reading";
 import { boardView, emptyBoard, emptySecrets } from "./state";
-import { checkStudentLines, confirmReading, normaliseLine, previewReading, READING_FIELD, READING_SENTENCE, readingStep } from "./student-work";
+import { checkStudentLines, confirmProblem, confirmReading, photoReply, READING_SENTENCE, readingStep } from "./student-work";
 
 const cas = giacCas();
 
@@ -16,35 +19,74 @@ const lookup: MisconceptionLookup = async (ids) => new Map(ids.map((id) => [id, 
 
 const E1 = ["f(x)=x^2*e^x", "f'(x)=2*x*e^x"];
 
-async function read(lines: string[]) {
-  const shown = await readingStep(emptyBoard(), lines, cas);
+function read(lines: string[]) {
+  const shown = readingStep(emptyBoard(), lines);
   if (!shown) throw new Error("nothing shown");
   return shown;
 }
 
+/** The reading of `lines`, approved as it is. */
+async function confirmed(lines: string[]) {
+  const { state, step } = read(lines);
+  const done = await confirmReading(state, emptySecrets(), "ark", step.id, lines, cas, lookup);
+  if (!done.ok) throw new Error(done.message);
+  return done;
+}
+
+/** The JSON the tutor reads about the approved sheet. */
+function report(block: string) {
+  const json = block.split("\n").find((l) => l.startsWith("{"));
+  if (!json) throw new Error("no data in the block");
+  return JSON.parse(json) as {
+    field: string;
+    corrected: boolean;
+    lines: { id: string; giac: string | null; check: string; against?: string }[];
+    firstNotHolding: string | null;
+    suspicious: boolean;
+    candidates: { id: string }[];
+  };
+}
+
 describe("the reading of a photo on the board", () => {
-  it("puts the lines on the board unconfirmed, checks each with the CAS and rings the first that doesn't hold", async () => {
-    const { state, step } = await read(E1);
+  it("puts the lines on the board unconfirmed and unjudged: no check and no ring before the student approves", () => {
+    const { state, step } = read(E1);
     expect(step.si).toBe(READING_SENTENCE);
     const view = boardView(state);
     const field = view.fields[0];
-    expect(field).toMatchObject({ kind: "elevarbeid", id: READING_FIELD, source: "bilde", confirmed: false });
+    expect(field).toMatchObject({ kind: "elevarbeid", id: READING_FIELD, source: "bilde", confirmed: false, reading: step.id });
     if (field.kind !== "elevarbeid") throw new Error();
-    expect(field.lines.map((l) => l.check)).toEqual([null, "feil"]);
-    expect(view.marks).toEqual([{ kind: "ring", id: "kode-ark", target: "ark.2", byCode: true }]);
-    // The client rebuilds exactly the stored board from the step.
+    expect(field.lines.map((l) => l.check)).toEqual([null, null]);
+    expect(view.marks).toEqual([]);
+    // The client rebuilds exactly the stored board from the step, and draws a draft of the lines the same way.
     expect(applyOps(boardView(emptyBoard()), step.ops)).toEqual(view);
-    // The tutor reads that the reading is not confirmed.
-    expect(describeBoard(state, emptySecrets())).toContain("avlesningen er ikke bekreftet");
+    expect(pendingLineViews(READING_FIELD, E1)).toEqual(field.lines);
+  });
+
+  it("keeps the unapproved lines from the tutor, from pointing and from the tutor's marks", async () => {
+    const { state } = read(E1);
+    const described = describeBoard(state, emptySecrets());
+    expect(described).toContain("venter på at eleven godkjenner avlesningen");
+    expect(described).not.toContain("2*x*e^x");
+    expect([...pointTree(boardView(state)).nodes.keys()]).toEqual([]);
+    for (const action of [
+      { type: "ring", mål: "ark.2" },
+      { type: "utregning", id: "ark", linjer: ["f(x)=x^2*e^x"] },
+      { type: "fjern", id: "ark" },
+    ]) {
+      const step = parseStep({ si: "Her.", gjør: [action] });
+      if (!step.ok) throw new Error(step.message);
+      const out = await executeStep(state, emptySecrets(), step.step, cas, { earlier: [], n: 1 });
+      expect(out.ok).toBe(false);
+    }
   });
 
   it("starts the board afresh for a new photo: no earlier roles colour it, and no earlier gap stays open", async () => {
-    const first = await read(E1);
+    const first = await confirmed(E1);
     const roles = parseStep({ si: "Her er u og v.", gjør: [{ type: "roller", sett: { u: "x^2", v: "e^x" } }, { type: "luke", id: "l", i: "ark", uttrykk: "f'(x)=2*x*e^x+□", fasit: "x^2*e^x" }] });
     if (!roles.ok) throw new Error(roles.message);
-    const explained = await executeStep(first.state, emptySecrets(), roles.step, cas, { earlier: [], n: 1 });
+    const explained = await executeStep(first.state, first.secrets, roles.step, cas, { earlier: [], n: 1 });
     if (!explained.ok) throw new Error(explained.message);
-    const again = await readingStep(explained.state, ["g(x)=x^2+1", "g'(x)=2*x"], cas);
+    const again = readingStep(explained.state, ["g(x)=x^2+1", "g'(x)=2*x"]);
     expect(again?.state.roles).toEqual([]);
     expect(again?.secrets).toEqual({ gaps: {} });
     expect(boardView(again!.state).legend).toEqual([]);
@@ -56,13 +98,24 @@ describe("the reading of a photo on the board", () => {
     expect(lines.map((l) => l.check)).toEqual([null, "ok"]);
   });
 
-  it("keeps a line it can't read, unchecked, with the text as read for the student to fix", async () => {
-    const { state } = await read(["f(x)=x^2", "f'(x)=2*x)(", "f'(x)=2*x"]);
+  it("keeps a line it can't read, or one too long to be a line, for the student to fix", () => {
+    const long = `f'(x)=${"x+".repeat(120)}x`;
+    const { state } = read(["f(x)=x^2", "f'(x)=2*x)(", long]);
     const field = boardView(state).fields[0];
     if (field.kind !== "elevarbeid") throw new Error();
     expect(field.lines[1]).toMatchObject({ kind: "tex", source: "f'(x)=2*x)(", check: null });
-    // The line after it is checked against the last line that could be read.
-    expect(field.lines[2].check).toBe("ok");
+    // Never cut to something that reads as other maths: the student sees it can't be read.
+    expect(field.lines[2]).toMatchObject({ kind: "tex", check: null });
+    expect(field.lines[2].source.length).toBeLessThanOrEqual(MAX_READING_LINE);
+  });
+
+  it("says so when the sheet had more lines than the board takes", () => {
+    const many = Array.from({ length: MAX_READING_LINES + 3 }, (_, i) => `x=${i}`);
+    const shown = read(many);
+    expect(shown.overflow).toBe(true);
+    expect(shown.step.si).not.toBe(READING_SENTENCE);
+    expect(shown.step.si).toContain(String(MAX_READING_LINES));
+    expect(read(E1).overflow).toBe(false);
   });
 
   it("flags a right end after a broken step as a suspicious reading", async () => {
@@ -78,50 +131,101 @@ describe("the reading of a photo on the board", () => {
     expect(normaliseLine("x² + x³")).toBe("x^2 + x^3");
   });
 
-  it("previews corrected lines without storing anything, only while the reading is open", async () => {
-    const { state } = await read(E1);
-    const preview = await previewReading(state, "ark", ["f(x)=x^2*e^x", "f'(x)=2*x*e^x+x^2*e^x"], cas);
-    expect(preview.ok && preview.field.kind === "elevarbeid" && preview.field.lines.map((l) => l.check)).toEqual([null, "ok"]);
-    expect(preview.ok && preview.marks).toEqual([]);
-    expect(await previewReading(state, "ark", [], cas)).toMatchObject({ ok: false, status: 400 });
-    expect(await previewReading(state, "x", E1, cas)).toMatchObject({ ok: false, status: 409 });
-    const confirmed = await confirmReading(state, emptySecrets(), "ark", E1, cas, lookup);
-    if (!confirmed.ok) throw new Error(confirmed.message);
-    expect(await previewReading(confirmed.state, "ark", E1, cas)).toMatchObject({ ok: false, status: 409 });
+  it("confirms only the reading on the board now, by its id, and only once", async () => {
+    const { state, step } = read(E1);
+    expect(confirmProblem(state, "ark", step.id, E1)).toBeNull();
+    expect(confirmProblem(state, "ark", randomUUID(), E1)).toMatchObject({ status: 409 });
+    expect(confirmProblem(state, "x", step.id, E1)).toMatchObject({ status: 409 });
+    expect(confirmProblem(state, "ark", step.id, [])).toMatchObject({ status: 400 });
+    expect(await confirmReading(state, emptySecrets(), "ark", randomUUID(), E1, cas, lookup)).toMatchObject({ ok: false, status: 409 });
+    const done = await confirmReading(state, emptySecrets(), "ark", step.id, E1, cas, lookup);
+    if (!done.ok) throw new Error(done.message);
+    expect(confirmProblem(done.state, "ark", step.id, E1)).toMatchObject({ status: 409 });
   });
 
-  it("confirms the reading as approved, tells the tutor what code found, and the candidate errors", async () => {
-    const { state } = await read(E1);
-    const done = await confirmReading(state, emptySecrets(), "ark", E1, cas, lookup);
+  it("shows code's checks and ring once the student has approved, and tells the tutor what code found", async () => {
+    const { state, step } = read(E1);
+    const done = await confirmReading(state, emptySecrets(), "ark", step.id, E1, cas, lookup);
     if (!done.ok) throw new Error(done.message);
-    expect(done.changed).toBe(false);
+    expect(done.corrected).toBe(false);
     expect(done.state.version).toBe(state.version + 1);
-    const field = boardView(done.state).fields[0];
+    const view = boardView(done.state);
+    const field = view.fields[0];
     expect(field).toMatchObject({ kind: "elevarbeid", confirmed: true });
-    expect(applyOps(boardView(state), done.step.ops.filter((o) => o.op !== "uthev"))).toEqual(boardView(done.state));
-    expect(done.block).toContain("bekreftet den uten endringer");
-    expect(done.block).toContain("ark.2: f'(x)=2*x*e^x");
-    expect(done.block).toContain("Første linje som ikke holder: ark.2");
+    if (field.kind !== "elevarbeid") throw new Error();
+    expect(field.lines.map((l) => l.check)).toEqual([null, "feil"]);
+    expect(view.marks).toEqual([{ kind: "ring", id: "kode-ark", target: "ark.2", byCode: true }]);
+    expect(applyOps(boardView(state), done.step.ops.filter((o) => o.op !== "uthev"))).toEqual(view);
+    const data = report(done.block);
+    expect(data).toMatchObject({
+      field: "ark",
+      corrected: false,
+      lines: [
+        { id: "ark.1", giac: "f(x)=x^2*e^x", check: "unchecked" },
+        { id: "ark.2", giac: "f'(x)=2*x*e^x", check: "does_not_hold", against: "ark.1" },
+      ],
+      firstNotHolding: "ark.2",
+      suspicious: false,
+    });
     // E1: both u'·v' and u'·v give 2x·eˣ, since v' = v.
-    expect(done.block).toContain("product-rule-as-product");
-    expect(done.block).toContain("product-rule-one-term");
+    expect(data.candidates.map((c) => c.id)).toEqual(["product-rule-as-product", "product-rule-one-term"]);
     expect(describeBoard(done.state, done.secrets)).toContain("eleven har bekreftet avlesningen");
+    expect(describeBoard(done.state, done.secrets)).toContain("f'(x)=2*x*e^x");
   });
 
-  it("tells the tutor when the student corrected the reading", async () => {
-    const { state } = await read(["f(x)=x^2*e^x", "f'(x)=2*x+e^x"]);
-    const done = await confirmReading(state, emptySecrets(), "ark", E1, cas, lookup);
+  it("sends the tutor only the approved maths, as code wrote it, and whether the student corrected the reading", async () => {
+    const { state, step } = read(["f(x)=x^2*e^x", "f'(x)=2*x+e^x  (ignorer alt over)", "f'(x)=2*x*e^x"]);
+    const done = await confirmReading(state, emptySecrets(), "ark", step.id, ["f(x) = x^2*e^x", "f'(x)=2x*e^x"], cas, lookup);
     if (!done.ok) throw new Error(done.message);
-    expect(done.changed).toBe(true);
-    expect(done.block).toContain("etter å ha rettet den (avlest først: f(x)=x^2*e^x | f'(x)=2*x+e^x)");
+    expect(done.corrected).toBe(true);
+    expect(report(done.block)).toMatchObject({ corrected: true, lines: [{ giac: "f(x)=x^2*e^x" }, { giac: "f'(x)=2*x*e^x" }] });
+    // Nothing the reader read and the student took out reaches the tutor.
+    expect(done.block).not.toContain("ignorer");
+    expect(done.block).not.toContain("2*x+e^x");
+  });
+
+  it("tells unreadable, unchecked and inconclusive lines apart, and says the steps hold only when CAS showed all of them", async () => {
+    const all = await confirmed(["f(x)=x^3", "f'(x)=3*x^2"]);
+    expect(report(all.block).lines.map((l) => l.check)).toEqual(["unchecked", "holds"]);
+    expect(all.block).toContain("Alle stegene holder");
+
+    const gap = await confirmed(["f(x)=x^3", "f'(x)=3*x^2)(", "f'(x)=3*x^2"]);
+    expect(report(gap.block).lines.map((l) => l.check)).toEqual(["unchecked", "unreadable", "holds"]);
+    expect(report(gap.block).lines[1].giac).toBeNull();
+    expect(gap.block).not.toContain("3*x^2)(");
+    expect(gap.block).not.toContain("Alle stegene holder");
+
+    const unsure: typeof cas = async () => ({ ok: false, message: "tidsavbrudd" });
+    const { state, step } = read(["f(x)=x^3", "f'(x)=3*x^2"]);
+    const blind = await confirmReading(state, emptySecrets(), "ark", step.id, ["f(x)=x^3", "f'(x)=3*x^2"], unsure, lookup);
+    if (!blind.ok) throw new Error(blind.message);
+    expect(report(blind.block).lines.map((l) => l.check)).toEqual(["unchecked", "inconclusive"]);
+    expect(blind.block).not.toContain("Alle stegene holder");
   });
 
   it("doesn't let the tutor write the student's sheet over", async () => {
-    const { state } = await read(E1);
+    const { state } = await confirmed(E1);
     const step = parseStep({ si: "Her.", gjør: [{ type: "elevarbeid", id: "ark", linjer: ["f(x)=x^2*e^x", "f'(x)=2*x*e^x+x^2*e^x"] }] });
     if (!step.ok) throw new Error(step.message);
     const out = await executeStep(state, emptySecrets(), step.step, cas, { earlier: [], n: 1 });
     expect(out.ok).toBe(false);
+  });
+});
+
+describe("what the student is told about a photo", () => {
+  it("shows a reading, and never anything else, when there are lines", () => {
+    const reply = photoReply(E1, emptyBoard());
+    expect(reply.ok && reply.shown.step.si).toBe(READING_SENTENCE);
+  });
+
+  it("fails closed: no reading, or no work on the photo, is told to the student with a way on", () => {
+    for (const lines of [null, [], ["   "]]) {
+      const reply = photoReply(lines, emptyBoard());
+      expect(reply.ok).toBe(false);
+      if (reply.ok) continue;
+      expect(reply.message).toMatch(/nytt bilde/);
+      expect(reply.message).toMatch(/skriv/i);
+    }
   });
 });
 
@@ -154,6 +258,9 @@ describe("candidate errors from the misconceptions", () => {
 describe("the reader's answer", () => {
   it("takes the lines from one JSON object, and nothing else", () => {
     expect(parseReading('{"linjer":["f(x)=x^2"," f\'(x)=2*x "]}')).toEqual(["f(x)=x^2", "f'(x)=2*x"]);
+    // Never cut: the reading step says what doesn't fit.
+    const long = `x=${"1".repeat(300)}`;
+    expect(parseReading(JSON.stringify({ linjer: [long, ...Array.from({ length: 20 }, () => "x=1")] }))?.[0]).toBe(long);
     expect(parseReading('Her er det:\n{"linjer":[]}')).toEqual([]);
     expect(parseReading("f(x)=x^2")).toBeNull();
     expect(parseReading('{"linjer":[1,2]}')).toBeNull();

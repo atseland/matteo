@@ -1,6 +1,5 @@
-import decodeHeic from "heic-decode";
 import sharp from "sharp";
-import { detectImageType, isHeic } from "@/lib/images";
+import { detectImageType } from "@/lib/images";
 
 /** Decoded size cap. A 50 MP phone photo passes; a small file that claims to be gigapixels does not. */
 export const MAX_INPUT_PIXELS = 64_000_000;
@@ -27,16 +26,11 @@ export async function processImage(
   { maxInputPixels = MAX_INPUT_PIXELS }: { maxInputPixels?: number } = {}
 ): Promise<ProcessedImage> {
   // First line: only the formats we accept, judged by content.
-  const heic = isHeic(input);
-  const type = heic ? "image/heic" : detectImageType(input);
+  const type = detectImageType(input);
   if (!type) throw new ImageProcessingError("unsupported type");
-  // HEIC is decoded here (libheif in WebAssembly; sharp's own libheif reads only AVIF), within the same pixel cap.
-  const raw = heic ? await decodeHeicCapped(input, maxInputPixels) : null;
 
   const pipeline = () =>
-    (raw
-      ? sharp(raw.data, { raw: { width: raw.width, height: raw.height, channels: 4 }, limitInputPixels: maxInputPixels })
-      : sharp(input, { limitInputPixels: maxInputPixels, failOn: "warning" }))
+    sharp(input, { limitInputPixels: maxInputPixels, failOn: "warning" })
       .rotate()
       .resize({ width: MAX_OUTPUT_SIDE, height: MAX_OUTPUT_SIDE, fit: "inside", withoutEnlargement: true });
 
@@ -50,20 +44,5 @@ export async function processImage(
     return { data: jpeg, mimeType: "image/jpeg" };
   } catch (error) {
     throw new ImageProcessingError(error instanceof Error ? error.message : "decode failed");
-  }
-}
-
-/** The first image of a HEIC file as RGBA pixels, refused before decoding when it has more pixels than the cap. */
-async function decodeHeicCapped(input: Buffer, maxPixels: number): Promise<{ width: number; height: number; data: Uint8ClampedArray }> {
-  let images: Awaited<ReturnType<typeof decodeHeic.all>> | undefined;
-  try {
-    images = await decodeHeic.all({ buffer: new Uint8Array(input) });
-    const first = images[0];
-    if (!first || first.width * first.height > maxPixels) throw new ImageProcessingError("too many pixels");
-    return await first.decode();
-  } catch (error) {
-    throw error instanceof ImageProcessingError ? error : new ImageProcessingError(error instanceof Error ? error.message : "decode failed");
-  } finally {
-    images?.dispose();
   }
 }

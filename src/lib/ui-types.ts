@@ -162,4 +162,8 @@ export function describePointer(p: Pointer): string {
  * The student approved the reading of a photo of their work on the board v2 (as read, or corrected): which field,
  * whether they changed it, and what the tutor reads (the lines, code's checks and the candidate errors).
  */
-export type ReadingUi = { kind: "avlesning"; field: string; changed: boolean; block: string };
+/**
+ * The student approved the reading of a photo (board v2): whether they corrected it, and the data code made about the
+ * approved lines, which the tutor reads with the message (only maths code parsed; never text from the photo).
+ */
+export type ReadingUi = { kind: "avlesning"; field: string; corrected: boolean; block: string };

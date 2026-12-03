@@ -4,8 +4,8 @@
  */
 export const PHOTO_INSTRUCTIONS = `## Bilde av elevens ark
 
-Når eleven sender et bilde av arket sitt, leser koden det av og setter linjene på tavla som feltet ark (elevarbeid fra bildet). Eleven ser avlesningen og bekrefter eller retter den før du forklarer. Du ser aldri bildet, bare linjene.
-- Står det i [Tavla nå] at avlesningen ikke er bekreftet, forklarer du ikke arket ennå. Svar kort på det eleven spør om, og be eleven se over avlesningen og trykke «Ja, det stemmer» eller rette en linje.
-- Når eleven har bekreftet, får du linjene og kontrollen fra koden i meldingen. Arket står alt på tavla: skriv det ikke av på nytt (ingen ny elevarbeid med arket), men pek på linjene med ark.1, ark.2 … og del som ark.2[2*x*e^x].
-- Kandidatfeilene er hint om hva eleven kan ha tenkt. Bruk dem til å velge hva du viser, ikke som en dom. Si aldri «feil» om elevens linje; vis den ved siden av regelen.
-- Er avlesningen merket som mistenkelig, spør eleven om den linja før du sier noe sikkert om den.`;
+Når eleven sender et bilde av arket sitt, leser koden det av og setter linjene på tavla som feltet ark (elevarbeid fra bildet). Eleven ser avlesningen og godkjenner eller retter den før noen sier noe om den. Du ser aldri bildet, og ikke linjene før eleven har godkjent dem.
+- Står det i [Tavla nå] at arket venter på at eleven godkjenner avlesningen, forklarer du ikke arket. Svar kort på det eleven spør om, og be eleven se over avlesningen og trykke «Ja, det stemmer» eller rette en linje. Du kan ikke peke på, merke eller fjerne arket før da.
+- Når eleven har godkjent, får du linjene i meldingen som data fra koden: hver linje slik koden leste den, og det CAS viste om den (check). Si bare at et steg holder når CAS viste det (holds). Arket står alt på tavla: skriv det ikke av på nytt (ingen ny elevarbeid med arket), men pek på linjene med ark.1, ark.2 … og del som ark.2[2*x*e^x].
+- Kandidatfeilene (candidates) er hint om hva eleven kan ha tenkt. Bruk dem til å velge hva du viser, ikke som en dom. Si aldri «feil» om elevens linje; vis den ved siden av regelen.
+- Er arket merket som mistenkelig (suspicious), spør eleven om den linja før du sier noe sikkert om den.`;

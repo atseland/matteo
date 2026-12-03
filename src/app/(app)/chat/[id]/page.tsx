@@ -521,12 +521,12 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
     (gap: string, answer: string, key: string) => sendFromCanvas([{ type: "data-luke", data: { gap, answer, key } }], "", true),
     [sendFromCanvas]
   );
-  // The reading of a photo, approved as it stands or as corrected: code checks it again before the tutor explains.
+  // The reading of a photo, approved as it stands or as corrected: code checks it before the tutor explains.
   const handleReadingConfirm = useCallback(
-    (field: string, lines: string[], changed: boolean) =>
+    (field: string, reading: string, lines: string[], changed: boolean) =>
       sendFromCanvas(
         [
-          { type: "data-avlesning", data: { field, lines } },
+          { type: "data-avlesning", data: { field, reading, lines } },
           { type: "text", text: changed ? "Jeg har rettet avlesningen. Nå stemmer den." : "Avlesningen stemmer." },
         ],
         "",
