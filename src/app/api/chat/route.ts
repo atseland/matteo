@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { ToolCall } from "@earendil-works/pi-ai";
 import { createUIMessageStream, createUIMessageStreamResponse } from "ai";
 import { after } from "next/server";
 import { z } from "zod";
@@ -9,7 +10,7 @@ import { runTutorTool, TUTOR_TOOLS, type TurnContext } from "@/lib/ai/tools";
 import { startTurn } from "@/lib/ai/turns";
 import { runTutorTurn } from "@/lib/ai/tutor-turn";
 import { openBoardSession } from "@/lib/board/server/extension";
-import { boardV2Enabled, tutorTools } from "@/lib/board/server/flag";
+import { boardV2Enabled, onlyActiveTools, tutorTools } from "@/lib/board/server/flag";
 import { budgetedCas, casBudget, type CasBudget } from "@/lib/board/server/budget";
 import { giacCas } from "@/lib/board/server/giac";
 import { loadBoard, postgresBoardStore } from "@/lib/board/server/store";
@@ -495,24 +496,27 @@ export async function POST(request: Request) {
           });
         }
 
+        const tools = tutorTools(TUTOR_TOOLS, Boolean(board));
+        const runTool = async (call: ToolCall, casCallsSoFar: number) => {
+          progress.toolStart(call.name);
+          let ok = false;
+          try {
+            // Over the answer's budget, the CAS tool answers as it does past its own limit.
+            const overBudget = budget !== null && call.name === CAS_TOOL_NAME && !budget.take(1);
+            const result = await runTutorTool(call, turn, overBudget ? MAX_CAS_CALLS : casCallsSoFar);
+            ok = !result.isError;
+            return result;
+          } finally {
+            progress.toolEnd(call.name, ok);
+          }
+        };
         const result = await runTutorTurn({
-          tools: tutorTools(TUTOR_TOOLS, Boolean(board)),
+          tools,
           extensions: board ? [board.session] : undefined,
           // The board's first step must come within seconds: low reasoning, as measured in the protocol spike.
           ...(board ? { reasoning: "low" as const } : {}),
-          runTool: async (call, casCallsSoFar) => {
-            progress.toolStart(call.name);
-            let ok = false;
-            try {
-              // Over the answer's budget, the CAS tool answers as it does past its own limit.
-              const overBudget = budget !== null && call.name === CAS_TOOL_NAME && !budget.take(1);
-              const result = await runTutorTool(call, turn, overBudget ? MAX_CAS_CALLS : casCallsSoFar);
-              ok = !result.isError;
-              return result;
-            } finally {
-              progress.toolEnd(call.name, ok);
-            }
-          },
+          // With the board, only the tools offered run (the old board tools are not among them).
+          runTool: board ? onlyActiveTools(tools, runTool) : runTool,
           models: chatModels,
           model: chatModel,
           systemPrompt: system,
