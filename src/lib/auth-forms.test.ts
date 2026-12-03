@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { safeNextPath, validateEmail, validatePassword } from "./auth-forms";
+import { passwordRuleProgress, safeNextPath, validateEmail, validatePassword } from "./auth-forms";
 
 describe("safeNextPath", () => {
   it("keeps relative paths on this site", () => {
@@ -38,7 +38,8 @@ describe("safeNextPath", () => {
 describe("form validation", () => {
   it("explains a bad email in Norwegian", () => {
     expect(validateEmail("")).toMatch(/Skriv inn/);
-    expect(validateEmail("notanemail")).toMatch(/navn@eksempel\.no/);
+    expect(validateEmail("ida.nordmann")).toBe("E-postadressen mangler @. Skriv den slik: navn@skole.no");
+    expect(validateEmail("ida@nordmann")).toMatch(/navn@skole\.no/);
     expect(validateEmail(" elev@skole.no ")).toBeNull();
   });
 
@@ -47,5 +48,13 @@ describe("form validation", () => {
     expect(validatePassword("abc", "current")).toBeNull();
     expect(validatePassword("", "current")).toMatch(/Skriv inn/);
     expect(validatePassword("langtpassord", "new")).toBeNull();
+  });
+});
+
+describe("passwordRuleProgress", () => {
+  it("says how many characters the student has typed until the rule is met", () => {
+    expect(passwordRuleProgress("")).toBe("Minst 8 tegn.");
+    expect(passwordRuleProgress("matte1")).toBe("Minst 8 tegn. Du har skrevet 6.");
+    expect(passwordRuleProgress("matte123")).toBe("Minst 8 tegn.");
   });
 });

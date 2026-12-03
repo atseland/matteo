@@ -40,14 +40,14 @@ export default function ResetPasswordPage() {
         }
         footer={<TextLink href="/login">Tilbake til innlogging</TextLink>}
       >
-        <div className="space-y-3 text-sm text-[var(--text-secondary)]">
+        <div className="space-y-3 text-[var(--text-secondary)]">
           <p>Fikk du ingen e-post? Det kan ta et minutt. Se også i søppelposten.</p>
           <FormError message={error} />
           <button
             type="button"
             disabled={pending}
             onClick={() => void send()}
-            className="min-h-11 w-full rounded-xl border border-[var(--border)] px-3.5 py-2.5 text-[15px] font-medium text-[var(--text-primary)] hover:bg-[var(--surface-secondary)] disabled:opacity-50"
+            className="min-h-12 w-full rounded-full border border-[var(--border-hover)] bg-[var(--surface)] px-5 font-medium text-[var(--text-primary)] hover:bg-[var(--surface-secondary)] disabled:opacity-50"
           >
             {pending ? "Sender..." : "Send lenken på nytt"}
           </button>

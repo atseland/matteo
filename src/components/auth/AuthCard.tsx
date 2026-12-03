@@ -2,8 +2,12 @@
 
 import Link from "next/link";
 import { useId, useState } from "react";
+import { Wordmark } from "@/components/brand/Logo";
 
-/** Shared frame for the login, signup and password pages. */
+/**
+ * Shared frame for the login, signup and password pages: the dark squared-paper panel with the wordmark and what the
+ * app is, and the form on paper beside it (above it on a phone, where the panel is short).
+ */
 export function AuthCard({
   title,
   subtitle,
@@ -13,112 +17,111 @@ export function AuthCard({
 }: {
   title: string;
   subtitle?: React.ReactNode;
-  /** A line above the card, for what the app is. */
+  /** What the app is, in the panel. */
   intro?: React.ReactNode;
   children: React.ReactNode;
   footer?: React.ReactNode;
 }) {
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-[var(--surface-secondary)] px-4 py-8">
-      <div className="w-full max-w-sm">
-        <Link
-          href="/"
-          className="mb-2 block text-center text-sm font-semibold tracking-tight text-[var(--text-primary)]"
-        >
-          Matteo
+    <div className="flex min-h-dvh flex-col bg-[var(--paper)] md:flex-row">
+      <div className="on-dark grid-paper flex flex-col gap-4 px-6 py-6 text-[var(--sidebar-text)] md:min-h-dvh md:flex-[1_1_26rem] md:justify-between md:gap-10 md:p-14">
+        <Link href="/" className="self-start rounded-lg" aria-label="Matteo, til forsiden">
+          <span className="md:hidden">
+            <Wordmark onDark size="md" />
+          </span>
+          <span className="hidden md:inline">
+            <Wordmark onDark size="lg" />
+          </span>
         </Link>
         {intro && (
-          <p className="mx-auto mb-6 max-w-xs text-center text-sm leading-relaxed text-[var(--text-secondary)]">
+          <p className="max-w-[17em] text-[1.0625rem] font-medium leading-snug md:text-[2.125rem] md:leading-[1.3] md:tracking-tight">
             {intro}
           </p>
         )}
-        {!intro && <div className="mb-4" />}
-        <div className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-[var(--shadow-input)] sm:p-8">
-          <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
-          {subtitle && (
-            <p className="mt-1.5 text-sm leading-relaxed text-[var(--text-secondary)]">{subtitle}</p>
-          )}
-          <div className="mt-6">{children}</div>
-        </div>
-        {footer && (
-          <div className="mt-4 space-y-1 text-center text-sm text-[var(--text-secondary)]">
-            {footer}
-          </div>
-        )}
+        <p className="hidden text-[0.9375rem] text-[var(--sidebar-text-muted)] md:block">
+          Bygger på læringsressursene til NDLA. Utregningene blir kontrollert.
+        </p>
       </div>
-    </main>
+      <main className="flex flex-1 flex-col items-center px-4 py-8 sm:px-6 md:flex-[1_1_30rem] md:justify-center md:py-14">
+        <div className="flex w-full max-w-[26.25rem] flex-col gap-6">
+          <div>
+            <h1 className="text-[1.75rem] font-semibold leading-tight tracking-tight md:text-[2rem]">{title}</h1>
+            {subtitle && <p className="mt-2 text-[var(--text-secondary)]">{subtitle}</p>}
+          </div>
+          {children}
+          {footer && <div className="flex flex-col items-center gap-1 text-center">{footer}</div>}
+        </div>
+      </main>
+    </div>
   );
 }
 
 const inputClass =
-  "w-full rounded-xl border bg-[var(--surface)] px-3.5 py-2.5 text-base outline-none transition-shadow focus:border-[var(--border-hover)] focus:shadow-[var(--shadow-input-focus)] disabled:opacity-60 pointer-fine:text-[15px]";
+  "h-12 w-full min-w-0 rounded-xl bg-[var(--surface)] px-3.5 text-[max(16px,1rem)] text-[var(--text-primary)] disabled:opacity-60";
 
 type FieldProps = {
   label: string;
-  /** Shown under the field before anything goes wrong, e.g. the password rule. */
-  hint?: string;
+  /** Shown under the field, e.g. the password rule. An error takes its place. */
+  hint?: React.ReactNode;
   error?: string | null;
 } & React.InputHTMLAttributes<HTMLInputElement>;
 
-/** A labelled input with its own hint and error, both read out with the field. */
+/** A labelled input with its own hint and error, both read out with the field. A password can be shown. */
 export function Field({ label, hint, error, type, ...props }: FieldProps) {
   const id = useId();
   const [visible, setVisible] = useState(false);
   const isPassword = type === "password";
-  const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ") || undefined;
+  const describedBy = [hint && !error && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ") || undefined;
 
   return (
-    <div>
-      <label htmlFor={id} className="text-sm font-medium text-[var(--text-primary)]">
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={id} className="font-medium text-[var(--text-primary)]">
         {label}
       </label>
-      <div className="relative mt-1.5">
+      <div className="flex gap-2">
         <input
           {...props}
           id={id}
           type={isPassword && visible ? "text" : type}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
-          className={`${inputClass} ${isPassword ? "pr-14" : ""} ${
-            error ? "border-[var(--error)]" : "border-[var(--border)]"
-          }`}
+          className={`${inputClass} ${error ? "border-2 border-[var(--error)]" : "border border-[var(--border-hover)]"}`}
         />
         {isPassword && (
           <button
             type="button"
             onClick={() => setVisible((v) => !v)}
             aria-pressed={visible}
-            aria-label={visible ? "Skjul passord" : "Vis passord"}
-            title={visible ? "Skjul passord" : "Vis passord"}
-            className="absolute inset-y-0 right-0 flex w-12 items-center justify-center rounded-r-xl text-[var(--text-secondary)] hover:text-[var(--text-primary)] pointer-coarse:w-14"
+            aria-controls={id}
+            aria-label={visible ? "Skjul passordet" : "Vis passordet"}
+            className="h-12 min-w-[4.5rem] shrink-0 rounded-xl border border-[var(--border-hover)] bg-[var(--surface)] px-3 font-medium text-[var(--text-primary)] hover:bg-[var(--surface-secondary)]"
           >
-            {visible ? (
-              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49" />
-                <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" />
-                <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" />
-                <path d="m2 2 20 20" />
-              </svg>
-            ) : (
-              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
-                <circle cx="12" cy="12" r="3" />
-              </svg>
-            )}
+            {visible ? "Skjul" : "Vis"}
           </button>
         )}
       </div>
       {hint && !error && (
-        <p id={`${id}-hint`} className="mt-1.5 text-sm text-[var(--text-secondary)]">
+        <p id={`${id}-hint`} className="text-[0.9375rem] text-[var(--text-secondary)]">
           {hint}
         </p>
       )}
       {error && (
-        <p id={`${id}-error`} className="mt-1.5 text-sm text-[var(--error)]">
-          {error}
+        <p id={`${id}-error`} className="flex items-start gap-2 text-[0.9375rem] text-[var(--error)]">
+          <ErrorIcon />
+          <span>{error}</span>
         </p>
       )}
     </div>
+  );
+}
+
+function ErrorIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" className="mt-0.5 shrink-0">
+      <circle cx="10" cy="10" r="9" fill="currentColor" />
+      <path d="M10 5.5v5.5" stroke="var(--paper)" strokeWidth="2" strokeLinecap="round" />
+      <circle cx="10" cy="14" r="1.2" fill="var(--paper)" />
+    </svg>
   );
 }
 
@@ -127,7 +130,7 @@ export function SubmitButton({ pending, children }: { pending: boolean; children
     <button
       type="submit"
       disabled={pending}
-      className="min-h-11 w-full rounded-xl bg-[var(--text-primary)] py-2.5 text-[15px] font-medium text-[var(--surface)] transition-opacity hover:opacity-90 disabled:opacity-50"
+      className="min-h-[3.25rem] w-full rounded-full bg-[var(--accent)] px-5 text-[1.0625rem] font-semibold text-[var(--on-accent)] transition-colors hover:bg-[var(--accent-hover)] disabled:opacity-60"
     >
       {children}
     </button>
@@ -137,16 +140,19 @@ export function SubmitButton({ pending, children }: { pending: boolean; children
 export function FormError({ message, children }: { message: string | null; children?: React.ReactNode }) {
   if (!message) return null;
   return (
-    <div role="alert" className="text-sm text-[var(--error)]">
-      <p>{message}</p>
-      {children}
+    <div role="alert" className="flex items-start gap-2 rounded-xl bg-[var(--error-bg)] px-3.5 py-3 text-[0.9375rem] text-[var(--error)]">
+      <ErrorIcon />
+      <div>
+        <p>{message}</p>
+        {children}
+      </div>
     </div>
   );
 }
 
 export function FormNotice({ children }: { children: React.ReactNode }) {
   return (
-    <p role="status" className="rounded-xl bg-[var(--accent-light)] px-3.5 py-2.5 text-sm text-[var(--accent-hover)]">
+    <p role="status" className="rounded-xl bg-[var(--accent-light)] px-3.5 py-3 text-[0.9375rem] text-[var(--accent-text)]">
       {children}
     </p>
   );
@@ -157,7 +163,7 @@ export function TextLink({ href, children }: { href: string; children: React.Rea
   return (
     <Link
       href={href}
-      className="inline-flex min-h-11 items-center px-1 font-medium text-[var(--accent)] hover:underline"
+      className="inline-flex min-h-11 items-center px-1 font-medium text-[var(--accent)] underline underline-offset-2 hover:text-[var(--accent-hover)]"
     >
       {children}
     </Link>
