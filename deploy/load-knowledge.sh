@@ -1,15 +1,22 @@
 #!/bin/sh
 # Replace the knowledge tables on the server with an export from deploy/export-knowledge.sh:
 #   sh deploy/load-knowledge.sh deploy/knowledge.sql.gz
-# Run it as the database admin role (matteo on the server). Nothing is sent to the database before the checksum
-# (knowledge.sql.gz.sha256 next to the file) and gzip -t pass. The SQL runs as one transaction with ON_ERROR_STOP and
-# ends with a row-count check per table, so a truncated or wrong file changes nothing. Afterwards a nearest-neighbour
-# vector query confirms the embeddings work.
-# The file is trusted SQL run with the admin role: only load files you exported yourself.
+#
+# - The gz file is copied once to a private temporary file; the checksum (knowledge.sql.gz.sha256 next to the original)
+#   and gzip -t are checked on that copy, and that same copy is what gets decompressed. Nothing reaches the database
+#   before these pass.
+# - It runs as the narrow role matteo_kg (NOSUPERUSER, no password, over the local socket inside the db container; see
+#   deploy/db-roles.sql), which may only SELECT, INSERT and TRUNCATE the eight knowledge tables. Not as the admin role.
+# - The SQL is one transaction in one psql session with ON_ERROR_STOP. It ends with a row-count check per table and a
+#   nearest-neighbour vector query that RAISE EXCEPTION on failure, so a truncated or wrong file changes nothing.
+# - The file is SQL run with that role: only load files you exported yourself.
 #
 # Overrides (defaults are the production Compose in deploy/):
-#   LOAD_PSQL  command that runs psql against the target database, reading SQL on stdin
+#   LOAD_DB_USER  database role to run as (default matteo_kg)
+#   LOAD_DB_NAME  database name (default matteo)
+#   LOAD_PSQL     the whole psql command, reading SQL on stdin (replaces the two above)
 set -eu
+umask 077
 
 [ $# -eq 1 ] || { echo "usage: sh deploy/load-knowledge.sh <knowledge.sql.gz>" >&2; exit 2; }
 case "$1" in /*) FILE=$1 ;; *) FILE=$PWD/$1 ;; esac
@@ -17,44 +24,44 @@ case "$1" in /*) FILE=$1 ;; *) FILE=$PWD/$1 ;; esac
 [ -f "$FILE.sha256" ] || { echo "missing checksum file: $FILE.sha256" >&2; exit 1; }
 
 cd "$(dirname "$0")"
-PSQL=${LOAD_PSQL:-docker compose exec -T db psql -U matteo -d matteo}
+DB_USER=${LOAD_DB_USER:-matteo_kg}
+DB_NAME=${LOAD_DB_NAME:-matteo}
+PSQL=${LOAD_PSQL:-docker compose exec -T db psql -U $DB_USER -d $DB_NAME}
 
+# SHA-256 hex digest of a file; the hash command's exit status is checked and an empty digest is an error.
 sha256() {
-  if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi
+  if command -v sha256sum >/dev/null 2>&1; then
+    line=$(sha256sum "$1") || return 1
+  else
+    line=$(shasum -a 256 "$1") || return 1
+  fi
+  digest=${line%% *}
+  case "$digest" in
+    "" | *[!0-9a-f]*) echo "bad SHA-256 digest for $1" >&2; return 1 ;;
+  esac
+  [ ${#digest} -eq 64 ] || { echo "bad SHA-256 digest for $1" >&2; return 1; }
+  echo "$digest"
 }
-
-WANT=$(cut -d' ' -f1 "$FILE.sha256")
-GOT=$(sha256 "$FILE")
-if [ -z "$WANT" ] || [ "$WANT" != "$GOT" ]; then
-  echo "checksum mismatch for $FILE (expected $WANT, got $GOT); nothing was loaded" >&2
-  exit 1
-fi
-gzip -t "$FILE" || { echo "$FILE is not a valid gzip file; nothing was loaded" >&2; exit 1; }
 
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
-gzip -dc "$FILE" > "$WORK/knowledge.sql"
+cp "$FILE" "$WORK/knowledge.sql.gz"
+
+WANT=$(cut -d' ' -f1 "$FILE.sha256")
+case "$WANT" in "" | *[!0-9a-f]*) echo "bad checksum file: $FILE.sha256" >&2; exit 1 ;; esac
+GOT=$(sha256 "$WORK/knowledge.sql.gz")
+if [ "$WANT" != "$GOT" ]; then
+  echo "checksum mismatch for $FILE (expected $WANT, got $GOT); nothing was loaded" >&2
+  exit 1
+fi
+gzip -t "$WORK/knowledge.sql.gz" || { echo "$FILE is not a valid gzip file; nothing was loaded" >&2; exit 1; }
+gzip -dc "$WORK/knowledge.sql.gz" > "$WORK/knowledge.sql"
 grep -q '^COMMIT;$' "$WORK/knowledge.sql" || { echo "no COMMIT in $FILE; nothing was loaded" >&2; exit 1; }
 
 # shellcheck disable=SC2086
 $PSQL -q -o /dev/null -v ON_ERROR_STOP=1 < "$WORK/knowledge.sql" || { echo "import failed; the transaction was rolled back" >&2; exit 1; }
 
-# Known vector query: the five nearest neighbours of an existing embedding (same model); the nearest must be itself.
+# Summary only: the checks that decide success ran inside the transaction.
 # shellcheck disable=SC2086
-$PSQL -q -v ON_ERROR_STOP=1 -tA <<'SQL' > "$WORK/check.txt" || { echo "post-import check failed" >&2; exit 1; }
-WITH q AS (SELECT model, embedding FROM unit_embeddings LIMIT 1),
-nn AS (
-  SELECT e.embedding <=> q.embedding AS dist
-  FROM unit_embeddings e, q WHERE e.model = q.model
-  ORDER BY e.embedding <=> q.embedding LIMIT 5
-)
-SELECT 'content units: ' || (SELECT count(*) FROM content_units)
-  || E'\nunit embeddings: ' || (SELECT count(*) FROM unit_embeddings)
-  || E'\nnode embeddings: ' || (SELECT count(*) FROM node_embeddings)
-  || E'\nvector search: ' || count(*) || ' nearest found, best distance ' || coalesce(round(min(dist)::numeric, 6)::text, 'none')
-FROM nn;
-SQL
-cat "$WORK/check.txt"
-grep -q '^vector search: [1-9][0-9]* nearest found, best distance 0\.000000$' "$WORK/check.txt" \
-  || { echo "vector search check did not behave as expected" >&2; exit 1; }
-echo "knowledge import ok"
+$PSQL -q -tA -v ON_ERROR_STOP=1 -c "SELECT 'content units: ' || (SELECT count(*) FROM content_units) || E'\nunit embeddings: ' || (SELECT count(*) FROM unit_embeddings) || E'\nnode embeddings: ' || (SELECT count(*) FROM node_embeddings)" || { echo "could not read back counts" >&2; exit 1; }
+echo "knowledge import ok (row counts and vector search verified in the import transaction)"
