@@ -12,6 +12,7 @@ import type {
 import { envInt } from "@/lib/env";
 import { CAS_TOOL, CAS_TOOL_NAME, runCasTool } from "./cas-tool";
 import { DEMO_PROVIDER_ID } from "./demo";
+import { extendSystemPrompt, type ExtensionHost, type ExtensionSession } from "./extension";
 
 /** Model turns per answer: the model may call tools, read the results and call again. */
 export const MAX_TOOL_ROUNDS = 8;
@@ -94,6 +95,7 @@ export async function runTutorTurn({
   runTool = (call, casCallsSoFar) => runCasTool(call, casCallsSoFar),
   reasoning = DEFAULT_REASONING,
   limits: limitOverrides,
+  extensions = [],
 }: {
   models: Models;
   model: Model<Api>;
@@ -110,8 +112,18 @@ export async function runTutorTurn({
   reasoning?: ThinkingLevel;
   /** Replaces parts of the limits from turnLimits(model), e.g. in tests. */
   limits?: Partial<TurnLimits>;
+  /**
+   * Extensions bound to this answer (src/lib/ai/extension.ts). Without any, the turn is exactly what it was before
+   * extensions existed: the same system prompt, messages and text.
+   */
+  extensions?: readonly ExtensionSession[];
 }): Promise<TutorTurnResult> {
   const limits = { ...turnLimits(model), ...limitOverrides };
+  if (extensions.length > 0) {
+    systemPrompt = extendSystemPrompt(systemPrompt, extensions);
+    messages = withTurnContext(messages, extensions);
+  }
+  const textOwner = extensions.find((e) => e.ownsText);
   const conversation = [...messages];
   let casCalls = 0;
   const usage: TutorTurnResult["usage"] = { input: 0, output: 0, cacheRead: 0, reasoning: 0, cost: 0, turns: 0 };
@@ -157,12 +169,19 @@ export async function runTutorTurn({
           costLimited = true;
         }
       }
+      // An extension can stop this model message (a step it refused) without stopping the answer.
+      const messageAbort = extensions.length > 0 ? new AbortController() : undefined;
+      const host: ExtensionHost = {
+        say: emit,
+        abort: () => messageAbort?.abort(),
+        signal: signal ?? new AbortController().signal,
+      };
       const events = models.streamSimple(
         model,
         { systemPrompt, messages: conversation, tools },
         {
           reasoning: model.reasoning ? reasoning : undefined,
-          signal,
+          signal: messageAbort ? (signal ? AbortSignal.any([signal, messageAbort.signal]) : messageAbort.signal) : signal,
           maxTokens,
           ...(mustAnswer && tools.length > 0 ? { toolChoice: "none" as const } : {}),
         }
@@ -170,8 +189,15 @@ export async function runTutorTurn({
 
       let lastContentIndex: number | undefined;
       let final: AssistantMessage | undefined;
+      let written = "";
+      let abortedByExtension = false;
       for await (const event of events) {
-        if (event.type === "text_delta") {
+        if (event.type === "text_delta" && textOwner) {
+          written += event.delta;
+          textOwner.textDelta(event.delta, host);
+        } else if (event.type === "toolcall_delta" && extensions.length > 0) {
+          for (const e of extensions) e.toolCallDelta(event.contentIndex, event.delta, host);
+        } else if (event.type === "text_delta") {
           // Separate text from different content blocks, and from the previous turn.
           if (event.contentIndex !== lastContentIndex && sentText && !sentText.endsWith("\n\n")) {
             emit("\n\n");
@@ -183,9 +209,38 @@ export async function runTutorTurn({
           count(final);
         } else if (event.type === "error") {
           count(event.error);
+          if (messageAbort?.signal.aborted && !signal?.aborted) {
+            final = event.error;
+            abortedByExtension = true;
+            break;
+          }
           if (event.reason === "aborted" || signal?.aborted) return { casCalls, usage };
           return { failure: event.error.errorMessage ?? "Unknown error", casCalls, usage };
         }
+      }
+
+      if (extensions.length > 0) {
+        const info = {
+          stopReason: abortedByExtension ? "aborted" : (final?.stopReason ?? "stop"),
+          abortedByExtension,
+          roundsLeft: limits.maxRounds - round - 1,
+        };
+        let followUp: { followUp?: string; keep?: string } | undefined;
+        for (const e of extensions) {
+          const result = await e.messageEnd(host, info);
+          if (result?.followUp && !followUp) followUp = result;
+        }
+        if (signal?.aborted) return { casCalls, usage };
+        if (followUp?.followUp && info.roundsLeft > 0) {
+          // The model's message as it stays in the conversation (text only: a cut-off message's reasoning can't be
+          // replayed), then the code's follow-up, which starts the next model message.
+          conversation.push(keptMessage(model, final, followUp.keep ?? written));
+          conversation.push({ role: "user", content: followUp.followUp, timestamp: Date.now() });
+          continue;
+        }
+        // Stopped by an extension, also once the provider had finished (a line refused at the end): none of its tool
+        // calls run, and no further model message starts.
+        if (abortedByExtension || messageAbort?.signal.aborted) break;
       }
 
       if (final?.stopReason === "length") truncated = true;
@@ -215,4 +270,34 @@ export async function runTutorTurn({
     if (signal?.aborted) return { casCalls, usage };
     return { failure: error instanceof Error ? error.message : String(error), casCalls, usage };
   }
+}
+
+/** Each extension's turn context as a block at the end of the student's newest message. */
+function withTurnContext(messages: Message[], extensions: readonly ExtensionSession[]): Message[] {
+  const blocks = extensions.map((e) => e.turnContext().trim()).filter(Boolean);
+  if (!blocks.length) return messages;
+  const block = blocks.join("\n\n");
+  const last = messages.length - 1;
+  const message = messages[last];
+  if (message?.role !== "user") return [...messages, { role: "user", content: block, timestamp: Date.now() }];
+  const content =
+    typeof message.content === "string"
+      ? `${message.content}\n\n${block}`
+      : [...message.content, { type: "text" as const, text: `\n\n${block}` }];
+  return [...messages.slice(0, last), { ...message, content }];
+}
+
+/** The model's message, reduced to the text that stays in the conversation before a follow-up. */
+function keptMessage(model: Model<Api>, message: AssistantMessage | undefined, text: string): AssistantMessage {
+  const base: AssistantMessage = message ?? {
+    role: "assistant",
+    content: [],
+    api: model.api,
+    provider: model.provider,
+    model: model.id,
+    usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+    stopReason: "stop",
+    timestamp: Date.now(),
+  };
+  return { ...base, content: text ? [{ type: "text", text }] : [], stopReason: "stop", errorMessage: undefined };
 }

@@ -1,3 +1,4 @@
+import { attachAnswerSteps } from "@/lib/board/server/store";
 import { query, queryOne, withTransaction } from "@/lib/db";
 import { envInt } from "@/lib/env";
 import type { Board, Figure, MessageUi } from "@/lib/ui-types";
@@ -262,6 +263,11 @@ export async function insertMessage(
      * conversation has been taken over) can't write.
      */
     reservedBy?: string;
+    /**
+     * The answer drew on the board (src/lib/board/server/store.ts): its steps, stored under the reservation's request
+     * id, are tied to this message in the same transaction. Needs `reservedBy`.
+     */
+    boardAnswer?: boolean;
   }
 ) {
   // Model and client text can hold NUL or half a character, which Postgres turns away; never let that lose an answer.
@@ -293,7 +299,9 @@ export async function insertMessage(
     );
     if (!held.rowCount) return null;
     const { rows } = await client.query<{ id: string }>(insert, params);
-    return rows[0]?.id ?? null;
+    const id = rows[0]?.id ?? null;
+    if (id && message.boardAnswer) await attachAnswerSteps(client, userId, message.conversationId, message.reservedBy!, id);
+    return id;
   });
 }
 

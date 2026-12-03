@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { ToolCall } from "@earendil-works/pi-ai";
 import { createUIMessageStream, createUIMessageStreamResponse } from "ai";
 import { after } from "next/server";
 import { z } from "zod";
@@ -8,6 +9,12 @@ import { createUserModels, CredentialsUnreadableError, getProviderOption, resolv
 import { runTutorTool, TUTOR_TOOLS, type TurnContext } from "@/lib/ai/tools";
 import { startTurn } from "@/lib/ai/turns";
 import { runTutorTurn } from "@/lib/ai/tutor-turn";
+import { openBoardSession } from "@/lib/board/server/extension";
+import { boardV2Enabled, onlyActiveTools, tutorTools } from "@/lib/board/server/flag";
+import { budgetedCas, casBudget, type CasBudget } from "@/lib/board/server/budget";
+import { giacCas } from "@/lib/board/server/giac";
+import { loadBoard, postgresBoardStore } from "@/lib/board/server/store";
+import { CAS_TOOL_NAME, MAX_CAS_CALLS } from "@/lib/ai/cas-tool";
 import { describeError, describeModelFailure } from "@/lib/chat-log";
 import {
   AI_NOT_CONNECTED,
@@ -412,6 +419,10 @@ export async function POST(request: Request) {
       const sources: MessageSource[] = [];
       // What the tools put into this answer, kept with it.
       const ui: MessageUi[] = [];
+      // The board v2 (TAVLE_V2=1): the extension that owns the board for this answer. Null leaves the turn as before.
+      let board: ReturnType<typeof openBoardSession> | null = null;
+      // With the board, one hard CAS budget for the answer: the board's checks and the CAS tool take from it.
+      let budget: CasBudget | null = null;
 
       const emit = (raw: string) => {
         // NUL can't be stored; a half character split across deltas is mended when the answer is saved.
@@ -468,19 +479,44 @@ export async function POST(request: Request) {
           },
         };
 
+        if (boardV2Enabled()) {
+          budget = casBudget();
+          board = openBoardSession({
+            userId: user.id,
+            conversationId,
+            board: await loadBoard(user.id, conversationId),
+            emit: (event) => send({ type: "data-tavle", id: `tavle-${event.step.version}`, data: event.step }),
+            deps: {
+              cas: budgetedCas(giacCas({ signal: turnControl.signal }), budget),
+              budget,
+              store: postgresBoardStore(user.id, conversationId),
+              answerId: requestId,
+              startedAt: reservedAt,
+            },
+          });
+        }
+
+        const tools = tutorTools(TUTOR_TOOLS, Boolean(board));
+        const runTool = async (call: ToolCall, casCallsSoFar: number) => {
+          progress.toolStart(call.name);
+          let ok = false;
+          try {
+            // Over the answer's budget, the CAS tool answers as it does past its own limit.
+            const overBudget = budget !== null && call.name === CAS_TOOL_NAME && !budget.take(1);
+            const result = await runTutorTool(call, turn, overBudget ? MAX_CAS_CALLS : casCallsSoFar);
+            ok = !result.isError;
+            return result;
+          } finally {
+            progress.toolEnd(call.name, ok);
+          }
+        };
         const result = await runTutorTurn({
-          tools: TUTOR_TOOLS,
-          runTool: async (call, casCallsSoFar) => {
-            progress.toolStart(call.name);
-            let ok = false;
-            try {
-              const result = await runTutorTool(call, turn, casCallsSoFar);
-              ok = !result.isError;
-              return result;
-            } finally {
-              progress.toolEnd(call.name, ok);
-            }
-          },
+          tools,
+          extensions: board ? [board.session] : undefined,
+          // The board's first step must come within seconds: low reasoning, as measured in the protocol spike.
+          ...(board ? { reasoning: "low" as const } : {}),
+          // With the board, only the tools offered run (the old board tools are not among them).
+          runTool: board ? onlyActiveTools(tools, runTool) : runTool,
           models: chatModels,
           model: chatModel,
           systemPrompt: system,
@@ -497,6 +533,12 @@ export async function POST(request: Request) {
           onCasCalls: (count) => send({ type: "data-cas", id: "cas", data: count + (turn.boardChecks ?? 0) }),
         });
         failure = result.failure;
+        if (board) {
+          await board.extension.settled();
+          // Times, counts and fixed codes only: the reasons can quote the student's maths.
+          const { firstTextMs, firstStepMs, steps, refused, corrections } = board.extension.stats();
+          console.info(`[tavla] ${JSON.stringify({ firstTextMs, firstStepMs, steps, refused, corrections, casCalls: budget?.used() })}`);
+        }
         // The board's checks of the lines it marks are CAS calls the student is told about too.
         casCalls = result.casCalls + (turn.boardChecks ?? 0);
         if (!failure && !turnControl.signal.aborted) {
@@ -523,6 +565,8 @@ export async function POST(request: Request) {
         else if (answer && turnControl.signal.aborted) emit("\n\n*[Du stoppet svaret her.]*");
         else if (answer && failure) emit("\n\n*[Svaret ble avbrutt.]*");
         try {
+          // Lines still being checked finish (and their steps are stored) before the answer is saved.
+          await board?.extension.settled().catch(() => undefined);
           if (started) {
             send({ type: "text-end", id: textId });
             const saved = await insertMessage(user.id, {
@@ -534,6 +578,8 @@ export async function POST(request: Request) {
               casCalls,
               ui,
               reservedBy: requestId,
+              // The board's steps (stored under this request id) are tied to the message in the same transaction.
+              ...(board ? { boardAnswer: true } : {}),
             });
             if (!saved) console.error("[chat] the answer was not saved: the conversation is gone or the reservation is no longer ours");
           }

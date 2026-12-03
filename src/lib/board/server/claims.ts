@@ -1,0 +1,93 @@
+/**
+ * The guard on what the tutor says about the student's work: a sentence may not call the student's work, or one of
+ * its lines, right when code has found that it doesn't hold (CAS: `feil`). Only code sets «holder»/«holder ikke»; the
+ * tutor's sentence must not contradict it.
+ *
+ * The guard reads claims, not words: «Riktig!», «Svaret ditt er riktig», «Du har helt rett», «Linje 2 stemmer». A
+ * question («Er linje 2 riktig?»), a negation («ikke helt riktig») and praise of a part («du deriverte x² riktig»)
+ * are not claims about the work as a whole.
+ */
+import { lineId } from "../terms";
+import { isLineField, type BoardState } from "./state";
+
+const CORRECT = String.raw`(?:helt\s+|fullstendig\s+|aldeles\s+)?(?:riktig|rett|korrekt|feilfri|feilfritt)`;
+const NEGATION = /\b(?:ikke|nesten|delvis|halvveis|ikkje|aldri)\s+(?:\S+\s+){0,2}$/i;
+
+/** Claims about the student's work as a whole. */
+const WHOLE = [
+  new RegExp(String.raw`^\s*(?:ja[,!.]?\s+)?(?:helt\s+)?(?:riktig|rett|korrekt|stemmer|flott|perfekt|supert?)\s*[!.]?\s*$`, "i"),
+  new RegExp(String.raw`^\s*(?:ja[,!.]?\s+)?(?:helt\s+)?(?:riktig|korrekt|perfekt)\s*[!.,:]`, "i"),
+  new RegExp(String.raw`\bdu\s+har\s+(?:helt\s+)?rett\b`, "i"),
+  new RegExp(String.raw`\b(?:svaret|utregningen|regningen|løsningen|derivasjonen|derivasjonen\s+din|arbeidet|alt|alle\s+stegene|hvert\s+steg|det\s+du\s+har\s+gjort|det\s+du\s+skrev)(?:\s+(?:ditt|din|di|dine))?\s+(?:er|ser\s+ut\s+til\s+å\s+være|blir|var|ble)\s+${CORRECT}\b`, "i"),
+  new RegExp(String.raw`\b(?:svaret|utregningen|regningen|løsningen|alt)(?:\s+(?:ditt|din|di))?\s+stemmer\b`, "i"),
+  new RegExp(String.raw`\b(?:det|dette)\s+(?:er|ble)\s+${CORRECT}\s*[!.]?$`, "i"),
+  new RegExp(String.raw`\bdet\s+stemmer\b`, "i"),
+  new RegExp(String.raw`\bdu\s+har\s+(?:regnet|derivert|løst|gjort|funnet)\s+(?:alt|det|dette|oppgaven|den|riktig)(?:\s+\S+){0,2}?\s+${CORRECT}\b`, "i"),
+  new RegExp(String.raw`\bdu\s+har\s+(?:regnet|derivert|løst|gjort)\s+${CORRECT}\b`, "i"),
+  new RegExp(String.raw`\bingen\s+feil\b`, "i"),
+  /✓|✔/,
+];
+
+const ORDINALS: Record<string, number> = { første: 1, andre: 2, tredje: 3, fjerde: 4, femte: 5, sjette: 6, sjuende: 7, syvende: 7, åttende: 8 };
+
+/** A claim that a numbered line holds: «linje 2 er riktig», «den andre linja stemmer», «siste linje holder». */
+const LINE = new RegExp(
+  String.raw`\b(?:(?<ord>første|andre|tredje|fjerde|femte|sjette|sjuende|syvende|åttende|siste)\s+)?linj(?:en|e|a)(?:\s+(?<num>\d{1,2}))?\s+(?:din\s+|di\s+)?(?:er\s+${CORRECT}|stemmer|holder)\b`,
+  "gi"
+);
+
+/** Sentences of a text, each without its end mark; questions are left out (they claim nothing). */
+function statements(text: string): string[] {
+  return text
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.trim())
+    .filter((s) => s && !s.endsWith("?"));
+}
+
+const negated = (sentence: string, index: number) => NEGATION.test(sentence.slice(0, index));
+
+/** The student's lines that don't hold, as field and line number. */
+function wrongLines(state: BoardState): { field: string; n: number; count: number }[] {
+  const out: { field: string; n: number; count: number }[] = [];
+  for (const f of state.fields) {
+    if (!isLineField(f) || f.kind !== "elevarbeid") continue;
+    f.lines.forEach((l, i) => {
+      if (l.check === "feil") out.push({ field: f.id, n: i + 1, count: f.lines.filter((x) => !x.gap).length });
+    });
+  }
+  return out;
+}
+
+/**
+ * Why the texts can't be shown, or null: one calls the student's work (or a line of it) right where code found a line
+ * that doesn't hold.
+ */
+export function claimProblem(texts: readonly string[], state: BoardState): string | null {
+  const wrong = wrongLines(state);
+  if (!wrong.length) return null;
+  const where = wrong.map((w) => lineId(w.field, w.n)).join(", ");
+  for (const text of texts) {
+    for (const s of statements(text)) {
+      for (const re of WHOLE) {
+        const m = re.exec(s);
+        if (m && !negated(s, m.index)) {
+          return `«${s}» sier at elevens arbeid er riktig, men koden fant at ${where} ikke holder (CAS). Si hva som holder og hva som ikke gjør det`;
+        }
+      }
+      for (const m of s.matchAll(LINE)) {
+        if (negated(s, m.index ?? 0)) continue;
+        const num = m.groups?.num;
+        const ord = m.groups?.ord?.toLowerCase();
+        const n = num ? Number(num) : ord && ord !== "siste" ? ORDINALS[ord] : undefined;
+        const hit = wrong.find((w) => (ord === "siste" ? w.n === w.count : w.n === n));
+        if (hit) return `«${s}» sier at linje ${hit.n} holder, men koden fant at ${lineId(hit.field, hit.n)} ikke holder (CAS)`;
+      }
+    }
+  }
+  return null;
+}
+
+/** Whether a text claims something is right at all: such a text waits until the board shows what code found. */
+export function claimsCorrect(text: string): boolean {
+  return statements(text).some((s) => WHOLE.some((re) => re.test(s)) || new RegExp(LINE.source, "i").test(s));
+}

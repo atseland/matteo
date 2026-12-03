@@ -10,6 +10,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { casEval, getGiac, giacPath } from "@/lib/cas/giac";
 import { CAS_TOOL_NAME, MAX_CAS_CALLS, MAX_RESULT_CHARS, runCasTool } from "./cas-tool";
 import { DEMO_PROVIDER_ID } from "./demo";
+import type { ExtensionSession } from "./extension";
 import { MAX_TOOL_ROUNDS, runTutorTurn, turnLimits } from "./tutor-turn";
 
 const question: Message[] = [
@@ -333,5 +334,63 @@ describe("annotate", () => {
     expect(annotate("solve(x^3-3*x+1=0,x)", "[1/54*rootof([[3]])]").join(" ")).toMatch(/fsolve/);
     expect(annotate("solve(sin(x)=1/2,x)", "[1/6*pi,5/6*pi]").join(" ")).toMatch(/period/);
     expect(annotate("solve(x^2=4,x)", "[-2,2]")).toEqual([]);
+  });
+});
+
+describe("tutor turn without extensions (TAVLE_V2 unset)", () => {
+  it("gives the model exactly the system prompt, messages, tools and options it was given", async () => {
+    const calls: unknown[][] = [];
+    for (const extensions of [undefined, []]) {
+      const { faux, models, model } = setup();
+      faux.setResponses([fauxAssistantMessage("Faktoriser.")]);
+      const stream = models.streamSimple.bind(models);
+      vi.spyOn(models, "streamSimple").mockImplementation((...args: Parameters<typeof models.streamSimple>) => {
+        calls.push(args);
+        return stream(...args);
+      });
+      const signal = new AbortController().signal;
+      let text = "";
+      await runTutorTurn({
+        models,
+        model,
+        systemPrompt: "Du er en lærer.",
+        messages: question,
+        signal,
+        onText: (d) => (text += d),
+        ...(extensions ? { extensions } : {}),
+      });
+      expect(text).toBe("Faktoriser.");
+      const [, context, options] = calls.at(-1) as [unknown, { systemPrompt: string; messages: Message[]; tools: unknown[] }, { signal: AbortSignal }];
+      expect(context.systemPrompt).toBe("Du er en lærer.");
+      expect(context.messages).toHaveLength(question.length);
+      context.messages.forEach((m, i) => expect(m).toBe(question[i]));
+      expect(options.signal).toBe(signal);
+    }
+    // With extensions left out or empty, the call is the same.
+    expect(JSON.stringify(calls[0].slice(1))).toBe(JSON.stringify(calls[1].slice(1)));
+  });
+});
+
+describe("tutor turn with an extension", () => {
+  it("runs no tool call of a message an extension refused after it ended", async () => {
+    const { faux, models, model } = setup();
+    faux.setResponses([
+      fauxAssistantMessage([fauxText("En linje."), fauxToolCall(CAS_TOOL_NAME, { expression: "1+1" })], { stopReason: "toolUse" }),
+      fauxAssistantMessage("Skal ikke komme."),
+    ]);
+    const runTool = vi.fn();
+    const session: ExtensionSession = {
+      name: "late",
+      ownsText: true,
+      systemSection: () => "",
+      turnContext: () => "",
+      textDelta: () => {},
+      toolCallDelta: () => {},
+      // The last line is refused only once the message has ended: no follow-up, and the message is stopped.
+      messageEnd: async (host) => host.abort("refused"),
+    };
+    await runTutorTurn({ models, model, systemPrompt: "s", messages: question, onText: () => {}, runTool, extensions: [session] });
+    expect(runTool).not.toHaveBeenCalled();
+    expect(faux.state.callCount).toBe(1);
   });
 });
