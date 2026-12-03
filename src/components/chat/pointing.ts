@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext } from "react";
+import { prefersLessMotion } from "@/lib/client/display";
 import { formulaKey, type Highlight, type Pointer } from "@/lib/ui-types";
 
 /**
@@ -26,7 +27,7 @@ export function highlightOnPage(h: Highlight) {
   if (!element) return;
   // The figure is scrolled to, not the small point inside it.
   const scrollTarget = h.target === "figure" && h.point ? element.closest("[data-figur]") ?? element : element;
-  scrollTarget.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  scrollTarget.scrollIntoView({ behavior: prefersLessMotion() ? "instant" : "smooth", block: "nearest" });
   element.classList.remove("pek-glow");
   // Restart the animation when the same element is pointed at twice.
   void element.getBoundingClientRect();
