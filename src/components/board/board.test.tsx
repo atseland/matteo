@@ -1,16 +1,19 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Graph } from "@/components/chat/Graph";
 import type { ChatUIMessage } from "@/lib/chat-types";
 import type { Board, Pointer } from "@/lib/ui-types";
-import { BoardContext } from "./BoardContext";
+import { ChatInput } from "@/components/chat/ChatInput";
+import { BoardContext, ReturnedGapContext, type ReturnedGap } from "./BoardContext";
 import { BoardLayout, boardsIn } from "./BoardLayout";
 import { BoardView } from "./BoardView";
 import { BoardList } from "./BoardList";
 import { BoardMention } from "./BoardMention";
 import { boardGraphLabel, notableLines } from "./labels";
+
+afterEach(cleanup);
 
 const board: Board = {
   kind: "board",
@@ -19,7 +22,7 @@ const board: Board = {
   lines: [
     { latex: "f(x) = x^2 e^x" },
     { latex: "(u v)' = u'v + uv'" },
-    { latex: "u' = 2x", status: "riktig" },
+    { latex: "u' = 2x", status: "riktig", check: "diff(x^2,x) = 2*x" },
     { latex: "f'(x) = 2x e^x + \\square", status: "din_tur" },
   ],
   marks: [{ line: 2, start: 15, end: 18, label: "Se her" }],
@@ -57,11 +60,52 @@ describe("the board", () => {
     const ask = vi.fn<(text: string, p: Pointer) => void>();
     render(<BoardList board={board} onPoint={point} onAsk={ask} />);
     expect(screen.getByText("Linje 3 · riktig")).toBeInTheDocument();
+    expect(screen.getByText("diff(x^2,x) = 2*x").parentElement).toHaveTextContent("Sjekket med CAS: diff(x^2,x) = 2*x");
     fireEvent.click(screen.getByRole("button", { name: "Pek på linje 2" }));
     expect(point).toHaveBeenCalledWith({ kind: "pointer", target: "board", board: "t-1", line: 2, latex: "(u v)' = u'v + uv'" });
     fireEvent.change(screen.getByLabelText("Skriv det som mangler i linje 4"), { target: { value: "x^2 e^x" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    expect(ask).toHaveBeenCalledWith("Mitt forslag til linje 4: x^2 e^x", expect.objectContaining({ target: "board", line: 4 }));
+    expect(ask).toHaveBeenCalledWith("Mitt forslag til linje 4: x^2 e^x", expect.objectContaining({ target: "board", line: 4 }), "x^2 e^x");
+  });
+
+  it("puts «Riktig» only on a line with the check the CAS confirmed, and shows that check", () => {
+    const unchecked: Board = { ...board, lines: [{ latex: "u' = 2x", status: "riktig" }], marks: [] };
+    const { unmount } = render(<BoardView board={board} zoom={1} pointer={null} flash={null} onPoint={null} onAsk={null} />);
+    const badge = screen.getByText("Riktig").closest("summary")!;
+    expect(badge).toHaveAttribute("title", "Sjekket med CAS: diff(x^2,x) = 2*x");
+    expect(badge.closest("details")).toHaveTextContent("Sjekket med CAS: diff(x^2,x) = 2*x");
+    unmount();
+
+    const drawn = render(<BoardView board={unchecked} zoom={1} pointer={null} flash={null} onPoint={null} onAsk={null} />);
+    expect(screen.queryByText("Riktig")).toBeNull();
+    drawn.unmount();
+    render(<BoardList board={unchecked} onPoint={null} onAsk={null} />);
+    expect(screen.getByText("Linje 1")).toBeInTheDocument();
+    expect(screen.queryByText(/Sjekket med CAS/)).toBeNull();
+  });
+
+  it("gives an answer the server turned down back to the gap it was typed in", () => {
+    const ask = vi.fn<(text: string, p: Pointer, gap?: string) => void>();
+    const view = (returned: ReturnedGap | null) => (
+      <ReturnedGapContext.Provider value={returned}>
+        <BoardView board={board} zoom={1} pointer={null} flash={null} onPoint={vi.fn()} onAsk={ask} />
+      </ReturnedGapContext.Provider>
+    );
+    const { rerender } = render(view(null));
+    const gap = screen.getByRole("textbox", { name: /Din tur: skriv det som mangler i linje 4/ });
+    fireEvent.change(gap, { target: { value: "x^2 e^x" } });
+    fireEvent.keyDown(gap, { key: "Enter" });
+    expect(ask).toHaveBeenCalledWith("Mitt forslag til linje 4: x^2 e^x", expect.objectContaining({ line: 4 }), "x^2 e^x");
+    expect(gap).toHaveValue("");
+    // Another board's or line's answer doesn't land here.
+    rerender(view({ board: "t-2", line: 4, value: "feil tavle", nonce: 1 }));
+    expect(gap).toHaveValue("");
+    rerender(view({ board: "t-1", line: 4, value: "x^2 e^x", nonce: 2 }));
+    expect(gap).toHaveValue("x^2 e^x");
+    // The same answer turned down again comes back again.
+    fireEvent.change(gap, { target: { value: "" } });
+    rerender(view({ board: "t-1", line: 4, value: "x^2 e^x", nonce: 3 }));
+    expect(gap).toHaveValue("x^2 e^x");
   });
 });
 
@@ -96,6 +140,37 @@ describe("the board from the keyboard", () => {
     });
   });
 
+  it("keeps focus in the popover when the message input is on the page too, and gives it back on close", () => {
+    function WithInput() {
+      const [pointer, setPointer] = useState<Pointer | null>(null);
+      return (
+        <>
+          <BoardView board={split} zoom={1} pointer={pointer} flash={null} onPoint={setPointer} onAsk={vi.fn()} />
+          <ChatInput
+            onSend={vi.fn()}
+            onStop={vi.fn()}
+            onImageSelect={vi.fn()}
+            onImageClear={vi.fn()}
+            onImageError={vi.fn()}
+            imagePreviewUrl={null}
+            pointer={pointer}
+            onPointerClear={() => setPointer(null)}
+          />
+        </>
+      );
+    }
+    // A laptop: the input takes focus on its own when the student points, unless the popover has it.
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }));
+    render(<WithInput />);
+    const line = screen.getByRole("button", { name: "Pek på linje 1" });
+    line.focus();
+    fireEvent.click(line);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Hva betyr dette?" }));
+    fireEvent.click(screen.getByRole("button", { name: "Lukk" }));
+    expect(document.activeElement).toBe(line);
+    vi.unstubAllGlobals();
+  });
+
   it("moves a crosshair over the graph with the arrow keys, and points there with Enter", () => {
     const ask = vi.fn();
     const withGraph: Board = {
@@ -113,6 +188,11 @@ describe("the board from the keyboard", () => {
     expect(screen.getByText(/Siktet står ved x ≈ 2,4, y ≈ 2,4/)).toBeInTheDocument();
     fireEvent.keyDown(plot, { key: "Enter" });
     expect(screen.getByRole("dialog")).toHaveTextContent("punktet (2,4; 2,4)");
+    // The plot is SVG, not HTML: focus still goes back to it when the popover closes.
+    expect(plot).toBeInstanceOf(SVGElement);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(plot);
   });
 
   it("says a saved graph can't be drawn instead of drawing it", () => {

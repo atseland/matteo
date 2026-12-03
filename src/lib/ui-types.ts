@@ -31,6 +31,11 @@ export type BoardLine = {
    * a `\square` in the LaTeX is the gap the student fills.
    */
   status?: "riktig" | "feil" | "din_tur";
+  /**
+   * On a riktig line: the Giac equation the CAS confirmed, as it was checked (e.g. `diff(x^2,x) = 2*x`). That
+   * equation, not the drawn LaTeX, is what was verified, so the badge shows it. A riktig line without it gets no badge.
+   */
+  check?: string;
   /** A short note beside the line. */
   note?: string;
 };
@@ -89,17 +94,23 @@ export const MARKER = /\[\[(figur|video|tavle):([a-z0-9-]+)\]\]/g;
 /** LaTeX compared without spacing, so "f'(x) = 2x" and "f'(x)=2x" are the same formula. */
 export const formulaKey = (latex: string) => latex.replace(/\s+/g, "").replace(/\\[,;!: ]/g, "");
 
-/** How a pointer reads to the model, appended to the student's message. */
+/** The tag around what the student pointed at, in the message the model reads. */
+export const POINTER_TAG = "peking";
+
+/**
+ * What the student pointed at as the model reads it after the student's message: structured data in a block of its
+ * own, not prose, so content from the board or the conversation can't read as something the student or the app said.
+ * The JSON has no < or > (they are escaped), so nothing in it can close the block.
+ */
 export function describePointer(p: Pointer): string {
-  switch (p.target) {
-    case "formula":
-      return `(Eleven peker på denne formelen i samtalen: $$${p.latex}$$)`;
-    case "point":
-      return `(Eleven peker på punktet «${p.label}» (${p.x}, ${p.y}) på grafen ${p.figure}.)`;
-    // Read from the stored board, not from the student's message.
-    case "board":
-      return `(Eleven peker på tavla ${p.board}, linje ${p.line}${p.start !== undefined ? ", en del av linjen" : ""}: $$${p.latex}$$)`;
-    case "board-graph":
-      return `(Eleven peker på grafen på tavla ${p.board}: ${p.label} ved x ≈ ${p.x}, y ≈ ${p.y}.)`;
-  }
+  const data =
+    p.target === "formula"
+      ? { target: "formula", latex: p.latex }
+      : p.target === "point"
+        ? { target: "graph-point", graph: p.figure, label: p.label, x: p.x, y: p.y }
+        : p.target === "board"
+          ? { target: p.start !== undefined ? "board-line-part" : "board-line", board: p.board, line: p.line, latex: p.latex }
+          : { target: "board-graph", board: p.board, label: p.label, x: p.x, y: p.y };
+  const json = JSON.stringify(data).replace(/</g, "\\u003c").replace(/>/g, "\\u003e");
+  return `<${POINTER_TAG}>${json}</${POINTER_TAG}>`;
 }

@@ -13,8 +13,9 @@ export function boardGraphLabel(label: string, x: number, y?: number): string {
 
 const STATUS_LABEL = { riktig: "riktig", feil: "se på denne", din_tur: "din tur" } as const;
 
-/** A line's status as the list and screen readers say it. */
-export const statusLabel = (status: Board["lines"][number]["status"]) => (status ? STATUS_LABEL[status] : "");
+/** A line's status as the list and screen readers say it. «riktig» only with the check the CAS confirmed. */
+export const statusLabel = ({ status, check }: Board["lines"][number]) =>
+  !status || (status === "riktig" && !check) ? "" : STATUS_LABEL[status];
 
 /** The lines an answer points the student to: those the tutor marked, flagged, or left to the student; at most three. */
 export function notableLines(board: Board): number[] {

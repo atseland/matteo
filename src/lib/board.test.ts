@@ -123,4 +123,21 @@ describe("pointing at the board", () => {
     expect(resolveBoardPointer(board, { target: "board-graph", board: "t-1", label: PLOT_SPOT, x: 40, y: -9 })).toMatchObject({ x: 6, y: -1 });
     expect(resolveBoardPointer(board, { target: "board-graph", board: "t-1", label: "kurven f", x: 3.14159, y: 5 })).toMatchObject({ x: 3.14 });
   });
+
+  it("never resolves a spot in the plot to a marked point, even one named like the spot", () => {
+    const named: Board = { ...board, graph: { ...board.graph!, points: [{ label: PLOT_SPOT, x: 2, y: 4 }] } };
+    expect(resolveBoardPointer(named, { target: "board-graph", board: "t-1", label: PLOT_SPOT, x: -2.5, y: 0.5 })).toEqual({
+      kind: "pointer", target: "board-graph", board: "t-1", label: PLOT_SPOT, x: -2.5, y: 0.5,
+    });
+  });
+
+  it("keeps a spot inside the axes after rounding", () => {
+    const tight: Board = { ...board, graph: { ...board.graph!, x: [0, 1.2349], y: [-1.2349, 0] } };
+    const spot = resolveBoardPointer(tight, { target: "board-graph", board: "t-1", label: PLOT_SPOT, x: 1.2349, y: -1.2349 });
+    // Rounded to three digits these would be 1.23, but nearer the edge (1.2399) rounding goes past it: held at the edge.
+    expect(spot).toMatchObject({ x: 1.23, y: -1.23 });
+    const edge: Board = { ...board, graph: { ...board.graph!, x: [0, 1.2399], y: [-1.2399, 0] } };
+    const out = resolveBoardPointer(edge, { target: "board-graph", board: "t-1", label: "kurven f", x: 1.2399, y: -1.2399 });
+    expect(out).toMatchObject({ x: 1.2399, y: -1.2399 });
+  });
 });
