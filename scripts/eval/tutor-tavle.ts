@@ -56,7 +56,7 @@ import { answerGap } from "../../src/lib/board/server/answer";
 import { describeBoard } from "../../src/lib/board/server/describe";
 import { leakProblem } from "../../src/lib/board/server/executor";
 import { openBoardSession } from "../../src/lib/board/server/extension";
-import { buildPractice, practiceOffer, taskClosed } from "../../src/lib/board/server/practice";
+import { buildPractice, practiceOffer, practiceRng, taskClosed } from "../../src/lib/board/server/practice";
 import { onlyActiveTools, tutorTools } from "../../src/lib/board/server/flag";
 import { giacCas } from "../../src/lib/board/server/giac";
 import { boardView, isLineField, type BoardSecrets, type BoardState } from "../../src/lib/board/server/state";
@@ -376,14 +376,14 @@ async function practiceFlow(models: Models, userId: string, model: Model, effort
     if (closed) break;
   }
   if (!closed) return { gapsAnswered, closed, offer: null };
-  const finished = structuredClone(store.current.board);
   const closing = await followUpTurn(models, userId, model, effort, history, store, options);
   history.push({ role: "assistant", content: closing.chat.join("\n\n") });
-  const offer = practiceOffer(finished, { tasks: [], verdicts });
+  // As the route: for the board as the closing answer left it, only while the task is still finished.
+  const offer = taskClosed(store.current.secrets) ? await practiceOffer(store.current, { tasks: [], verdicts }, cas) : null;
   if (!offer) return { gapsAnswered, closed, closing, offer: null };
 
   const pressed = performance.now();
-  const built = await buildPractice(store.current, offer, "lignende", { tasks: [], verdicts }, cas);
+  const built = await buildPractice(store.current, offer, "lignende", { tasks: [], verdicts }, cas, practiceRng(offer, "lignende"));
   const msToBoard = Math.round(performance.now() - pressed);
   if (!built.ok) return { gapsAnswered, closed, closing, offer: offer.template, refusal: built.message, msToBoard };
   await store.saveStep({ fromVersion: store.current.board.version, state: built.state, secrets: built.secrets, answerId: randomUUID(), step: built.step });

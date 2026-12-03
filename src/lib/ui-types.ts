@@ -122,7 +122,17 @@ export const PRACTICE_LABELS: Record<PracticeChoice, string> = { lignende: "Prø
  * code found on the board and its level, and the choices. `id` names this offer: only the offer on the latest answer
  * can be taken.
  */
-export type PracticeOfferUi = { kind: "ovelse"; id: string; template: string; level: number; options: PracticeChoice[] };
+export type PracticeOfferUi = {
+  kind: "ovelse";
+  id: string;
+  template: string;
+  level: number;
+  options: PracticeChoice[];
+  /** The board's version the offer was made for: once the board has moved on, it no longer holds. */
+  version: number;
+  /** Per choice, the seed of the variant code found for it (server only: never sent to the page). */
+  seeds?: Partial<Record<PracticeChoice, number>>;
+};
 
 /**
  * A practice task code put on the board (board v2), kept with the student's «Prøv en lignende»: the template, its

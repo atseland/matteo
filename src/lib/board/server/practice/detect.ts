@@ -61,6 +61,12 @@ function shapeKind(n: CasNode): TemplateId | null {
   return null;
 }
 
+/** The board's task text (its `oppgave` field), or "". */
+function taskOf(state: BoardState): string {
+  const field = state.fields.find((f) => f.kind === "ferdig" && f.view.kind === "oppgave");
+  return field?.kind === "ferdig" && field.view.kind === "oppgave" ? field.view.text : "";
+}
+
 export function detectTemplate(state: BoardState): Detected | null {
   const names = new Set(state.roles.map((r) => r.name.replace(/'$/, "")));
   const lines = state.fields.filter(isLineField).flatMap((f) => f.lines.filter((l) => l.source !== null).map((l) => ({ ...l, source: l.source! })));
@@ -76,10 +82,19 @@ export function detectTemplate(state: BoardState): Detected | null {
   const fn: CasNode | null = defs.values().next().value ?? (drawn?.ok ? drawn.node : null);
   const fnKey = fn ? toGiac(fn) : null;
 
-  if (state.fields.some((f) => f.kind === "ferdig" && f.view.kind === "fortegnslinje")) return { template: "fortegnslinje", key: fnKey };
-  const objects = graphs.flatMap((g) => g.objects.map((o) => o.def.type));
-  if (objects.includes("hull") || sources.some((s) => s.includes("limit("))) return fnKey ? { template: "grense-hull", key: fnKey } : null;
-  if (objects.includes("tangent") || rules.some((r) => r.includes("f'(a)"))) return fnKey ? { template: "tangent", key: fnKey } : null;
+  // Keyed as the templates key them (templates.ts): a sign chart by what it asks for, a tangent by its point too.
+  if (state.fields.some((f) => f.kind === "ferdig" && f.view.kind === "fortegnslinje")) {
+    const asks = /bunnpunkt/.test(taskOf(state)) ? "bunnpunktet" : /toppunkt/.test(taskOf(state)) ? "toppunktet" : null;
+    return { template: "fortegnslinje", key: fnKey && asks ? `${fnKey}:${asks}` : fnKey };
+  }
+  const objects = graphs.flatMap((g) => g.objects.map((o) => o.def));
+  if (objects.some((o) => o.type === "hull") || sources.some((s) => s.includes("limit("))) return fnKey ? { template: "grense-hull", key: fnKey } : null;
+  if (objects.some((o) => o.type === "tangent") || rules.some((r) => r.includes("f'(a)"))) {
+    // The point: where the tangent touches, else the point on the curve.
+    const at = objects.find((o) => o.type === "tangent") ?? objects.find((o) => o.type === "punkt" && o.på !== undefined);
+    const x = at && "x" in at ? String(at.x) : null;
+    return fnKey ? { template: "tangent", key: x === null ? fnKey : `${fnKey}@${x}` } : null;
+  }
 
   for (const rule of rules) {
     if (rule.includes("(u*v)'") || rule.includes("(v*u)'")) {

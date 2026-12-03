@@ -10,6 +10,7 @@ import {
   demoAnswersLeft,
   demoEnabled,
   demoUsedUpForEveryone,
+  giveBackDemoAnswer,
   takeDemoAnswer,
 } from "./demo";
 
@@ -106,5 +107,23 @@ describe.skipIf(!hasDatabase)("demo tutor's daily answers (Postgres)", () => {
     const [total] = await query<{ count: number }>("SELECT count FROM rate_limits WHERE key = 'demo:everyone'");
     expect(total.count).toBe(2);
     await query("DELETE FROM rate_limits WHERE key = $1", [`demo:${alice.id}-guest`]);
+  });
+
+  it("gives an answer back when nothing came of it, to the student, the guests and everyone", async () => {
+    await query("DELETE FROM rate_limits WHERE key = ANY($1)", [[`demo:${bob.id}`, "demo:everyone", "demo:guests"]]);
+    const taken = await takeDemoAnswer(bob.id, { guestDailyLimit: 15 });
+    expect(taken.allowed).toBe(true);
+    expect(await demoAnswersLeft(bob.id, 15)).toBe(14);
+    await giveBackDemoAnswer(taken.allowed ? taken.taken : null);
+    expect(await demoAnswersLeft(bob.id, 15)).toBe(15);
+    const counts = await query<{ key: string; count: number }>("SELECT key, count FROM rate_limits WHERE key = ANY($1) ORDER BY key", [["demo:everyone", "demo:guests"]]);
+    expect(counts.map((r) => r.count)).toEqual([0, 0]);
+    // Never below nothing.
+    await giveBackDemoAnswer(taken.allowed ? taken.taken : null);
+    expect(await demoAnswersLeft(bob.id, 15)).toBe(15);
+    // Only the student's own count: Alice's stays as it is.
+    const before = await demoAnswersLeft(alice.id);
+    await giveBackDemoAnswer(taken.allowed ? taken.taken : null);
+    expect(await demoAnswersLeft(alice.id)).toBe(before);
   });
 });

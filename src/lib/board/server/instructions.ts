@@ -74,7 +74,7 @@ Roller og merker:
 - understrek {"type":"understrek","mål":"r.1[u'*v]"}
 - pil {"type":"pil","fra":"e.2[2*x*e^x]","til":"r.1[u'*v]"}
 - lapp {"type":"lapp","mål":"e.2","tekst":"her mangler et ledd"}
-- luke (fasit vises ikke) {"type":"luke","id":"l","i":"e","uttrykk":"f'(x)=2*x*e^x+□","fasit":"x^2*e^x"}
+- luke (fasit vises ikke; "svar":true når luka er oppgavens endelige svar) {"type":"luke","id":"l","i":"e","uttrykk":"f'(x)=2*x*e^x+□","fasit":"x^2*e^x","svar":true}
 - uthev (kort glød) {"type":"uthev","mål":"t"}
 Tid:
 - animer {"type":"animer","parameter":"h","til":0.01,"sekunder":4,"skala":"log"}

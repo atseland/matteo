@@ -49,6 +49,24 @@ export type Variant = {
 /** Random integers; replaceable in tests. */
 export type Rng = (n: number) => number;
 export const randomRng: Rng = (n) => Math.floor(Math.random() * n);
+
+/** A new seed for `seededRng`. */
+export const newSeed = () => Math.floor(Math.random() * 2 ** 32);
+
+/**
+ * The same draws again from the same seed (mulberry32): an offer keeps the seed of the variant it found, so the press
+ * gets that variant (the CAS is deterministic too).
+ */
+export function seededRng(seed: number): Rng {
+  let a = seed >>> 0;
+  return (n) => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return Math.floor((((t ^ (t >>> 14)) >>> 0) / 2 ** 32) * n);
+  };
+}
 const pick = <T>(rng: Rng, xs: readonly T[]): T => xs[rng(xs.length)];
 
 type Template = {
@@ -138,7 +156,7 @@ async function derivativeTask(cas: Cas, expr: string, rule: string, roles: Recor
       { type: "oppgave", id: "o", tekst: task },
       { type: "roller", sett: roles },
       { type: "utregning", id: "r", linjer: [{ uttrykk: rule, rolle: "regel" }, { uttrykk: `f(x)=${f}`, rolle: "gitt" }] },
-      { type: "luke", id: "l", i: "r", uttrykk: "f'(x)=□", fasit },
+      { type: "luke", id: "l", i: "r", uttrykk: "f'(x)=□", fasit, svar: true },
     ],
   };
 }
@@ -293,7 +311,7 @@ const TEMPLATES: Record<TemplateId, Template> = {
           { type: "funksjon", id: "f", uttrykk: fx },
           { type: "hull", id: "H", kurve: "f", x: r },
           { type: "utregning", id: "r", linjer: [{ uttrykk: `f(x)=${fx}`, rolle: "gitt" }] },
-          { type: "luke", id: "l", i: "r", uttrykk: `limit(f(x),x,${r})=□`, fasit: String(limit) },
+          { type: "luke", id: "l", i: "r", uttrykk: `limit(f(x),x,${r})=□`, fasit: String(limit), svar: true },
         ],
       };
     },
@@ -328,7 +346,7 @@ const TEMPLATES: Record<TemplateId, Template> = {
           { type: "funksjon", id: "f", uttrykk: fx },
           { type: "punkt", id: "P", x: a, på: "f" },
           { type: "utregning", id: "r", linjer: [{ uttrykk: "y=f'(a)*(x-a)+f(a)", rolle: "regel" }, { uttrykk: `f(x)=${fx}`, rolle: "gitt" }] },
-          { type: "luke", id: "l", i: "r", uttrykk: "y=□", fasit },
+          { type: "luke", id: "l", i: "r", uttrykk: "y=□", fasit, svar: true },
         ],
       };
     },
@@ -369,7 +387,7 @@ const TEMPLATES: Record<TemplateId, Template> = {
           { type: "oppgave", id: "o", tekst: task },
           { type: "utregning", id: "r", linjer: [{ uttrykk: `f(x)=${fx}`, rolle: "gitt" }, { uttrykk: `f'(x)=${dfx}` }] },
           { type: "fortegnslinje", id: "fl", uttrykk: dfx, navn: "f'(x)", plass: "høyre" },
-          { type: "luke", id: "l", i: "r", uttrykk: "y=□", fasit: String(y) },
+          { type: "luke", id: "l", i: "r", uttrykk: "y=□", fasit: String(y), svar: true },
         ],
       };
     },
@@ -391,7 +409,7 @@ async function equationTask(cas: Cas, equation: string, expected: string, rule: 
     actions: [
       { type: "oppgave", id: "o", tekst: task },
       { type: "utregning", id: "r", linjer: [{ uttrykk: rule, rolle: "regel" }, { uttrykk: eq, rolle: "gitt" }] },
-      { type: "luke", id: "l", i: "r", uttrykk: "x=□", fasit },
+      { type: "luke", id: "l", i: "r", uttrykk: "x=□", fasit, svar: true },
     ],
   };
 }

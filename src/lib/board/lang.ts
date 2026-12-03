@@ -257,8 +257,20 @@ const marks = {
   understrek: z.strictObject({ type: z.literal("understrek"), mål: address, ...markBase }),
   pil: z.strictObject({ type: z.literal("pil"), fra: address, til: address, tekst: text(LIMITS.note).optional(), ...markBase }),
   lapp: z.strictObject({ type: z.literal("lapp"), mål: address, tekst: text(LIMITS.note), ...markBase }),
-  /** A line with a gap where □ stands, in field `i`. The fasit stays on the server. */
-  luke: z.strictObject({ type: z.literal("luke"), id: objectId, i: fieldId, uttrykk: gapExpr, fasit: expr.optional(), tekst: text(LIMITS.note).optional(), inn: entrance }),
+  /**
+   * A line with a gap where □ stands, in field `i`. The fasit stays on the server. `svar`: the gap is the task's final
+   * answer (not a step on the way); answered right, with no gap left open, the task is finished.
+   */
+  luke: z.strictObject({
+    type: z.literal("luke"),
+    id: objectId,
+    i: fieldId,
+    uttrykk: gapExpr,
+    fasit: expr.optional(),
+    svar: z.literal(true).optional(),
+    tekst: text(LIMITS.note).optional(),
+    inn: entrance,
+  }),
   /** A short glow (2.4 s), not a lasting mark. */
   uthev: z.strictObject({ type: z.literal("uthev"), mål: address, tekst: text(LIMITS.note).optional() }),
 };
