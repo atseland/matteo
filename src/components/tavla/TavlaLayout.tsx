@@ -36,7 +36,10 @@ export function TavlaLayout({ board, empty, children }: { board: ReactNode; empt
         <div ref={setDock} className="tavla2-dokk" />
       </section>
       <div className="tavla2-samtale">
-        <div className="tavla2-meldinger">{conversation}</div>
+        {/* Focusable so keyboard users can scroll the conversation (WCAG 2.1.1). */}
+        <div className="tavla2-meldinger" tabIndex={0} role="region" aria-label="Samtalen">
+          {conversation}
+        </div>
         <div className="tavla2-input">{input}</div>
       </div>
     </div>
