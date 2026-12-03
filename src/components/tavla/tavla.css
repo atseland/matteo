@@ -49,6 +49,23 @@
   padding: 0.5rem 0.75rem 0.75rem;
 }
 .tavla2[data-folded] .tavla2-innhold { display: none; }
+/* The pointing bar, under what scrolls the board, so it never covers it. While something is pointed at, the board's
+   part grows to make room; the conversation keeps its least height. */
+.tavla2-dokk {
+  flex: none;
+  min-width: 0;
+  padding: 0 0.75rem 0.5rem;
+}
+.tavla2-dokk:empty { display: none; }
+.tavla2-dokk .peking-linje {
+  width: 100%;
+  max-width: 72rem;
+  margin: 0 auto;
+}
+.tavla2-dokk .peking-linje[data-open] { max-height: min(32dvh, 18rem); }
+.tavla2-tavle:has(.peking-linje[data-open]) { max-height: 78dvh; }
+.tavla2:has(.peking-linje[data-open]) .tavla2-samtale { min-height: 9.5rem; }
+.tavla2[data-folded] .tavla2-dokk { display: none; }
 .tavla2-samtale {
   display: flex;
   flex: 1 1 0;
@@ -81,6 +98,10 @@
     padding: 1.25rem 1.5rem 1.5rem;
   }
   .tavla2[data-folded] .tavla2-innhold { display: block; }
+  .tavla2-tavle:has(.peking-linje[data-open]) { max-height: none; }
+  .tavla2-dokk,
+  .tavla2[data-folded] .tavla2-dokk { display: block; padding: 0 1.5rem 1rem; }
+  .tavla2-dokk:empty { display: none; }
   .tavla2-samtale { flex: 0 0 clamp(22rem, 30vw, 28rem); }
   .tavla2[data-empty] .tavla2-samtale { flex: 1 1 0; }
 }
