@@ -45,6 +45,36 @@ export function katexOptions(options: KatexOptions = {}): KatexOptions {
   return { throwOnError: false, strict: "ignore", trust: false, ...options, macros: { ...options.macros } };
 }
 
+/**
+ * What the new board's addressed terms (src/lib/board/) may carry in \htmlData: `t`, the term's path (a line id and
+ * one segment per step down: `e.2.h.f1`, a run `e.2.h.f1-2`), and `r`, its role slot (colour role 1–4, `d` for the
+ * derivative of one, and the fixed roles). Nothing else is ever trusted.
+ */
+export const TERM_PATH = /^[a-z0-9.-]{1,64}$/;
+export const ROLE_SLOT = /^(?:[1-4]d?|fokus|operasjon|hjelp|luke)$/;
+
+/**
+ * KaTeX trust for board formulas: only \htmlData, and only with the attributes above. Any other HTML command, or
+ * \htmlData with other attributes, is drawn as an error, never as HTML.
+ */
+export function trustAddressedTerms(context: { command: string; attributes?: Record<string, string> }): boolean {
+  if (context.command !== "\\htmlData" || !context.attributes) return false;
+  const entries = Object.entries(context.attributes);
+  return (
+    entries.length > 0 &&
+    entries.length <= 2 &&
+    entries.every(([key, value]) => (key === "data-t" && TERM_PATH.test(value)) || (key === "data-r" && ROLE_SLOT.test(value)))
+  );
+}
+
+/**
+ * Options for the board's addressed formulas: trusts only the board's own \htmlData, and draws an error in the text's
+ * colour, so nothing on the board is ever red (the student's maths is never marked in red).
+ */
+export function boardMathOptions(options: KatexOptions = {}): KatexOptions {
+  return katexOptions({ errorColor: "currentColor", ...options, trust: trustAddressedTerms });
+}
+
 /** LaTeX as KaTeX's HTML (with MathML for screen readers), drawn with the shared options and book fractions. */
 export function renderMath(latex: string, options: KatexOptions = {}): string {
   return katex.renderToString(bookFractions(latex), katexOptions(options));
