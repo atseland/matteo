@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ChatTitleContext } from "@/components/chat/chat-title";
 import { Sidebar } from "@/components/chat/Sidebar";
+import { GuestBanner } from "@/components/guest/GuestBanner";
 import { createConversation } from "@/lib/client/conversations";
 
 export default function ChatLayout({
@@ -72,6 +73,8 @@ export default function ChatLayout({
             </svg>
           </button>
         </div>
+
+        <GuestBanner />
 
         <ChatTitleContext.Provider value={setTitle}>{children}</ChatTitleContext.Provider>
       </div>
