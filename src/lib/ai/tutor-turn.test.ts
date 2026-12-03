@@ -6,10 +6,11 @@ import {
   fauxText,
   fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { casEval, getGiac, giacPath } from "@/lib/cas/giac";
 import { CAS_TOOL_NAME, MAX_CAS_CALLS, MAX_RESULT_CHARS, runCasTool } from "./cas-tool";
-import { MAX_TOOL_ROUNDS, runTutorTurn } from "./tutor-turn";
+import { DEMO_PROVIDER_ID } from "./demo";
+import { MAX_TOOL_ROUNDS, runTutorTurn, turnLimits } from "./tutor-turn";
 
 const question: Message[] = [
   { role: "user", content: "Løs x^2 - 5x + 6 = 0", timestamp: Date.now() },
@@ -106,9 +107,109 @@ describe.skipIf(!existsSync(giacPath()))("tutor turn with the CAS tool (faux mod
       )
     );
     const result = await runTutorTurn({ models, model, systemPrompt: "test", messages: question, onText: () => {} });
-    expect(result.casCalls).toBe(MAX_TOOL_ROUNDS);
+    // The last turn is asked to answer without tools, so its tool call (from a model that ignores that) isn't run.
+    expect(result.casCalls).toBe(MAX_TOOL_ROUNDS - 1);
     expect(faux.state.callCount).toBe(MAX_TOOL_ROUNDS);
   }, 60_000);
+});
+
+const noResult = async (call: { id: string; name: string }) => ({
+  role: "toolResult" as const,
+  toolCallId: call.id,
+  toolName: call.name,
+  content: [],
+  isError: false,
+  timestamp: 0,
+});
+
+describe("limits per answer", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("tells the model how many tokens a turn may use, and asks the last turn to answer without tools", async () => {
+    const { faux, models, model } = setup();
+    const seen: { maxTokens?: number; toolChoice?: string }[] = [];
+    const step = (stop: boolean) => (_c: unknown, options: { maxTokens?: number; toolChoice?: string } | undefined) => {
+      seen.push({ maxTokens: options?.maxTokens, toolChoice: options?.toolChoice });
+      return stop
+        ? fauxAssistantMessage("Ferdig.")
+        : fauxAssistantMessage(fauxToolCall("vis_graf", { f: "x" }), { stopReason: "toolUse" });
+    };
+    faux.setResponses([step(false), step(true)]);
+    let text = "";
+    await runTutorTurn({
+      models,
+      model,
+      systemPrompt: "test",
+      messages: question,
+      onText: (d) => (text += d),
+      runTool: noResult,
+      limits: { maxRounds: 2, maxOutputTokens: 777 },
+    });
+    expect(seen).toEqual([
+      { maxTokens: 777, toolChoice: undefined },
+      { maxTokens: 777, toolChoice: "none" },
+    ]);
+    expect(text).toBe("Ferdig.");
+  });
+
+  it("gives the demo fewer rounds and tokens than a student's own account, from the environment", () => {
+    const own = turnLimits({ provider: "openai", maxTokens: 128_000 });
+    const demo = turnLimits({ provider: DEMO_PROVIDER_ID, maxTokens: 32_000 });
+    expect(own).toEqual({ maxRounds: MAX_TOOL_ROUNDS, maxOutputTokens: 16_000, maxCostUsd: 0 });
+    expect(demo.maxRounds).toBeLessThan(own.maxRounds);
+    expect(demo.maxOutputTokens).toBeLessThan(own.maxOutputTokens);
+    expect(demo.maxCostUsd).toBeGreaterThan(0);
+    vi.stubEnv("TUTOR_DEMO_MAX_ROUNDS", "2");
+    vi.stubEnv("TUTOR_MAX_OUTPUT_TOKENS", "4000");
+    expect(turnLimits({ provider: DEMO_PROVIDER_ID, maxTokens: 32_000 }).maxRounds).toBe(2);
+    expect(turnLimits({ provider: "openai", maxTokens: 2000 }).maxOutputTokens).toBe(2000);
+    expect(turnLimits({ provider: "openai", maxTokens: 128_000 }).maxOutputTokens).toBe(4000);
+  });
+
+  it("refuses limits that aren't whole numbers", () => {
+    vi.stubEnv("TUTOR_MAX_OUTPUT_TOKENS", "lots");
+    expect(() => turnLimits({ provider: "openai", maxTokens: 1000 })).toThrow("TUTOR_MAX_OUTPUT_TOKENS");
+    vi.stubEnv("TUTOR_MAX_OUTPUT_TOKENS", "");
+    vi.stubEnv("TUTOR_DEMO_MAX_ROUNDS", "0");
+    expect(() => turnLimits({ provider: DEMO_PROVIDER_ID, maxTokens: 1000 })).toThrow("TUTOR_DEMO_MAX_ROUNDS");
+  });
+
+  it("makes the next turn answer once an answer has cost more than its limit", async () => {
+    const { faux, models: plain, model } = setup();
+    // The faux provider doesn't price its turns, so every finished turn is given a cost above the limit below.
+    const models = Object.create(plain) as typeof plain;
+    models.streamSimple = ((...args: Parameters<typeof plain.streamSimple>) => {
+      const inner = plain.streamSimple(...args);
+      return (async function* () {
+        for await (const event of inner) {
+          if (event.type === "done") event.message.usage.cost.total = 0.5;
+          yield event;
+        }
+      })();
+    }) as unknown as typeof plain.streamSimple;
+    const choices: (string | undefined)[] = [];
+    faux.setResponses([
+      (_c, options) => {
+        choices.push(options?.toolChoice);
+        return fauxAssistantMessage(fauxToolCall("vis_graf", { f: "x" }), { stopReason: "toolUse" });
+      },
+      (_c, options) => {
+        choices.push(options?.toolChoice);
+        return fauxAssistantMessage("Svar.");
+      },
+    ]);
+    const result = await runTutorTurn({
+      models,
+      model,
+      systemPrompt: "test",
+      messages: question,
+      onText: () => {},
+      runTool: noResult,
+      limits: { maxRounds: 6, maxCostUsd: 0.1 },
+    });
+    expect(choices).toEqual([undefined, "none"]);
+    expect(result.usage.turns).toBe(2);
+  });
 });
 
 describe("stopping an answer", () => {

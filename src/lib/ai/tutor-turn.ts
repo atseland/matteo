@@ -9,10 +9,44 @@ import type {
   ToolCall,
   ToolResultMessage,
 } from "@earendil-works/pi-ai";
+import { envInt } from "@/lib/env";
 import { CAS_TOOL, CAS_TOOL_NAME, runCasTool } from "./cas-tool";
+import { DEMO_PROVIDER_ID } from "./demo";
 
 /** Model turns per answer: the model may call tools, read the results and call again. */
 export const MAX_TOOL_ROUNDS = 8;
+
+export type TurnLimits = {
+  /** Model turns per answer. */
+  maxRounds: number;
+  /** Output tokens per model turn (reasoning included), also capped by what the model allows. */
+  maxOutputTokens: number;
+  /** Stop calling tools once the answer has cost this much at the catalog price (USD); 0 means no limit. */
+  maxCostUsd: number;
+};
+
+/**
+ * The limits for one answer. The owner pays for the demo tutor (provider "opper", src/lib/ai/demo.ts), so it gets
+ * stricter ones; students on their own account get the generous ones. Everything is set with whole numbers in the
+ * environment, and a typo stops the server.
+ *
+ * TUTOR_MAX_OUTPUT_TOKENS (16000) and TUTOR_MAX_ROUNDS (8) for everyone; for the demo TUTOR_DEMO_MAX_OUTPUT_TOKENS
+ * (6000), TUTOR_DEMO_MAX_ROUNDS (4) and TUTOR_DEMO_MAX_COST_MICRO_USD (25000, which is USD 0.025: ten times what an
+ * answer costs on average).
+ */
+export function turnLimits(model: Pick<Model<Api>, "provider" | "maxTokens">): TurnLimits {
+  const demo = model.provider === DEMO_PROVIDER_ID;
+  const maxOutputTokens = demo
+    ? envInt("TUTOR_DEMO_MAX_OUTPUT_TOKENS", 6000, { min: 256 })
+    : envInt("TUTOR_MAX_OUTPUT_TOKENS", 16000, { min: 256 });
+  return {
+    maxRounds: demo
+      ? envInt("TUTOR_DEMO_MAX_ROUNDS", 4, { min: 1 })
+      : Math.min(MAX_TOOL_ROUNDS, envInt("TUTOR_MAX_ROUNDS", MAX_TOOL_ROUNDS, { min: 1 })),
+    maxOutputTokens: model.maxTokens > 0 ? Math.min(maxOutputTokens, model.maxTokens) : maxOutputTokens,
+    maxCostUsd: demo ? envInt("TUTOR_DEMO_MAX_COST_MICRO_USD", 25_000) / 1_000_000 : 0,
+  };
+}
 
 export type TutorTurnResult = {
   /** Error message from the provider, if the answer failed. Partial text may still have been sent. */
@@ -44,6 +78,7 @@ export async function runTutorTurn({
   tools = [CAS_TOOL],
   runTool = (call, casCallsSoFar) => runCasTool(call, casCallsSoFar),
   reasoning = DEFAULT_REASONING,
+  limits: limitOverrides,
 }: {
   models: Models;
   model: Model<Api>;
@@ -58,7 +93,10 @@ export async function runTutorTurn({
   runTool?: (call: ToolCall, casCallsSoFar: number) => Promise<ToolResultMessage>;
   /** Reasoning effort, for models that reason. */
   reasoning?: ThinkingLevel;
+  /** Replaces parts of the limits from turnLimits(model), e.g. in tests. */
+  limits?: Partial<TurnLimits>;
 }): Promise<TutorTurnResult> {
+  const limits = { ...turnLimits(model), ...limitOverrides };
   const conversation = [...messages];
   let casCalls = 0;
   const usage: TutorTurnResult["usage"] = { input: 0, output: 0, cacheRead: 0, reasoning: 0, cost: 0, turns: 0 };
@@ -81,13 +119,22 @@ export async function runTutorTurn({
   };
 
   try {
-    for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+    // Set once the answer has cost more than the limit: the next turn must answer, not call tools.
+    let overBudget = false;
+    for (let round = 0; round < limits.maxRounds; round++) {
       // Stopped (by the student) while a tool ran: don't start another model turn.
       if (signal?.aborted) break;
+      // The last turn allowed answers with what it has instead of ending on a tool call and no text.
+      const mustAnswer = overBudget || round === limits.maxRounds - 1;
       const events = models.streamSimple(
         model,
         { systemPrompt, messages: conversation, tools },
-        { reasoning: model.reasoning ? reasoning : undefined, signal }
+        {
+          reasoning: model.reasoning ? reasoning : undefined,
+          signal,
+          maxTokens: limits.maxOutputTokens,
+          ...(mustAnswer && tools.length > 0 ? { toolChoice: "none" as const } : {}),
+        }
       );
 
       let lastContentIndex: number | undefined;
@@ -111,7 +158,7 @@ export async function runTutorTurn({
       }
 
       const toolCalls = final?.content.filter((c) => c.type === "toolCall") ?? [];
-      if (!final || final.stopReason !== "toolUse" || toolCalls.length === 0) break;
+      if (!final || final.stopReason !== "toolUse" || toolCalls.length === 0 || mustAnswer) break;
 
       conversation.push(final);
       for (const call of toolCalls) {
@@ -127,6 +174,7 @@ export async function runTutorTurn({
         });
       }
       onCasCalls?.(casCalls);
+      if (limits.maxCostUsd > 0 && usage.cost >= limits.maxCostUsd) overBudget = true;
     }
   } catch (error) {
     // A stop is not a failure, whichever way the provider reports the abort.
