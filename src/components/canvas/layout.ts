@@ -68,6 +68,27 @@ export function columnsOf(fields: readonly FieldView[]): { left: FieldView[]; ri
   return left.length && right.length ? { left, right } : null;
 }
 
+/** The room between two fields of a column, px. */
+export const FIELD_GAP = 32;
+
+/**
+ * Two columns over one list of fields (so no field's element ever moves): each field's place in a grid of 1 px rows,
+ * stacked under the field before it in its own column. Null until every field's height is known.
+ */
+export function columnRows(fields: readonly FieldView[], heights: Readonly<Record<string, number>>): Map<string, { start: number; span: number }> | null {
+  const last = new Map(fields.map((f) => [f.column, f.id]));
+  const next = new Map<FieldView["column"], number>();
+  const rows = new Map<string, { start: number; span: number }>();
+  for (const f of fields) {
+    if (!Object.hasOwn(heights, f.id)) return null;
+    const start = next.get(f.column) ?? 1;
+    const span = Math.ceil(heights[f.id]) + (last.get(f.column) === f.id ? 0 : FIELD_GAP);
+    rows.set(f.id, { start, span });
+    next.set(f.column, start + span);
+  }
+  return rows;
+}
+
 /** Each arrow's number, from 1 in the order of the marks: what its pair of badges shows on one column. */
 export function arrowNumbers(marks: readonly MarkView[]): Map<string, number> {
   return new Map(marks.filter((m) => m.kind === "pil").map((m, i) => [m.id, i + 1]));
@@ -106,6 +127,11 @@ export function describeMark(view: BoardView, mark: MarkView, arrow?: number): s
   if (mark.kind === "pil") return `Pil${arrow ? ` ${arrow}` : ""} fra ${targetName(view, mark.from)} til ${targetName(view, mark.to)}.`;
   const wrong = mark.kind === "ring" && mark.byCode ? ": den holder ikke" : "";
   return `${capital(targetName(view, mark.target))} ${MARKED[mark.kind]}${wrong}.`;
+}
+
+/** A glow in words, said when it starts. */
+export function describeHighlight(view: BoardView, h: { target: string; word?: string }): string {
+  return h.word ? `Uthevet nå: ordet «${h.word}» i ${targetName(view, h.target)}.` : `Uthevet nå: ${targetName(view, h.target)}.`;
 }
 
 /** The marks' sentences by the line or field they are read with (an arrow with where it starts). */

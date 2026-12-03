@@ -21,10 +21,22 @@ function leadingSign(line: LineView): string | null {
   return SIGNS[line.rel];
 }
 
-/** «for x ≠ 2», by the ✓ of a step that holds except there. */
-export function domainLatex(domain: NonNullable<LineView["domain"]>): string {
-  const variable = casToLatex(domain.variable) ?? "x";
-  return domain.excluded.map((v) => `${variable} \\neq ${casToLatex(v) ?? v.replace(/[\\{}$&#^_%~]/g, "")}`).join("\\text{ og }");
+/** «for x ≠ 2», by the ✓ of a step that holds except there; null when a value can't be typeset (never shown raw). */
+export function domainLatex(domain: NonNullable<LineView["domain"]>): string | null {
+  const variable = casToLatex(domain.variable);
+  const values = domain.excluded.map((v) => casToLatex(v));
+  if (variable === null || values.includes(null)) return null;
+  return values.map((v) => `${variable} \\neq ${v}`).join("\\text{ og }");
+}
+
+function Exception({ domain }: { domain: NonNullable<LineView["domain"]> }) {
+  const latex = domainLatex(domain);
+  if (latex === null) return <span className="lerret-unntak">med unntak</span>;
+  return (
+    <span className="lerret-unntak">
+      for <BoardTex latex={latex} display={false} from="code" />
+    </span>
+  );
 }
 
 function Check({ line }: { line: LineView }) {
@@ -38,31 +50,46 @@ function Check({ line }: { line: LineView }) {
         </svg>
         <span className="sr-only">Sjekket med CAS: stemmer</span>
       </span>
-      {line.domain && line.domain.excluded.length > 0 && (
-        <span className="lerret-unntak">
-          for <BoardTex latex={domainLatex(line.domain)} display={false} trusted={false} />
-        </span>
-      )}
+      {line.domain && line.domain.excluded.length > 0 && <Exception domain={line.domain} />}
     </>
   );
 }
 
+/** A line's two sides become one scroller when they don't fit beside each other; otherwise the wrapper isn't there. */
+const OVERWIDE = { tabIndex: 0, role: "group", "aria-label": "Bred likning, rull sidelengs" } as const;
+
 function Line({ line, number, gutter }: { line: LineView; number: number; gutter: boolean }) {
-  const { gap } = useCanvas();
+  const { gap, wide, overwide } = useCanvas();
   const sign = leadingSign(line);
   const { lhs, rest } = line.align;
   const continues = STARTS_WITH_SIGN.test(rest);
   // Without a left side or a leading sign, a line starts where the left sides start.
   const full = lhs === null && !continues;
   const gapId = line.gap && gap.submit ? line.gap : null;
-  const trusted = line.kind === "uttrykk";
+  const from = line.kind === "tex" ? "tutor" : "board";
+  const scrolls = overwide.has(line.id);
+  // What a gap's box depends on within its line: only a box measured from this is used.
+  const measure = JSON.stringify([wide, scrolls, lhs, rest]);
+  const measured = Object.hasOwn(gap.boxes, line.id) ? gap.boxes[line.id] : undefined;
+  const box = measured?.of === measure ? measured : null;
   return (
-    <li className="lerret-linje" data-t={line.id} data-line="" data-role={line.role} data-gap={gapId ?? undefined} data-placed={gapId && gap.boxes[line.id] ? "" : undefined}>
-      {gutter && <span className="lerret-tegn">{sign && <BoardTex latex={sign} trusted={false} />}</span>}
-      {!full && <span className="lerret-venstre lerret-formel">{lhs !== null && <BoardTex latex={lhs} trusted={trusted} />}</span>}
-      <span className="lerret-hoyre lerret-formel" data-full={full || undefined}>
-        {/* The empty group gives a leading sign the space a relation has. */}
-        <BoardTex latex={continues ? `{}${rest}` : rest} trusted={trusted} scroll />
+    <li
+      className="lerret-linje"
+      data-t={line.id}
+      data-line=""
+      data-role={line.role}
+      data-gap={gapId ?? undefined}
+      data-placed={gapId && box ? "" : undefined}
+      data-overwide={scrolls || undefined}
+      data-measure={measure}
+    >
+      {gutter && <span className="lerret-tegn">{sign && <BoardTex latex={sign} from="code" />}</span>}
+      <span className="lerret-likning" {...(scrolls ? OVERWIDE : {})}>
+        {!full && <span className="lerret-venstre lerret-formel">{lhs !== null && <BoardTex latex={lhs} from={from} />}</span>}
+        <span className="lerret-hoyre lerret-formel" data-full={full || undefined}>
+          {/* The empty group gives a leading sign the space a relation has. */}
+          <BoardTex latex={continues ? `{}${rest}` : rest} from={from} scroll />
+        </span>
       </span>
       <span className="lerret-sjekk">
         <Check line={line} />
@@ -78,8 +105,8 @@ function Line({ line, number, gutter }: { line: LineView; number: number; gutter
         {gapId && (
           <Gap
             line={number}
-            box={gap.boxes[line.id] ?? null}
-            value={gap.drafts[gapId] ?? ""}
+            box={box}
+            value={gap.drafts.get(gapId) ?? ""}
             onChange={(value) => gap.setDraft(gapId, value)}
             onSubmit={(value) => gap.submit?.(gapId, value)}
             busy={gap.busy}

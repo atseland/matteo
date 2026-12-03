@@ -2,20 +2,34 @@
 import { act, cleanup, fireEvent, render, screen, within as inside } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { boardViewSchema, type BoardView } from "@/lib/board/content";
+import { boardHtml } from "./BoardTex";
 import { Canvas } from "./Canvas";
 import { EXAMPLES } from "./examples";
-import { elementFor } from "./measure";
+import { elementFor, inkRect } from "./measure";
 
 const example = (id: string) => EXAMPLES.find((e) => e.id === id)!;
 const region = (name: string) => inside(screen.getByRole("region", { name }));
 
 /** Frames run when a test says so; jsdom has no layout, so elements get the boxes the test gives them. */
 let frames: FrameRequestCallback[] = [];
+let observers: ResizeObserverCallback[] = [];
 let width = 390;
 
 beforeEach(() => {
   frames = [];
+  observers = [];
   width = 390;
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(callback: ResizeObserverCallback) {
+        observers.push(callback);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
   vi.stubGlobal("requestAnimationFrame", (f: FrameRequestCallback) => frames.push(f));
   vi.stubGlobal("cancelAnimationFrame", (id: number) => {
     frames[id - 1] = () => {};
@@ -40,6 +54,13 @@ function layout() {
     if (!box) boxes.set(this, (box = new DOMRect(20 + (boxes.size % 5) * 30, 20 + boxes.size * 4, 40, 20)));
     return box;
   });
+}
+
+/** The screen changes width: every observer hears of it, and the board is painted again. */
+function resize(to: number) {
+  width = to;
+  act(() => observers.forEach((callback) => callback([], {} as ResizeObserver)));
+  paint();
 }
 
 /** Runs frames until nothing more asks for one. */
@@ -67,19 +88,123 @@ describe("the example boards", () => {
 });
 
 describe("the canvas", () => {
-  it("places the fields in the order they arrived on a narrow board, and in two columns on a wide one", () => {
-    const view = example("e3").view;
-    const { container } = render(<Canvas view={view} />);
+  it("keeps the fields in the order they arrived, and stacks them in two columns on a wide board", () => {
+    layout();
+    const { container } = render(<Canvas view={example("e3").view} />);
     paint();
     const order = () => [...container.querySelectorAll("[data-obj]")].map((el) => el.getAttribute("data-obj"));
     expect(order()).toEqual(["g", "t", "r"]);
     expect(container.querySelector(".lerret-kolonner")).toBeNull();
-    cleanup();
-    width = 1000;
-    const wide = render(<Canvas view={view} />);
+    resize(1000);
+    expect(order()).toEqual(["g", "t", "r"]);
+    const places = [...container.querySelectorAll<HTMLElement>(".lerret-kolonner > .lerret-plass")];
+    expect(places.map((p) => p.dataset.column)).toEqual(["høyre", "venstre", "venstre"]);
+    // The graph and the table each start their column; the working stands under the table.
+    expect(places.map((p) => p.style.gridRow)).toEqual(["1 / span 20", "1 / span 52", "53 / span 20"]);
+  });
+
+  it("keeps the gap's focus, its text and its element when the columns change", () => {
+    layout();
+    render(<Canvas view={example("e1").view} onGapSubmit={() => {}} />);
     paint();
-    const columns = [...wide.container.querySelectorAll(".lerret-kolonne")].map((c) => [...c.querySelectorAll("[data-obj]")].map((el) => el.getAttribute("data-obj")));
-    expect(columns).toEqual([["t", "r"], ["g"]]);
+    const input = screen.getByRole("textbox");
+    input.focus();
+    fireEvent.change(input, { target: { value: "x^2" } });
+    for (const to of [1000, 390]) {
+      resize(to);
+      expect(screen.getByRole("textbox")).toBe(input);
+      expect(input).toHaveFocus();
+      expect(input).toHaveValue("x^2");
+    }
+  });
+
+  it("hides the marks from a change until the board is measured again, and keeps them drawn", () => {
+    layout();
+    width = 1000;
+    const view = example("e1").view;
+    const { container, rerender } = render(<Canvas view={view} />);
+    paint();
+    const layers = () => [...container.querySelectorAll(".lerret-merker")].map((l) => l.hasAttribute("data-stale"));
+    const ring = container.querySelector('[data-mark="ring"]');
+    expect(layers()).toEqual([false, false]);
+    rerender(<Canvas view={{ ...view, fields: [...view.fields].reverse() }} />);
+    expect(layers()).toEqual([true, true]);
+    expect(container.querySelector('[data-mark="ring"]')).toBe(ring);
+    paint();
+    expect(layers()).toEqual([false, false]);
+    // An equal board passed anew is the same board.
+    rerender(<Canvas view={structuredClone({ ...view, fields: [...view.fields].reverse() })} highlights={[]} />);
+    expect(layers()).toEqual([false, false]);
+  });
+
+  it("survives ids that are also names every object has", () => {
+    layout();
+    const e1 = example("e1").view;
+    for (const id of ["constructor", "toString", "hasOwnProperty"]) {
+      const view: BoardView = {
+        ...e1,
+        fields: e1.fields.map((f) => (f.kind === "elevarbeid" ? { ...f, lines: f.lines.map((l) => (l.gap ? { ...l, gap: id } : l)) } : f)),
+        marks: [...e1.marks, { kind: "ring", id: "x", target: "constructor", byCode: false }],
+      };
+      const send = vi.fn();
+      render(<Canvas view={view} onGapSubmit={send} />);
+      paint();
+      expect(screen.getByRole("textbox")).toHaveValue("");
+      fireEvent.change(screen.getByRole("textbox"), { target: { value: "x" } });
+      fireEvent.click(screen.getByRole("button", { name: "Svar" }));
+      expect(send).toHaveBeenCalledWith(id, "x");
+      expect(document.body.innerHTML).not.toContain("NaN");
+      cleanup();
+    }
+  });
+
+  it("says each glow when it starts", () => {
+    const e1 = example("e1");
+    const { rerender } = render(<Canvas view={e1.view} />);
+    const status = region("Tavla").getAllByRole("status").at(-1)!;
+    expect(status).toBeEmptyDOMElement();
+    expect(status).toHaveAttribute("aria-atomic", "false");
+    rerender(<Canvas view={e1.view} highlights={[e1.highlight!]} />);
+    expect(status).toHaveTextContent(/^Uthevet nå: «.+» i linje 1 i utregningen\.$/);
+    cleanup();
+    const e5 = example("e5");
+    render(<Canvas view={e5.view} highlights={[e5.highlight!]} />);
+    expect(screen.getByText("Uthevet nå: ordet «eksakt» i oppgaven.")).toBeInTheDocument();
+  });
+
+  it("makes a wide table or sign chart a keyboard stop with a name, only while there is more to scroll to", () => {
+    let content = 600;
+    vi.spyOn(Element.prototype, "scrollWidth", "get").mockImplementation(() => content);
+    render(<Canvas view={example("e7").view} />);
+    paint();
+    expect(screen.getByRole("group", { name: "Bred fortegnslinje, rull sidelengs" })).toHaveAttribute("tabindex", "0");
+    content = 200;
+    resize(390);
+    expect(screen.queryByRole("group", { name: "Bred fortegnslinje, rull sidelengs" })).toBeNull();
+    cleanup();
+    content = 600;
+    render(<Canvas view={example("e3").view} />);
+    paint();
+    expect(screen.getByRole("group", { name: "Bred tabell, rull sidelengs" })).toHaveAttribute("tabindex", "0");
+  });
+
+  it("makes an equation too wide for its two sides one scroller of its own", () => {
+    let left = 40;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.classList.contains("katex-base")) return new DOMRect(0, 0, this.closest(".lerret-venstre") ? left : 120, 20);
+      return new DOMRect(0, 0, this.hasAttribute("data-line") ? 300 : 40, 20);
+    });
+    const { container } = render(<Canvas view={example("e1").view} />);
+    paint();
+    expect(screen.queryByRole("group", { name: "Bred likning, rull sidelengs" })).toBeNull();
+    left = 260;
+    resize(390);
+    const wideLines = screen.getAllByRole("group", { name: "Bred likning, rull sidelengs" });
+    // Every line with a left side; both sides are inside the one scroller.
+    expect(wideLines).toHaveLength(4);
+    expect(wideLines[0]).toHaveAttribute("tabindex", "0");
+    expect(wideLines[0].querySelectorAll(".lerret-formel")).toHaveLength(2);
+    expect(container.querySelector('[data-t="e.1"]')).toHaveAttribute("data-overwide");
   });
 
   it("draws the marks after measuring, as arrows between columns and as pairs of numbers on one", () => {
@@ -225,5 +350,53 @@ describe("the gap", () => {
     paint();
     expect(field()).toHaveAttribute("data-placed");
     expect(container.querySelector('[data-t="e.3"]')).toHaveAttribute("data-placed");
+  });
+});
+
+describe("what scrolls out of sight", () => {
+  /** A box at `x` inside a scroller that shows 0–100. */
+  const board = (html: string, x: number) => {
+    document.body.innerHTML = html;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      return this.hasAttribute("data-view") ? new DOMRect(0, 0, 100, 40) : new DOMRect(x, 0, 40, 20);
+    });
+    return inkRect(document.querySelector("[data-t]")!, { left: 0, top: 0 });
+  };
+  const formula = '<span class="formel-scroll" data-view><span class="katex-html"><span data-t="r.1.h"><span class="frac-line"></span></span></span></span>';
+  const cell = '<div class="lerret-rull" data-view><table><tbody><tr><td data-t="t.r1.c1">0</td></tr></tbody></table></div>';
+  const equation = '<ol><li class="lerret-linje" data-overwide><span class="lerret-likning" data-view><span class="katex-html"><span data-t="r.1.v"><span class="frac-line"></span></span></span></span></li></ol>';
+
+  it.each([["a formula", formula], ["a table", cell], ["a wide equation", equation]])("gives no box to a mark in %s, and clips one half in view", (_, html) => {
+    expect(board(html, 150)).toBeNull();
+    expect(board(html, 80)).toMatchObject({ x: 80, w: 20 });
+    expect(board(html, 10)).toMatchObject({ x: 10, w: 40 });
+    document.body.innerHTML = "";
+  });
+});
+
+describe("the tutor's maths on the board", () => {
+  it("keeps to the board's notation: no colour or HTML, and never the raw source", () => {
+    for (const latex of ["\\textcolor{red}{x}", "\\color{red} x", "\\htmlData{t=a.1}{x}", "\\frac{1}{", "\\notacommand x"]) {
+      const html = boardHtml(latex, false, "tutor");
+      expect(html, latex).toContain("formelen kan ikke vises");
+      expect(html, latex).not.toMatch(/red|textcolor|notacommand|frac|katex-error/);
+    }
+    expect(boardHtml("x \\in \\mathbb{R}, \\ln e = 1", false, "tutor")).toContain("katex");
+    expect(boardHtml("x^{2} \\neq 2{,}5", false, "tutor")).toContain("katex-html");
+  });
+
+  it("applies in a sentence on the board", () => {
+    const view: BoardView = { fields: [{ kind: "notat", id: "n", column: "venstre", text: "Se på $\\textcolor{red}{x^2}$ her." }], marks: [], legend: [] };
+    const { container } = render(<Canvas view={view} />);
+    expect(container).toHaveTextContent("Se på (formelen kan ikke vises) her.");
+    expect(container.innerHTML).not.toContain("red");
+  });
+
+  it("says «med unntak» rather than show a value it can't typeset", () => {
+    const e3 = example("e3").view;
+    const view: BoardView = { ...e3, fields: e3.fields.map((f) => (f.kind === "utregning" ? { ...f, lines: f.lines.map((l) => (l.domain ? { ...l, domain: { variable: "x", excluded: ["rootof([[1,0],[1,0,-2]])$"] } } : l)) } : f)) };
+    const { container } = render(<Canvas view={view} />);
+    expect(container.querySelector(".lerret-unntak")).toHaveTextContent("med unntak");
+    expect(container).not.toHaveTextContent("rootof");
   });
 });

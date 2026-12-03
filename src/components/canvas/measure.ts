@@ -15,37 +15,41 @@ type Box = { left: number; top: number; right: number; bottom: number };
 
 const boxOf = (r: DOMRect): Box => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
 
-/** The part of a box that shows inside the formula's own sideways scroll. */
+/** What scrolls sideways on the board: a wide formula, a table or sign chart, and an equation too wide for its line. */
+const SCROLLERS = ".formel-scroll, .lerret-rull, .lerret-linje[data-overwide] > .lerret-likning";
+
+/** The part of a box that shows through every scroller round `at`; null when none of it does. */
 function clipped(box: Box, at: Element): Box | null {
-  const scroller = at.closest(".formel-scroll");
-  if (!scroller) return box;
-  const view = scroller.getBoundingClientRect();
-  if (!view.width) return box;
-  const left = Math.max(box.left, view.left);
-  const rightEdge = Math.min(box.right, view.right);
-  return rightEdge > left ? { ...box, left, right: rightEdge } : null;
+  let { left, right } = box;
+  for (let scroller = at.closest(SCROLLERS); scroller; scroller = scroller.parentElement?.closest(SCROLLERS) ?? null) {
+    const view = scroller.getBoundingClientRect();
+    if (!view.width) continue;
+    left = Math.max(left, view.left);
+    right = Math.min(right, view.right);
+    if (right <= left) return null;
+  }
+  return { ...box, left, right };
 }
 
-/** Whether all of an element shows inside the formula's scroll: an input can only lie over a gap that does. */
+/** Whether all of an element shows through the scrollers round it: an input can only lie over a gap that does. */
 function inView(el: Element): boolean {
   const r = el.getBoundingClientRect();
-  if (r.width <= 0) return false;
-  const view = el.closest(".formel-scroll")?.getBoundingClientRect();
-  return !view?.width || (r.left >= view.left - 1 && r.right <= view.right + 1);
+  const shown = r.width > 0 ? clipped(boxOf(r), el) : null;
+  return shown !== null && shown.left <= r.left + 1 && shown.right >= r.right - 1;
 }
 
-/** The boxes of what a KaTeX tree draws: its glyphs and rules. */
-function glyphBoxes(root: Element): Box[] {
-  const out: Box[] = [];
+type Drawn = { box: Box; at: Element };
+
+/** The boxes of what a KaTeX tree draws, glyphs and rules, each with the element it is clipped from. */
+function glyphBoxes(root: Element): Drawn[] {
+  const out: Drawn[] = [];
   const add = (r: DOMRect, at: Element) => {
-    if (r.width <= 0 || r.height <= 0) return;
-    const box = clipped(boxOf(r), at);
-    if (box) out.push(box);
+    if (r.width > 0 && r.height > 0) out.push({ box: boxOf(r), at });
   };
   const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const range = root.ownerDocument.createRange();
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (!node.textContent?.replace(/[\s​]/g, "") || !node.parentElement) continue;
+    if (!node.textContent?.replace(/[\s\u200b]/g, "") || !node.parentElement) continue;
     range.selectNodeContents(node);
     if (typeof range.getClientRects !== "function") break;
     for (const r of range.getClientRects()) add(r, node.parentElement);
@@ -57,17 +61,35 @@ function glyphBoxes(root: Element): Box[] {
 
 /**
  * An element's ink, relative to `origin`: of the formulas in it, or its own box when it holds none. A whole field is
- * its own box: its text counts as much as its formulas.
+ * its own box: its text counts as much as its formulas. Only what shows through the scrollers counts, and something
+ * scrolled wholly out of sight has no box, so no mark is left lying over what stands there instead.
  */
 export function inkRect(el: Element, origin: { left: number; top: number }): Rect | null {
   const trees = el.closest(".katex-html") ? [el] : el.hasAttribute("data-obj") ? [] : [...el.querySelectorAll(".katex-html")];
   // A line's row is as wide as its field: only its formulas count as the line.
   const formulas = el.hasAttribute("data-line") ? trees.filter((t) => t.closest(".lerret-formel")) : trees;
   const relative = (b: Box): Rect => ({ x: b.left - origin.left, y: b.top - origin.top, w: b.right - b.left, h: b.bottom - b.top });
-  const glyphs = union(formulas.flatMap(glyphBoxes).map(relative));
-  if (glyphs) return glyphs;
+  const visible = (drawn: readonly Drawn[]) => union(drawn.flatMap((d) => clipped(d.box, d.at) ?? []).map(relative));
+  const glyphs = formulas.flatMap(glyphBoxes);
+  if (glyphs.length) return visible(glyphs);
   const own = el.getBoundingClientRect();
-  return own.width > 0 && own.height > 0 ? relative(boxOf(own)) : null;
+  return own.width > 0 && own.height > 0 ? visible([{ box: boxOf(own), at: el }]) : null;
+}
+
+/**
+ * Whether a line's two sides can't stand beside each other: its left side and the widest unbreakable piece of the rest
+ * don't fit, or a long left side would force the rest to wrap. Read from KaTeX's unbreakable pieces, whose widths are
+ * the same however the line is laid out, so the answer doesn't change with it.
+ */
+function tooWide(line: Element): boolean {
+  const pieces = (side: string) => [...line.querySelectorAll(`${side} .katex-html > .katex-base`)].map((b) => b.getBoundingClientRect().width);
+  const left = pieces(".lerret-venstre").reduce((a, b) => a + b, 0);
+  if (!left) return false;
+  const rest = pieces(".lerret-hoyre");
+  const beside = [".lerret-tegn", ".lerret-sjekk"].reduce((w, s) => w + (line.querySelector(s)?.getBoundingClientRect().width ?? 0), 0);
+  const room = line.getBoundingClientRect().width - beside;
+  if (room <= 0) return false;
+  return left + Math.max(0, ...rest) > room || (left > room * 0.6 && left + rest.reduce((a, b) => a + b, 0) > room);
 }
 
 /** The element a path names: a term, a line or a cell; a field; or, for something in a graph, the graph. */
@@ -87,24 +109,27 @@ export function measureBoard(root: HTMLElement, paths: readonly string[]): Measu
     return { x: r.left - origin.left, y: r.top - origin.top, w: r.width, h: r.height };
   };
 
-  const targets: Measurement["targets"] = {};
+  // No prototype: ids come from the board.
+  const targets: Measurement["targets"] = Object.create(null);
   for (const path of paths) {
     const el = elementFor(root, path);
     const rect = el && inkRect(el, origin);
     if (rect) targets[path] = rect;
   }
 
-  const lines: Measurement["lines"] = {};
-  const gaps: Measurement["gaps"] = {};
+  const lines: Measurement["lines"] = Object.create(null);
+  const gaps: Measurement["gaps"] = Object.create(null);
+  const overwide: string[] = [];
   for (const el of root.querySelectorAll("[data-line]")) {
     const id = el.getAttribute("data-t")!;
     const rect = inkRect(el, origin);
     if (rect) lines[id] = rect;
+    if (tooWide(el)) overwide.push(id);
     const box = el.querySelector('.katex-html [data-r="luke"]');
     if (box && inView(box)) {
       const r = box.getBoundingClientRect();
       const line = el.getBoundingClientRect();
-      gaps[id] = { x: r.left - line.left, y: r.top - line.top, w: r.width, h: r.height };
+      gaps[id] = { x: r.left - line.left, y: r.top - line.top, w: r.width, h: r.height, of: el.getAttribute("data-measure") ?? "" };
     }
   }
 
@@ -119,5 +144,11 @@ export function measureBoard(root: HTMLElement, paths: readonly string[]): Measu
     if (rect) signs.push({ slot, rect });
   }
 
-  return { width: root.clientWidth, height: root.clientHeight, targets, lines, blocks, notes, signs, gaps };
+  const heights: Measurement["heights"] = Object.create(null);
+  for (const el of root.querySelectorAll("[data-obj]")) {
+    const h = el.getBoundingClientRect().height;
+    if (h > 0) heights[el.getAttribute("data-obj")!] = Math.ceil(h);
+  }
+
+  return { width: root.clientWidth, height: root.clientHeight, targets, lines, blocks, notes, signs, gaps, heights, overwide };
 }

@@ -41,8 +41,15 @@ export type Measurement = {
   notes: { id: string; target: string; rect: Rect }[];
   /** Terms whose role has a sign besides its colour. */
   signs: { slot: RoleSlot; rect: Rect }[];
-  /** The box a gap's input covers, by line id, relative to the line's element. */
-  gaps: Record<string, Rect>;
+  /**
+   * The box a gap's input covers, by line id, relative to the line's element, with the line's `data-measure` it was
+   * read from: a box of another layout or another formula is not used.
+   */
+  gaps: Record<string, Rect & { of: string }>;
+  /** Each field's height, by id: what the two columns are stacked by. */
+  heights: Record<string, number>;
+  /** Lines whose two sides don't fit beside each other: each scrolls as one equation. */
+  overwide: string[];
 };
 
 /** A short glow on a target (the tutor's «uthev»); the caller removes it when its time is up. */
@@ -61,6 +68,9 @@ export type Shape =
 
 export type Drawing = { back: Shape[]; front: Shape[] };
 
+/** A record's own entry: ids come from the board, and «constructor» is a perfectly good one. */
+export const own = <T>(record: Readonly<Record<string, T>>, key: string): T | undefined => (Object.hasOwn(record, key) ? record[key] : undefined);
+
 /** A note further than this (px) from its target isn't joined to it with a stroke. */
 const FAR_NOTE = 56;
 
@@ -72,7 +82,7 @@ const TOO_CROSSED = 6;
  * stands left and right of the end.
  */
 export function obstaclesFor(m: Measurement, from: string, to: string): Rect[] {
-  const ends = [m.targets[from], m.targets[to]].filter(Boolean);
+  const ends = [own(m.targets, from), own(m.targets, to)].filter((r) => r !== undefined);
   // A table or a graph an end is in can't be gone round.
   const holds = (outer: Rect) => ends.some((e) => centerX(e) > outer.x && centerX(e) < right(outer) && centerY(e) > outer.y && centerY(e) < bottom(outer));
   const out: Rect[] = [...m.blocks, ...m.notes.map((n) => n.rect)].filter((r) => !holds(r));
@@ -82,7 +92,7 @@ export function obstaclesFor(m: Measurement, from: string, to: string): Rect[] {
       out.push(line);
       continue;
     }
-    const boxes = inLine.map((p) => m.targets[p]).filter(Boolean);
+    const boxes = inLine.map((p) => own(m.targets, p)).filter((r) => r !== undefined);
     const lo = Math.min(...boxes.map((b) => b.x));
     const hi = Math.max(...boxes.map(right));
     if (lo - line.x > 4) out.push({ x: line.x, y: line.y, w: lo - line.x - 3, h: line.h });
@@ -105,7 +115,7 @@ export function drawMarks(marks: readonly MarkView[], highlights: readonly Highl
   }
 
   for (const h of highlights) {
-    const box = m.targets[h.target];
+    const box = own(m.targets, h.target);
     // A word in the task's text is lit in the text itself.
     if (box && !h.word) back.push({ kind: "glow", key: `h-${h.id}`, rect: grow(box, 6, 4) });
   }
@@ -113,13 +123,13 @@ export function drawMarks(marks: readonly MarkView[], highlights: readonly Highl
   for (const mark of marks) {
     const key = `m-${mark.id}`;
     if (mark.kind === "pil") {
-      const a = m.targets[mark.from];
-      const b = m.targets[mark.to];
+      const a = own(m.targets, mark.from);
+      const b = own(m.targets, mark.to);
       if (!a || !b) continue;
       // An arrow from inside a ring leaves from outside it.
       const clear = (end: string, box: Rect) => {
         const ring = marks.find((k) => k.kind === "ring" && within(end, k.target));
-        const ringed = ring && "target" in ring ? m.targets[ring.target] : undefined;
+        const ringed = ring && "target" in ring ? own(m.targets, ring.target) : undefined;
         return ringed ? ringBox(ringed) : box;
       };
       const route = wide ? routeArrow(clear(mark.from, a), clear(mark.to, b), obstaclesFor(m, mark.from, mark.to), bounds) : null;
@@ -135,7 +145,7 @@ export function drawMarks(marks: readonly MarkView[], highlights: readonly Highl
       }
       continue;
     }
-    const box = m.targets[mark.target];
+    const box = own(m.targets, mark.target);
     if (!box) continue;
     if (mark.kind === "tusj") back.push({ kind: "band", key, d: bandPath(box) });
     else if (mark.kind === "ring") front.push({ kind: "stroke", key, mark: "ring", d: ringPath(box) });
@@ -144,7 +154,7 @@ export function drawMarks(marks: readonly MarkView[], highlights: readonly Highl
   }
 
   for (const note of m.notes) {
-    const term = m.targets[note.target];
+    const term = own(m.targets, note.target);
     if (!term) continue;
     // From the ring round the term when there is one, so the stroke doesn't start inside it.
     const ringed = marks.some((k) => k.kind === "ring" && k.target === note.target);

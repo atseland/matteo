@@ -6,11 +6,19 @@ import type { Shape } from "./marks";
 /**
  * One layer of the mark layer: an SVG over (or behind) the content, in the canvas's own pixels. It is only drawn; the
  * marks are read out from the lines (Notes). Shapes keep their key when the board reflows, so a mark is drawn once and
- * then only moves; with reduced motion it simply stands there (canvas.css).
+ * then only moves; with reduced motion it simply stands there (canvas.css). While the board has changed and isn't measured
+ * again (`stale`, a frame), the layer is hidden, not removed, so nothing is drawn at an old place or drawn in again.
  */
-export function MarkLayer({ shapes, layer }: { shapes: readonly Shape[]; layer: "back" | "front" }) {
+export function MarkLayer({ shapes, layer, stale }: { shapes: readonly Shape[]; layer: "back" | "front"; stale: boolean }) {
   return (
-    <svg className={`lerret-merker lerret-merker-${layer === "back" ? "bak" : "foran"}`} width="100%" height="100%" aria-hidden="true" focusable="false">
+    <svg
+      className={`lerret-merker lerret-merker-${layer === "back" ? "bak" : "foran"}`}
+      data-stale={stale || undefined}
+      width="100%"
+      height="100%"
+      aria-hidden="true"
+      focusable="false"
+    >
       {shapes.map((s) => (
         <Drawn key={s.key} shape={s} />
       ))}

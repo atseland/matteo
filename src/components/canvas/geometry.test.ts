@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { MarkView } from "@/lib/board/content";
 import { arrowHead, badgeAt, BADGE_RADIUS, connectorPath, ringBox, ringPath, routeArrow, union, type Rect } from "./geometry";
 import { gapExpression, gapPreview } from "./gap-preview";
-import { columnsOf, ownerOf, placeNotes } from "./layout";
+import { columnRows, columnsOf, FIELD_GAP, ownerOf, placeNotes } from "./layout";
 import { drawMarks, targetPaths, type Measurement } from "./marks";
 import { numberLine } from "./number-line";
 import { EXAMPLES } from "./examples";
@@ -21,6 +21,15 @@ describe("the shapes", () => {
     expect(Math.min(...ys)).toBeLessThan(box.y - 4);
     expect(Math.max(...ys)).toBeGreaterThan(box.y + box.h + 4);
     expect(ringBox(rect(0, 0, 30)).w).toBeLessThan(ringBox(rect(0, 0, 100)).w - 70);
+  });
+
+  it("closes the ring on its own start, leaving no stroke beside it", () => {
+    for (const box of [rect(100, 100, 150, 30), rect(0, 0, 20, 14)]) {
+      const d = ringPath(box);
+      const points = numbers(d);
+      expect(points.at(-1)).toEqual(points[0]);
+      expect(d.endsWith("Z")).toBe(true);
+    }
   });
 
   it("routes an arrow round what stands between its ends", () => {
@@ -60,6 +69,8 @@ describe("the mark layer", () => {
     notes: [{ id: "n", target: "t.r1", rect: rect(20, 300, 120) }],
     signs: [{ slot: "1d", rect: rect(80, 80, 20) }, { slot: "operasjon", rect: rect(0, 0) }, { slot: "3", rect: rect(0, 40) }],
     gaps: {},
+    heights: {},
+    overwide: [],
   };
   const marks: MarkView[] = [
     { kind: "ring", id: "a", target: "e.2", byCode: true },
@@ -117,6 +128,41 @@ describe("placing", () => {
   it("has two columns only when both have something", () => {
     expect(columnsOf(e7.fields)?.left.map((f) => f.id)).toEqual(["r", "fl"]);
     expect(columnsOf(e7.fields.filter((f) => f.column === "venstre"))).toBeNull();
+  });
+
+  const stretch = (from: number | null, to: number | null, openFrom: boolean, openTo: boolean) => ({ from, to, openFrom, openTo });
+  const dots = (intervals: ReturnType<typeof stretch>[], points: { x: number; label: string; open: boolean }[] = []) =>
+    Object.fromEntries(numberLine({ kind: "tallinje", id: "t", column: "høyre", points, intervals }).marks.map((m) => [m.x, m.open ? "open" : "filled"]));
+
+  it("fills a number line's dot when any stretch holds the number, in either order", () => {
+    // (0, 1] ∪ (1, 2): 1 is in the set.
+    const union = [stretch(0, 1, true, false), stretch(1, 2, true, true)];
+    expect(dots(union)).toEqual({ 0: "open", 1: "filled", 2: "open" });
+    expect(dots([...union].reverse())).toEqual({ 0: "open", 1: "filled", 2: "open" });
+    // (0, 1) ∪ (1, 2): it isn't.
+    expect(dots([stretch(0, 1, true, true), stretch(1, 2, true, true)])[1]).toBe("open");
+    // Inside one stretch and an excluded end of another.
+    expect(dots([stretch(0, 2, false, false), stretch(1, 3, true, true)])[1]).toBe("filled");
+    expect(dots([stretch(null, 1, true, true), stretch(1, null, true, true)])[1]).toBe("open");
+  });
+
+  it("lets a point add its number to the set, keep its own label, and mark a hole inside a stretch", () => {
+    expect(dots([stretch(0, 1, true, true)], [{ x: 1, label: "1", open: false }])[1]).toBe("filled");
+    expect(dots([stretch(0, 1, true, false)], [{ x: 1, label: "1", open: true }])[1]).toBe("filled");
+    expect(dots([stretch(0, 2, true, true)], [{ x: 1, label: "1", open: true }])[1]).toBe("open");
+    const line = numberLine({ kind: "tallinje", id: "t", column: "høyre", points: [{ x: 1.5, label: "\\sqrt{2}", open: true }], intervals: [stretch(1.5, 2, false, true)] });
+    expect(line.marks[0]).toMatchObject({ label: "\\sqrt{2}", open: false });
+  });
+
+  it("stacks each column on its own, once every field has a height", () => {
+    const fields = e7.fields.filter((f) => f.id !== "n");
+    const heights = Object.fromEntries(fields.map((f, i) => [f.id, 100 + i]));
+    const rows = columnRows(fields, heights)!;
+    expect(rows.get("r")).toEqual({ start: 1, span: 100 + FIELD_GAP });
+    expect(rows.get("fl")).toEqual({ start: 101 + FIELD_GAP, span: 101 });
+    expect(rows.get("q")).toEqual({ start: 1, span: 102 + FIELD_GAP });
+    expect(columnRows(fields, { r: 100 })).toBeNull();
+    expect(columnRows([{ ...fields[0], id: "constructor" }], {})).toBeNull();
   });
 
   it("places a number line's ends in order, with room beyond them", () => {

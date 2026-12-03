@@ -7,6 +7,7 @@ import { useCanvas } from "./context";
 import { within, type GraphField } from "./layout";
 import { Lines } from "./Lines";
 import { Notes } from "./Notes";
+import { ScrollBox } from "./ScrollBox";
 import { numberLine, numberLineWords, type NumberLineField } from "./number-line";
 
 type Of<K extends FieldView["kind"]> = Extract<FieldView, { kind: K }>;
@@ -53,7 +54,7 @@ function Task({ field }: { field: Of<"oppgave"> }) {
 /** A table of values: CAS values in cells that marks can point at as `<id>.r<row>` and `<id>.r<row>.c<col>`. */
 function Table({ field }: { field: Of<"tabell"> }) {
   return (
-    <div className="lerret-rull" data-block="">
+    <ScrollBox label="Bred tabell, rull sidelengs">
       <table className="lerret-tabell">
         <thead>
           <tr>
@@ -79,7 +80,7 @@ function Table({ field }: { field: Of<"tabell"> }) {
           ))}
         </tbody>
       </table>
-    </div>
+    </ScrollBox>
   );
 }
 
@@ -94,7 +95,7 @@ function SignChart({ field }: { field: Of<"fortegnslinje"> }) {
   const columns = Array.from({ length: field.points.length * 2 + 1 }, (_, i) => (i % 2 ? { point: (i - 1) / 2 } : { interval: i / 2 }));
   const interval = (k: number) => (k === 0 ? "før første punkt" : k === field.points.length ? "etter siste punkt" : `mellom punkt ${k} og ${k + 1}`);
   return (
-    <div className="lerret-rull" data-block="">
+    <ScrollBox label="Bred fortegnslinje, rull sidelengs">
       <table className="lerret-fortegn">
         <thead>
           <tr>
@@ -148,7 +149,7 @@ function SignChart({ field }: { field: Of<"fortegnslinje"> }) {
           ))}
         </tbody>
       </table>
-    </div>
+    </ScrollBox>
   );
 }
 

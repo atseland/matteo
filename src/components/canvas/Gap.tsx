@@ -60,7 +60,7 @@ export function Gap({ line, box, value, onChange, onSubmit, busy, names }: GapPr
           ) : preview ? (
             <>
               <span>Slik leses det: </span>
-              <BoardTex latex={preview} trusted={false} scroll />
+              <BoardTex latex={preview} from="code" scroll />
             </>
           ) : (
             <span>

@@ -63,26 +63,40 @@
   --luke-bredde: 9.5rem;
   padding: 1.75rem 1.75rem 1.5rem;
 }
-.lerret-kolonner {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  column-gap: 4rem;
-  align-items: start;
-}
-.lerret-kolonne {
+.lerret-felter {
   position: relative;
   z-index: 1;
+  min-width: 0;
+}
+.lerret-en {
   display: flex;
   flex-direction: column;
   gap: 2rem;
-  min-width: 0;
 }
 .lerret[data-wide] .lerret-en {
   width: 100%;
   max-width: 44rem;
   margin-inline: auto;
 }
-.lerret-felt { min-width: 0; }
+.lerret-kolonner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-auto-flow: row dense;
+  gap: 2rem 4rem;
+  align-items: start;
+}
+/* Once the fields are measured, each stands right under the one before it in its column (layout.ts, columnRows). */
+.lerret-kolonner[data-rows] {
+  grid-auto-rows: 1px;
+  row-gap: 0;
+}
+.lerret-kolonner > [data-column="venstre"] { grid-column: 1; }
+.lerret-kolonner > [data-column="høyre"] { grid-column: 2; }
+.lerret-plass { min-width: 0; }
+.lerret-felt {
+  display: flow-root;
+  min-width: 0;
+}
 .lerret-tittel {
   display: flex;
   align-items: center;
@@ -97,14 +111,14 @@
 /* The ✓ stands right after the formulas; what is left of the field is the last column. */
 .lerret-linjer {
   display: grid;
-  grid-template-columns: [full-start lhs-start] auto [rhs-start] minmax(0, max-content) [check-start] auto [rest-start] 1fr;
+  grid-template-columns: [full-start lhs-start] fit-content(60%) [rhs-start] minmax(0, max-content) [check-start] auto [rest-start] 1fr;
   row-gap: 1.75rem;
   margin: 0;
   padding: 0.5rem 0;
   list-style: none;
 }
 .lerret-linjer[data-gutter] {
-  grid-template-columns: [gutter-start] auto [full-start lhs-start] auto [rhs-start] minmax(0, max-content) [check-start] auto [rest-start] 1fr;
+  grid-template-columns: [gutter-start] auto [full-start lhs-start] fit-content(60%) [rhs-start] minmax(0, max-content) [check-start] auto [rest-start] 1fr;
 }
 .lerret-linje {
   position: relative;
@@ -123,10 +137,13 @@
   padding-right: 0.625rem;
   font-size: 1.15rem;
 }
+.lerret-likning { display: contents; }
 .lerret-venstre {
   grid-column: lhs-start;
   grid-row: 1;
   justify-self: end;
+  min-width: 0;
+  overflow-x: clip;
   padding-block: 4px;
   white-space: nowrap;
 }
@@ -169,6 +186,33 @@
 }
 .lerret[data-wide] .lerret-under { grid-column: rhs-start / -1; }
 .lerret-under:empty { display: none; }
+/* An equation too wide to stand in two sides: one line of its own that scrolls, with the ✓ below it. */
+.lerret-linje[data-overwide] > .lerret-likning {
+  display: block;
+  grid-column: full-start / -1;
+  grid-row: 1;
+  min-width: 0;
+  padding: 2px;
+  overflow: auto hidden;
+  contain: inline-size;
+  white-space: nowrap;
+  scrollbar-width: thin;
+}
+.lerret-linje[data-overwide] > .lerret-likning :is(.lerret-venstre, .lerret-hoyre, .formel-scroll-wrap, .formel-scroll) {
+  display: inline-block;
+  overflow: visible;
+  vertical-align: baseline;
+}
+.lerret-linje[data-overwide] > .lerret-sjekk {
+  flex-direction: row;
+  grid-column: 1 / -1;
+  grid-row: 2;
+  padding-left: 0;
+}
+.lerret-ulest {
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
 .lerret-fordi {
   margin: 0;
   font-size: 0.875rem;
@@ -435,6 +479,7 @@
   overflow: hidden;
   pointer-events: none;
 }
+.lerret-merker[data-stale] { visibility: hidden; }
 .lerret-merker-bak { z-index: 0; }
 .lerret-merker-foran { z-index: 2; }
 .lerret-tusj { fill: var(--tusj-band); }

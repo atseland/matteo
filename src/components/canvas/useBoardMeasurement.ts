@@ -7,15 +7,31 @@ import type { Measurement } from "./marks";
 /** Rounded to a tenth of a pixel, so a measurement that hasn't moved compares equal and doesn't render again. */
 const key = (m: Measurement) => JSON.stringify(m, (_, v) => (typeof v === "number" ? Math.round(v * 10) / 10 : v));
 
+export type Measured = {
+  /** The last measurement, or null before the first. */
+  value: Measurement | null;
+  /** Whether it is of what is on the board now: its boxes may only be drawn on when it is. */
+  fresh: boolean;
+};
+
 /**
- * The board's boxes, measured in a frame callback after every change: new content, a reflow (ResizeObserver on the
- * board and its fields), a font that arrives, or a wide formula scrolled sideways. Null until the first measurement.
- * `paths` is what to find, `content` anything whose change redraws the board, and nothing is measured before the
- * board is `ready` (its columns are chosen).
+ * The board's boxes, measured in a frame callback after every change: new content, a new layout, a reflow
+ * (ResizeObserver on the board and its fields), a font that arrives, or something wide scrolled sideways.
+ *
+ * `paths` is what to find, `content` stands for what is drawn, and `layoutOf` for what the layout takes from a
+ * measurement (how the columns are stacked, which equations are too wide): a change in either makes the last
+ * measurement stale until the next frame. Nothing is measured before the board is `ready` (its columns are chosen).
  */
-export function useBoardMeasurement(ref: RefObject<HTMLElement | null>, paths: readonly string[], content: unknown, ready: boolean): Measurement | null {
-  const [measured, setMeasured] = useState<{ key: string; value: Measurement } | null>(null);
+export function useBoardMeasurement(
+  ref: RefObject<HTMLElement | null>,
+  paths: readonly string[],
+  content: string,
+  ready: boolean,
+  layoutOf: (m: Measurement | null) => string,
+): Measured {
+  const [measured, setMeasured] = useState<{ key: string; of: string; value: Measurement } | null>(null);
   const wanted = paths.join(" ");
+  const of = `${content}\n${layoutOf(measured?.value ?? null)}`;
 
   useEffect(() => {
     const root = ref.current;
@@ -25,7 +41,7 @@ export function useBoardMeasurement(ref: RefObject<HTMLElement | null>, paths: r
     const measure = () => {
       const value = measureBoard(root, wanted ? wanted.split(" ") : []);
       const k = key(value);
-      setMeasured((old) => (old?.key === k ? old : { key: k, value }));
+      setMeasured((old) => (old?.key === k && old.of === of ? old : { key: k, of, value }));
     };
     const schedule = () => {
       if (gone) return;
@@ -47,7 +63,7 @@ export function useBoardMeasurement(ref: RefObject<HTMLElement | null>, paths: r
       root.removeEventListener("scroll", schedule, true);
       document.fonts?.removeEventListener?.("loadingdone", schedule);
     };
-  }, [ref, wanted, content, ready]);
+  }, [ref, wanted, of, ready]);
 
-  return measured?.value ?? null;
+  return { value: measured?.value ?? null, fresh: measured?.of === of };
 }

@@ -11,9 +11,13 @@ export type CanvasState = {
   /** The marks in words, by the line or field they are read with. */
   descriptions: ReadonlyMap<string, string[]>;
   highlights: readonly Highlight[];
+  /** Two columns; with `overwide` and a line's formula it says which measurement a gap's box may come from. */
+  wide: boolean;
+  /** Lines whose sides don't fit beside each other (measured). */
+  overwide: ReadonlySet<string>;
   gap: {
-    boxes: Readonly<Record<string, Rect>>;
-    drafts: Readonly<Record<string, string>>;
+    boxes: Readonly<Record<string, Rect & { of: string }>>;
+    drafts: ReadonlyMap<string, string>;
     setDraft: (gap: string, value: string) => void;
     /** Null when answers can't be sent (a board that is only looked at): the gap is then a box. */
     submit: ((gap: string, value: string) => void) | null;

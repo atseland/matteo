@@ -6,9 +6,9 @@ import { ROLE_STYLES } from "@/lib/board/palette";
 import { BoardTex } from "./BoardTex";
 import { CanvasContext, type CanvasState } from "./context";
 import { Field } from "./Fields";
-import { columnsOf, markDescriptions, placeNotes, type GraphField } from "./layout";
+import { columnRows, columnsOf, describeHighlight, markDescriptions, placeNotes, type GraphField } from "./layout";
 import { MarkLayer } from "./MarkLayer";
-import { drawMarks, targetPaths, type Highlight } from "./marks";
+import { drawMarks, targetPaths, type Highlight, type Measurement } from "./marks";
 import { useBoardMeasurement } from "./useBoardMeasurement";
 import { useWide } from "./useWide";
 import "katex/dist/katex.min.css";
@@ -32,52 +32,63 @@ export type CanvasProps = {
 
 /**
  * The tutor's canvas. Code places the fields: two columns when the board is wide, one in the order they arrived when
- * it is narrow. Over (and behind) them lies the mark layer, anchored to the terms' ids and measured again whenever the
+ * it is narrow; the fields are one list either way, so a layout change moves nothing in the document (focus and
+ * scroll stay). Over (and behind) them lies the mark layer, anchored to the terms' ids and measured again whenever the
  * board changes or reflows, so a mark follows its term onto a phone.
  */
 export function Canvas({ view, highlights = NO_HIGHLIGHTS, onGapSubmit, gapBusy = false, renderGraph, label = "Tavla" }: CanvasProps) {
   const root = useRef<HTMLDivElement>(null);
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [drafts, setDrafts] = useState<ReadonlyMap<string, string>>(() => new Map());
   const wide = useWide(root);
 
   const placement = useMemo(() => placeNotes(view), [view]);
   const descriptions = useMemo(() => markDescriptions(view), [view]);
   const paths = useMemo(() => targetPaths(view.marks, highlights, [...placement.notes.values()].flat()), [view, highlights, placement]);
-  const content = useMemo(() => ({ view, highlights, wide }), [view, highlights, wide]);
-  const measured = useBoardMeasurement(root, paths, content, wide !== null);
+  const content = useMemo(() => JSON.stringify([view, highlights, wide]), [view, highlights, wide]);
+  const two = wide === true && columnsOf(placement.fields) !== null;
+  const rowsOf = (m: Measurement | null) => (two && m ? columnRows(placement.fields, m.heights) : null);
+  const { value: measured, fresh } = useBoardMeasurement(root, paths, content, wide !== null, (m) => JSON.stringify([[...(rowsOf(m) ?? [])], m?.overwide]));
+  const rows = rowsOf(measured);
   const drawing = useMemo(() => (measured ? drawMarks(view.marks, highlights, measured, wide === true) : null), [view, highlights, measured, wide]);
 
   const state: CanvasState = {
     notes: placement.notes,
     descriptions,
     highlights,
+    wide: wide === true,
+    overwide: new Set(measured?.overwide),
     gap: {
       boxes: measured?.gaps ?? {},
       drafts,
-      setDraft: (gap, value) => setDrafts((d) => ({ ...d, [gap]: value })),
+      setDraft: (gap, value) => setDrafts((d) => new Map(d).set(gap, value)),
       submit: onGapSubmit ?? null,
       busy: gapBusy,
       names: view.legend.map((l) => l.name),
     },
   };
 
-  const columns = wide ? columnsOf(placement.fields) : null;
-  const field = (f: (typeof placement.fields)[number]) => <Field key={f.id} field={f} renderGraph={renderGraph} />;
-
   return (
     <CanvasContext.Provider value={state}>
       <div ref={root} className="lerret" data-wide={wide || undefined} role="region" aria-label={label}>
-        <MarkLayer layer="back" shapes={drawing?.back ?? []} />
-        {columns ? (
-          <div className="lerret-kolonner">
-            <div className="lerret-kolonne">{columns.left.map(field)}</div>
-            <div className="lerret-kolonne">{columns.right.map(field)}</div>
-          </div>
-        ) : (
-          <div className="lerret-kolonne lerret-en">{placement.fields.map(field)}</div>
-        )}
+        <MarkLayer layer="back" shapes={drawing?.back ?? []} stale={!fresh} />
+        <div className={`lerret-felter ${two ? "lerret-kolonner" : "lerret-en"}`} data-rows={rows ? "" : undefined}>
+          {placement.fields.map((f) => {
+            const row = rows?.get(f.id);
+            return (
+              <div key={f.id} className="lerret-plass" data-column={f.column} style={row ? { gridRow: `${row.start} / span ${row.span}` } : undefined}>
+                <Field field={f} renderGraph={renderGraph} />
+              </div>
+            );
+          })}
+        </div>
         {view.legend.length > 0 && <Legend entries={view.legend} />}
-        <MarkLayer layer="front" shapes={drawing?.front ?? []} />
+        <MarkLayer layer="front" shapes={drawing?.front ?? []} stale={!fresh} />
+        {/* The glows are only drawn: each is said when it starts. */}
+        <div className="sr-only" role="status" aria-atomic="false">
+          {highlights.map((h) => (
+            <p key={`${h.id} ${h.target} ${h.word ?? ""}`}>{describeHighlight(view, h)}</p>
+          ))}
+        </div>
       </div>
     </CanvasContext.Provider>
   );
