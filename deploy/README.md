@@ -33,7 +33,7 @@ printed.
 | `BETTER_AUTH_SECRET`, `CREDENTIALS_ENCRYPTION_KEY` | `openssl rand -base64 32` each. Losing the encryption key makes the students' stored AI credentials unreadable; keep a copy outside the server, separate from the backups |
 | `OPPER_API_KEY` | The server's Opper key, for embeddings and the demo tutor |
 | `TUTOR_DEMO` | `1` turns on the demo tutor for students without an AI account |
-| `SMTP_URL`, `MAIL_FROM` | Outgoing e-mail. Without `SMTP_URL` no mail is sent (password reset and e-mail confirmation don't work) |
+| `SMTP_URL`, `MAIL_FROM` | Outgoing e-mail, through the mailbox `matteo@lektorseland.no` at one.com: `smtps://<address>:<password>@send.one.com:465`, both URL-encoded, and `MAIL_FROM` the same address. Without `SMTP_URL` no mail is sent (password reset and e-mail confirmation don't work) |
 
 Optional limits, with their defaults. An invalid number stops the app at start instead of switching the limit off.
 
@@ -50,7 +50,7 @@ Optional limits, with their defaults. An invalid number stops the app at start i
 | `IMAGE_MIN_FREE_DISK_MB`, `IMAGE_MAX_CONCURRENT_UPLOADS` | 5120, 2 | Uploads stop below this much free disk; uploads processed at once |
 | `CAS_MAX_QUEUE` | 8 | Giac calls waiting or running; more are turned away at once |
 | `SIGNUP_DAILY_LIMIT` | 200 | New accounts per day |
-| `REQUIRE_EMAIL_VERIFICATION` | off | `1` requires a confirmed e-mail address. Needs working SMTP |
+| `REQUIRE_EMAIL_VERIFICATION` | off | `1` requires a confirmed e-mail address. Needs working SMTP. On in production |
 | `CSP_MODE` | `enforce` | `report-only` sends the Content-Security-Policy as a report only; reports are logged by `/api/csp-report` |
 | `CREDENTIALS_ENCRYPTION_KEY_PREVIOUS`, `CREDENTIALS_FORMAT` | none, `v1` | Changing the encryption key, below |
 | `DATABASE_POOL_MAX` | 10 | Database connections per app process |
