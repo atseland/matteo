@@ -1,3 +1,4 @@
+import type { PoolClient } from "pg";
 import { query, queryOne, withTransaction } from "@/lib/db";
 
 export type StoredImage = {
@@ -20,6 +21,37 @@ export type InsertImageResult =
 /** Arbitrary but fixed key; serializes quota checks so two uploads can't both claim the last bytes. */
 const QUOTA_LOCK_KEY = 7_340_001;
 
+/** Wait for the right to check quotas and insert images; held until the transaction ends. */
+export async function lockImageQuotas(client: PoolClient) {
+  await client.query("SELECT pg_advisory_xact_lock($1)", [QUOTA_LOCK_KEY]);
+}
+
+/** Why an image of this size doesn't fit in the quotas, or null when it does. Takes the quota lock. */
+export async function quotaRefusal(
+  client: PoolClient,
+  userId: string,
+  byteSize: number,
+  quotas: ImageQuotas
+): Promise<"user_quota" | "total_quota" | null> {
+  await lockImageQuotas(client);
+  const { rows } = await client.query<{ user_bytes: string; total_bytes: string }>(
+    `SELECT COALESCE(SUM(byte_size) FILTER (WHERE user_id = $1), 0) AS user_bytes,
+            COALESCE(SUM(byte_size), 0) AS total_bytes
+     FROM images`,
+    [userId]
+  );
+  if (Number(rows[0].user_bytes) + byteSize > quotas.userBytes) return "user_quota";
+  if (Number(rows[0].total_bytes) + byteSize > quotas.totalBytes) return "total_quota";
+  if (quotas.guestTotalBytes !== undefined) {
+    const guests = await client.query<{ bytes: string }>(
+      `SELECT COALESCE(SUM(i.byte_size), 0) AS bytes FROM "user" u JOIN images i ON i.user_id = u.id
+       WHERE u."isAnonymous"`
+    );
+    if (Number(guests.rows[0].bytes) + byteSize > quotas.guestTotalBytes) return "total_quota";
+  }
+  return null;
+}
+
 /**
  * Insert an image if the user's and the service's storage quotas still have room. The sums and the insert run in
  * one transaction under an advisory lock, so concurrent uploads can't overshoot.
@@ -32,28 +64,8 @@ export async function insertImage(
 ): Promise<InsertImageResult> {
   return withTransaction<InsertImageResult>(async (client) => {
     if (quotas) {
-      await client.query("SELECT pg_advisory_xact_lock($1)", [QUOTA_LOCK_KEY]);
-      const { rows } = await client.query<{ user_bytes: string; total_bytes: string }>(
-        `SELECT COALESCE(SUM(byte_size) FILTER (WHERE user_id = $1), 0) AS user_bytes,
-                COALESCE(SUM(byte_size), 0) AS total_bytes
-         FROM images`,
-        [userId]
-      );
-      if (Number(rows[0].user_bytes) + data.byteLength > quotas.userBytes) {
-        return { ok: false, reason: "user_quota" };
-      }
-      if (Number(rows[0].total_bytes) + data.byteLength > quotas.totalBytes) {
-        return { ok: false, reason: "total_quota" };
-      }
-      if (quotas.guestTotalBytes !== undefined) {
-        const guests = await client.query<{ bytes: string }>(
-          `SELECT COALESCE(SUM(i.byte_size), 0) AS bytes FROM "user" u JOIN images i ON i.user_id = u.id
-           WHERE u."isAnonymous"`
-        );
-        if (Number(guests.rows[0].bytes) + data.byteLength > quotas.guestTotalBytes) {
-          return { ok: false, reason: "total_quota" };
-        }
-      }
+      const reason = await quotaRefusal(client, userId, data.byteLength, quotas);
+      if (reason) return { ok: false, reason };
     }
     const { rows } = await client.query<{ id: string }>(
       `INSERT INTO images (user_id, mime_type, byte_size, data)

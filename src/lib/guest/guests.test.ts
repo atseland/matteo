@@ -23,7 +23,7 @@ import { auth } from "@/lib/auth";
 import { query, queryOne } from "@/lib/db";
 import { getUser } from "@/lib/http";
 import { createConversation, insertMessage, listConversations, listMessages } from "@/lib/repo/conversations";
-import { deleteExpiredGuests, insertExampleConversations } from "@/lib/repo/guests";
+import { deleteExpiredGuests, insertExampleConversations, PHOTO_LEFT_OUT } from "@/lib/repo/guests";
 import { getImage, insertImage } from "@/lib/repo/images";
 import { getTutorName, setTutorName } from "@/lib/repo/settings";
 import { createTestUser, hasDatabase } from "@/test/db";
@@ -83,6 +83,8 @@ describe.skipIf(!hasDatabase)("guests (Postgres)", () => {
     vi.stubEnv("REQUIRE_EMAIL_VERIFICATION", "");
     vi.stubEnv("GUEST_DAILY_LIMIT", "100000");
     vi.stubEnv("GUEST_PER_IP_DAILY_LIMIT", "5");
+    // Whatever room this machine's disk has: the tests of the reserve set their own.
+    vi.stubEnv("IMAGE_MIN_FREE_DISK_MB", "0");
     await query("DELETE FROM rate_limits WHERE key = 'guest:everyone'");
   });
   afterEach(() => vi.unstubAllEnvs());
@@ -131,6 +133,30 @@ describe.skipIf(!hasDatabase)("guests (Postgres)", () => {
           } else expect(stored.image_id).toBeNull();
         }
       }
+    });
+
+    it.each([
+      ["the disk is down to its reserve", "IMAGE_MIN_FREE_DISK_MB", "1000000000"],
+      ["the images' shared room is full", "IMAGE_TOTAL_QUOTA_MB", "1"],
+      ["the guests' shared room is full", "IMAGE_GUEST_TOTAL_QUOTA_MB", "1"],
+    ])("gets the examples without the photo when %s, and is told so", async (_, setting, value) => {
+      const filler = await newGuest();
+      await insertImage(filler.id, "image/png", Buffer.alloc(1024 * 1024));
+      vi.stubEnv(setting, value);
+      const guest = await newGuest();
+
+      expect(await query("SELECT 1 FROM images WHERE user_id = $1", [guest.id])).toHaveLength(0);
+      const { conversations } = await listConversations(guest.id);
+      const examples = await loadExampleConversations();
+      expect(conversations.map((c) => c.title)).toEqual(examples.map((e) => e.title));
+      const withPhoto = examples.findIndex((e) => e.messages[0].image);
+      const { messages } = await listMessages(guest.id, conversations[withPhoto].id);
+      expect(messages).toHaveLength(examples[withPhoto].messages.length);
+      expect(messages[0]).toMatchObject({ image_id: null, content: `${examples[withPhoto].messages[0].content}\n\n${PHOTO_LEFT_OUT}` });
+      expect(messages[1].ui).toEqual(examples[withPhoto].messages[1].ui);
+      // Only the message that had the photo says so.
+      expect(messages.slice(1).some((m) => m.content.includes(PHOTO_LEFT_OUT))).toBe(false);
+      await query("DELETE FROM images WHERE user_id = $1", [filler.id]);
     });
 
     it("counts guests per client address, and doesn't let a made-up list of addresses start a new count", async () => {
