@@ -1,5 +1,7 @@
 import { withTransaction } from "@/lib/db";
+import { hasDiskReserve, imageQuotas } from "@/lib/image-limits";
 import type { MessageSource } from "@/lib/repo/conversations";
+import { lockImageQuotas, quotaRefusal } from "@/lib/repo/images";
 import type { MessageUi } from "@/lib/ui-types";
 
 /**
@@ -20,12 +22,21 @@ export type ExampleConversation = {
   }[];
 };
 
+/** Added to a message whose photo there was no room to store. */
+export const PHOTO_LEFT_OUT = "(Bildet er utelatt fra dette eksempelet, fordi det ikke er plass til å lagre det.)";
+
 /**
  * Copy the ready-made example conversations into a guest's account, in one transaction. The first one is the newest,
  * so it is the one the guest lands in. Does nothing for anyone who isn't a guest, or who has conversations already.
+ * A photo is stored only where an upload would be (the disk reserve and the image quotas); without it, the message says
+ * that it is left out, and the rest of the conversation is copied as it is.
  */
 export async function insertExampleConversations(userId: string, examples: readonly ExampleConversation[]) {
+  const hasPhotos = examples.some((e) => e.messages.some((m) => m.image));
+  const diskHasRoom = hasPhotos && (await hasDiskReserve());
   await withTransaction(async (client) => {
+    // Before the user row is locked: an upload takes the two in this order.
+    if (hasPhotos) await lockImageQuotas(client);
     const guest = await client.query(
       `SELECT 1 FROM "user" u WHERE u.id = $1 AND u."isAnonymous"
          AND NOT EXISTS (SELECT 1 FROM conversations c WHERE c.user_id = u.id)
@@ -42,12 +53,16 @@ export async function insertExampleConversations(userId: string, examples: reado
       );
       for (const [position, message] of example.messages.entries()) {
         let imageId: string | null = null;
+        let content = message.content;
         if (message.image) {
-          const image = await client.query<{ id: string }>(
-            "INSERT INTO images (user_id, mime_type, byte_size, data) VALUES ($1, $2, $3, $4) RETURNING id",
-            [userId, message.image.mimeType, message.image.data.byteLength, message.image.data]
-          );
-          imageId = image.rows[0].id;
+          const fits = diskHasRoom && !(await quotaRefusal(client, userId, message.image.data.byteLength, imageQuotas(true)));
+          if (fits) {
+            const image = await client.query<{ id: string }>(
+              "INSERT INTO images (user_id, mime_type, byte_size, data) VALUES ($1, $2, $3, $4) RETURNING id",
+              [userId, message.image.mimeType, message.image.data.byteLength, message.image.data]
+            );
+            imageId = image.rows[0].id;
+          } else content = `${content}\n\n${PHOTO_LEFT_OUT}`;
         }
         // One second apart, in the order they were written.
         await client.query(
@@ -56,7 +71,7 @@ export async function insertExampleConversations(userId: string, examples: reado
           [
             rows[0].id,
             message.role,
-            message.content,
+            content,
             JSON.stringify(message.sources ?? []),
             imageId,
             message.model ?? null,

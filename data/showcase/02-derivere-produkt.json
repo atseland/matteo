@@ -1,0 +1,135 @@
+{
+ "title": "Eksempel: Derivere x²·eˣ",
+ "messages": [
+  {
+   "role": "user",
+   "content": "Kan du sjekke om jeg har derivert riktig?",
+   "image": "02-derivere-produkt.jpg"
+  },
+  {
+   "role": "assistant",
+   "content": "\n\n[[tavle:t-9b895353]]\n\nDu har valgt produktregelen riktig, og derivasjonene av hver faktor i linje 3 og 4 stemmer. Bra jobbet!\n\nI linje 5 har du imidlertid bare tatt med det første leddet i produktregelen. Se på linje 2: Det andre leddet består av $u$ ganget med $v'$.\n\n**Din tur:** Bruk linje 3 og 4 til å fylle inn det manglende leddet i linje 6.",
+   "sources": [
+    {
+     "id": "ndla-26644#den-deriverte",
+     "title": "Den deriverte",
+     "kind": "teori",
+     "url": "https://ndla.no/r/matematikk-r1/den-deriverte/12a00978ee"
+    }
+   ],
+   "model": "openai-codex/gpt-6.1-terra",
+   "casCalls": 3,
+   "ui": [
+    {
+     "id": "t-9b895353",
+     "kind": "board",
+     "lines": [
+      {
+       "latex": "f(x)=x^2\\cdot e^x"
+      },
+      {
+       "latex": "(u\\cdot v)'=u'v+uv'"
+      },
+      {
+       "check": "diff(x^2,x) = 2*x",
+       "latex": "u=x^2\\quad\\longrightarrow\\quad u'=2x",
+       "status": "riktig"
+      },
+      {
+       "check": "diff(exp(x),x) = exp(x)",
+       "latex": "v=e^x\\quad\\longrightarrow\\quad v'=e^x",
+       "status": "riktig"
+      },
+      {
+       "latex": "f'(x)=2x\\cdot e^x"
+      },
+      {
+       "latex": "f'(x)=2x\\cdot e^x+\\square",
+       "status": "din_tur"
+      }
+     ],
+     "marks": [
+      {
+       "line": 5,
+       "label": "Her mangler det andre leddet i produktregelen"
+      }
+     ],
+     "title": "Sjekk av produktregelen"
+    }
+   ]
+  },
+  {
+   "role": "user",
+   "content": "Blir det x²·eˣ her?",
+   "ui": [
+    {
+     "kind": "pointer",
+     "line": 6,
+     "board": "t-9b895353",
+     "latex": "f'(x)=2x\\cdot e^x+\\square",
+     "target": "board"
+    }
+   ]
+  },
+  {
+   "role": "assistant",
+   "content": "\n\n[[tavle:t-01f0db06]]\n\nJa, det stemmer! Det andre leddet i produktregelen er $u\\cdot v'$: $u$ fra linje 3 ganger $v'$ fra linje 4. Linje 5 er leddet du allerede hadde, og linje 6 er forslaget ditt. Godt jobbet!\n\n**Din tur:** Sett sammen de to leddene slik produktregelen i linje 2 sier, og skriv hele $f'(x)$ i linje 7.",
+   "sources": [
+    {
+     "id": "ndla-26764#bevis-for-produktregelen",
+     "title": "Produktregelen for derivasjon › Bevis for produktregelen",
+     "kind": "teori",
+     "url": "https://ndla.no/r/matematikk-r1/produktregelen-for-derivasjon/6eb501fc48"
+    },
+    {
+     "id": "ndla-26830#intro",
+     "title": "Derivasjonsregler",
+     "kind": "teori",
+     "url": "https://ndla.no/r/matematikk-r1/derivasjonsregler/2744733dd6"
+    }
+   ],
+   "model": "openai-codex/gpt-6.1-terra",
+   "casCalls": 4,
+   "ui": [
+    {
+     "id": "t-01f0db06",
+     "kind": "board",
+     "lines": [
+      {
+       "latex": "f(x)=x^2\\cdot e^x"
+      },
+      {
+       "latex": "(u\\cdot v)'=u'v+uv'"
+      },
+      {
+       "check": "diff(x^2,x) = 2*x",
+       "latex": "u=x^2\\quad\\longrightarrow\\quad u'=2x",
+       "status": "riktig"
+      },
+      {
+       "check": "diff(exp(x),x) = exp(x)",
+       "latex": "v=e^x\\quad\\longrightarrow\\quad v'=e^x",
+       "status": "riktig"
+      },
+      {
+       "check": "diff(x^2,x)*exp(x) = 2*x*exp(x)",
+       "latex": "u'\\cdot v=2x\\cdot e^x",
+       "status": "riktig"
+      },
+      {
+       "check": "x^2*diff(exp(x),x) = x^2*exp(x)",
+       "latex": "u\\cdot v'=x^2\\cdot e^x",
+       "status": "riktig"
+      },
+      {
+       "latex": "f'(x)=\\square",
+       "status": "din_tur"
+      }
+     ],
+     "marks": [],
+     "title": "Sjekk av produktregelen"
+    }
+   ]
+  }
+ ]
+}

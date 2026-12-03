@@ -1,12 +1,87 @@
 /**
  * The ready-made example conversations every new guest starts with (data/showcase/). They were written once by the
- * real tutor on this machine, checked, and stored here; copying them in calls no model.
+ * real tutor on this machine (the app's chat, through the developer's Codex login), the maths checked with the CAS,
+ * reviewed (and edited by hand where an answer gave the solution away), and stored here with everything the chat stored
+ * with them: boards, graphs with their tables, what the student pointed at, the photo. Copying them in calls no model, and they show exactly as the live answers did.
  */
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
+import { detectImageType } from "@/lib/images";
 import type { ExampleConversation } from "@/lib/repo/guests";
 import type { MessageUi } from "@/lib/ui-types";
+
+// The shapes of src/lib/ui-types.ts, strictly: a fixture with a field the page doesn't know, or without one it needs,
+// is refused rather than shown half.
+const id = z.string().regex(/^[a-z0-9-]{1,40}$/);
+const range = z.tuple([z.number(), z.number()]);
+
+const figureFields = {
+  kind: z.literal("figure"),
+  id,
+  title: z.string().optional(),
+  x: range,
+  y: range,
+  curves: z.array(
+    z.strictObject({ label: z.string(), expression: z.string(), segments: z.array(z.array(z.tuple([z.number(), z.number()]))) })
+  ),
+  points: z.array(z.strictObject({ label: z.string(), x: z.number(), y: z.number(), open: z.boolean().optional() })),
+  lines: z.array(z.strictObject({ label: z.string(), axis: z.enum(["x", "y"]), value: z.number() })),
+  table: z.strictObject({ x: z.array(z.number()), values: z.array(z.array(z.number().nullable())) }).optional(),
+};
+
+const boardSchema = z.strictObject({
+  kind: z.literal("board"),
+  id,
+  title: z.string().optional(),
+  lines: z.array(
+    z.strictObject({
+      latex: z.string().min(1),
+      status: z.enum(["riktig", "din_tur"]).optional(),
+      check: z.string().optional(),
+      note: z.string().optional(),
+    })
+  ),
+  marks: z.array(
+    z.strictObject({ line: z.number().int().min(1), start: z.number().int().optional(), end: z.number().int().optional(), label: z.string() })
+  ),
+  graph: z
+    .strictObject({ ...figureFields, band: z.strictObject({ from: z.number(), to: z.number(), label: z.string().optional() }).optional() })
+    .optional(),
+  step: z.strictObject({ n: z.number().int(), of: z.number().int() }).optional(),
+});
+
+// A pointer at a graph in an answer may name the answer by its id, which a copy doesn't keep: fixtures leave it out.
+const pointerSchema = z.union([
+  z.strictObject({ kind: z.literal("pointer"), target: z.literal("formula"), latex: z.string().min(1) }),
+  z.strictObject({
+    kind: z.literal("pointer"),
+    target: z.literal("point"),
+    figure: id,
+    label: z.string(),
+    x: z.number(),
+    y: z.number(),
+    expression: z.string().optional(),
+  }),
+  z.strictObject({ kind: z.literal("pointer"), target: z.literal("curve"), figure: id, label: z.string(), expression: z.string().optional() }),
+  z.strictObject({
+    kind: z.literal("pointer"),
+    target: z.literal("board"),
+    board: id,
+    line: z.number().int().min(1),
+    start: z.number().int().optional(),
+    end: z.number().int().optional(),
+    latex: z.string().min(1),
+  }),
+  z.strictObject({ kind: z.literal("pointer"), target: z.literal("board-graph"), board: id, label: z.string(), x: z.number(), y: z.number() }),
+]);
+
+const uiSchema = z.union([
+  z.strictObject(figureFields),
+  z.strictObject({ kind: z.literal("video"), id, title: z.string(), url: z.url(), page: z.string() }),
+  boardSchema,
+  pointerSchema,
+]);
 
 const messageSchema = z.strictObject({
   role: z.enum(["user", "assistant"]),
@@ -16,15 +91,21 @@ const messageSchema = z.strictObject({
     .optional(),
   model: z.string().optional(),
   casCalls: z.number().int().min(0).optional(),
-  // Figures, videos and pointers as the chat stored them; their shapes are src/lib/ui-types.ts.
-  ui: z.array(z.looseObject({ kind: z.enum(["figure", "video", "pointer"]) })).optional(),
-  /** A file next to the JSON. */
+  ui: z.array(uiSchema).optional(),
+  /** A photo the student sent: a JPEG next to the JSON (the Docker image takes only *.json and *.jpg from there). */
   image: z.string().regex(/^[a-z0-9-]+\.jpg$/).optional(),
 });
 
 const exampleSchema = z.strictObject({ title: z.string().min(1).max(100), messages: z.array(messageSchema).min(2) });
 
 const directory = () => path.join(process.cwd(), "data", "showcase");
+
+async function readImage(file: string) {
+  const data = await readFile(path.join(directory(), file));
+  const mimeType = detectImageType(data);
+  if (mimeType !== "image/jpeg") throw new Error(`${file} is not a JPEG image`);
+  return { mimeType, data };
+}
 
 async function readExample(file: string): Promise<ExampleConversation> {
   const parsed = exampleSchema.parse(JSON.parse(await readFile(path.join(directory(), file), "utf8")));
@@ -33,8 +114,8 @@ async function readExample(file: string): Promise<ExampleConversation> {
     messages: await Promise.all(
       parsed.messages.map(async ({ image, ui, ...message }) => ({
         ...message,
-        ui: ui as MessageUi[] | undefined,
-        image: image ? { mimeType: "image/jpeg", data: await readFile(path.join(directory(), image)) } : undefined,
+        ui: ui satisfies MessageUi[] | undefined,
+        image: image ? await readImage(image) : undefined,
       }))
     ),
   };

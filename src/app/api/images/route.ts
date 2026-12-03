@@ -1,15 +1,13 @@
-import { freeDiskMb } from "@/lib/disk";
 import { envInt } from "@/lib/env";
-import { guestImageQuotas } from "@/lib/guest/config";
 import { requireUser, jsonError, rateLimited, readBodyWithLimit } from "@/lib/http";
 import { detectImageType, MAX_IMAGE_BYTES } from "@/lib/images";
+import { hasDiskReserve, imageQuotas } from "@/lib/image-limits";
 import { ImageProcessingError, processImage } from "@/lib/image-processing";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { UploadGate } from "@/lib/upload-gate";
 import { deleteAllUnusedImages, deleteUnusedImages, insertImage } from "@/lib/repo/images";
 
 const IMAGE_RATE_LIMIT = envInt("IMAGE_RATE_LIMIT", 20, { min: 1 });
-const MB = 1024 * 1024;
 
 /** The global cleanup runs at most this often per server process. */
 const CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
@@ -48,9 +46,7 @@ async function handleUpload(request: Request) {
   }
 
   // Keep a disk reserve for the database, backups and logs. Chat keeps working without new uploads.
-  const minFreeMb = envInt("IMAGE_MIN_FREE_DISK_MB", 5120);
-  const freeMb = await freeDiskMb();
-  if (freeMb !== null && freeMb < minFreeMb) {
+  if (!(await hasDiskReserve())) {
     return jsonError(503, "Bildeopplasting er midlertidig stengt. Du kan fortsatt skrive til Matteo.");
   }
 
@@ -85,14 +81,7 @@ async function handleUpload(request: Request) {
     await deleteAllUnusedImages().catch((error) => console.error("Image cleanup failed", error));
   }
 
-  // Default 4000 MB: nightly full dumps are kept for 14 days on the same disk, so images (which are in every dump)
-  // must stay small enough for the dumps and the disk reserve to fit beside them.
-  const result = await insertImage(user.id, processed.mimeType, processed.data, {
-    userBytes: envInt("IMAGE_USER_QUOTA_MB", 200, { min: 1 }) * MB,
-    totalBytes: envInt("IMAGE_TOTAL_QUOTA_MB", 4000, { min: 1 }) * MB,
-    // Guests have their own, smaller room.
-    ...(user.isAnonymous ? guestImageQuotas() : {}),
-  });
+  const result = await insertImage(user.id, processed.mimeType, processed.data, imageQuotas(Boolean(user.isAnonymous)));
   if (!result.ok) {
     return result.reason === "user_quota"
       ? jsonError(413, "Du har brukt opp plassen til bilder. Bilder du ikke sender, fjernes etter ett døgn.")
