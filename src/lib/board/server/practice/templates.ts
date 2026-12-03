@@ -160,7 +160,9 @@ function product(id: TemplateId, topic: string, v: (level: Level, rng: Rng) => s
     async draw(level, rng, cas) {
       const u = productU(level, rng);
       const vx = v(level, rng);
-      return derivativeTask(cas, norm(`(${u})*${vx}`), PRODUCT_RULE, { u, v: vx });
+      // A sum in brackets, a single term as it is: (x²−4)·eˣ, 3x⁴·eˣ.
+      const sum = parseExpr(u);
+      return derivativeTask(cas, norm(sum.ok && sum.node.t === "add" ? `(${u})*${vx}` : `${u}*${vx}`), PRODUCT_RULE, { u, v: vx });
     },
   };
 }

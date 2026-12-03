@@ -90,7 +90,7 @@ Se hva f(x) nærmer seg når x kommer nær 2.
 {"si":"Hvilket tall nærmer f(x) seg?","gjør":[{"type":"uthev","mål":"t"}],"valg":["Et bestemt tall","Den finnes ikke","Vet ikke"]}`;
 
 const DONE = `### Ferdig og øving
-- «oppgaven er ferdig» etter luka: én kort setning som sier regelen med ord. Ingen steg, spørsmål eller valg; koden tilbyr en lignende oppgave.
+- Er oppgaven løst («oppgaven er ferdig» etter luka, eller riktig svar i chatten): én kort setning med regelen i ord («Produktregelen: deriver én faktor om gangen og legg sammen.»). Ingen steg, spørsmål eller valg.
 - [Ny oppgave: …] står alt på tavla: én eller to setninger om hvor eleven kan begynne. Ingen steg, og løs den ikke.`;
 
 const PEDAGOGY = `### Pedagogikk
