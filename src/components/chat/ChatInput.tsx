@@ -131,7 +131,7 @@ export function ChatInput({
   }
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6">
+    <div className="mx-auto w-full max-w-3xl px-3 pt-2 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-5">
       {/* Image preview: the whole photo, so the student can see that the work is readable and the right way up. */}
       {imagePreviewUrl && (
         <div className="mb-3 inline-flex items-start">
@@ -164,34 +164,32 @@ export function ChatInput({
       {pointer && <PointerChip pointer={pointer} onClear={onPointerClear} />}
 
       {uploading && (
-        <p className="mb-2 text-xs" style={{ color: "var(--text-tertiary)" }}>
-          Laster opp bilde...
+        <p className="mb-2 text-sm text-[var(--text-secondary)]">
+          Laster opp bilde …
         </p>
       )}
 
       {uploadError && (
-        <p role="alert" className="mb-2 text-xs" style={{ color: "var(--error)" }}>
+        <p role="alert" className="mb-2 text-sm text-[var(--error)]">
           {uploadError}
         </p>
       )}
 
-      {/* Input container */}
+      {/* Input container. Its border thickens while the student types, since the textarea has no ring of its own. */}
       <div
-        className="flex items-end gap-1 rounded-3xl border px-2 py-1.5 transition-shadow sm:px-3 sm:py-2"
+        className="flex items-end gap-2 rounded-[28px] border bg-[var(--surface)] p-1.5 transition-shadow sm:p-2"
         style={{
-          borderColor: focused ? "var(--border-hover)" : "var(--border)",
-          boxShadow: focused ? "var(--shadow-input-focus)" : "var(--shadow-input)",
-          background: "var(--surface)",
+          borderColor: focused ? "var(--text-primary)" : "var(--border-hover)",
+          boxShadow: focused ? "0 0 0 1px var(--text-primary), var(--shadow-input-focus)" : "var(--shadow-input)",
         }}
       >
-        {/* Attach image button */}
         <ImageUpload
           onFileSelect={onImageSelect}
           onError={(error) => onImageError(error.message)}
           disabled={disabled || uploading}
         />
 
-        {/* Textarea. 16px: iOS zooms in on inputs with smaller text. */}
+        {/* Textarea. 16px or more: iOS zooms in on inputs with smaller text. */}
         <textarea
           ref={textareaRef}
           value={input}
@@ -204,15 +202,14 @@ export function ChatInput({
               ? "Hva lurer du på her?"
               : imagePreviewUrl
                 ? "Hva vil du ha hjelp med?"
-                : "Skriv et mattespørsmål..."
+                : "Skriv et mattespørsmål…"
           }
           disabled={disabled}
-          aria-label="Melding"
+          aria-label={`Melding til ${tutor}`}
           aria-describedby={trimmed.length > COUNTER_FROM ? "chat-input-count" : undefined}
           enterKeyHint={coarse ? "enter" : "send"}
           rows={1}
-          className="textarea-clean min-h-[24px] flex-1 self-center py-1.5 text-[16px] leading-relaxed"
-          style={{ color: "var(--text-primary)" }}
+          className="textarea-clean min-h-11 min-w-0 flex-1 px-1 py-2.5 text-[max(16px,1rem)] leading-normal text-[var(--text-primary)]"
         />
 
         {answering ? (
@@ -221,10 +218,9 @@ export function ChatInput({
             onClick={onStop}
             aria-label="Stopp svaret"
             title="Stopp svaret"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-all pointer-coarse:h-11 pointer-coarse:w-11 sm:mb-0.5"
-            style={{ background: "var(--text-primary)", color: "var(--surface)" }}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--text-primary)] text-[var(--paper)] transition-colors"
           >
-            <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <rect x="4" y="4" width="16" height="16" rx="2" />
             </svg>
           </button>
@@ -235,16 +231,14 @@ export function ChatInput({
             disabled={!canSend}
             aria-label="Send"
             title={whyNot}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-all pointer-coarse:h-11 pointer-coarse:w-11 sm:mb-0.5"
-            style={{
-              background: canSend ? "var(--text-primary)" : "var(--surface-tertiary)",
-              color: canSend ? "var(--surface)" : "var(--text-tertiary)",
-              cursor: canSend ? "pointer" : "default",
-            }}
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors ${
+              canSend
+                ? "cursor-pointer bg-[var(--accent)] text-[var(--on-accent)] hover:bg-[var(--accent-hover)]"
+                : "cursor-default bg-[var(--surface-tertiary)] text-[var(--text-tertiary)]"
+            }`}
           >
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <line x1="12" y1="19" x2="12" y2="5" />
-              <polyline points="5 12 12 5 19 12" />
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M12 19V5M6 11l6-6 6 6" />
             </svg>
           </button>
         )}
@@ -253,8 +247,7 @@ export function ChatInput({
       {trimmed.length > COUNTER_FROM && (
         <p
           id="chat-input-count"
-          className="mt-1.5 text-right text-xs tabular-nums"
-          style={{ color: tooLong ? "var(--error)" : "var(--text-secondary)" }}
+          className={`mt-1.5 text-right text-sm tabular-nums ${tooLong ? "text-[var(--error)]" : "text-[var(--text-secondary)]"}`}
         >
           {tooLong && "For lang melding. "}
           {trimmed.length.toLocaleString("nb-NO")} / {MAX_MESSAGE_LENGTH.toLocaleString("nb-NO")} tegn
@@ -262,7 +255,7 @@ export function ChatInput({
       )}
 
       {/* Disclaimer */}
-      <p className="mt-2 text-center text-[11px]" style={{ color: "var(--text-tertiary)" }}>
+      <p className="mt-2 text-center text-sm text-[var(--text-secondary)]">
         {tutor} kan gjøre feil. Dobbeltsjekk viktige svar.
       </p>
     </div>

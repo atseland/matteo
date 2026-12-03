@@ -3,6 +3,7 @@
 import { useTutorName } from "@/lib/client/tutor-name";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { LoadingDots } from "@/components/ui/LoadingDots";
+import { prefersLessMotion } from "@/lib/client/display";
 import type { ChatUIMessage } from "@/lib/chat-types";
 import { MessageBubble } from "./MessageBubble";
 
@@ -49,7 +50,7 @@ export function MessageList({ messages, waiting, onRetry, older }: Props) {
           target = Math.min(bottom, top - ANSWER_MARGIN);
         }
       }
-      if (target > box.scrollTop + 1) box.scrollTo({ top: target, behavior });
+      if (target > box.scrollTop + 1) box.scrollTo({ top: target, behavior: prefersLessMotion() ? "instant" : behavior });
     },
     [messages]
   );
@@ -98,14 +99,14 @@ export function MessageList({ messages, waiting, onRetry, older }: Props) {
 
   return (
     <div ref={scrollRef} className="flex-1 overflow-y-auto">
-      <div className="mx-auto max-w-3xl space-y-6 px-4 py-6 sm:px-6">
+      <div className="mx-auto max-w-3xl space-y-7 px-4 py-4 sm:px-6 sm:py-7">
         {older && (
           <div className="flex flex-col items-center gap-2 text-sm text-[var(--text-secondary)]">
             <button
               type="button"
               onClick={older.onLoad}
               disabled={older.loading}
-              className="min-h-11 rounded-xl border border-[var(--border)] px-4 font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-secondary)] disabled:opacity-60 sm:min-h-9"
+              className="min-h-11 rounded-full border border-[var(--border-hover)] bg-[var(--surface)] px-4 font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-secondary)] disabled:opacity-60"
             >
               {older.loading ? "Henter …" : "Vis eldre meldinger"}
             </button>
@@ -133,7 +134,7 @@ export function MessageList({ messages, waiting, onRetry, older }: Props) {
             <button
               type="button"
               onClick={onRetry}
-              className="min-h-11 rounded-xl border border-[var(--border)] px-4 font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-secondary)] sm:min-h-9"
+              className="min-h-11 rounded-full border border-[var(--border-hover)] bg-[var(--surface)] px-4 font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-secondary)]"
             >
               Send på nytt
             </button>

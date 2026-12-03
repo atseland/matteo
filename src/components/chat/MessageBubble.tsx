@@ -2,12 +2,14 @@
 
 import { useTutorName } from "@/lib/client/tutor-name";
 import Image from "next/image";
-import { useRef } from "react";
+import { useId, useRef, useState } from "react";
 import type { ChatUIMessage } from "@/lib/chat-types";
+import type { MessageSource } from "@/lib/repo/conversations";
 import type { Figure, Video } from "@/lib/ui-types";
 import { MarkdownRenderer } from "./MarkdownRenderer";
 import { PointerChip } from "./PointerChip";
-import { SourceReferences } from "./SourceReferences";
+import { shortSources, SourceReferences } from "./SourceReferences";
+import { splitYourTurn } from "./your-turn";
 
 export function MessageBubble({ message }: { message: ChatUIMessage }) {
   const text = message.parts
@@ -28,11 +30,12 @@ export function MessageBubble({ message }: { message: ChatUIMessage }) {
   if (message.role === "user") {
     return (
       <div className="flex justify-end animate-fade-in">
-        <div className="max-w-[85%] rounded-3xl bg-[var(--surface-secondary)] px-5 py-3 sm:max-w-[70%]">
+        <div className="max-w-[88%] rounded-[20px_20px_6px_20px] bg-[var(--user-bubble)] px-4 py-2.5 sm:max-w-[80%] sm:px-[18px] sm:py-3">
           {imageId && <UploadedImage src={`/api/images/${imageId}`} />}
           {pointer && <PointerChip pointer={pointer} />}
           {text && (
-            <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-[var(--text-primary)]">
+            <p className="whitespace-pre-wrap text-[var(--text-primary)]">
+              <span className="sr-only">Du: </span>
               {text}
             </p>
           )}
@@ -42,41 +45,92 @@ export function MessageBubble({ message }: { message: ChatUIMessage }) {
   }
 
   if (!text) return null;
+  return <Answer text={text} figures={figures} videos={videos} sources={sources} model={model} casCalls={casCalls} />;
+}
 
+/**
+ * The tutor's answer: no bubble, the full width of the column. It ends with «Din tur» (what the student does next),
+ * when there is something to do, and a footer that says the calculations were checked and where the text comes from.
+ */
+function Answer({
+  text,
+  figures,
+  videos,
+  sources,
+  model,
+  casCalls,
+}: {
+  text: string;
+  figures: Map<string, Figure>;
+  videos: Map<string, Video>;
+  sources: MessageSource[];
+  model?: string | null;
+  casCalls: number;
+}) {
+  const tutor = useTutorName();
+  const yourTurnHeading = useId();
+  const { body, yourTurn } = splitYourTurn(text);
+  const hasSources = shortSources(sources).length > 0;
   return (
     // The model is for the developer (devtools, tooltip); the student doesn't need to know it.
-    <div className="flex justify-start animate-fade-in" data-model={model || undefined}>
-      <div className="min-w-0 max-w-full py-1">
-        <MarkdownRenderer content={text} figures={figures} videos={videos} pointable />
-        <SourceReferences sources={sources} />
-        {casCalls > 0 && <CasCheck model={model} />}
-      </div>
-    </div>
+    <article
+      aria-label={`Svar fra ${tutor}`}
+      className="flex min-w-0 max-w-full flex-col gap-4 animate-fade-in"
+      data-model={model || undefined}
+    >
+      {body.trim() && (
+        <div className="min-w-0">
+          <MarkdownRenderer content={body} figures={figures} videos={videos} pointable />
+        </div>
+      )}
+      {yourTurn && (
+        <section aria-labelledby={yourTurnHeading} className="din-tur rounded-2xl bg-[var(--accent-light)] px-4 py-3 sm:px-5 sm:py-4">
+          <h2 id={yourTurnHeading} className="mb-1 text-sm font-semibold text-[var(--accent-text)]">
+            Din tur
+          </h2>
+          <MarkdownRenderer content={yourTurn} figures={figures} videos={videos} pointable />
+        </section>
+      )}
+      {(casCalls > 0 || hasSources) && (
+        <footer className="flex flex-col gap-2.5 border-t border-[var(--border)] pt-4">
+          {casCalls > 0 && <CasCheck model={model} />}
+          <SourceReferences sources={sources} />
+        </footer>
+      )}
+    </article>
   );
 }
 
 /** That the tutor checked its calculations with the CAS, in words a student understands, with what CAS is on demand. */
 function CasCheck({ model }: { model?: string | null }) {
   const tutor = useTutorName();
+  const [open, setOpen] = useState(false);
+  const explanation = useId();
   return (
-    <details className="group mt-2 text-xs text-[var(--text-secondary)]">
-      <summary
-        className="inline-flex min-h-8 cursor-pointer list-none items-center gap-1.5 rounded-lg pr-2 hover:text-[var(--text-primary)] [&::-webkit-details-marker]:hidden"
-        title={model ? `Modell: ${model}` : undefined}
-      >
-        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M20 6 9 17l-5-5" />
+    <div className="text-[0.9375rem]">
+      <div className="flex flex-wrap items-center gap-x-2.5">
+        <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true" className="shrink-0">
+          <circle cx="11" cy="11" r="11" fill="var(--accent)" />
+          <path d="M6.5 11.5l3 3 6-6.5" fill="none" stroke="var(--on-accent)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
-        Utregningene er sjekket med CAS
-        <span className="text-[var(--text-tertiary)] group-open:hidden" aria-hidden="true">
-          · Hva er det?
+        <span className="font-medium" title={model ? `Modell: ${model}` : undefined}>
+          Utregningene er sjekket med CAS
         </span>
-      </summary>
-      <p className="mt-1 max-w-prose leading-relaxed">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={explanation}
+          onClick={() => setOpen((o) => !o)}
+          className="min-h-11 rounded-md px-2 font-medium text-[var(--accent)] underline underline-offset-2 hover:text-[var(--accent-hover)]"
+        >
+          {open ? "Skjul" : "Hva er det?"}
+        </button>
+      </div>
+      <p id={explanation} hidden={!open} className="mt-1 max-w-[64ch] rounded-xl bg-[var(--surface-secondary)] px-4 py-3 leading-relaxed">
         CAS er et dataprogram som regner eksakt, slik som CAS i GeoGebra. {tutor} brukte det til å kontrollregne
         tallene og uttrykkene i dette svaret. Forklaringen kan likevel ha feil, så si fra hvis noe virker rart.
       </p>
-    </details>
+    </div>
   );
 }
 
@@ -88,7 +142,7 @@ function UploadedImage({ src }: { src: string }) {
       <button
         type="button"
         onClick={() => dialog.current?.showModal()}
-        className="mb-2 block cursor-zoom-in rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+        className="mb-2 block cursor-zoom-in rounded-2xl"
         aria-label="Vis bildet i full størrelse"
       >
         <Image src={src} alt="Opplastet bilde" width={480} height={480} unoptimized className="h-auto max-h-60 w-auto rounded-2xl" />

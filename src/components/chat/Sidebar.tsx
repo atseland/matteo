@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { DemoResponse } from "@/app/api/demo/route";
+import { Wordmark } from "@/components/brand/Logo";
 import { authClient } from "@/lib/auth-client";
 import {
   CONVERSATIONS_CHANGED,
@@ -17,7 +19,10 @@ type Props = {
 };
 
 const iconButton =
-  "flex h-10 w-10 items-center justify-center rounded-lg text-[var(--sidebar-text)] transition-colors hover:bg-[var(--sidebar-hover)] pointer-coarse:h-11 pointer-coarse:w-11";
+  "flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] text-[var(--sidebar-text)] transition-colors hover:bg-[var(--sidebar-hover)]";
+
+const footerLink =
+  "flex min-h-11 w-full items-center gap-2.5 rounded-[10px] px-3 text-left text-[var(--sidebar-text)] transition-colors hover:bg-[var(--sidebar-hover)]";
 
 /** Matches the length the server accepts (MAX_TITLE_LENGTH in the repository). */
 const MAX_TITLE_LENGTH = 100;
@@ -54,6 +59,7 @@ export function Sidebar({ onClose }: Props) {
   const router = useRouter();
   const params = useParams<{ id?: string }>();
   const activeId = params?.id;
+  const onSettings = usePathname() === "/settings";
 
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [loading, setLoading] = useState(true);
@@ -68,6 +74,13 @@ export function Sidebar({ onClose }: Props) {
   });
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  // The demo tutor's answers left today, for a student without an AI account of their own.
+  const [demo, setDemo] = useState<DemoResponse["demo"]>(null);
+
+  const loadDemo = useCallback(async () => {
+    const res = await fetch("/api/demo", { cache: "no-store" }).catch(() => null);
+    if (res?.ok) setDemo(((await res.json()) as DemoResponse).demo);
+  }, []);
 
   const loadConversations = useCallback(async () => {
     lastLoad.current = Date.now();
@@ -107,7 +120,12 @@ export function Sidebar({ onClose }: Props) {
   // window: the other device (phone or laptop) may have changed the list in the meantime.
   useEffect(() => {
     void loadConversations();
-    const reload = () => void loadConversations();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the state is set after the fetch, not synchronously
+    void loadDemo();
+    const reload = () => {
+      void loadConversations();
+      void loadDemo();
+    };
     const reloadIfStale = () => {
       if (document.visibilityState === "visible" && Date.now() - lastLoad.current > 2000) reload();
     };
@@ -119,7 +137,7 @@ export function Sidebar({ onClose }: Props) {
       window.removeEventListener("focus", reloadIfStale);
       document.removeEventListener("visibilitychange", reloadIfStale);
     };
-  }, [loadConversations]);
+  }, [loadConversations, loadDemo]);
 
   async function handleNewConversation() {
     // The server hands back an empty conversation the student already has, if there is one.
@@ -182,90 +200,101 @@ export function Sidebar({ onClose }: Props) {
   const groups = groupByDay(conversations);
 
   return (
-    <div className="flex h-full w-[260px] flex-col bg-[var(--sidebar-bg)]">
-      <div className="flex items-center justify-between p-3">
-        <button onClick={onClose} className={iconButton} title="Lukk meny" aria-label="Lukk meny">
-          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-            <rect x="3" y="3" width="18" height="18" rx="2" />
-            <path d="M9 3v18" />
-          </svg>
-        </button>
-        <button onClick={handleNewConversation} className={iconButton} title="Ny samtale" aria-label="Ny samtale">
-          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M12 20h9" />
-            <path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z" />
-          </svg>
-        </button>
+    <div className="on-dark flex h-full w-[272px] flex-col gap-5 bg-[var(--sidebar-bg)] px-3 pt-4 text-[0.9375rem] leading-snug text-[var(--sidebar-text)]">
+      <div className="flex min-h-11 items-center justify-between gap-2 pl-2">
+        <Link href="/chat" onClick={onClose} className="rounded-lg" aria-label="Matteo, til chatten">
+          <Wordmark onDark />
+        </Link>
+        {onClose && (
+          <button onClick={onClose} className={iconButton} title="Lukk menyen" aria-label="Lukk menyen">
+            <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        )}
       </div>
 
-      <nav className="sidebar-scroll flex-1 overflow-y-auto px-2 pb-2" aria-label="Samtaler">
+      <button
+        type="button"
+        onClick={handleNewConversation}
+        className="flex min-h-11 items-center gap-2.5 rounded-xl border border-[var(--sidebar-control)] px-3 font-medium transition-colors hover:bg-[var(--sidebar-hover)]"
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+          <path d="M12 5v14M5 12h14" />
+        </svg>
+        Ny samtale
+      </button>
+
+      <nav className="sidebar-scroll -mx-1 min-h-0 flex-1 overflow-y-auto px-1" aria-label="Samtaler">
         {listError && (
-          <p role="alert" className="mx-1 mb-2 rounded-lg bg-[var(--sidebar-hover)] px-3 py-2 text-xs text-red-400">
+          <p role="alert" className="mb-2 rounded-lg bg-[var(--sidebar-hover)] px-3 py-2 text-sm text-[#ffb4a8]">
             {listError}
           </p>
         )}
         {loading ? (
-          <div className="space-y-1 p-2">
+          <div className="space-y-1">
             {[1, 2, 3].map((i) => (
-              <div key={i} className="h-10 animate-pulse rounded-lg bg-[var(--sidebar-hover)]" />
+              <div key={i} className="h-11 animate-pulse rounded-[10px] bg-[var(--sidebar-hover)]" />
             ))}
           </div>
         ) : conversations.length === 0 ? (
-          <p className="px-3 py-6 text-center text-sm text-[var(--sidebar-text-muted)]">
-            Ingen samtaler ennå
-          </p>
+          <p className="px-3 py-6 text-center text-[var(--sidebar-text-muted)]">Ingen samtaler ennå</p>
         ) : (
-          groups.map((group) => (
-            <section key={group.label} aria-label={group.label} className="mb-3">
-              <h2 className="px-3 pb-1 pt-2 text-xs font-medium text-[var(--sidebar-text-muted)]">{group.label}</h2>
-              <ul className="space-y-0.5">
-                {group.items.map((conv) => (
-                  <ConversationItem
-                    key={conv.id}
-                    conversation={conv}
-                    active={conv.id === activeId}
-                    date={group.showDate ? shortDate.format(new Date(conv.updated_at)) : null}
-                    onNavigate={onClose}
-                    onRename={(title) => void renameConversation(conv.id, title)}
-                    onDelete={() => void deleteConversation(conv.id)}
-                  />
-                ))}
-              </ul>
-            </section>
-          ))
+          <div className="flex flex-col gap-5">
+            {groups.map((group) => (
+              <section key={group.label} aria-label={group.label}>
+                <h2 className="px-3 pb-0.5 pt-1 text-[0.8125rem] font-medium text-[var(--sidebar-text-muted)]">{group.label}</h2>
+                <ul className="flex flex-col gap-0.5">
+                  {group.items.map((conv) => (
+                    <ConversationItem
+                      key={conv.id}
+                      conversation={conv}
+                      active={conv.id === activeId}
+                      date={group.showDate ? shortDate.format(new Date(conv.updated_at)) : null}
+                      onNavigate={onClose}
+                      onRename={(title) => void renameConversation(conv.id, title)}
+                      onDelete={() => void deleteConversation(conv.id)}
+                    />
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
         )}
         {hasMore && !loading && (
           <button
             type="button"
             onClick={() => void loadMore()}
             disabled={loadingMore}
-            className="mx-1 mb-2 w-[calc(100%-0.5rem)] rounded-lg px-3 py-2.5 text-sm text-[var(--sidebar-text-muted)] transition-colors hover:bg-[var(--sidebar-hover)] hover:text-[var(--sidebar-text)] disabled:opacity-60 pointer-coarse:min-h-11"
+            className="mt-2 min-h-11 w-full rounded-[10px] px-3 text-left text-[var(--sidebar-text-muted)] transition-colors hover:bg-[var(--sidebar-hover)] hover:text-[var(--sidebar-text)] disabled:opacity-60"
           >
             {loadingMore ? "Henter …" : "Vis eldre samtaler"}
           </button>
         )}
       </nav>
 
-      <div className="space-y-0.5 border-t border-[var(--sidebar-border)] p-3 text-sm">
+      <div className="-mx-3 flex flex-col gap-0.5 border-t border-[var(--sidebar-border)] px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
+        {demo && (
+          <p className="px-3 pb-2 pt-1 text-[0.8125rem] text-[var(--sidebar-text-muted)]">
+            Demo: {demo.remaining} av {demo.dailyLimit} svar igjen i dag
+          </p>
+        )}
         <Link
           href="/settings"
           onClick={onClose}
-          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-[var(--sidebar-text-muted)] transition-colors hover:bg-[var(--sidebar-hover)] hover:text-[var(--sidebar-text)] pointer-coarse:py-3"
+          aria-current={onSettings ? "page" : undefined}
+          className={`${footerLink} ${onSettings ? "bg-[var(--sidebar-active)] font-semibold" : ""}`}
         >
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="12" cy="12" r="3" />
-            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
+            <circle cx="16" cy="7" r="2" />
+            <circle cx="8" cy="17" r="2" />
           </svg>
           Innstillinger
         </Link>
-        <button
-          onClick={handleLogout}
-          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-[var(--sidebar-text-muted)] transition-colors hover:bg-[var(--sidebar-hover)] hover:text-[var(--sidebar-text)] pointer-coarse:py-3"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-            <polyline points="16 17 21 12 16 7" />
-            <line x1="21" y1="12" x2="9" y2="12" />
+        <button type="button" onClick={handleLogout} className={footerLink}>
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9" />
           </svg>
           Logg ut
         </button>
@@ -276,8 +305,7 @@ export function Sidebar({ onClose }: Props) {
 
 type Mode = "idle" | "menu" | "renaming" | "confirmDelete";
 
-const smallButton =
-  "rounded-md px-2.5 py-1 text-xs font-medium pointer-coarse:min-h-11 pointer-coarse:px-3.5 pointer-coarse:text-sm";
+const smallButton = "min-h-11 rounded-[10px] px-3.5 text-sm font-medium";
 
 /**
  * One conversation in the list, with a "…" menu to rename or delete it. The menu button is always there on touch
@@ -357,11 +385,11 @@ function ConversationItem({
         <div
           role="group"
           aria-label={`Slette «${conversation.title}»?`}
-          className="flex flex-wrap items-center gap-1.5 rounded-lg bg-[var(--sidebar-hover)] p-2.5 text-sm"
+          className="flex flex-wrap items-center gap-1.5 rounded-[10px] bg-[var(--sidebar-hover)] p-2 text-sm"
           onKeyDown={(e) => e.key === "Escape" && closeAndFocusTrigger()}
         >
-          <span className="min-w-0 flex-1 text-red-400">Slette samtalen?</span>
-          <button onClick={onDelete} className={`${smallButton} bg-red-500 text-white hover:bg-red-600`}>
+          <span className="min-w-0 flex-1 px-1 text-[var(--sidebar-text)]">Slette samtalen?</span>
+          <button onClick={onDelete} className={`${smallButton} bg-[#b42318] text-white hover:bg-[#8f1c13]`}>
             Slett
           </button>
           <button
@@ -381,18 +409,18 @@ function ConversationItem({
   return (
     <li className="group relative">
       <div
-        className={`flex items-center rounded-lg text-sm text-[var(--sidebar-text)] transition-colors ${
-          active ? "bg-[var(--sidebar-active)]" : "hover:bg-[var(--sidebar-hover)]"
+        className={`flex items-center rounded-[10px] text-[var(--sidebar-text)] transition-colors ${
+          active ? "bg-[var(--sidebar-active)] font-semibold" : "hover:bg-[var(--sidebar-hover)]"
         }`}
       >
         <Link
           href={`/chat/${conversation.id}`}
           onClick={onNavigate}
-          className="flex min-w-0 flex-1 items-baseline gap-2 py-2.5 pl-3 pointer-coarse:py-3"
+          className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-[10px] pl-3"
           aria-current={active ? "page" : undefined}
         >
           <span className="min-w-0 flex-1 truncate">{conversation.title}</span>
-          {date && <span className="shrink-0 text-xs text-[var(--sidebar-text-muted)]">{date}</span>}
+          {date && <span className="shrink-0 text-[0.8125rem] font-normal text-[var(--sidebar-text-muted)]">{date}</span>}
         </Link>
         <button
           ref={triggerRef}
@@ -401,16 +429,16 @@ function ConversationItem({
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           aria-controls={menuOpen ? menuId : undefined}
-          className={`mx-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[var(--sidebar-text-muted)] transition-opacity hover:bg-[var(--sidebar-active)] hover:text-[var(--sidebar-text)] focus-visible:opacity-100 pointer-coarse:h-11 pointer-coarse:w-11 ${
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] text-[var(--sidebar-text)] transition-opacity hover:bg-[var(--sidebar-active)] focus-visible:opacity-100 ${
             active || menuOpen
               ? ""
               : "pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100"
           }`}
         >
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <circle cx="5" cy="12" r="1.75" />
-            <circle cx="12" cy="12" r="1.75" />
-            <circle cx="19" cy="12" r="1.75" />
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <circle cx="5" cy="12" r="1.8" />
+            <circle cx="12" cy="12" r="1.8" />
+            <circle cx="19" cy="12" r="1.8" />
           </svg>
         </button>
       </div>
@@ -422,12 +450,12 @@ function ConversationItem({
           role="menu"
           aria-label={`Valg for «${conversation.title}»`}
           onKeyDown={onMenuKeyDown}
-          className="absolute right-1 top-full z-20 mt-1 w-44 overflow-hidden rounded-xl border border-[var(--sidebar-border)] bg-[var(--sidebar-active)] py-1 text-sm text-[var(--sidebar-text)] shadow-lg"
+          className="absolute right-1 top-full z-20 mt-1 w-48 overflow-hidden rounded-xl border border-[var(--sidebar-border)] bg-[var(--sidebar-active)] py-1 text-[var(--sidebar-text)] shadow-lg"
         >
           <button
             role="menuitem"
             onClick={() => setMode("renaming")}
-            className="flex w-full items-center gap-2.5 px-3 py-2 text-left hover:bg-[var(--sidebar-hover)] focus-visible:bg-[var(--sidebar-hover)] focus-visible:outline-none pointer-coarse:min-h-11"
+            className="flex min-h-11 w-full items-center gap-2.5 px-3 text-left hover:bg-[var(--sidebar-hover)] focus-visible:bg-[var(--sidebar-hover)] focus-visible:outline-offset-[-3px]"
           >
             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M12 20h9" />
@@ -438,7 +466,7 @@ function ConversationItem({
           <button
             role="menuitem"
             onClick={() => setMode("confirmDelete")}
-            className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-red-400 hover:bg-[var(--sidebar-hover)] focus-visible:bg-[var(--sidebar-hover)] focus-visible:outline-none pointer-coarse:min-h-11"
+            className="flex min-h-11 w-full items-center gap-2.5 px-3 text-left text-[#ffb4a8] hover:bg-[var(--sidebar-hover)] focus-visible:bg-[var(--sidebar-hover)] focus-visible:outline-offset-[-3px]"
           >
             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <polyline points="3 6 5 6 21 6" />
@@ -479,7 +507,7 @@ function RenameForm({
         e.preventDefault();
         finish(true, true);
       }}
-      className="rounded-lg bg-[var(--sidebar-hover)] p-1.5"
+      className="rounded-[10px] bg-[var(--sidebar-hover)] p-1.5"
     >
       <input
         autoFocus
@@ -496,7 +524,7 @@ function RenameForm({
         maxLength={MAX_TITLE_LENGTH}
         enterKeyHint="done"
         aria-label="Nytt navn på samtalen"
-        className="w-full rounded-md border border-[var(--sidebar-border)] bg-[var(--sidebar-bg)] px-2.5 py-1.5 text-base text-[var(--sidebar-text)] outline-none focus:border-[var(--sidebar-text-muted)] pointer-fine:text-sm"
+        className="min-h-11 w-full rounded-lg border border-[var(--sidebar-control)] bg-[var(--sidebar-bg)] px-2.5 text-base text-[var(--sidebar-text)]"
       />
     </form>
   );
