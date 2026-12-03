@@ -3,10 +3,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { query } from "@/lib/db";
 import { insertImage } from "@/lib/repo/images";
 import { createTestUser, hasDatabase } from "@/test/db";
+import type { Board } from "@/lib/ui-types";
 import {
   createConversation,
   deleteConversation,
   DEFAULT_TITLE,
+  findBoard,
   getConversation,
   getImageMeta,
   insertMessage,
@@ -49,6 +51,32 @@ describe.skipIf(!hasDatabase)("conversation repository (Postgres)", () => {
     expect((await listConversations(bob.id)).conversations.map((c) => c.id)).not.toContain(conv.id);
     expect((await listMessages(alice.id, conv.id)).messages).toHaveLength(1);
     expect((await listMessages(bob.id, conv.id)).messages).toHaveLength(0);
+  });
+
+  it("finds a board only in the user's own conversation", async () => {
+    const board: Board = { kind: "board", id: "t-own1", lines: [{ latex: "x^2 = 4" }], marks: [] };
+    const conv = await createConversation(alice.id);
+    await insertMessage(alice.id, { conversationId: conv.id, role: "assistant", content: "[[tavle:t-own1]]", ui: [board] });
+    expect(await findBoard(alice.id, conv.id, "t-own1")).toEqual(board);
+    expect(await findBoard(alice.id, conv.id, "t-none")).toBeNull();
+    // Bob names Alice's board, in her conversation or in his own: nothing.
+    expect(await findBoard(bob.id, conv.id, "t-own1")).toBeNull();
+    const bobs = await createConversation(bob.id);
+    expect(await findBoard(bob.id, bobs.id, "t-own1")).toBeNull();
+    // A board in a student's message (the client can't place one) isn't a board.
+    await insertMessage(bob.id, { conversationId: bobs.id, role: "user", content: "x", ui: [{ ...board, id: "t-fake" } as never] });
+    expect(await findBoard(bob.id, bobs.id, "t-fake")).toBeNull();
+  });
+
+  it("stores text with NUL and half characters, which Postgres would turn away", async () => {
+    const conv = await createConversation(alice.id);
+    const bad = "a\u0000b\ud800c";
+    const board: Board = { kind: "board", id: "t-nul1", lines: [{ latex: bad }], marks: [] };
+    const id = await insertMessage(alice.id, { conversationId: conv.id, role: "assistant", content: bad, ui: [board] });
+    expect(id).not.toBeNull();
+    const [saved] = (await listMessages(alice.id, conv.id)).messages;
+    expect(saved.content).toBe("ab\ufffdc");
+    expect((saved.ui[0] as Board).lines[0].latex).toBe("ab\ufffdc");
   });
 
   it("stores how many CAS calls checked an answer", async () => {

@@ -1,6 +1,7 @@
 import { query, queryOne, withTransaction } from "@/lib/db";
 import { envInt } from "@/lib/env";
-import type { MessageUi } from "@/lib/ui-types";
+import type { Board, MessageUi } from "@/lib/ui-types";
+import { storable, storableText } from "@/lib/validation";
 
 /**
  * Data access for conversations and messages. Every function takes the
@@ -191,6 +192,24 @@ export async function listMessages(
   return { messages: rows.slice(0, size).reverse(), hasMore: rows.length > size };
 }
 
+/**
+ * A board the tutor wrote in a conversation the user owns, by its id; null when there is none (another user's board
+ * included). The newest copy, should an id ever repeat.
+ */
+export async function findBoard(userId: string, conversationId: string, boardId: string) {
+  const row = await queryOne<{ board: Board }>(
+    `SELECT item AS board
+     FROM messages m
+     JOIN conversations c ON c.id = m.conversation_id
+     CROSS JOIN LATERAL jsonb_array_elements(m.ui) AS item
+     WHERE m.conversation_id = $1 AND c.user_id = $2 AND m.role = 'assistant'
+       AND item->>'kind' = 'board' AND item->>'id' = $3
+     ORDER BY m.created_at DESC, m.id DESC LIMIT 1`,
+    [conversationId, userId, boardId]
+  );
+  return row?.board ?? null;
+}
+
 /** The most recent `limit` messages of a conversation the user owns, returned oldest first. */
 export async function recentMessages(userId: string, conversationId: string, limit: number) {
   const rows = await query<StoredMessage>(
@@ -227,16 +246,17 @@ export async function insertMessage(
     reservedBy?: string;
   }
 ) {
+  // Model and client text can hold NUL or half a character, which Postgres turns away; never let that lose an answer.
   const params = [
     message.conversationId,
     userId,
     message.role,
-    message.content,
-    JSON.stringify(message.sources ?? []),
+    storableText(message.content),
+    JSON.stringify(storable(message.sources ?? [])),
     message.imageId ?? null,
     message.model ?? null,
     message.casCalls ?? 0,
-    JSON.stringify(message.ui ?? []),
+    JSON.stringify(storable(message.ui ?? [])),
   ];
   const insert = `INSERT INTO messages (conversation_id, role, content, sources, image_id, model, cas_calls, ui)
      SELECT c.id, $3, $4, $5, $6, $7, $8, $9 FROM conversations c WHERE c.id = $1 AND c.user_id = $2

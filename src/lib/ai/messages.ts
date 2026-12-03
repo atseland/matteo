@@ -50,7 +50,7 @@ export function describeBoard(b: Board): string {
         band ? `; tusj over x fra ${band.from} til ${band.to}${band.label ? ` («${band.label}»)` : ""}` : ""
       }`
     : "";
-  const head = `[TAVLE ved siden av samtalen${b.title ? `, «${b.title}»` : ""}${b.step ? `, steg ${b.step.n} av ${b.step.of}` : ""}:`;
+  const head = `[TAVLE ${b.id} ved siden av samtalen${b.title ? `, «${b.title}»` : ""}${b.step ? `, steg ${b.step.n} av ${b.step.of}` : ""}:`;
   return [head, ...lines, graph].filter(Boolean).join("\n").concat("]");
 }
 

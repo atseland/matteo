@@ -1,23 +1,16 @@
 "use client";
 
 import { useContext, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { plottable, ticks } from "@/lib/plot";
 import type { Figure, Pointer } from "@/lib/ui-types";
 import { PointingContext } from "./pointing";
 
-export const COLORS = ["#2563eb", "#9333ea", "#059669"];
+/** Curves are told apart by colour and by stroke (f solid, g dashed, h dotted); the colours are theme tokens. */
+export const COLORS = ["var(--curve-1)", "var(--curve-2)", "var(--curve-3)"];
+export const DASHES = [undefined, "9 5", "2.5 4"];
 const PAD = { left: 34, right: 18, top: 22, bottom: 24 };
 /** Half of the 44 px a finger needs to hit something. */
 const HIT = 22;
-
-/** About five round tick values across a range: 1, 2 or 5 times a power of ten apart. */
-export function ticks(lo: number, hi: number, count = 6): number[] {
-  const raw = (hi - lo) / count;
-  const power = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 5, 10].map((m) => m * power).find((s) => s >= raw) ?? raw;
-  const out: number[] = [];
-  for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) out.push(Number(v.toPrecision(10)));
-  return out;
-}
 
 /** A number as Norwegian text: decimal comma, real minus sign. */
 const fmt = (v: number) => (Math.abs(v) < 1e-9 ? "0" : String(Number(v.toPrecision(4))).replace(".", ",").replace("-", "−"));
@@ -68,6 +61,8 @@ export function Graph({
   const [ref, W] = useWidth();
   const H = Math.round(Math.min(320, Math.max(240, W * 0.66)));
   const [hover, setHover] = useState<Near | null>(null);
+  // The keyboard's crosshair on the board's graph: arrow keys move it, Enter points there.
+  const [cross, setCross] = useState<{ x: number; y: number } | null>(null);
   const [x0, x1] = figure.x;
   const [y0, y1] = figure.y;
   const sx = (x: number) => PAD.left + ((x - x0) / (x1 - x0)) * (W - PAD.left - PAD.right);
@@ -83,6 +78,35 @@ export function Graph({
   const yTicks = ticks(y0, y1, narrow ? 5 : 6);
 
   const ask = (p: Pointer) => point?.(p);
+
+  // A graph saved before ranges were checked can have one that can't be drawn: say so instead of drawing nothing.
+  if (!plottable(figure.x) || !plottable(figure.y)) {
+    return (
+      <figure data-figur={figure.id} className="not-prose my-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 text-sm text-[var(--text-secondary)]">
+        {figure.title && <figcaption className="mb-1 font-medium text-[var(--text-primary)]">{figure.title}</figcaption>}
+        Grafen til {figure.curves.map((c) => `${c.label}(x) = ${c.expression}`).join(", ")} kan ikke tegnes for dette området.
+      </figure>
+    );
+  }
+
+  const keyboard = Boolean(onPlotClick);
+  const round3 = (v: number) => Number(v.toPrecision(3));
+  /** Arrow keys move the crosshair a 40th of the view (Shift: a 10th); Enter or Space points at it. */
+  const onPlotKey = (event: KeyboardEvent<SVGSVGElement>) => {
+    if (!onPlotClick || event.target !== event.currentTarget) return;
+    const at = cross ?? { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      onPlotClick(round3(at.x), round3(at.y));
+      return;
+    }
+    const share = event.shiftKey ? 10 : 40;
+    const dx = { ArrowLeft: -1, ArrowRight: 1 }[event.key] ?? 0;
+    const dy = { ArrowDown: -1, ArrowUp: 1 }[event.key] ?? 0;
+    if (!dx && !dy) return;
+    event.preventDefault();
+    setCross({ x: clampX(at.x + (dx * (x1 - x0)) / share), y: clampY(at.y + (dy * (y1 - y0)) / share) });
+  };
 
   /** The sampled point on a curve closest to where the student is, if it is within a finger's reach. */
   const nearestOnCurve = (event: MouseEvent<SVGSVGElement>): Near | null => {
@@ -125,8 +149,22 @@ export function Graph({
         viewBox={`0 0 ${W} ${H}`}
         className={`block h-auto w-full${point && hover ? " cursor-pointer" : ""}`}
         // With points to press it is a group of buttons; an img would hide them from screen readers.
-        role={point && figure.points.length > 0 ? "group" : "img"}
-        aria-label={`Graf: ${figure.curves.map((c) => `${c.label}(x) = ${c.expression}`).join(", ")}`}
+        role={keyboard || (point && figure.points.length > 0) ? "group" : "img"}
+        aria-label={`Graf: ${figure.curves.map((c) => `${c.label}(x) = ${c.expression}`).join(", ")}${
+          keyboard ? ". Flytt siktet med piltastene, og trykk Enter for å peke der." : ""
+        }`}
+        tabIndex={keyboard ? 0 : undefined}
+        onKeyDown={keyboard ? onPlotKey : undefined}
+        onFocus={(e) => {
+          if (!keyboard || e.target !== e.currentTarget) return;
+          // Only for the keyboard: a tap focuses the drawing too, and points where it lands.
+          let visible = true;
+          try {
+            visible = e.currentTarget.matches(":focus-visible");
+          } catch {}
+          if (visible) setCross((c) => c ?? { x: (x0 + x1) / 2, y: (y0 + y1) / 2 });
+        }}
+        onBlur={(e) => e.target === e.currentTarget && setCross(null)}
         onClick={point || onPlotClick ? onCurveClick : undefined}
         onMouseMove={point ? (e) => setHover(nearestOnCurve(e)) : undefined}
         onMouseLeave={() => setHover(null)}
@@ -161,9 +199,9 @@ export function Graph({
         <g clipPath={`url(#plot-${figure.id})`}>
           {figure.lines.map((l, i) =>
             l.axis === "x" ? (
-              <line key={`l${i}`} x1={sx(l.value)} x2={sx(l.value)} y1={PAD.top} y2={H - PAD.bottom} stroke="#6b7280" strokeDasharray="6 5" strokeWidth={1.3} />
+              <line key={`l${i}`} x1={sx(l.value)} x2={sx(l.value)} y1={PAD.top} y2={H - PAD.bottom} stroke="var(--guide)" strokeDasharray="6 5" strokeWidth={1.3} />
             ) : (
-              <line key={`l${i}`} y1={sy(l.value)} y2={sy(l.value)} x1={PAD.left} x2={W - PAD.right} stroke="#6b7280" strokeDasharray="6 5" strokeWidth={1.3} />
+              <line key={`l${i}`} y1={sy(l.value)} y2={sy(l.value)} x1={PAD.left} x2={W - PAD.right} stroke="var(--guide)" strokeDasharray="6 5" strokeWidth={1.3} />
             )
           )}
           {figure.curves.map((c, i) =>
@@ -173,6 +211,7 @@ export function Graph({
                 points={seg.map(([x, y]) => `${sx(x).toFixed(1)},${sy(y).toFixed(1)}`).join(" ")}
                 fill="none"
                 stroke={COLORS[i % COLORS.length]}
+                strokeDasharray={DASHES[i % DASHES.length]}
                 strokeWidth={2.4}
                 strokeLinejoin="round"
               />
@@ -204,12 +243,23 @@ export function Graph({
         })}
         {figure.lines.map((l, i) =>
           l.label ? (
-            <text key={`ln${i}`} x={l.axis === "x" ? sx(l.value) + 4 : W - PAD.right - 4} y={l.axis === "x" ? PAD.top + 12 : sy(l.value) - 5} textAnchor={l.axis === "x" ? "start" : "end"} fontSize={12} fill="#4b5563">
+            <text key={`ln${i}`} x={l.axis === "x" ? sx(l.value) + 4 : W - PAD.right - 4} y={l.axis === "x" ? PAD.top + 12 : sy(l.value) - 5} textAnchor={l.axis === "x" ? "start" : "end"} fontSize={12} fill="var(--text-secondary)">
               {l.label}
             </text>
           ) : null
         )}
         {overlay?.({ W, H, sx, sy, top: PAD.top, bottom: H - PAD.bottom })}
+        {cross && (
+          <g pointerEvents="none" data-sikte="">
+            <path
+              d={`M${sx(cross.x)} ${PAD.top}V${H - PAD.bottom}M${PAD.left} ${sy(cross.y)}H${W - PAD.right}`}
+              stroke="var(--focus)"
+              strokeWidth={1.5}
+              strokeDasharray="4 3"
+            />
+            <circle cx={sx(cross.x)} cy={sy(cross.y)} r={9} fill="none" stroke="var(--focus)" strokeWidth={3} />
+          </g>
+        )}
         {hover && (
           <g pointerEvents="none">
             <circle cx={hover.px} cy={hover.py} r={5} fill="none" stroke="var(--text-primary)" strokeWidth={1.5} />
@@ -271,6 +321,11 @@ export function Graph({
           );
         })}
       </svg>
+      {keyboard && (
+        <p className="sr-only" aria-live="polite">
+          {cross ? `Siktet står ved x ≈ ${fmt(round3(cross.x))}, y ≈ ${fmt(round3(cross.y))}.` : ""}
+        </p>
+      )}
       {hint && point && figure.curves.length > 0 && (
         <p className="mt-1 text-xs text-[var(--text-secondary)]">
           Trykk på {figure.points.length > 0 ? "et punkt eller kurven" : "kurven"} for å spørre om det.

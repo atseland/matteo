@@ -103,7 +103,7 @@ describe("the board in the history", () => {
 
   it("reads the board where the tutor wrote on it, line by line with statuses and marks", () => {
     const text = historyContent({ content: "Se tavla.\n\n[[tavle:t-1a2b]]\n\nI linje 3 er det din tur.", ui: [board] });
-    expect(text).toContain("[TAVLE ved siden av samtalen, «Oppgave 3»:");
+    expect(text).toContain("[TAVLE t-1a2b ved siden av samtalen, «Oppgave 3»:");
     expect(text).toContain("linje 1: $(u \\cdot v)' = u'v + uv'$; tusj over $uv'$: «Se her»");
     expect(text).toContain("linje 2: $u' = 2x$ (riktig, kontrollert med CAS)");
     expect(text).toContain("linje 3: $f'(x) = 2x e^x + \\square$ (elevens tur");
@@ -115,6 +115,6 @@ describe("the board in the history", () => {
       content: "Hvorfor?",
       ui: [{ kind: "pointer", target: "board", board: "t-1a2b", line: 2, latex: "u' = 2x" }],
     });
-    expect(text).toContain("(Eleven peker på tavla, linje 2: $$u' = 2x$$)");
+    expect(text).toContain("(Eleven peker på tavla t-1a2b, linje 2: $$u' = 2x$$)");
   });
 });

@@ -220,12 +220,15 @@ describe.skipIf(!existsSync(giacPath()))("buildFigure (real Giac)", { timeout: 3
     const board = placed[0] as Board;
     expect(board.kind).toBe("board");
     expect(board.lines.map((l) => l.status)).toEqual([undefined, undefined, "riktig", "feil", "din_tur"]);
+    // The «riktig» line is the checked equation as the CAS writes it, not the model's LaTeX.
+    expect(board.lines[2].latex).toBe("\\frac{\\mathrm{d} \\left(x^{2}\\right)}{\\mathrm{d} x} = 2 x");
+    expect(board.lines[3].latex).toBe("f'(x) = 2x \\cdot e^x");
     const line2 = board.lines[1].latex;
     expect(board.marks).toEqual([{ line: 2, start: line2.indexOf("uv'"), end: line2.length, label: "Se her: dette leddet mangler i linje 4" }]);
     expect(board.step).toEqual({ n: 3, of: 3 });
-    // The two checks are CAS calls in the answer's budget, and the student is told the answer was checked.
-    expect(ctx.graphCasCalls).toBe(2);
-    expect(ctx.boardChecks).toBe(2);
+    // The checks (and writing the checked line) are CAS calls in the answer's budget, and the student is told.
+    expect(ctx.graphCasCalls).toBe(3);
+    expect(ctx.boardChecks).toBe(3);
   });
 
   it("refuses a line marked right that the CAS doesn't confirm, or that wasn't checked", async () => {
@@ -241,6 +244,37 @@ describe.skipIf(!existsSync(giacPath()))("buildFigure (real Giac)", { timeout: 3
     expect(text(marker)).toMatch(/står ikke i linjen/);
     const latex = await runTutorTool(call("tavle", { linjer: [{ latex: "\\frac{1}{" }] }), context().ctx, 0);
     expect(text(latex)).toMatch(/Linje 1 er ikke gyldig LaTeX/);
+  });
+
+  it("leaves the badge off a right line the CAS can't write as what it checked", async () => {
+    const { ctx, placed } = context();
+    const result = await runTutorTool(
+      call("tavle", { linjer: [{ latex: "x = 2 \\lor x = 3", status: "riktig", kontroll: "solve(x^2-5*x+6=0,x)=[2,3]" }] }),
+      ctx,
+      0
+    );
+    expect(result.isError).toBe(false);
+    const board = placed[0] as Board;
+    expect(board.lines).toEqual([{ latex: "x = 2 \\lor x = 3" }]);
+    expect(text(result)).toMatch(/Linje 1 stemmer, men vises uten «riktig»/);
+  });
+
+  it("cleans NUL and half characters out of what the model writes on the board", async () => {
+    const { ctx, placed } = context();
+    const result = await runTutorTool(
+      call("tavle", { tittel: "Opp\u0000gave", linjer: [{ latex: "a +\u0000 b", notat: "se\ud800 her" }] }),
+      ctx,
+      0
+    );
+    expect(result.isError).toBe(false);
+    const board = placed[0] as Board;
+    expect(board.title).toBe("Oppgave");
+    expect(board.lines[0]).toEqual({ latex: "a + b", note: "se\ufffd her" });
+  });
+
+  it("refuses a graph whose range can't be drawn", async () => {
+    expect(await buildFigure("g1", { functions: [{ expression: "x" }], x: [1e15, 1e15 + 1] })).toMatch(/x-intervallet kan ikke tegnes/);
+    expect(await buildFigure("g1", { functions: [{ expression: "x" }], x: [0, 1], y: [2, 2] })).toMatch(/y-intervallet kan ikke tegnes/);
   });
 
   it("draws a graph on the board, with the marker over an interval", async () => {

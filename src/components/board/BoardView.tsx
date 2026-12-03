@@ -10,9 +10,9 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react";
-import { COLORS, Graph, type Plot } from "@/components/chat/Graph";
+import { COLORS, DASHES, Graph, type Plot } from "@/components/chat/Graph";
 import { PointingContext } from "@/components/chat/pointing";
-import { layoutLine, lineText } from "@/lib/board";
+import { layoutLine, lineText, PLOT_SPOT, type Piece } from "@/lib/board";
 import type { Board, BoardLine, Pointer } from "@/lib/ui-types";
 import { BoardMath } from "./BoardMath";
 import { boardGraphLabel } from "./labels";
@@ -125,10 +125,26 @@ export function BoardView({
   onAsk: Ask;
 }) {
   const surface = useRef<HTMLDivElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
+  // What had focus when the popover opened; focus goes back there when it closes.
+  const opener = useRef<HTMLElement | null>(null);
   const lastDown = useRef<{ x: number; y: number; at: number } | null>(null);
   const [popover, setPopover] = useState<Popover | null>(null);
   // The popover belongs to the pointer it was opened for; once that is sent or removed, it is gone.
   const open = popover && pointer && samePointer(popover.pointer, pointer) ? popover : null;
+  const openKey = open && onAsk ? `${JSON.stringify(open.pointer)}@${open.left},${open.top}` : null;
+
+  // Focus moves into the popover when it opens, to its first question.
+  useEffect(() => {
+    if (openKey) dialog.current?.querySelector<HTMLElement>("[data-first]")?.focus();
+  }, [openKey]);
+
+  const closePopover = () => {
+    setPopover(null);
+    const back = opener.current;
+    opener.current = null;
+    if (back && back.isConnected && back !== document.body) back.focus();
+  };
 
   useEffect(() => {
     if (!flash || !surface.current) return;
@@ -147,7 +163,7 @@ export function BoardView({
 
   useEffect(() => {
     if (!open) return;
-    const close = (e: globalThis.KeyboardEvent) => e.key === "Escape" && setPopover(null);
+    const close = (e: globalThis.KeyboardEvent) => e.key === "Escape" && closePopover();
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   }, [open]);
@@ -156,6 +172,7 @@ export function BoardView({
   const pointAt = (p: Pointer, element?: Element | null) => {
     if (!onPoint) return;
     onPoint(p);
+    if (!popover && document.activeElement instanceof HTMLElement) opener.current = document.activeElement;
     const box = surface.current?.getBoundingClientRect();
     if (!box) return;
     const down = lastDown.current && Date.now() - lastDown.current.at < 1500 ? lastDown.current : null;
@@ -170,7 +187,11 @@ export function BoardView({
     lastDown.current = { x: e.clientX, y: e.clientY, at: Date.now() };
   };
 
-  const linePointer = (n: number, latex: string): Pointer => ({ kind: "pointer", target: "board", board: board.id, line: n, latex });
+  /** The whole line, or one part of it by its place in the line (the server looks the content up from that). */
+  const linePointer = (n: number, latex: string, piece?: Piece): Pointer =>
+    piece?.kind === "math"
+      ? { kind: "pointer", target: "board", board: board.id, line: n, start: piece.start, end: piece.end, latex: piece.source }
+      : { kind: "pointer", target: "board", board: board.id, line: n, latex };
   const pointed = pointer && "board" in pointer && pointer.board === board.id ? pointer : null;
 
   const graphPoint = useMemo(
@@ -199,12 +220,13 @@ export function BoardView({
               width={Math.max(0, plot.sx(band.to) - plot.sx(band.from))}
               height={plot.bottom - plot.top}
               fill="var(--tusj)"
-              opacity={0.55}
-              style={{ mixBlendMode: "multiply" }}
+              opacity={0.5}
+              // Multiply on paper, screen at night: the curves under the marker stay clear in both.
+              style={{ mixBlendMode: "var(--tusj-blend)" as "multiply" }}
             />
             <path
               d={`M${plot.sx(band.from)} ${plot.top}V${plot.bottom}M${plot.sx(band.to)} ${plot.top}V${plot.bottom}`}
-              stroke="var(--tusj-ink)"
+              stroke="var(--tusj-edge)"
               strokeWidth={1.5}
               strokeDasharray="4 4"
             />
@@ -217,7 +239,7 @@ export function BoardView({
                   height={22}
                   rx={6}
                   fill="var(--tusj)"
-                  stroke="var(--tusj-ink)"
+                  stroke="var(--tusj-edge)"
                   strokeWidth={1.5}
                 />
                 <text
@@ -226,7 +248,7 @@ export function BoardView({
                   textAnchor="middle"
                   fontSize={13}
                   fontWeight={600}
-                  fill="var(--text-primary)"
+                  fill="var(--on-tusj)"
                 >
                   {band.label}
                 </text>
@@ -255,7 +277,7 @@ export function BoardView({
       onPointerDownCapture={record}
       onClick={(e: MouseEvent) => {
         // A click on the bare board, away from what is on it, closes the popover.
-        if (e.target === e.currentTarget) setPopover(null);
+        if (e.target === e.currentTarget && popover) closePopover();
       }}
     >
       {board.title && (
@@ -271,7 +293,7 @@ export function BoardView({
             {board.graph.curves.map((c, i) => (
               <li key={c.label} className="flex items-center gap-2">
                 <svg aria-hidden="true" width="28" height="6" viewBox="0 0 28 6">
-                  <path d="M0 3h28" stroke={COLORS[i % COLORS.length]} strokeWidth="3" />
+                  <path d="M0 3h28" stroke={COLORS[i % COLORS.length]} strokeDasharray={DASHES[i % DASHES.length]} strokeWidth="3" />
                 </svg>
                 <span className="font-[KaTeX_Math,'Times_New_Roman',serif] italic">{c.label}(x)</span> = {c.expression.replace(/\*/g, "·")}
               </li>
@@ -284,7 +306,7 @@ export function BoardView({
               overlay={overlay}
               onPlotClick={
                 onPoint
-                  ? (x, y) => pointAt({ kind: "pointer", target: "board-graph", board: board.id, label: "punktet", x, y })
+                  ? (x, y) => pointAt({ kind: "pointer", target: "board-graph", board: board.id, label: PLOT_SPOT, x, y })
                   : undefined
               }
             />
@@ -300,7 +322,7 @@ export function BoardView({
             const pieces = layoutLine(line, marks);
             const wholeMarked = marks.some((m) => m.start === undefined);
             const here = pointed?.target === "board" && pointed.line === n ? pointed : null;
-            const pieceHit = here && pieces.some((p) => p.kind === "math" && p.pointable && p.source === here.latex && pieces.length > 1);
+            const pieceHit = Boolean(here && here.start !== undefined && pieces.length > 1);
             const whole = linePointer(n, line.latex);
             return (
               <li
@@ -338,18 +360,23 @@ export function BoardView({
                         />
                       );
                     }
-                    if (!piece.pointable || pieces.length === 1 || !onPoint) return <BoardMath key={j} latex={piece.latex} className="max-w-full overflow-x-auto" />;
-                    const target = linePointer(n, piece.source);
-                    const active = Boolean(pieceHit && here?.latex === piece.source);
+                    if (!piece.pointable || pieces.length === 1 || !onPoint)
+                      return <BoardMath key={j} latex={piece.latex} marked={piece.marked} className="max-w-full overflow-x-auto" />;
+                    const target = linePointer(n, line.latex, piece);
+                    const active = Boolean(pieceHit && here?.start === piece.start && here?.end === piece.end);
+                    // A part of the line is a button, so the keyboard can point at it too.
                     return (
-                      <span
+                      <button
                         key={j}
-                        className={`tavle-del inline-flex items-center gap-1.5 rounded-full${active ? " tavle-del-pekt" : ""}`}
+                        type="button"
+                        aria-pressed={active}
+                        className={`tavle-del inline-flex items-center gap-1.5 rounded-full text-left${active ? " tavle-del-pekt" : ""}`}
                         onClick={(e) => pointAt(target, e.currentTarget)}
                       >
                         {active && <PointDot />}
-                        <BoardMath latex={piece.latex} />
-                      </span>
+                        <span className="sr-only">Pek på denne delen av linje {n}: </span>
+                        <BoardMath latex={piece.latex} marked={piece.marked} />
+                      </button>
                     );
                   })}
                 </span>
@@ -369,6 +396,7 @@ export function BoardView({
 
       {open && onAsk && (
         <div
+          ref={dialog}
           role="dialog"
           aria-label="Hva lurer du på her?"
           className="absolute z-20 flex flex-col gap-2 rounded-2xl border border-[var(--border-hover)] bg-[var(--surface)] p-3 text-[15px] leading-snug shadow-[0_8px_24px_rgba(0,0,0,0.16)]"
@@ -384,7 +412,7 @@ export function BoardView({
             <button
               type="button"
               aria-label="Lukk"
-              onClick={() => setPopover(null)}
+              onClick={closePopover}
               className="hit-44 -mr-1 -mt-1 rounded-full p-1 text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
             >
               <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
@@ -392,13 +420,14 @@ export function BoardView({
               </svg>
             </button>
           </div>
-          {QUESTIONS.map((q) => (
+          {QUESTIONS.map((q, k) => (
             <button
               key={q}
               type="button"
+              data-first={k === 0 || undefined}
               onClick={(e: MouseEvent | KeyboardEvent) => {
                 e.stopPropagation();
-                setPopover(null);
+                closePopover();
                 onAsk(q, open.pointer);
               }}
               className="min-h-11 rounded-full border border-[var(--border-hover)] bg-[var(--surface)] px-3 text-left font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-secondary)]"

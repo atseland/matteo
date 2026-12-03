@@ -34,6 +34,7 @@
     --tusj-soft: #fff6d6; /* a whole marked line on the board */
     --on-tusj: #17211c; /* text on --tusj, in every theme */
     --board-grid: #e3e9f0; /* the board's squared paper */
+    --tusj-blend: multiply; /* the marker over a graph */
 
     --border: #dcdfd8; /* dividers and card edges */
     --border-hover: #7f8983; /* controls: 3:1 or better against the paper */
@@ -91,6 +92,7 @@
     --tusj-edge: #ffe08a;
     --tusj-soft: #362f17;
     --board-grid: #21302a;
+    --tusj-blend: screen;
     --border: #34493f;
     --border-hover: #62786c;
     --focus: #ffe08a;
@@ -167,6 +169,7 @@
       --tusj-edge: #ffe08a;
       --tusj-soft: #362f17;
       --board-grid: #21302a;
+      --tusj-blend: screen;
       --border: #34493f;
       --border-hover: #62786c;
       --focus: #ffe08a;
@@ -692,7 +695,15 @@ g.pek-glow circle:last-of-type {
     grid-template-areas: "hoved" "input";
   }
   .tavle-oppsett[data-hidden][data-tab] .tavle-panel { display: none; }
+  .tavle-oppsett[data-empty] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "hoved" "input";
+  }
 }
+/* No board yet: the same elements, laid out as the plain conversation, so nothing remounts when the first one comes. */
+.tavle-oppsett[data-empty][data-tab] .tavle-bytt,
+.tavle-oppsett[data-empty][data-tab] .tavle-panel { display: none; }
+.tavle-oppsett[data-empty][data-tab] .tavle-samtale { display: flex; }
 
 .tavle-flate {
   min-height: 100%;

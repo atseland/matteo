@@ -1,5 +1,6 @@
 "use client";
 
+import type { Ref } from "react";
 import type { Board, Pointer } from "@/lib/ui-types";
 import { BoardList } from "./BoardList";
 import { BoardView, type Ask } from "./BoardView";
@@ -51,6 +52,7 @@ export function BoardPanel({
   onPoint,
   onAsk,
   onClose,
+  sectionRef,
 }: {
   board: Board;
   /** Which of the conversation's boards this is (from 0), and how many there are. */
@@ -65,6 +67,8 @@ export function BoardPanel({
   onAsk: Ask;
   /** Hide the panel (laptop). */
   onClose?: () => void;
+  /** The panel itself, which takes focus when the student is sent to the board. */
+  sectionRef?: Ref<HTMLElement>;
 }) {
   const zoomAt = ZOOMS.indexOf(state.zoom);
   // The tutor's own count of the steps when it gave one; otherwise which of the conversation's boards this is.
@@ -77,7 +81,7 @@ export function BoardPanel({
   );
 
   return (
-    <section aria-label="Tavla" className="flex min-h-0 flex-1 flex-col bg-[var(--surface)]">
+    <section ref={sectionRef} tabIndex={-1} aria-label="Tavla" className="flex min-h-0 flex-1 flex-col bg-[var(--surface)] outline-none">
       <header className="hidden flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] px-5 py-2.5 lg:flex">
         <h2 className="m-0 text-[17px] font-semibold">Tavla</h2>
         <div className="flex items-center gap-2">
@@ -89,7 +93,7 @@ export function BoardPanel({
                 aria-label="Forminsk tavla"
                 disabled={zoomAt <= 0}
                 onClick={() => onState({ ...state, zoom: ZOOMS[zoomAt - 1] })}
-                className="h-[42px] w-11 rounded-full text-xl disabled:text-[var(--text-tertiary)]"
+                className="h-11 w-11 rounded-full text-xl disabled:text-[var(--text-tertiary)]"
               >
                 −
               </button>
@@ -97,7 +101,7 @@ export function BoardPanel({
                 type="button"
                 aria-label="Tilbake til 100 %"
                 onClick={() => onState({ ...state, zoom: 1 })}
-                className="min-h-[42px] min-w-12 text-center tabular-nums"
+                className="min-h-11 min-w-12 text-center tabular-nums"
               >
                 {Math.round(state.zoom * 100)} %
               </button>
@@ -106,7 +110,7 @@ export function BoardPanel({
                 aria-label="Forstørr tavla"
                 disabled={zoomAt >= ZOOMS.length - 1}
                 onClick={() => onState({ ...state, zoom: ZOOMS[zoomAt + 1] })}
-                className="h-[42px] w-11 rounded-full text-xl disabled:text-[var(--text-tertiary)]"
+                className="h-11 w-11 rounded-full text-xl disabled:text-[var(--text-tertiary)]"
               >
                 +
               </button>

@@ -94,6 +94,23 @@ export default function ChatConversationPage() {
 
 type PendingImage = { previewUrl: string; imageId: string | null; uploading: boolean };
 
+/**
+ * The message as it goes to the server. A pointer at the board goes as a reference (board, line, part, graph spot):
+ * the server reads what is there from the stored board, so the content shown here stays out of the request.
+ */
+function wireMessage(message: ChatUIMessage | undefined) {
+  if (!message) return message;
+  return {
+    ...message,
+    parts: message.parts.map((part) => {
+      if (part.type !== "data-pointer" || part.data.target !== "board") return part;
+      const { latex, ...reference } = part.data;
+      void latex;
+      return { ...part, data: reference };
+    }),
+  };
+}
+
 function Conversation({ conversationId, initial }: { conversationId: string; initial: Loaded }) {
   const tutor = useTutorName();
   const transport = useMemo(
@@ -106,7 +123,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
           body:
             trigger === "regenerate-message"
               ? { conversationId, retry: true }
-              : { conversationId, message: messages.at(-1) },
+              : { conversationId, message: wireMessage(messages.at(-1)) },
         }),
       }),
     [conversationId]
@@ -114,7 +131,8 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
 
   const inputRef = useRef<ChatInputHandle>(null);
   // What the last send held, to give it back to the student if the server turns it down.
-  const lastSend = useRef<{ text: string; imageId: string | null; pointer: Pointer | null } | null>(null);
+  // A question from the board (`board`) left the input alone, so the input is left alone when it comes back too.
+  const lastSend = useRef<{ text: string; imageId: string | null; pointer: Pointer | null; board?: boolean } | null>(null);
   const [tutorStatus, setTutorStatus] = useState("");
   // What the student points at in an answer (a formula, a point on a graph), sent with the next question.
   const [pointer, setPointer] = useState<Pointer | null>(null);
@@ -139,6 +157,11 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
       if (!sent || !isRejection(err)) return;
       // Not saved: take the message out of the conversation and put it back in the input, to shorten or send later.
       setMessages((current) => (current.at(-1)?.role === "user" ? current.slice(0, -1) : current));
+      if (sent.board) {
+        // The student's draft in the input stays; what the board question pointed at is pointed at again.
+        if (sent.pointer) setPointer(sent.pointer);
+        return;
+      }
       inputRef.current?.restore(sent.text);
       if (sent.imageId) setImage({ previewUrl: `/api/images/${sent.imageId}`, imageId: sent.imageId, uploading: false });
       if (sent.pointer) setPointer(sent.pointer);
@@ -289,15 +312,13 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
   }, []);
 
   const handleSend = useCallback(
-    // A question asked on the board (a quick question, a filled-in gap) brings what it points at.
-    (text: string, pointedAt?: Pointer) => {
+    (text: string) => {
       clearError();
-      const sent = pointedAt ?? pointer;
       const parts: ChatUIMessage["parts"] = [];
       if (image?.imageId) parts.push({ type: "data-image", data: image.imageId });
-      if (sent) parts.push({ type: "data-pointer", data: sent });
+      if (pointer) parts.push({ type: "data-pointer", data: pointer });
       parts.push({ type: "text", text });
-      lastSend.current = { text, imageId: image?.imageId ?? null, pointer: sent };
+      lastSend.current = { text, imageId: image?.imageId ?? null, pointer };
       busyRef.current = true;
       void sendMessage({ parts });
       if (messages.length === 0) notifyConversationsChanged();
@@ -305,6 +326,23 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
       setPointer(null);
     },
     [image, pointer, messages.length, sendMessage, clearError, clearImage]
+  );
+
+  /**
+   * A question asked on the board (a quick question, a filled-in gap): only the question and what it points at. The
+   * input's draft, its photo (also one still uploading) and what it points at are left as they are, unless the board
+   * question points at the same thing.
+   */
+  const handleBoardAsk = useCallback(
+    (text: string, pointedAt: Pointer) => {
+      clearError();
+      lastSend.current = { text, imageId: null, pointer: pointedAt, board: true };
+      busyRef.current = true;
+      void sendMessage({ parts: [{ type: "data-pointer", data: pointedAt }, { type: "text", text }] });
+      if (messages.length === 0) notifyConversationsChanged();
+      setPointer((current) => (current && JSON.stringify(current) === JSON.stringify(pointedAt) ? null : current));
+    },
+    [messages.length, sendMessage, clearError]
   );
 
   const handleRetry = useCallback(() => {
@@ -344,7 +382,8 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
         messages={messages}
         pointer={pointer}
         onPoint={needsConnection ? null : setPointer}
-        onAsk={needsConnection || isBusy || serverAnswering || settling ? null : handleSend}
+        onAsk={needsConnection || isBusy || serverAnswering || settling ? null : handleBoardAsk}
+        busy={isBusy || serverAnswering}
       >
         {messages.length === 0 ? (
           <EmptyState onPromptClick={handleSend} needsConnection={needsConnection} />

@@ -63,9 +63,12 @@ export type Board = {
 export type Pointer =
   | { kind: "pointer"; target: "formula"; latex: string }
   | { kind: "pointer"; target: "point"; figure: string; label: string; x: number; y: number }
-  /** A line on the board, with the part of it the student picked (or all of it). */
-  | { kind: "pointer"; target: "board"; board: string; line: number; latex: string }
-  /** A spot on the board's graph: a marked point, the curve, or anywhere in the plot. */
+  /**
+   * A line on the board, or the part of it at `start`–`end` (offsets into the line's LaTeX). `latex` is what is
+   * pointed at; the server fills it in from the stored board, and the client's copy is only for showing.
+   */
+  | { kind: "pointer"; target: "board"; board: string; line: number; start?: number; end?: number; latex: string }
+  /** A spot on the board's graph: a marked point, the curve, or anywhere in the plot. Resolved on the server too. */
   | { kind: "pointer"; target: "board-graph"; board: string; label: string; x: number; y: number };
 
 /**
@@ -93,9 +96,10 @@ export function describePointer(p: Pointer): string {
       return `(Eleven peker på denne formelen i samtalen: $$${p.latex}$$)`;
     case "point":
       return `(Eleven peker på punktet «${p.label}» (${p.x}, ${p.y}) på grafen ${p.figure}.)`;
+    // Read from the stored board, not from the student's message.
     case "board":
-      return `(Eleven peker på tavla, linje ${p.line}: $$${p.latex}$$)`;
+      return `(Eleven peker på tavla ${p.board}, linje ${p.line}${p.start !== undefined ? ", en del av linjen" : ""}: $$${p.latex}$$)`;
     case "board-graph":
-      return `(Eleven peker på grafen på tavla: ${p.label} ved x ≈ ${p.x}, y ≈ ${p.y}.)`;
+      return `(Eleven peker på grafen på tavla ${p.board}: ${p.label} ved x ≈ ${p.x}, y ≈ ${p.y}.)`;
   }
 }
