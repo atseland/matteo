@@ -32,8 +32,20 @@ describe("readBodyWithLimit", () => {
     expect(await readBodyWithLimit(post("12345"), 5)).not.toBe("too_large");
   });
 
-  it("rejects a body over the limit by its Content-Length", async () => {
-    expect(await readBodyWithLimit(post("x".repeat(20)), 10)).toBe("too_large");
+  it("rejects a body over the limit by its Content-Length without reading it", async () => {
+    let pulled = false;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled = true;
+        controller.enqueue(new Uint8Array(20));
+        controller.close();
+      },
+    }, { highWaterMark: 0 }); // no read-ahead: pull runs only when something reads
+    // A plain object, so the header is certainly there (a real Request may drop or recompute Content-Length).
+    const request = { headers: new Headers({ "content-length": "20" }), body } as unknown as Request;
+    expect(request.headers.get("content-length")).toBe("20");
+    expect(await readBodyWithLimit(request, 10)).toBe("too_large");
+    expect(pulled).toBe(false);
   });
 
   it("rejects a streamed body over the limit without Content-Length", async () => {
@@ -43,7 +55,8 @@ describe("readBodyWithLimit", () => {
   });
 
   it("counts real bytes when Content-Length understates the body", async () => {
-    const request = streamed(["x".repeat(50)], { "content-length": "3" });
+    const stream = streamed(["x".repeat(50)]).body!;
+    const request = { headers: new Headers({ "content-length": "3" }), body: stream } as unknown as Request;
     expect(await readBodyWithLimit(request, 10)).toBe("too_large");
   });
 
