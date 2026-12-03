@@ -1,5 +1,6 @@
 "use client";
 
+import "@/lib/client/zod-config";
 import { useTutorName } from "@/lib/client/tutor-name";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
