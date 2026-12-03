@@ -11,9 +11,12 @@ import {
   badgeAt,
   bandPath,
   bottom,
+  centerX,
+  centerY,
   connectorPath,
   grow,
   right,
+  ringBox,
   ringPath,
   routeArrow,
   signPath,
@@ -46,15 +49,20 @@ export type Measurement = {
 export type Highlight = { id: string; target: string; /** Words to light up in the task's text. */ word?: string };
 
 export type Shape =
-  | { kind: "band" | "glow"; key: string; d?: string; rect?: Rect }
+  | { kind: "band"; key: string; d: string }
+  | { kind: "glow"; key: string; rect: Rect }
   | { kind: "stroke"; key: string; mark: "ring" | "stryk" | "understrek" | "pil"; d: string }
   | { kind: "head"; key: string; d: string }
   | { kind: "connector"; key: string; d: string }
+  | { kind: "outline"; key: string; rect: Rect }
   | { kind: "badge"; key: string; at: Point; number: number }
   | { kind: "sign"; key: string; d: string; slot: RoleSlot; line: "solid" | "dashed" | "dotted" }
   | { kind: "frame"; key: string; rect: Rect; slot: RoleSlot };
 
 export type Drawing = { back: Shape[]; front: Shape[] };
+
+/** A note further than this (px) from its target isn't joined to it with a stroke. */
+const FAR_NOTE = 56;
 
 /** An arrow that would cross more than this much of other formulas is drawn as a pair of badges instead. */
 const TOO_CROSSED = 6;
@@ -64,14 +72,17 @@ const TOO_CROSSED = 6;
  * stands left and right of the end.
  */
 export function obstaclesFor(m: Measurement, from: string, to: string): Rect[] {
-  const out: Rect[] = [...m.blocks, ...m.notes.map((n) => n.rect)];
+  const ends = [m.targets[from], m.targets[to]].filter(Boolean);
+  // A table or a graph an end is in can't be gone round.
+  const holds = (outer: Rect) => ends.some((e) => centerX(e) > outer.x && centerX(e) < right(outer) && centerY(e) > outer.y && centerY(e) < bottom(outer));
+  const out: Rect[] = [...m.blocks, ...m.notes.map((n) => n.rect)].filter((r) => !holds(r));
   for (const [id, line] of Object.entries(m.lines)) {
-    const ends = [from, to].filter((p) => within(p, id));
-    if (!ends.length) {
+    const inLine = [from, to].filter((p) => within(p, id));
+    if (!inLine.length) {
       out.push(line);
       continue;
     }
-    const boxes = ends.map((p) => m.targets[p]).filter(Boolean);
+    const boxes = inLine.map((p) => m.targets[p]).filter(Boolean);
     const lo = Math.min(...boxes.map((b) => b.x));
     const hi = Math.max(...boxes.map(right));
     if (lo - line.x > 4) out.push({ x: line.x, y: line.y, w: lo - line.x - 3, h: line.h });
@@ -105,7 +116,13 @@ export function drawMarks(marks: readonly MarkView[], highlights: readonly Highl
       const a = m.targets[mark.from];
       const b = m.targets[mark.to];
       if (!a || !b) continue;
-      const route = wide ? routeArrow(a, b, obstaclesFor(m, mark.from, mark.to), bounds) : null;
+      // An arrow from inside a ring leaves from outside it.
+      const clear = (end: string, box: Rect) => {
+        const ring = marks.find((k) => k.kind === "ring" && within(end, k.target));
+        const ringed = ring && "target" in ring ? m.targets[ring.target] : undefined;
+        return ringed ? ringBox(ringed) : box;
+      };
+      const route = wide ? routeArrow(clear(mark.from, a), clear(mark.to, b), obstaclesFor(m, mark.from, mark.to), bounds) : null;
       if (route && route.crossings <= TOO_CROSSED) {
         front.push({ kind: "stroke", key, mark: "pil", d: route.path }, { kind: "head", key: `${key}-head`, d: arrowHead(route) });
         continue;
@@ -127,11 +144,19 @@ export function drawMarks(marks: readonly MarkView[], highlights: readonly Highl
   }
 
   for (const note of m.notes) {
-    const box = m.targets[note.target];
-    if (!box) continue;
-    // From under a ring round the term, when there is one, so the stroke doesn't start inside it.
+    const term = m.targets[note.target];
+    if (!term) continue;
+    // From the ring round the term when there is one, so the stroke doesn't start inside it.
     const ringed = marks.some((k) => k.kind === "ring" && k.target === note.target);
-    const d = connectorPath(ringed ? { ...box, h: bottom(box) + 8 - box.y } : box, note.rect);
+    const box = ringed ? ringBox(term) : term;
+    const away = Math.max(note.rect.y - bottom(box), box.y - bottom(note.rect));
+    // A note far from its target (a row high up in a table): a long stroke would cross what lies between, so the
+    // target gets an outline instead.
+    if (away > FAR_NOTE) {
+      if (!ringed) front.push({ kind: "outline", key: `c-${note.id}`, rect: grow(term, 6, 3) });
+      continue;
+    }
+    const d = connectorPath(box, note.rect);
     if (d) front.push({ kind: "connector", key: `c-${note.id}`, d });
   }
 

@@ -26,6 +26,14 @@ function clipped(box: Box, at: Element): Box | null {
   return rightEdge > left ? { ...box, left, right: rightEdge } : null;
 }
 
+/** Whether all of an element shows inside the formula's scroll: an input can only lie over a gap that does. */
+function inView(el: Element): boolean {
+  const r = el.getBoundingClientRect();
+  if (r.width <= 0) return false;
+  const view = el.closest(".formel-scroll")?.getBoundingClientRect();
+  return !view?.width || (r.left >= view.left - 1 && r.right <= view.right + 1);
+}
+
 /** The boxes of what a KaTeX tree draws: its glyphs and rules. */
 function glyphBoxes(root: Element): Box[] {
   const out: Box[] = [];
@@ -47,9 +55,12 @@ function glyphBoxes(root: Element): Box[] {
   return out;
 }
 
-/** An element's ink, relative to `origin`: of the formulas in it, or its own box when it holds none. */
+/**
+ * An element's ink, relative to `origin`: of the formulas in it, or its own box when it holds none. A whole field is
+ * its own box: its text counts as much as its formulas.
+ */
 export function inkRect(el: Element, origin: { left: number; top: number }): Rect | null {
-  const trees = el.closest(".katex-html") ? [el] : [...el.querySelectorAll(".katex-html")];
+  const trees = el.closest(".katex-html") ? [el] : el.hasAttribute("data-obj") ? [] : [...el.querySelectorAll(".katex-html")];
   // A line's row is as wide as its field: only its formulas count as the line.
   const formulas = el.hasAttribute("data-line") ? trees.filter((t) => t.closest(".lerret-formel")) : trees;
   const relative = (b: Box): Rect => ({ x: b.left - origin.left, y: b.top - origin.top, w: b.right - b.left, h: b.bottom - b.top });
@@ -90,10 +101,10 @@ export function measureBoard(root: HTMLElement, paths: readonly string[]): Measu
     const rect = inkRect(el, origin);
     if (rect) lines[id] = rect;
     const box = el.querySelector('.katex-html [data-r="luke"]');
-    if (box) {
+    if (box && inView(box)) {
       const r = box.getBoundingClientRect();
       const line = el.getBoundingClientRect();
-      if (r.width > 0) gaps[id] = { x: r.left - line.left, y: r.top - line.top, w: r.width, h: r.height };
+      gaps[id] = { x: r.left - line.left, y: r.top - line.top, w: r.width, h: r.height };
     }
   }
 

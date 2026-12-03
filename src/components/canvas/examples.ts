@@ -89,6 +89,40 @@ function productRule(): Example {
   };
 }
 
+/** E2. The chain rule: outer and inner function, a rule with the letter u, and the missing factor as a gap. */
+function chainRule(): Example {
+  const bound = roles({ ytre: "e^u", indre: "3*x^2", "indre'": "6*x" });
+  const sheet = lines(
+    "e",
+    [
+      { source: "f(x)=e^(3*x^2)" },
+      { source: "f'(x)=e^(3*x^2)", check: "feil" },
+      { source: "f'(x)=e^(3*x^2)*□", gap: "l" },
+    ],
+    bound,
+    "elev",
+  );
+  const rule = lines("r", [{ source: "(e^u)'=e^u*u'", role: "regel" }], bound, "regel");
+  return {
+    id: "e2",
+    title: "E2 Kjerneregelen",
+    student: "Jeg deriverte $e^{3x^2}$ og fikk $e^{3x^2}$. Stemmer det?",
+    tutor: "Den ytre funksjonen er riktig, men kjernen mangler.",
+    view: {
+      fields: [
+        { kind: "elevarbeid", id: "e", column: "venstre", source: "tekst", confirmed: true, lines: sheet.views },
+        { kind: "utregning", id: "r", column: "høyre", lines: rule.views },
+      ],
+      marks: [
+        { kind: "ring", id: "ring1", target: "e.2", byCode: true },
+        { kind: "pil", id: "pil1", from: sheet.at(2, "e^(3*x^2)"), to: rule.at(1, "e^u") },
+        { kind: "lapp", id: "l1", target: "e.3.h", text: "den deriverte av kjernen" },
+      ],
+      legend: roleLegend(bound),
+    },
+  };
+}
+
 /** E5. An exponential equation: the operation on both sides, the hidden step beside it, and the answer as a gap. */
 function exponential(): Example {
   const main = lines(
@@ -121,7 +155,7 @@ function exponential(): Example {
         { kind: "tusj", id: "t1", target: side.at(1, "ln(e)"), byCode: false },
         { kind: "stryk", id: "s1", target: side.at(1, "ln(e)"), byCode: false },
         { kind: "lapp", id: "l1", target: side.at(1, "ln(e)"), text: "$\\ln e = 1$, så den faller bort" },
-        { kind: "understrek", id: "u1", target: main.at(1, "2*x"), byCode: false },
+        { kind: "understrek", id: "u1", target: main.at(1, "e^(2*x)"), byCode: false },
         { kind: "pil", id: "p1", from: main.at(2, "ln(e^(2*x))"), to: side.at(1, "ln(e^(2*x))") },
         { kind: "ring", id: "r1", target: main.at(3, "ln(5)"), byCode: false },
       ],
@@ -220,4 +254,4 @@ function signChart(): Example {
   };
 }
 
-export const EXAMPLES: readonly Example[] = [productRule(), exponential(), limit(), signChart()];
+export const EXAMPLES: readonly Example[] = [productRule(), chainRule(), exponential(), limit(), signChart()];

@@ -14,7 +14,7 @@ type Of<K extends FieldView["kind"]> = Extract<FieldView, { kind: K }>;
 /** A field's frame: a region with a name, which marks can point at as a whole. */
 function Frame({ field, title, aside, children }: { field: FieldView; title: string; aside?: ReactNode; children: ReactNode }) {
   const id = useId();
-  const shown = field.kind === "elevarbeid" || field.kind === "oppgave";
+  const shown = field.kind === "elevarbeid" || field.kind === "oppgave" || field.kind === "utregning";
   return (
     <section className="lerret-felt" data-obj={field.id} data-kind={field.kind} data-graph={field.kind === "graf" || undefined} aria-labelledby={id}>
       <h3 id={id} className={shown ? "lerret-tittel" : "sr-only"} data-block={shown ? "" : undefined}>
@@ -216,7 +216,7 @@ export function Field({ field, renderGraph }: { field: FieldView; renderGraph?: 
       );
     case "utregning":
       return (
-        <Frame field={field} title="Utregning">
+        <Frame field={field} title={field.lines.every((l) => l.role === "regel") ? "Regel" : "Utregning"}>
           <Lines field={field} />
         </Frame>
       );

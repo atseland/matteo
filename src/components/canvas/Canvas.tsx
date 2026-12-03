@@ -44,8 +44,8 @@ export function Canvas({ view, highlights = NO_HIGHLIGHTS, onGapSubmit, gapBusy 
   const descriptions = useMemo(() => markDescriptions(view), [view]);
   const paths = useMemo(() => targetPaths(view.marks, highlights, [...placement.notes.values()].flat()), [view, highlights, placement]);
   const content = useMemo(() => ({ view, highlights, wide }), [view, highlights, wide]);
-  const measured = useBoardMeasurement(root, paths, content);
-  const drawing = useMemo(() => (measured ? drawMarks(view.marks, highlights, measured, wide) : null), [view, highlights, measured, wide]);
+  const measured = useBoardMeasurement(root, paths, content, wide !== null);
+  const drawing = useMemo(() => (measured ? drawMarks(view.marks, highlights, measured, wide === true) : null), [view, highlights, measured, wide]);
 
   const state: CanvasState = {
     notes: placement.notes,

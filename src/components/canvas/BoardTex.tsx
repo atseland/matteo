@@ -43,7 +43,7 @@ export function BoardSentence({ text, words = [] }: { text: string; words?: read
       <Fragment key={i}>{lit(p.text, words.find((w) => p.text.includes(w)))}</Fragment>
     ) : (
       <span key={i} className="lerret-inline">
-        <BoardTex latex={p.latex} display={false} trusted={false} scroll />
+        <BoardTex latex={p.latex} display={false} trusted={false} />
       </span>
     ),
   );

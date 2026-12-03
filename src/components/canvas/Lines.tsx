@@ -57,7 +57,7 @@ function Line({ line, number, gutter }: { line: LineView; number: number; gutter
   const gapId = line.gap && gap.submit ? line.gap : null;
   const trusted = line.kind === "uttrykk";
   return (
-    <li className="lerret-linje" data-t={line.id} data-line="" data-role={line.role} data-gap={gapId ?? undefined}>
+    <li className="lerret-linje" data-t={line.id} data-line="" data-role={line.role} data-gap={gapId ?? undefined} data-placed={gapId && gap.boxes[line.id] ? "" : undefined}>
       {gutter && <span className="lerret-tegn">{sign && <BoardTex latex={sign} trusted={false} />}</span>}
       {!full && <span className="lerret-venstre lerret-formel">{lhs !== null && <BoardTex latex={lhs} trusted={trusted} />}</span>}
       <span className="lerret-hoyre lerret-formel" data-full={full || undefined}>
@@ -73,6 +73,8 @@ function Line({ line, number, gutter }: { line: LineView; number: number; gutter
             <BoardSentence text={line.fordi} />
           </p>
         )}
+        {/* The notes first: what the tutor says about a gap stands by it, above the answer's preview. */}
+        <Notes owner={line.id} />
         {gapId && (
           <Gap
             line={number}
@@ -84,7 +86,6 @@ function Line({ line, number, gutter }: { line: LineView; number: number; gutter
             names={gap.names}
           />
         )}
-        <Notes owner={line.id} />
       </div>
     </li>
   );

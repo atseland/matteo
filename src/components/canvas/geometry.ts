@@ -31,27 +31,31 @@ const inside = (p: Point, r: Rect) => p.x > r.x && p.x < right(r) && p.y > r.y &
 const n = (v: number) => Math.round(v * 10) / 10;
 const pt = (x: number, y: number) => `${n(x)},${n(y)}`;
 
+/** The room a ring takes round a term. */
+export const ringBox = (box: Rect) => grow(box, box.w < 90 ? 3 : 8, 6);
+
 /**
  * A hand-drawn loop round a box: a squarish oval (so wide lines aren't crossed at their corners) that starts near the
- * top, is drawn clockwise, and passes its own start a little higher, as a pen does.
+ * top, is drawn clockwise, and passes its own start a little higher, as a pen does. A short term gets less room at
+ * the sides, so the loop stays off the sign beside it.
  */
 export function ringPath(box: Rect): string {
-  const r = grow(box, 8, 6);
+  const r = ringBox(box);
   const cx = centerX(r);
   const cy = centerY(r);
   const rx = r.w / 2;
   const ry = r.h / 2;
   // How square the loop is: the corner radius, never more than half a side.
-  const k = Math.min(18, rx, ry);
+  const k = Math.min(16, rx, ry);
   return [
-    `M${pt(cx - Math.min(18, rx * 0.4), r.y + 0.5)}`,
+    `M${pt(cx - Math.min(8, rx * 0.2), r.y + 0.5)}`,
     `L${pt(right(r) - k, r.y - 1)}`,
-    `C${pt(right(r) + 3, r.y - 1)} ${pt(right(r) + 3, cy - ry * 0.4)} ${pt(right(r) + 2, cy)}`,
-    `C${pt(right(r) + 2, bottom(r) - ry * 0.3)} ${pt(right(r) + 1, bottom(r) + 1)} ${pt(right(r) - k, bottom(r) + 1)}`,
+    `C${pt(right(r) + 2, r.y - 1)} ${pt(right(r) + 2, cy - ry * 0.4)} ${pt(right(r) + 1, cy)}`,
+    `C${pt(right(r) + 1, bottom(r) - ry * 0.3)} ${pt(right(r), bottom(r) + 1)} ${pt(right(r) - k, bottom(r) + 1)}`,
     `L${pt(r.x + k, bottom(r) + 2)}`,
-    `C${pt(r.x - 3, bottom(r) + 2)} ${pt(r.x - 3, cy + ry * 0.4)} ${pt(r.x - 2, cy - 1)}`,
-    `C${pt(r.x - 1, r.y + ry * 0.2)} ${pt(r.x + 1, r.y - 3)} ${pt(r.x + k, r.y - 3)}`,
-    `L${pt(cx + Math.min(22, rx * 0.5), r.y - 2.5)}`,
+    `C${pt(r.x - 2, bottom(r) + 2)} ${pt(r.x - 2, cy + ry * 0.4)} ${pt(r.x - 1, cy - 1)}`,
+    `C${pt(r.x, r.y + ry * 0.2)} ${pt(r.x + 1, r.y - 3)} ${pt(r.x + k, r.y - 3)}`,
+    `L${pt(cx + Math.min(8, rx * 0.2), r.y - 2.5)}`,
   ].join(" ");
 }
 

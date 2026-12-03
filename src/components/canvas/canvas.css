@@ -94,16 +94,17 @@
 }
 
 /* ── Lines, aligned on their first sign ──────────────────── */
+/* The ✓ stands right after the formulas; what is left of the field is the last column. */
 .lerret-linjer {
   display: grid;
-  grid-template-columns: [full-start lhs-start] auto [rhs-start] minmax(0, 1fr) [check-start] auto;
+  grid-template-columns: [full-start lhs-start] auto [rhs-start] minmax(0, max-content) [check-start] auto [rest-start] 1fr;
   row-gap: 1.75rem;
   margin: 0;
   padding: 0.5rem 0;
   list-style: none;
 }
 .lerret-linjer[data-gutter] {
-  grid-template-columns: [gutter-start] auto [full-start lhs-start] auto [rhs-start] minmax(0, 1fr) [check-start] auto;
+  grid-template-columns: [gutter-start] auto [full-start lhs-start] auto [rhs-start] minmax(0, max-content) [check-start] auto [rest-start] 1fr;
 }
 .lerret-linje {
   position: relative;
@@ -175,7 +176,7 @@
 }
 
 /* ── Text on the board ───────────────────────────────────── */
-.lerret-inline { display: inline-block; max-width: 100%; vertical-align: baseline; }
+.lerret-inline .katex { font-size: 1.1em !important; }
 .lerret-lapp {
   max-width: 100%;
   margin: 0.25rem 0 0;
@@ -226,8 +227,12 @@
   height: 2.75rem;
   overflow: hidden;
   vertical-align: middle;
-  visibility: hidden;
+  border: 2px dashed var(--fokus);
+  border-radius: var(--radius-sm);
 }
+.lerret-linje[data-gap] .katex-html [data-r="luke"] > * { visibility: hidden; }
+/* Where the input can't lie over the room (a formula too wide for the screen), it stands under the line instead. */
+.lerret-linje[data-placed] .katex-html [data-r="luke"] { visibility: hidden; }
 .lerret-luke {
   display: flex;
   flex-direction: column;
@@ -328,6 +333,7 @@
 .lerret-fortegn thead tr { border-bottom: 1.5px solid var(--text-primary); }
 .lerret-fortegn tbody tr:last-child { border-top: 1.5px solid var(--text-primary); }
 .lerret-fortegn .lerret-punktkol { width: 2.25rem; }
+.lerret-fortegn td { font-family: KaTeX_Main, var(--font-math); }
 .lerret-fortegnstrek {
   display: block;
   padding-bottom: 0.25rem;

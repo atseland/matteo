@@ -4,11 +4,11 @@ import { useEffect, useState, type RefObject } from "react";
 import { WIDE_FROM } from "./layout";
 
 /**
- * Whether the canvas is wide enough for two columns. One column until the first frame, so the board is read in the
- * order it was written before anything is known about the screen.
+ * Whether the canvas is wide enough for two columns; null until the first frame. Until then the board stands in one
+ * column, in the order it was written, and nothing is marked on it.
  */
-export function useWide(ref: RefObject<HTMLElement | null>): boolean {
-  const [wide, setWide] = useState(false);
+export function useWide(ref: RefObject<HTMLElement | null>): boolean | null {
+  const [wide, setWide] = useState<boolean | null>(null);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;

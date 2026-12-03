@@ -23,7 +23,7 @@ function Drawn({ shape }: { shape: Shape }) {
     case "band":
       return <path className="lerret-tusj" data-mark="tusj" d={shape.d} />;
     case "glow": {
-      const r = shape.rect!;
+      const r = shape.rect;
       return <rect className="lerret-glod" data-mark="uthev" x={r.x} y={r.y} width={r.w} height={r.h} rx={8} />;
     }
     case "stroke":
@@ -33,6 +33,10 @@ function Drawn({ shape }: { shape: Shape }) {
       return <path className="lerret-spiss" d={shape.d} />;
     case "connector":
       return <path className="lerret-kobling" d={shape.d} />;
+    case "outline": {
+      const r = shape.rect;
+      return <rect className="lerret-kobling" data-mark="lapp-mål" x={r.x} y={r.y} width={r.w} height={r.h} rx={6} />;
+    }
     case "badge":
       return (
         <g className="lerret-nummer" data-mark="pil-nummer">
