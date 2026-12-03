@@ -423,6 +423,26 @@
   margin: 1.5em 0;
 }
 
+/* «Din tur» (src/components/chat/your-turn.ts): the student's next step, with a small heading. */
+.prose-chat .din-tur {
+  margin-top: 1rem;
+}
+.prose-chat .din-tur:first-child {
+  margin-top: 0;
+}
+.prose-chat .din-tur > h2 {
+  margin: 0 0 0.25rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--accent-text);
+}
+.prose-chat .din-tur > h2 + * {
+  margin-top: 0;
+}
+.prose-chat .din-tur > :last-child {
+  margin-bottom: 0;
+}
+
 /* ── Animations ─────────────────────────────────────────── */
 @keyframes fadeIn {
   from { opacity: 0; transform: translateY(4px); }

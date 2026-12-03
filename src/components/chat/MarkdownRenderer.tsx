@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -20,6 +21,7 @@ import { isAllowedVideoUrl } from "@/lib/video-hosts";
 import { formulaKey, MARKER, type Figure, type Video } from "@/lib/ui-types";
 import { Graph } from "./Graph";
 import { PointingContext } from "./pointing";
+import { remarkYourTurn, YOUR_TURN_CLASS } from "./your-turn";
 
 /**
  * Pre-process LLM output so that LaTeX delimiters survive markdown parsing.
@@ -227,7 +229,23 @@ export function isOwnImage(src: string): boolean {
   return /^\/api\/images\/[\w-]+(\?[\w=&-]*)?$/.test(src);
 }
 
+/** The student's next step (see ./your-turn.ts), as a block with its own heading. */
+function YourTurn({ children }: { children: ReactNode }) {
+  const heading = useId();
+  return (
+    <section aria-labelledby={heading} className={`${YOUR_TURN_CLASS} rounded-2xl bg-[var(--accent-light)] px-4 py-3 sm:px-5 sm:py-4`}>
+      <h2 id={heading}>Din tur</h2>
+      {children}
+    </section>
+  );
+}
+
 const components: Components = {
+  // GFM footnotes are sections too.
+  section({ node, children, ...rest }) {
+    if (classesOf(node as HastNode | undefined).includes(YOUR_TURN_CLASS)) return <YourTurn>{children}</YourTurn>;
+    return <section {...rest}>{children}</section>;
+  },
   // Display math from remark-math is <pre><code class="math-display">; it becomes a formula, not a code block.
   pre({ node, children, ...rest }) {
     const code = (node?.children as HastNode[] | undefined)?.find((c) => c.type === "element");
@@ -271,7 +289,16 @@ const components: Components = {
 
 const remarkPlugins = [remarkGfm, remarkMath, remarkInlineDisplayMath];
 
-function MarkdownBlock({ content, pointable }: { content: string; pointable: boolean }) {
+function MarkdownBlock({
+  content,
+  pointable,
+  yourTurn,
+}: {
+  content: string;
+  pointable: boolean;
+  /** Set when «Din tur» gets its own block; `continues` when a graph or video follows this text. */
+  yourTurn?: { continues: boolean };
+}) {
   const point = useContext(PointingContext);
   const ask = useMemo(
     () => (pointable && point ? (latex: string) => point({ kind: "pointer", target: "formula", latex }) : null),
@@ -280,7 +307,10 @@ function MarkdownBlock({ content, pointable }: { content: string; pointable: boo
   return (
     <AskContext.Provider value={ask}>
       <div className={`prose prose-sm prose-chat max-w-none${ask ? " pekbar" : ""}`}>
-        <ReactMarkdown remarkPlugins={remarkPlugins} components={components}>
+        <ReactMarkdown
+          remarkPlugins={yourTurn ? [...remarkPlugins, [remarkYourTurn, yourTurn]] : remarkPlugins}
+          components={components}
+        >
           {normalizeLatex(content)}
         </ReactMarkdown>
       </div>
@@ -312,21 +342,27 @@ function VideoEmbed({ video }: { video: Video }) {
 
 /**
  * An answer: markdown with KaTeX, and the graphs and videos the tutor placed in it. `pointable` lets the student tap
- * a formula to ask about it (answers from the tutor).
+ * a formula to ask about it (answers from the tutor), and `yourTurn` shows its «Din tur» paragraph as a block.
  */
 export function MarkdownRenderer({
   content,
   figures,
   videos,
   pointable = false,
+  yourTurn = false,
 }: {
   content: string;
   figures?: Map<string, Figure>;
   videos?: Map<string, Video>;
   pointable?: boolean;
+  yourTurn?: boolean;
 }) {
-  const parts: ReactNode[] = splitMarkers(content).map((part, i) => {
-    if ("text" in part) return part.text.trim() ? <MarkdownBlock key={i} content={part.text} pointable={pointable} /> : null;
+  const parts: ReactNode[] = splitMarkers(content).map((part, i, all) => {
+    if ("text" in part) {
+      if (!part.text.trim()) return null;
+      const turn = yourTurn ? { continues: i < all.length - 1 } : undefined;
+      return <MarkdownBlock key={i} content={part.text} pointable={pointable} yourTurn={turn} />;
+    }
     if (part.kind === "figur") {
       const figure = figures?.get(part.id);
       return figure ? <Graph key={i} figure={figure} /> : null;

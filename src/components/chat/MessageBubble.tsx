@@ -9,7 +9,6 @@ import type { Figure, Video } from "@/lib/ui-types";
 import { MarkdownRenderer } from "./MarkdownRenderer";
 import { PointerChip } from "./PointerChip";
 import { shortSources, SourceReferences } from "./SourceReferences";
-import { splitYourTurn } from "./your-turn";
 
 export function MessageBubble({ message }: { message: ChatUIMessage }) {
   const text = message.parts
@@ -68,8 +67,6 @@ function Answer({
   casCalls: number;
 }) {
   const tutor = useTutorName();
-  const yourTurnHeading = useId();
-  const { body, yourTurn } = splitYourTurn(text);
   const hasSources = shortSources(sources).length > 0;
   return (
     // The model is for the developer (devtools, tooltip); the student doesn't need to know it.
@@ -78,19 +75,9 @@ function Answer({
       className="flex min-w-0 max-w-full flex-col gap-4 animate-fade-in"
       data-model={model || undefined}
     >
-      {body.trim() && (
-        <div className="min-w-0">
-          <MarkdownRenderer content={body} figures={figures} videos={videos} pointable />
-        </div>
-      )}
-      {yourTurn && (
-        <section aria-labelledby={yourTurnHeading} className="din-tur rounded-2xl bg-[var(--accent-light)] px-4 py-3 sm:px-5 sm:py-4">
-          <h2 id={yourTurnHeading} className="mb-1 text-sm font-semibold text-[var(--accent-text)]">
-            Din tur
-          </h2>
-          <MarkdownRenderer content={yourTurn} figures={figures} videos={videos} pointable />
-        </section>
-      )}
+      <div className="min-w-0">
+        <MarkdownRenderer content={text} figures={figures} videos={videos} pointable yourTurn />
+      </div>
       {(casCalls > 0 || hasSources) && (
         <footer className="flex flex-col gap-2.5 border-t border-[var(--border)] pt-4">
           {casCalls > 0 && <CasCheck model={model} />}
