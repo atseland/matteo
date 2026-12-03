@@ -360,6 +360,8 @@ class StepRun {
 
   private async lineField(a: Extract<Action, { type: "utregning" | "elevarbeid" }>, existing: FieldState | undefined): Promise<string | null> {
     if (existing && existing.kind !== a.type) return `id-en ${a.id} er alt brukt av et felt av en annen type (bruk en ny id)`;
+    // The sheet read from the student's photo is the student's own, as the student approved it: only marks go on it.
+    if (existing?.kind === "elevarbeid" && existing.source === "bilde") return `${a.id} er arket eleven tok bilde av; pek på linjene i stedet for å skrive det på nytt`;
     const roles = this.roles;
     const names = this.names;
     const student = a.type === "elevarbeid";

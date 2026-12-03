@@ -1172,6 +1172,11 @@ nodes:
     label: Deriverer et produkt faktor for faktor
     summary: Eleven skriver $(u \cdot v)' = u' \cdot v'$. Det går galt allerede for $x \cdot x$, der $(x^2)' = 2x$, men $1 \cdot 1 = 1$.
     about: [product-rule]
+  - id: product-rule-one-term
+    kind: misconception
+    label: Tar bare med ett av leddene i produktregelen
+    summary: Eleven deriverer bare den ene faktoren og skriver $(u \cdot v)' = u' \cdot v$. Produktregelen har to ledd, ett for hver faktor som deriveres, $(u \cdot v)' = u' \cdot v + u \cdot v'$, så $(x^2 e^x)' = 2x e^x + x^2 e^x$.
+    about: [product-rule]
   - id: log-of-sum
     kind: misconception
     label: Splitter logaritmen av en sum
