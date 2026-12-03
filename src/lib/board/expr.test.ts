@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { casToLatex, parseCas } from "@/lib/math/cas-latex";
-import { casProblem, casText, evaluate, keyOf, parseExpr, parseLine, toGiac } from "./expr";
+import { evaluate, keyOf, parseExpr, parseLine, toCas, toGiac, type CasNode } from "./expr";
 
 const node = (s: string) => {
   const p = parseExpr(s, { gap: true });
@@ -49,24 +49,40 @@ describe("parsing board expressions", () => {
   });
 });
 
-describe("Giac for the CAS", () => {
+describe("the CAS boundary (toCas)", () => {
+  const cas = (n: CasNode, env = {}) => {
+    const r = toCas(n, env);
+    return r.ok ? r.text : `refused: ${r.message}`;
+  };
+
   it("brackets everything, makes decimals exact and writes a prime as diff", () => {
-    expect(casText(node("0.25*x-1.5e-3"))).toBe("(((25/10^2)*x)-(15/10^4))");
-    expect(casText(node("(x^2)'"))).toBe("diff((x^2),x)");
-    expect(casText(node("-x^2"))).toBe("(-(x^2))");
+    expect(cas(node("0.25*x-1.5e-3"))).toBe("(((25/10^2)*x)-(15/10^4))");
+    expect(cas(node("(x^2)'"))).toBe("diff((x^2),x)");
+    expect(cas(node("-x^2"))).toBe("(-(x^2))");
   });
 
-  it("writes a defined function out", () => {
+  it("writes the board's functions out and resolves role names to their expressions", () => {
     const defs = new Map([["f", node("x^2*e^x")]]);
-    expect(casText(node("f'(x)"), defs)).toBe("(diff(((x^2)*(e^x)),x))");
-    expect(casText(node("f(2)"), defs)).toBe("subst(((x^2)*(e^x)),x=2)");
+    expect(cas(node("f'(x)"), { defs })).toBe("(diff(((x^2)*(e^x)),x))");
+    expect(cas(node("f(2)"), { defs })).toBe("subst(((x^2)*(e^x)),x=2)");
+    const roles = new Map([["u", node("x^2")], ["u'", node("2*x")]]);
+    expect(cas(node("u'*v+u*v'"), { roles })).toBe("refused: v' er ikke definert");
+    expect(cas(node("u'*v"), { roles })).toBe("(((2*x))*v)");
   });
 
-  it("names what can't go to the CAS", () => {
-    expect(casProblem(node("g(x)+1"))).toContain("g");
-    expect(casProblem(node("u'*v"))).toContain("u'");
-    expect(casProblem(node("2*x+□"))).toContain("luke");
-    expect(casProblem(node("sin(x)+sqrt(x)"))).toBeNull();
+  it("refuses every name that isn't a maths function, the board's own, or a plain variable", () => {
+    const names = new Set(["factor", "ytre"]);
+    const n = (s: string) => {
+      const p = parseExpr(s, { names, gap: true });
+      if (!p.ok) throw new Error(p.message);
+      return p.node;
+    };
+    expect(cas(n("factor(x^2-1)"))).toMatch(/refused: funksjonen factor/);
+    expect(cas(n("ytre(x)+factor"))).toMatch(/refused/);
+    expect(cas(n("g(x)+1"))).toMatch(/refused: funksjonen g/);
+    expect(cas(n("u'*v"))).toMatch(/refused: u'/);
+    expect(cas(n("2*x+□"))).toMatch(/refused: .*luke/);
+    expect(cas(n("sin(x)+sqrt(x)+alpha+x_1"))).toBe("(sin(x)+sqrt(x)+alpha+x_1)");
   });
 });
 
@@ -85,6 +101,10 @@ describe("evaluate", () => {
     expect(evaluate(node("x^2*e^x"), { x: 1 })).toBeCloseTo(Math.E);
     expect(evaluate(node("(x^2-4)/(x-2)"), { x: 2 })).toBeNaN();
     expect(evaluate(node("(-8)^(1/3)"), {})).toBeCloseTo(-2);
+    // 10: an odd root of a negative number is real, as in a textbook: (-8)^(2/3) = 4, (-8)^(-1/3) = -1/2.
+    expect(evaluate(node("(-8)^(2/3)"), {})).toBeCloseTo(4);
+    expect(evaluate(node("(-8)^(-1/3)"), {})).toBeCloseTo(-0.5);
+    expect(evaluate(node("(-8)^(1/2)"), {})).toBeNaN();
     expect(evaluate(node("f(x)+1"), { x: 3 }, { f: (v) => v * 2 })).toBe(7);
     expect(evaluate(node("g(x)"), { x: 3 })).toBeNaN();
   });

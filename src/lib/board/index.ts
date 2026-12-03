@@ -1,12 +1,14 @@
 /**
  * The board v2 engine core (behind TAVLE_V2=1): pure modules shared by the server extension and the canvas. Nothing
- * here imports Giac; checks take a `Cas` (on the server: `giacCas()` from `@/lib/board/server/giac`).
+ * here imports Giac; checks take a `Cas` (on the server: `giacCas()` from `@/lib/board/server/giac`, one per request:
+ * it keeps at most two calls in Giac's shared queue).
  *
  * - lang: the board language the tutor writes. `parseStep` (zod) per step, `answerProblem` over the answer so far,
  *   `limitProblem` for what an action may add, `parseAddress` for `objekt.linje[del]`, `LIMITS`.
  * - expr: Giac text to a tree and back. `parseExpr`/`parseLine` (Norwegian messages), `toGiac` (for quoting),
- *   `casText` (for the CAS: bracketed, exact, with the board's f(x) = … written out), `keyOf`, `evaluate` (closed
- *   functions, for plotting; no eval).
+ *   `toCas` (the CAS boundary: the only way a tree becomes Giac text; checks every name against the allowlist and
+ *   resolves roles and the board's f(x) = … first), `keyOf`, `evaluate` (closed functions, for plotting; no eval).
+ * - cas: `Cas` takes only `CasText` (from toCas, or code's own `giac` template); `bounded` caps calls in flight.
  * - terms: `addressLine` gives a line stable paths (`e.2.h.f1`, runs `e.2.h.f1-2`), roles, speech and LaTeX with
  *   \htmlData{t=…,r=…}; `findDel` resolves a quoted term (re-addressing the line with a new run if needed) or lists
  *   the candidates; `plainLatex` strips the wrappers for guards.
@@ -25,8 +27,8 @@
 export { LIMITS, PLACE, ENTRANCES, FIELD_TYPES, GRAPH_TYPES, MARK_TYPES, TIME_TYPES, actionSchema, stepSchema, lineSchema, parseStep, parseAddress, answerProblem, limitProblem, describeIssues } from "./lang";
 export type { Action, ActionType, Address, BoardCounts, BoardLine, Step } from "./lang";
 
-export { GAP, VARIABLE, parseExpr, parseLine, toGiac, casText, casProblem, keyOf, children, freeNames, evaluate } from "./expr";
-export type { CasNode, Definitions, ParseResult, ParsedLine } from "./expr";
+export { GAP, VARIABLE, parseExpr, parseLine, toGiac, toCas, keyOf, children, freeNames, evaluate } from "./expr";
+export type { CasEnv, CasNode, Definitions, ParseResult, ParsedLine } from "./expr";
 
 export { addressLine, findDel, lineId, nodeAt, plainLatex } from "./terms";
 export type { AddressedLine, AddressOptions, DelResult, Term } from "./terms";
@@ -47,4 +49,5 @@ export type { BoardView, FieldView, GraphObjectView, LegendEntry, LineExtra, Lin
 
 export { speak } from "./speech";
 
-export type { Cas, CasAnswer } from "./cas";
+export { bounded, giac, casList } from "./cas";
+export type { Cas, CasAnswer, CasText } from "./cas";

@@ -4,6 +4,7 @@ import { casEval, getGiac, giacPath } from "@/lib/cas/giac";
 import { ROLE_SLOT } from "@/lib/math/katex";
 import { parseExpr } from "./expr";
 import { ROLE_SLOTS, completeRoles, parseRoles, rolesFor, slotForMath, type Role } from "./roles";
+import { bounded, giac } from "./cas";
 import { giacCas } from "./server/giac";
 import { addressLine } from "./terms";
 
@@ -93,4 +94,35 @@ describe.skipIf(!existsSync(giacPath()))("completeRoles with Giac", () => {
     const c = await completeRoles(parseRoles({ u: "3*x" }).roles, cas);
     expect(c.roles.map((r) => r.name)).toEqual(["u"]);
   }, 30_000);
+});
+
+describe("5: the CAS boundary", () => {
+  it("never sends a role name as a Giac command", async () => {
+    const sent: string[] = [];
+    const cas = async (e: string) => {
+      sent.push(e);
+      return { ok: true as const, output: "0" };
+    };
+    const { roles } = parseRoles({ factor: "x^2-1", "factor'": "factor(x^2-1)" });
+    await completeRoles(roles, cas);
+    expect(sent.join(" ")).not.toMatch(/factor\(/);
+  });
+});
+
+describe("6: bounded", () => {
+  it("keeps at most `max` calls in flight and runs them all", async () => {
+    let running = 0;
+    let peak = 0;
+    const slow = async () => {
+      running++;
+      peak = Math.max(peak, running);
+      await new Promise((r) => setTimeout(r, 5));
+      running--;
+      return { ok: true as const, output: "0" };
+    };
+    const cas = bounded(slow, 2);
+    const results = await Promise.all(Array.from({ length: 10 }, () => cas(giac`1`)));
+    expect(results).toHaveLength(10);
+    expect(peak).toBe(2);
+  });
 });

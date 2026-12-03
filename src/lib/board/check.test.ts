@@ -4,12 +4,21 @@ import { casEval, getGiac, giacPath } from "@/lib/cas/giac";
 import { checkAnswer, checkHole, checkStep, definitions } from "./check";
 import { parseExpr } from "./expr";
 import { casSyntaxProblem, latexToGiac, numbersInTex, revealsAnswer, texProblem } from "./guard";
+import type { CasText } from "./cas";
 import { giacCas } from "./server/giac";
 
 describe("the tex guard (shown ≠ computed)", () => {
   it("lets through numbers that stand in the line's Giac or the board's CAS values", () => {
     expect(texProblem("\\mathbb{R}\\setminus\\{2\\}", ["(x^2-4)/(x-2)"])).toBeNull();
     expect(texProblem("x \\in \\langle 1{,}5, \\infty \\rangle", ["1.5"])).toBeNull();
+  });
+
+  it("9: allows only known LaTeX commands, and reads numbers however they are written", () => {
+    expect(texProblem("\\red{x}", [])).toMatch(/kommando/);
+    expect(texProblem("\\color{red}x", [])).toMatch(/kommando/);
+    expect(texProblem("\\mathbb{R}\\setminus\\{2\\}", ["2"])).toBeNull();
+    expect(texProblem("x²", [])).toMatch(/tallet 2/);
+    expect(texProblem("\\frac12", ["1"])).toMatch(/tallet 2/);
   });
 
   it("refuses a number code hasn't computed, HTML and macro commands, and $", () => {
@@ -81,7 +90,8 @@ describe.skipIf(!existsSync(giacPath()))("step checks with Giac", () => {
     const lost = await checkStep("x^2=4", "x=2", cas);
     expect(lost.status).toBe("feil");
     expect(lost.detail).toMatch(/x = -2 løser forrige steg, men ikke det nye/);
-    expect((await checkStep("e^(2*x)=5", "2*x=ln(5)", cas)).status).toBe("ok");
+    // Not a polynomial: solve can't be shown to find every solution, so the same roots are no proof.
+    expect((await checkStep("e^(2*x)=5", "2*x=ln(5)", cas)).status).toBe("uavklart");
     expect((await checkStep("2*x+3=7", "2*x=10", cas)).status).toBe("feil");
   }, 30_000);
 
@@ -113,5 +123,57 @@ describe.skipIf(!existsSync(giacPath()))("step checks with Giac", () => {
     expect(await revealsAnswer(["Måleren står på 3,99"], "4", cas)).toBeNull();
     expect(await revealsAnswer(["Over 1", "Under 1"], "ln(5)/2", cas)).toBeNull();
     expect(await revealsAnswer(["$2x e^x$"], "x^2*e^x", cas)).toBeNull();
+    // 9: numbers written without braces or as superscripts.
+    expect(await revealsAnswer(["Er det $\\frac12$?"], "1/2", cas)).toMatch(/viser svaret/);
+    expect(await revealsAnswer(["Kanskje x²?"], "x^2", cas)).toMatch(/viser svaret/);
+  }, 30_000);
+});
+
+// Review findings 1–6: `ok` needs proof; sampling only finds counterexamples.
+describe.skipIf(!existsSync(giacPath()))("soundness of the step checks", () => {
+  beforeAll(() => casEval("1+1"), 60_000);
+  afterAll(() => getGiac().close());
+  const cas = giacCas();
+
+  it("1: agreement at sample points is not proof", async () => {
+    expect((await checkAnswer("1", "1.0000000001", cas)).status).toBe("feil");
+    expect((await checkStep("sin(x)=0", "x=0 or x=pi", cas)).status).toBe("uavklart");
+  }, 30_000);
+
+  it("2: an «or» equation is divided as a whole", async () => {
+    expect((await checkStep("1=0", "x=0 or x=0", cas)).status).toBe("feil");
+  }, 30_000);
+
+  it("3: definedness comes from the line as written, not from Giac's simplified form", async () => {
+    const lost = await checkStep("x=0", "x^2/x=0", cas);
+    expect(lost.status).toBe("feil");
+    expect(lost.detail).toMatch(/ikke definert/);
+    expect((await checkStep("x", "x^2/x", cas)).domain).toEqual({ variable: "x", excluded: ["0"] });
+    expect((await checkStep("ln(x^2)", "2*ln(x)", cas)).status).toBe("uavklart");
+    const xx = parseExpr("x/x");
+    if (!xx.ok) throw new Error(xx.message);
+    expect(await checkHole(xx.node, "0", cas)).toEqual({ ok: true, y: "1" });
+  }, 30_000);
+
+  it("4: a chain after an equation is not checked on its own", async () => {
+    expect((await checkStep("x=2", "x=x=x", cas)).status).toBe("uavklart");
+    expect((await checkStep(null, "2+3=5=10/2", cas)).status).toBe("ok");
+  }, 30_000);
+
+  it("6: one step never has more than one CAS call in flight", async () => {
+    let running = 0;
+    let peak = 0;
+    const counting = async (e: CasText) => {
+      running++;
+      peak = Math.max(peak, running);
+      try {
+        return await cas(e);
+      } finally {
+        running--;
+      }
+    };
+    const chain = Array.from({ length: 10 }, (_, i) => `${i}+x-${i}`).join("=");
+    expect((await checkStep(null, `f(x)=${chain}`, counting, { defs: definitions(["f(x)=x"]) })).status).toBe("ok");
+    expect(peak).toBe(1);
   }, 30_000);
 });

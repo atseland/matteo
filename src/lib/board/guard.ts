@@ -2,33 +2,67 @@
  * Guards on what the tutor shows that code did not set itself:
  *
  * - `texProblem`: the escape hatch `tex` (the tutor's own LaTeX, for notation the parser doesn't cover: sets, text in
- *   a formula) may not use HTML or macro commands, and may not show a number code hasn't computed («shown ≠
- *   computed»): every number in it must stand in the line's Giac or among the board's CAS values.
+ *   a formula) may only use an allowlist of commands (no colour, HTML or macros), and may not show a number code
+ *   hasn't computed («shown ≠ computed»): every number in it, however written (x², \frac12), must stand in the line's
+ *   Giac or among the board's CAS values.
  * - `casSyntaxProblem`: button and note text shows maths as LaTeX in $…$, never as CAS syntax (x^2*e^x).
  * - `revealsAnswer`: no button, note or sentence may give away the answer to a gap: the same value by the CAS, or the
  *   answer's decimal value at the precision written. It reads the maths (and the LaTeX with the board's wrappers taken
  *   off), never the string form alone.
  */
-import { parseList, toFloat, type Cas } from "./cas";
-import { casProblem, casText, freeNames, parseExpr } from "./expr";
+import { casList, giac, parseList, toFloat, type Cas, type CasText } from "./cas";
+import { freeNames, parseExpr, toCas } from "./expr";
 import { plainLatex } from "./terms";
 
 /**
- * Commands the tutor's LaTeX may not use: links, images, raw HTML hooks (the board's own \htmlData is set by code
- * only), and macro definitions (a macro could build a command this list doesn't see).
+ * The LaTeX commands the tutor's own `tex` may use: notation for sets, intervals, relations, arrows and text, and the
+ * maths a book prints. Nothing else (no colour, no HTML hooks, no macros, no links): KaTeX would draw them.
  */
-const FORBIDDEN =
-  /\\(href|url|includegraphics|html[A-Z]\w*|htmlClass|htmlId|htmlStyle|htmlData|def|gdef|edef|xdef|global|long|let|futurelet|newcommand|renewcommand|providecommand|DeclareMathOperator|csname|endcsname|expandafter|noexpand|char|textcolor|color|colorbox|fcolorbox)(?![a-zA-Z])/;
+const TEX_COMMANDS = new Set([
+  "mathbb", "mathrm", "text", "setminus", "in", "notin", "cup", "cap", "emptyset", "varnothing", "infty", "langle", "rangle",
+  "left", "right", "mid", "vert", "lvert", "rvert", "lbrace", "rbrace", "le", "ge", "leq", "geq", "neq", "ne", "lt", "gt",
+  "approx", "Rightarrow", "Leftrightarrow", "implies", "iff", "to", "rightarrow", "cdot", "times", "div", "pm", "mp",
+  "frac", "dfrac", "tfrac", "sqrt", "pi", "alpha", "beta", "gamma", "delta", "Delta", "epsilon", "varepsilon", "theta",
+  "lambda", "mu", "sigma", "phi", "varphi", "omega", "ldots", "dots", "cdots", "quad", "qquad", "forall", "exists",
+  "subset", "subseteq", "lim", "sin", "cos", "tan", "ln", "lg", "log", "exp", "min", "max", "overline", "vec", "hat",
+  "bar", "circ", "prime", "square", "displaystyle", "int", "sum", "partial",
+]);
+
+/** The commands in a LaTeX string the allowlist doesn't have (escaped symbols like \{ and \, are fine). */
+function unknownCommands(tex: string): string[] {
+  return [...tex.matchAll(/\\([a-zA-Z]+|.)/g)].map((m) => m[1]).filter((c) => /^[a-zA-Z]+$/.test(c) && !TEX_COMMANDS.has(c));
+}
+
+const SUPERSCRIPTS: Record<string, string> = { "⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4", "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9", "⁻": "-" };
+const SUBSCRIPTS: Record<string, string> = { "₀": "0", "₁": "1", "₂": "2", "₃": "3", "₄": "4", "₅": "5", "₆": "6", "₇": "7", "₈": "8", "₉": "9" };
+const VULGAR: Record<string, string> = { "½": "1}{2", "⅓": "1}{3", "⅔": "2}{3", "¼": "1}{4", "¾": "3}{4", "⅕": "1}{5", "⅛": "1}{8" };
+
+/**
+ * Numbers however they are written, as plain LaTeX: x² is x^{2}, ½ is \frac{1}{2}, and \frac12 is \frac{1}{2} (read as
+ * written, it would look like the number 12). The guards read this form.
+ */
+export function normaliseTex(tex: string): string {
+  const arg = String.raw`(\{[^{}]*\}|\\[a-zA-Z]+|[A-Za-z0-9])`;
+  return tex
+    .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+/g, (m) => `^{${[...m].map((c) => SUPERSCRIPTS[c]).join("")}}`)
+    .replace(/[₀₁₂₃₄₅₆₇₈₉]+/g, (m) => `_{${[...m].map((c) => SUBSCRIPTS[c]).join("")}}`)
+    .replace(/[½⅓⅔¼¾⅕⅛]/g, (c) => `\\frac{${VULGAR[c]}}`)
+    .replace(new RegExp(String.raw`\\([dt]?frac)\s*${arg}\s*${arg}`, "g"), (_, cmd: string, a: string, b: string) => {
+      const brace = (x: string) => (x.startsWith("{") ? x : `{${x}}`);
+      return `\\${cmd}${brace(a)}${brace(b)}`;
+    });
+}
 
 const NUMBER = /\d+(?:\.\d+)?/g;
 
-/** The numbers a LaTeX string shows: 2{,}5 and 2,5 are 2.5, 250\,000 is 250000. */
+/** The numbers a LaTeX string shows: 2{,}5 and 2,5 are 2.5, 250\,000 is 250000, x² has a 2, \frac12 has 1 and 2. */
 export function numbersInTex(tex: string): Set<number> {
-  const s = tex
+  const s = normaliseTex(tex)
     .replace(/\{,\}/g, ".")
     .replace(/(?<=\d),(?=\d)/g, ".")
     .replace(/(?<=\d)\\[,;: ](?=\d)/g, "")
-    .replace(/\\[a-zA-Z]+/g, " ");
+    .replace(/\\[a-zA-Z]+/g, " ")
+    .replace(/[{}^_]/g, " ");
   return new Set((s.match(NUMBER) ?? []).map(Number));
 }
 
@@ -43,10 +77,11 @@ export function numbersInGiac(giac: string): Set<number> {
  * line's own `uttrykk`, the board's expressions and CAS results.
  */
 export function texProblem(tex: string, known: readonly string[]): string | null {
-  const plain = plainLatex(tex);
+  const plain = normaliseTex(tex);
   if (!plain.trim()) return "tex-linja er tom";
   if (plain.includes("$")) return "tex-linja har $ i seg (skriv LaTeX uten $)";
-  if (FORBIDDEN.test(tex)) return "tex-linja bruker en kommando som ikke er lov på tavla";
+  const unknown = unknownCommands(tex);
+  if (unknown.length) return `tex-linja bruker en kommando som ikke er lov på tavla (\\${unknown[0]})`;
   const allowed = new Set(known.flatMap((k) => [...numbersInGiac(k)]));
   const stray = [...numbersInTex(plain)].filter((n) => !allowed.has(n));
   if (stray.length) {
@@ -66,7 +101,7 @@ export function casSyntaxProblem(text: string): string | null {
 
 /** Simple LaTeX as Giac, to compare a piece of shown maths with an answer; null when it uses anything else. */
 export function latexToGiac(latex: string): string | null {
-  let s = plainLatex(latex)
+  let s = normaliseTex(plainLatex(latex))
     .replace(/\\(left|right|displaystyle|,|;|!|:| )/g, " ")
     .replace(/\{,\}/g, ".")
     .replace(/\\(cdot|times)/g, "*")
@@ -94,12 +129,19 @@ export function latexToGiac(latex: string): string | null {
   return out || null;
 }
 
-/** The maths pieces of a text: each $…$, and the whole text when it reads as an expression on its own. */
+/**
+ * The maths pieces of a text: each $…$; outside $…$, the whole text and each word that reads as an expression on its
+ * own (x², 1/2), so maths can't slip past by being written without $.
+ */
 function mathPieces(text: string): string[] {
-  const pieces = [...text.matchAll(/\$([^$]+)\$/g)].map((m) => latexToGiac(m[1])).filter((p): p is string => p !== null);
-  const bare = text.replace(/[.!?:;]+$/, "").trim();
-  if (!text.includes("$") && parseExpr(bare).ok) pieces.push(bare);
-  return pieces;
+  const pieces = [...text.matchAll(/\$([^$]+)\$/g)].map((m) => latexToGiac(m[1]));
+  const outside = text.replace(/\$[^$]*\$/g, " ");
+  const bare = outside.replace(/[.!?:;]+$/, "").trim();
+  for (const candidate of [bare, ...bare.split(/\s+/)]) {
+    const word = candidate.replace(/^[(«"']+|[)»"'.,!?:;]+$/g, "");
+    if (word) pieces.push(latexToGiac(word));
+  }
+  return [...new Set(pieces.filter((p): p is string => p !== null && parseExpr(p).ok))];
 }
 
 /**
@@ -110,18 +152,18 @@ function mathPieces(text: string): string[] {
  */
 export async function revealsAnswer(texts: readonly string[], fasit: string, cas: Cas): Promise<string | null> {
   const answer = parseExpr(fasit);
-  if (!answer.ok || casProblem(answer.node)) return null;
-  const A = casText(answer.node);
+  const A = answer.ok ? toCas(answer.node) : null;
+  if (!answer.ok || !A?.ok) return null;
   const answerNames = freeNames(answer.node);
   let value: number | null = null;
   if (!answerNames.size) {
-    const v = await cas(`evalf(${A},15)`);
+    const v = await cas(giac`evalf(${A.text},15)`);
     value = v.ok ? toFloat(v.output) : null;
   }
-  const candidates: { text: string; giac: string }[] = [];
+  const candidates: { text: string; giac: CasText }[] = [];
   for (const text of texts) {
     if (value !== null) {
-      const plain = plainLatex(text).replace(/\{,\}/g, ",");
+      const plain = normaliseTex(plainLatex(text)).replace(/\{,\}/g, ",");
       for (const m of plain.matchAll(/-?\d+(?:[.,]\d+)?/g)) {
         const written = m[0].replace(",", ".");
         const decimals = written.includes(".") ? written.split(".")[1].length : 0;
@@ -132,14 +174,15 @@ export async function revealsAnswer(texts: readonly string[], fasit: string, cas
     }
     for (const piece of mathPieces(text)) {
       const parsed = parseExpr(piece);
-      if (!parsed.ok || casProblem(parsed.node)) continue;
+      const P = parsed.ok ? toCas(parsed.node) : null;
+      if (!parsed.ok || !P?.ok) continue;
       // A piece with letters the answer doesn't have can't equal it.
       if (![...freeNames(parsed.node)].every((n) => answerNames.has(n))) continue;
-      candidates.push({ text, giac: casText(parsed.node) });
+      candidates.push({ text, giac: P.text });
     }
   }
   if (!candidates.length) return null;
-  const res = await cas(`[${candidates.map((c) => `simplify((${c.giac})-(${A}))`).join(",")}]`);
+  const res = await cas(casList(candidates.map((c) => giac`simplify(${c.giac}-(${A.text}))`)));
   const out = (res.ok && parseList(res.output)) || [];
   const hit = candidates.find((_, i) => out[i] === "0");
   return hit ? `«${hit.text}» viser svaret i luka` : null;
