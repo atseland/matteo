@@ -1,0 +1,14 @@
+# Continuous deployment of Matteo, pulled by the server (deploy/cd.sh). Started by matteo-cd.timer.
+[Unit]
+Description=Deploy Matteo when main has a newer commit that passed CI
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/matteo-cd
+# deploy.sh bounds its own waits; a build that hangs keeps the lock, so later rounds wait (see journalctl).
+TimeoutStartSec=infinity
+# A stop sends SIGTERM to cd.sh and deploy.sh; deploy.sh then rolls back, and has 10 minutes before SIGKILL.
+TimeoutStopSec=10min
+Nice=10

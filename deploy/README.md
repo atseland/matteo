@@ -88,11 +88,32 @@ Without `/var/lib/matteo/deployed` (a new server, or the first deploy with this 
 commit the running version came from, and refuses to start otherwise: note `git rev-parse HEAD` before pulling, then
 `DEPLOY_ROLLBACK_COMMIT=<sha> sh deploy/deploy.sh`. It needs `python3` on the server (Ubuntu has it).
 
-Rolling back by hand: `docker tag <image id from /var/lib/matteo/deployed> matteo-app`, `git reset --hard <commit>`,
+Rolling back by hand (stop continuous deployment first: `systemctl stop matteo-cd.timer`, and wait for a running
+`matteo-cd` to finish): `docker tag <image id from /var/lib/matteo/deployed> matteo-app`, `git reset --hard <commit>`,
 then `docker compose -f deploy/compose.yml up -d app caddy`. The recorded image is also tagged `matteo-app:previous`.
 
 Deploying builds the image from the checkout as root, so whoever can push to `main` can change what runs on the
-server. Building in CI and deploying an image by digest would remove that; it is not set up.
+server, and with continuous deployment (below) that happens within minutes of CI passing. Building in CI and deploying an image by digest would remove that; it is not set up.
+
+### Continuous deployment
+
+The server deploys new versions itself. Every five minutes a systemd timer runs [`cd.sh`](cd.sh) (installed as
+`/usr/local/sbin/matteo-cd`): when `origin/main` has a newer commit than the one recorded in
+`/var/lib/matteo/deployed`, and the `check` job in CI has passed for exactly that commit, it moves the checkout to it
+and runs `deploy.sh` without pulling again, so nothing CI hasn't checked is deployed. A failed CI run, a failed deploy
+(which `deploy.sh` has rolled back) and a successful one are mailed to `matteo@lektorseland.no`. A commit is tried
+once; push a fix, or deploy by hand. Only fast-forwards are deployed: a rewritten `main` is reported and left alone.
+
+Nothing outside can reach the server or start a deploy: it only reads the public repository and its public CI
+results, and GitHub holds no key to it. Install and control it as root:
+
+```sh
+install -o root -g root -m 0700 deploy/cd.sh /usr/local/sbin/matteo-cd
+install -o root -g root -m 0644 deploy/matteo-cd.service deploy/matteo-cd.timer /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now matteo-cd.timer
+journalctl -u matteo-cd -n 50          # what it did
+systemctl stop matteo-cd.timer         # pause (disable to keep it off after a reboot)
+```
 
 ## Knowledge graph and content
 

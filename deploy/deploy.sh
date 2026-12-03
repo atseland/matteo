@@ -44,8 +44,11 @@ private_file() {
 # Everything below is inside main(), so that the whole script is read before `git pull` replaces this very file.
 main() {
   # One deploy at a time; the lock lives outside the checkout and is released when this script exits.
-  exec 9>"$lock_file"
-  flock -n 9 || die "another deploy is running"
+  # deploy/cd.sh takes this lock itself before it moves the checkout, and says so with DEPLOY_LOCK_HELD=1.
+  if [ "${DEPLOY_LOCK_HELD:-}" != 1 ]; then
+    exec 9>"$lock_file"
+    flock -n 9 || die "another deploy is running"
+  fi
 
   command -v python3 >/dev/null || die "python3 is needed to read the resolved Compose settings"
   for f in .env db.env; do
@@ -121,6 +124,9 @@ print(app_password)
   changed=0
   finished=0
   trap on_exit EXIT
+  # Ctrl-C or a stop from systemd ends in the same rollback (dash runs the EXIT trap only on a normal exit).
+  trap 'exit 130' INT
+  trap 'exit 143' TERM HUP
 
   # Keep the image to go back to under a tag, so no prune can take it: the recorded one, or the running one.
   if [ -n "$rollback_image" ]; then
@@ -205,6 +211,8 @@ on_exit() {
   status=$?
   trap - EXIT
   [ "${finished:-0}" = 1 ] && return 0
+  # Interrupted after the new state was recorded: the deploy had succeeded, so there is nothing to roll back.
+  if [ -n "${commit:-}" ] && [ -f "$state_file" ] && grep -qx "commit=$commit" "$state_file"; then return 0; fi
   echo "deploy: FAILED (exit $status)" >&2
   if [ "${changed:-0}" = 1 ] && [ -n "$rollback_image" ]; then
     echo "deploy: going back to $rollback_commit; migrations are not rolled back" >&2

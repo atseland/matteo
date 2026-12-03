@@ -1,0 +1,11 @@
+# Every five minutes, look for a newer commit on main that passed CI (deploy/cd.sh).
+[Unit]
+Description=Look for a new version of Matteo every five minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=5min
+RandomizedDelaySec=30s
+
+[Install]
+WantedBy=timers.target
