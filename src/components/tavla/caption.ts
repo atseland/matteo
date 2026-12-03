@@ -55,5 +55,6 @@ export function captionOf(chunks: readonly Chunk[], played: number): Caption {
   const current = words(from);
   // The lead: the first step's caption with what was said before it, whether that came before the step or waited for
   // the board and goes with the step.
-  return { current, media, free: false, lead: isFirst && current.length > 1 };
+  const sentences = current.flatMap((c) => c.text.split(/\n{2,}/).filter((t) => t.trim())).length;
+  return { current, media, free: false, lead: isFirst && sentences > 1 };
 }

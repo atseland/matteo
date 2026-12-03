@@ -37,6 +37,8 @@ describe("the caption under the board", () => {
     const waited: Chunk[] = [{ ...intro, version: 1 }, one, two];
     expect(captionOf(waited, 1)).toMatchObject({ current: [{ ...intro, version: 1 }, one], lead: true });
     expect(captionOf(waited, 2)).toMatchObject({ lead: false });
+    // The chat joins pieces of one step into one: two sentences in it are a lead too.
+    expect(captionOf([{ text: `${intro.text}\n\n${one.text}`, version: 1 }, two], 1)).toMatchObject({ lead: true });
     // A first step with one sentence only is an ordinary caption.
     expect(captionOf([one, two], 1)).toMatchObject({ lead: false });
   });
