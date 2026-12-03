@@ -10,6 +10,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { casEval, getGiac, giacPath } from "@/lib/cas/giac";
 import { CAS_TOOL_NAME, MAX_CAS_CALLS, MAX_RESULT_CHARS, runCasTool } from "./cas-tool";
 import { DEMO_PROVIDER_ID } from "./demo";
+import type { ExtensionSession } from "./extension";
 import { MAX_TOOL_ROUNDS, runTutorTurn, turnLimits } from "./tutor-turn";
 
 const question: Message[] = [
@@ -367,5 +368,29 @@ describe("tutor turn without extensions (TAVLE_V2 unset)", () => {
     }
     // With extensions left out or empty, the call is the same.
     expect(JSON.stringify(calls[0].slice(1))).toBe(JSON.stringify(calls[1].slice(1)));
+  });
+});
+
+describe("tutor turn with an extension", () => {
+  it("runs no tool call of a message an extension refused after it ended", async () => {
+    const { faux, models, model } = setup();
+    faux.setResponses([
+      fauxAssistantMessage([fauxText("En linje."), fauxToolCall(CAS_TOOL_NAME, { expression: "1+1" })], { stopReason: "toolUse" }),
+      fauxAssistantMessage("Skal ikke komme."),
+    ]);
+    const runTool = vi.fn();
+    const session: ExtensionSession = {
+      name: "late",
+      ownsText: true,
+      systemSection: () => "",
+      turnContext: () => "",
+      textDelta: () => {},
+      toolCallDelta: () => {},
+      // The last line is refused only once the message has ended: no follow-up, and the message is stopped.
+      messageEnd: async (host) => host.abort("refused"),
+    };
+    await runTutorTurn({ models, model, systemPrompt: "s", messages: question, onText: () => {}, runTool, extensions: [session] });
+    expect(runTool).not.toHaveBeenCalled();
+    expect(faux.state.callCount).toBe(1);
   });
 });

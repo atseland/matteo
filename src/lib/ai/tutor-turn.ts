@@ -238,7 +238,9 @@ export async function runTutorTurn({
           conversation.push({ role: "user", content: followUp.followUp, timestamp: Date.now() });
           continue;
         }
-        if (abortedByExtension) break;
+        // Stopped by an extension, also once the provider had finished (a line refused at the end): none of its tool
+        // calls run, and no further model message starts.
+        if (abortedByExtension || messageAbort?.signal.aborted) break;
       }
 
       if (final?.stopReason === "length") truncated = true;
