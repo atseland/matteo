@@ -201,7 +201,29 @@ describe("the board's player", () => {
     act(() => result.current.next());
     await settle(0);
     expect(boardIsEmpty(result.current.snap)).toBe(false);
-    expect(boardIsEmpty({ ...result.current.snap, view: { fields: [], marks: [], legend: [] }, paused: false, valg: null })).toBe(true);
+    expect(boardIsEmpty({ ...result.current.snap, view: { fields: [], marks: [], legend: [] }, paused: false, valg: null, heading: null })).toBe(true);
+  });
+
+  it("keeps the board in view after «Neste» when the new sub-goal's first part clears it, until the next part draws", async () => {
+    // The step after the stop is shown action by action: «tøm» first, the content in a later part.
+    const { result } = renderHook(() => usePlayer("c", true, EMPTY));
+    act(() => {
+      result.current.receive(step(1, 1));
+      result.current.receive(step(2, 2, { overskrift: "Nytt delmål", part: 1, ops: [{ op: "tøm" }] }));
+    });
+    await settle(8000);
+    expect(result.current.snap.paused).toBe(true);
+    act(() => result.current.next());
+    await settle(0);
+    expect(result.current.snap.played).toBe(2);
+    expect(result.current.snap.view.fields).toEqual([]);
+    // The sub-goal stands (where «Neste» hands the focus), so the board's part of the page is not hidden under it.
+    expect(result.current.snap.heading).toBe("Nytt delmål");
+    expect(boardIsEmpty(result.current.snap)).toBe(false);
+    act(() => result.current.receive(step(3, 2, { si: "", part: 2 })));
+    await settle(10);
+    expect(result.current.snap.view.fields.map((f) => f.id)).toEqual(["o3"]);
+    expect(result.current.snap.heading).toBe("Nytt delmål");
   });
 
   it("never takes focus from the student's input for a new gap, and says it instead", async () => {

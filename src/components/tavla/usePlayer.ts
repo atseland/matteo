@@ -40,10 +40,12 @@ export type PlayerSnapshot = {
 };
 
 /**
- * Whether the board has nothing to show: nothing drawn, and no «Neste» or answer buttons waiting. The board's part of
- * the page is hidden then; while it waits for the student it never is, even with nothing drawn.
+ * Whether the board has nothing to show: nothing drawn, no sub-goal, and no «Neste» or answer buttons waiting. The
+ * board's part of the page is hidden then; while it waits for the student it never is, even with nothing drawn, and
+ * a sub-goal keeps it (after «Neste» the focus is on it, also while the sub-goal's first part has cleared the board).
  */
-export const boardIsEmpty = (snap: Pick<PlayerSnapshot, "view" | "paused" | "valg">) => !snap.view.fields.length && !snap.paused && !snap.valg;
+export const boardIsEmpty = (snap: Pick<PlayerSnapshot, "view" | "paused" | "valg" | "heading">) =>
+  !snap.view.fields.length && !snap.paused && !snap.valg && !snap.heading;
 
 const INITIAL: PlayerSnapshot = { view: EMPTY_VIEW, played: 0, stepId: null, reveal: null, paused: false, heading: null, highlights: [], valg: null, pending: [], steps: new Map(), loaded: false, announce: "" };
 
