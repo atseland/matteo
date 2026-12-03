@@ -1,3 +1,4 @@
+import { attachAnswerSteps } from "@/lib/board/server/store";
 import { query, queryOne, withTransaction } from "@/lib/db";
 import { envInt } from "@/lib/env";
 import type { Board, Figure, MessageUi } from "@/lib/ui-types";
@@ -299,12 +300,7 @@ export async function insertMessage(
     if (!held.rowCount) return null;
     const { rows } = await client.query<{ id: string }>(insert, params);
     const id = rows[0]?.id ?? null;
-    if (id && message.boardAnswer) {
-      await client.query(
-        `UPDATE board_steps SET message_id = $3 WHERE conversation_id = $1 AND answer_id = $2 AND message_id IS NULL`,
-        [message.conversationId, message.reservedBy, id]
-      );
-    }
+    if (id && message.boardAnswer) await attachAnswerSteps(client, userId, message.conversationId, message.reservedBy!, id);
     return id;
   });
 }

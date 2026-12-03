@@ -5,7 +5,9 @@
 -- built from, so two writers can't interleave.
 --
 -- board_steps holds each step as code built it and sent it, for replaying an answer and for a pointer that refers to
--- an older version. `answer_id` is the answer's request id; `message_id` is set once the answer is saved.
+-- an older version, with the board as it stood after the step (`state`, `secrets`). `answer_id` is the answer's
+-- request id; `message_id` is set in the same transaction as the answer's message. Steps of an answer that ended
+-- without its message are dropped when the board is next loaded, and the board goes back to the last step kept.
 --
 -- No RLS: every query filters on the session user (src/lib/board/server/store.ts).
 CREATE TABLE board_states (
@@ -27,6 +29,8 @@ CREATE TABLE board_steps (
   n int NOT NULL CHECK (n > 0),
   version int NOT NULL CHECK (version > 0),
   step jsonb NOT NULL,
+  state jsonb NOT NULL,
+  secrets jsonb NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (conversation_id, version)
 );

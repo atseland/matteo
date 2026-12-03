@@ -3,7 +3,8 @@
  * board_steps (each step as sent). Authorization lives here: every query is limited to conversations the session
  * user owns, through a join on conversations.user_id, so another user's board can be neither read nor written.
  */
-import { query, queryOne, withTransaction } from "@/lib/db";
+import type { PoolClient } from "pg";
+import { query, withTransaction } from "@/lib/db";
 import type { BoardStep } from "../stream";
 import { emptyBoard, emptySecrets, type BoardSecrets, type BoardState } from "./state";
 
@@ -16,17 +17,69 @@ export interface BoardStore {
   saveStep(input: { fromVersion: number; state: BoardState; secrets: BoardSecrets; answerId: string; step: BoardStep }): Promise<boolean>;
 }
 
-/** The board of a conversation the user owns; an empty board when there is none yet (or it isn't theirs). */
+/**
+ * The board of a conversation the user owns; an empty board when there is none yet (or it isn't theirs).
+ *
+ * An answer whose worker died after drawing steps leaves steps without a message. Once that answer no longer holds
+ * the conversation's reservation, its steps are dropped here and the board goes back to the last step kept (or is
+ * emptied), so the board never holds steps the conversation can't replay.
+ */
 export async function loadBoard(userId: string, conversationId: string): Promise<StoredBoard> {
-  const row = await queryOne<{ state: BoardState; secrets: BoardSecrets; version: number }>(
-    `SELECT b.state, b.secrets, b.version
-     FROM board_states b
-     JOIN conversations c ON c.id = b.conversation_id
-     WHERE b.conversation_id = $1 AND c.user_id = $2 AND b.user_id = $2`,
-    [conversationId, userId]
-  );
+  const row = await withTransaction(async (client) => {
+    const current = await client.query<{ state: BoardState; secrets: BoardSecrets; version: number }>(
+      `SELECT b.state, b.secrets, b.version
+       FROM board_states b
+       JOIN conversations c ON c.id = b.conversation_id
+       WHERE b.conversation_id = $1 AND c.user_id = $2 AND b.user_id = $2
+       FOR UPDATE OF b`,
+      [conversationId, userId]
+    );
+    if (!current.rowCount) return null;
+    const lost = await client.query(
+      `DELETE FROM board_steps s
+       USING conversations c
+       WHERE c.id = s.conversation_id AND c.user_id = $2 AND s.conversation_id = $1 AND s.message_id IS NULL
+         AND NOT (c.answer_request_id IS NOT DISTINCT FROM s.answer_id AND c.answer_expires_at > now())`,
+      [conversationId, userId]
+    );
+    if (!lost.rowCount) return current.rows[0];
+    const kept = await client.query<{ state: BoardState; secrets: BoardSecrets; version: number }>(
+      `SELECT s.state, s.secrets, s.version
+       FROM board_steps s
+       JOIN conversations c ON c.id = s.conversation_id
+       WHERE s.conversation_id = $1 AND c.user_id = $2
+       ORDER BY s.version DESC LIMIT 1`,
+      [conversationId, userId]
+    );
+    const last = kept.rows[0];
+    if (!last) {
+      await client.query(`DELETE FROM board_states WHERE conversation_id = $1 AND user_id = $2`, [conversationId, userId]);
+      return null;
+    }
+    await client.query(
+      `UPDATE board_states SET state = $3, secrets = $4, version = $5, updated_at = now() WHERE conversation_id = $1 AND user_id = $2`,
+      [conversationId, userId, JSON.stringify(last.state), JSON.stringify(last.secrets), last.version]
+    );
+    return last;
+  });
   if (!row) return { board: emptyBoard(), secrets: emptySecrets() };
   return { board: { ...row.state, version: row.version }, secrets: { ...emptySecrets(), ...row.secrets } };
+}
+
+/**
+ * Ties an answer's steps to its message, inside the transaction that saves the message (insertMessage): only steps
+ * in a conversation the session user owns, and only to a message in that conversation. Returns how many.
+ */
+export async function attachAnswerSteps(client: PoolClient, userId: string, conversationId: string, answerId: string, messageId: string): Promise<number> {
+  const res = await client.query(
+    `UPDATE board_steps s SET message_id = $4
+     FROM conversations c
+     WHERE c.id = s.conversation_id AND c.user_id = $2 AND s.conversation_id = $1 AND s.answer_id = $3
+       AND s.message_id IS NULL
+       AND EXISTS (SELECT 1 FROM messages m WHERE m.id = $4 AND m.conversation_id = $1)`,
+    [conversationId, userId, answerId, messageId]
+  );
+  return res.rowCount ?? 0;
 }
 
 /**
@@ -61,9 +114,18 @@ export async function saveBoardStep(
     // Nothing was written: the board moved on, or the conversation isn't the user's.
     if (written.rowCount !== 1) return false;
     await client.query(
-      `INSERT INTO board_steps (conversation_id, answer_id, n, version, step)
-       SELECT c.id, $3, $4, $5, $6 FROM conversations c WHERE c.id = $1 AND c.user_id = $2`,
-      [conversationId, userId, input.answerId, input.step.n, input.step.version, JSON.stringify(input.step)]
+      `INSERT INTO board_steps (conversation_id, answer_id, n, version, step, state, secrets)
+       SELECT c.id, $3, $4, $5, $6, $7, $8 FROM conversations c WHERE c.id = $1 AND c.user_id = $2`,
+      [
+        conversationId,
+        userId,
+        input.answerId,
+        input.step.n,
+        input.step.version,
+        JSON.stringify(input.step),
+        JSON.stringify(input.state),
+        JSON.stringify(input.secrets),
+      ]
     );
     return true;
   });
