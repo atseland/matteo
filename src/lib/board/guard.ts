@@ -8,7 +8,8 @@
  * - `casSyntaxProblem`: button and note text shows maths as LaTeX in $…$, never as CAS syntax (x^2*e^x).
  * - `revealsAnswer`: no button, note or sentence may give away the answer to a gap: the same value by the CAS, or the
  *   answer's decimal value at the precision written. It reads the maths (and the LaTeX with the board's wrappers taken
- *   off), never the string form alone.
+ *   off), never the string form alone, and only values shown (a side of a relation, a number on its own): the 4 in
+ *   x² − 4 is no answer of 4.
  */
 import { casList, giac, parseList, toFloat, type Cas, type CasText } from "./cas";
 import { freeNames, parseExpr, toCas, type CasNode } from "./expr";
@@ -203,6 +204,20 @@ function mathPieces(text: string): string[] {
   return [...new Set(pieces.filter((p): p is string => p !== null && parseExpr(p).ok))];
 }
 
+/** A number in prose that stands on its own: not a part of an expression written without $ (x^2-4, 2x). */
+const PROSE_NUMBER = /(?<![\p{L}\d^_*/+\-−(.,])\d+(?:[.,]\d+)?(?![\p{L}\d^_*/+\-−(]|[.,]\d)/gu;
+
+/** The relations a line of maths shows values across (=, ≈, →, <, …). */
+const RELATION = /=|\\approx|\\neq|\\ne(?![a-z])|\\le(?:q)?(?![a-z])|\\ge(?:q)?(?![a-z])|\\to(?![a-z])|\\rightarrow|<|>/;
+
+/** The values a piece of LaTeX shows: each side of its relations that is a number alone, as a decimal with a point. */
+function shownValues(latex: string): string[] {
+  return normaliseTex(plainLatex(latex))
+    .split(RELATION)
+    .map((side) => side.replace(/\\[,;! ]|\s|\\left|\\right/g, "").replace(/\{,\}/g, ".").replace(/^\{(.*)\}$/, "$1"))
+    .filter((side) => /^-?\d+(?:\.\d+)?$/.test(side));
+}
+
 /**
  * Whether any of the texts gives away a gap's answer: a piece of maths with the same value as `fasit` (by the CAS),
  * or a number equal to the answer's value at the precision it is written with (0,80 for ln(5)/2; 3,99 for 4 is not;
@@ -222,10 +237,11 @@ export async function revealsAnswer(texts: readonly string[], fasit: string, cas
   const candidates: { text: string; giac: CasText }[] = [];
   for (const text of texts) {
     if (value !== null) {
-      // Numbers in $…$ as KaTeX draws them; in the prose around, with a decimal comma.
+      // Values the text shows: in $…$ a side that is a number alone; in the prose around, a number standing on its own
+      // (with a decimal comma). A number that is only a part of a larger expression (the 4 in x²−4) shows no value.
       const tokens = [
-        ...[...text.matchAll(/\$([^$]+)\$/g)].flatMap((m) => numberTokens(plainLatex(m[1]))),
-        ...[...text.replace(/\$[^$]*\$/g, " ").matchAll(/\d+(?:[.,]\d+)?/g)].map((m) => m[0].replace(",", ".")),
+        ...[...text.matchAll(/\$([^$]+)\$/g)].flatMap((m) => shownValues(m[1])),
+        ...[...text.replace(/\$[^$]*\$/g, " ").matchAll(PROSE_NUMBER)].map((m) => m[0].replace(",", ".")),
       ];
       for (const written of tokens) {
         // A whole number gives the answer away only when it is the answer; a decimal when it is at its precision

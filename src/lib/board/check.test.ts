@@ -125,6 +125,14 @@ describe.skipIf(!existsSync(giacPath()))("step checks with Giac", () => {
     expect(await revealsAnswer(["Måleren står på 3,99"], "4", cas)).toBeNull();
     expect(await revealsAnswer(["Over 1", "Under 1"], "ln(5)/2", cas)).toBeNull();
     expect(await revealsAnswer(["$2x e^x$"], "x^2*e^x", cas)).toBeNull();
+    // A number that is only part of a larger expression is not the answer; a value shown (a side, a word) is.
+    expect(await revealsAnswer(["$f(x) = \\frac{x^{2}-4}{x-2}$"], "4", cas)).toBeNull();
+    expect(await revealsAnswer(["Uttrykket (x^2-4)/(x-2) har et hull."], "4", cas)).toBeNull();
+    expect(await revealsAnswer(["$x^4 - 2$"], "4", cas)).toBeNull();
+    expect(await revealsAnswer(["$\\lim_{x \\to 2} f(x) = 4$"], "4", cas)).toMatch(/viser svaret/);
+    expect(await revealsAnswer(["$f(2)=4$"], "4", cas)).toMatch(/viser svaret/);
+    expect(await revealsAnswer(["Svaret er 4."], "4", cas)).toMatch(/viser svaret/);
+    expect(await revealsAnswer(["$x \\approx 0{,}80$"], "ln(5)/2", cas)).toMatch(/viser svaret/);
     // 9: numbers written without braces or as superscripts.
     expect(await revealsAnswer(["Er det $\\frac12$?"], "1/2", cas)).toMatch(/viser svaret/);
     expect(await revealsAnswer(["Kanskje x²?"], "x^2", cas)).toMatch(/viser svaret/);
