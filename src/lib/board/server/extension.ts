@@ -37,6 +37,8 @@ export type BoardStats = {
   /** Milliseconds from the answer's start to the first sentence and the first accepted step. */
   firstTextMs?: number;
   firstStepMs?: number;
+  /** When the model had written the first step's line (before code checked and stored it). */
+  firstStepLineMs?: number;
   steps: number;
   /** Why lines were refused, as fixed codes (what may be logged). */
   refused: RefusalCode[];
@@ -189,6 +191,7 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
   }
 
   const enqueue = (item: ReadItem) => {
+    if (item.kind === "step") stats.firstStepLineMs ??= elapsed();
     queue = queue.then(() => handle(item)).catch((error: unknown) => {
       console.error(`[tavla] a line failed: ${describeError(error)}`);
       refuse("intern", "Steget", "koden kunne ikke vise det");

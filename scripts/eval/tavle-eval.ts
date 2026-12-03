@@ -155,6 +155,8 @@ export type RunRecord = {
     modelRequest?: number;
     firstToken?: number;
     firstText?: number;
+    /** When the model had written the first step's line; firstStep is when code had checked and stored it. */
+    firstStepLine?: number;
     firstStep?: number;
     done: number;
   };

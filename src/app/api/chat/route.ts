@@ -770,8 +770,9 @@ export async function POST(request: Request) {
         if (board) {
           await board.extension.settled();
           // Times, counts and fixed codes only: the reasons can quote the student's maths.
-          const { firstTextMs, firstStepMs, steps, refused, corrections } = board.extension.stats();
-          console.info(`[tavla] ${JSON.stringify({ firstTextMs, firstStepMs, steps, refused, corrections, casCalls: budget?.used() })}`);
+          const { firstTextMs, firstStepMs, firstStepLineMs, steps, refused, corrections } = board.extension.stats();
+          console.info(`[tavla] ${JSON.stringify({ firstTextMs, firstStepLineMs, firstStepMs, steps, refused, corrections, casCalls: budget?.used() })}`);
+          clock.record("firstStepLine", firstStepLineMs);
         }
         // The board's checks of the lines it marks are CAS calls the student is told about too.
         casCalls = result.casCalls + (turn.boardChecks ?? 0);

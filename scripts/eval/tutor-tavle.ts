@@ -252,6 +252,7 @@ async function runOne(models: Models, userId: string, config: string, c: TavleCa
       ...(clock.at("modelRequest") !== undefined ? { modelRequest: clock.at("modelRequest") } : {}),
       ...(firstToken !== undefined ? { firstToken: Math.round(firstToken) } : {}),
       ...(stats.firstTextMs !== undefined ? { firstText: stats.firstTextMs } : {}),
+      ...(stats.firstStepLineMs !== undefined ? { firstStepLine: stats.firstStepLineMs } : {}),
       ...(stats.firstStepMs !== undefined ? { firstStep: stats.firstStepMs } : {}),
       done: Math.round(done),
     },
@@ -431,7 +432,7 @@ async function report() {
   // Each stage, from the answer's start: median / p90 over the answers, the search's mode and the prompt cache.
   const both = (xs: number[]) => `${Math.round(median(xs))} / ${Math.round(quantile(xs, 0.9))}`;
   const stages = markdownTable(
-    ["config", "n", "søk", "embedding", "database", "modellkall sendt", "første token", "første setning", "første tavlesteg", "ferdig", "steg ≤ 4 s", "søket (full / leksikalsk / annet)", "svar med cachetreff", "cachede tokens (median)", "input-tokens u. cache (median)", "per-svar-kontekst (tegn)"],
+    ["config", "n", "søk", "embedding", "database", "modellkall sendt", "første token", "første setning", "første steglinje skrevet", "første tavlesteg", "ferdig", "steg ≤ 4 s", "søket (full / leksikalsk / annet)", "svar med cachetreff", "cachede tokens (median)", "input-tokens u. cache (median)", "per-svar-kontekst (tegn)"],
     configs.map((config) => {
       const rs = runs.filter((r) => r.config === config && !r.failure);
       const of = (f: (r: RunRecord) => number | undefined) => rs.map((r) => f(r) ?? NaN);
@@ -446,6 +447,7 @@ async function report() {
         both(of((r) => r.ms.modelRequest)),
         both(of((r) => r.ms.firstToken)),
         both(of((r) => r.ms.firstText)),
+        both(of((r) => r.ms.firstStepLine)),
         both(of((r) => r.ms.firstStep)),
         both(of((r) => r.ms.done)),
         `${steps.filter((x) => x <= 4000).length}/${steps.length}`,

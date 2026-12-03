@@ -40,7 +40,7 @@ function setup(
     conversationId: "c",
     board: board ?? { board: emptyBoard(), secrets: emptySecrets() },
     emit: (e) => steps.push(e.step),
-    deps: { cas: budgetedCas(giacCas(), budget), budget, store: options.save ? { saveStep: options.save } : store, answerId: "a", mark: options.mark },
+    deps: { cas: budgetedCas(giacCas(), budget), budget, store: options.save ? { saveStep: options.save } : store, answerId: "a", mark: options.mark, startedAt: performance.now() },
   });
   let text = "";
   const run = async () => {
@@ -102,6 +102,10 @@ describe.skipIf(!existsSync(giacPath()))("the board extension (faux model, real 
       ].join("\n\n")
     );
     expect(t.extension.stats()).toMatchObject({ steps: 4, refused: [], corrections: 0 });
+    // When the model had written the first step's line, and when code had checked and stored it.
+    const { firstStepLineMs, firstStepMs } = t.extension.stats();
+    expect(firstStepLineMs).toBeGreaterThanOrEqual(0);
+    expect(firstStepMs).toBeGreaterThanOrEqual(firstStepLineMs!);
     expect(t.steps.map((s) => s.version)).toEqual([1, 2, 3, 4]);
 
     const [first, , third, fourth] = t.steps;
