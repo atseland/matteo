@@ -5,9 +5,12 @@
  *
  * Everything is checked here before it reaches the student: every line must be LaTeX KaTeX can draw, a marked part
  * must be a whole sub-expression of its line, and a line marked «riktig» must say what it claims as an equation the
- * CAS confirms (`kontroll`). The line itself is always drawn from the model's LaTeX, so marks and pointers keep
- * meaning what the model wrote; what the CAS confirmed is the `kontroll` equation, stored with the line and shown with
- * its badge («Sjekket med CAS: …»), so a line that doesn't match its check is visible rather than hidden. Neither the
+ * CAS confirms (`kontroll`). A line is never marked wrong: a CAS check can't carry that verdict reliably (an equation
+ * to solve doesn't hold for every x, and the checked claim can differ from the line shown), so the tutor points at the
+ * part in question with its marker and explains in the answer. A graph of a single straight line without a named point
+ * is refused as filler. The line itself is always drawn from the model's LaTeX, so marks and pointers keep meaning
+ * what the model wrote; what the CAS confirmed is the `kontroll` equation, stored with the line and shown with its
+ * badge («Sjekket med CAS: …»), so a line that doesn't match its check is visible rather than hidden. Neither the
  * badge nor the tool result claims more than that. Model text is cleaned of NUL and half characters first. The graph
  * is computed by the CAS like vis_graf's.
  */
@@ -18,7 +21,7 @@ import { findPart, lineProblem, PLOT_SPOT } from "@/lib/board";
 import { storable } from "@/lib/validation";
 import { casEval } from "@/lib/cas/giac";
 import type { Board, BoardMark } from "@/lib/ui-types";
-import { buildFigure, type CasBudget } from "./graph";
+import { buildFigure, EXPRESSION, type CasBudget } from "./graph";
 
 const MAX_LINES = 12;
 /** Deadline for one check, the wait in the CAS queue included. */
@@ -33,15 +36,17 @@ const lineSchema = z.object({
       "The line in standard LaTeX, without $. Copy a student's line as they wrote it, errors included. In a din_tur line, \\square is the gap the student fills."
     ),
   status: z
-    .enum(["riktig", "feil", "din_tur"])
+    .enum(["riktig", "din_tur"])
     .optional()
-    .describe("riktig: checked with kontroll. feil: something in it doesn't hold. din_tur: the line the student works on now. Leave out for lines you just write."),
+    .describe(
+      "Only for a line you have checked, or the student's line to fill. riktig: kontroll holds. din_tur: the line the student works on now, with \\square. Leave status out for the task, a restatement, every step you write yourself and a line with an error (point at the error with tusj)."
+    ),
   kontroll: z
     .string()
     .max(300)
     .optional()
     .describe(
-      "Required for riktig, optional for feil: what the line claims, as a Giac equation the CAS compares, written as the line reads, e.g. diff(x^2,x)=2*x or x^2-5*x+6=(x-2)*(x-3). The CAS checks only this equation, and the student sees it beside the badge («Sjekket med CAS: …»), so it must say exactly what the line says."
+      "Required for riktig: what the line claims, as a Giac equation that should hold for every x (an identity, a derivative, a calculation), written as the line reads, e.g. diff(x^2,x)=2*x or x^2-5*x+6=(x-2)*(x-3). Not an equation to solve such as exp(2*x)=5. The CAS checks only this equation, and the student sees it beside the «Riktig» badge («Sjekket med CAS: …»), so it must say exactly what the line says."
     ),
   notat: z.string().max(80).optional().describe("A few words beside the line, e.g. «fra bildet ditt»."),
 });
@@ -96,7 +101,11 @@ export const boardSchema = z.object({
   tittel: z.string().max(80).optional().describe("What the board is about, e.g. «Oppgave 3: Deriver funksjonen»."),
   linjer: z.array(lineSchema).max(MAX_LINES).default([]),
   tusj: z.array(markSchema).max(4).optional(),
-  graf: graphSchema.optional().describe("A graph on the board, drawn exactly by the CAS, as vis_graf draws it."),
+  graf: graphSchema
+    .optional()
+    .describe(
+      "Only when the task is about a function's graph (a limit, a hole, zeros, extrema, the meaning of the derivative): the curve, drawn exactly by the CAS, with the points or the interval the student should look at. Never as decoration for a calculation such as solving an equation or differentiating; leave it out then."
+    ),
   steg: z
     .object({ n: z.number().int().min(1).max(20), av: z.number().int().min(1).max(20) })
     .optional()
@@ -112,7 +121,7 @@ const parameters = (() => {
 export const BOARD_TOOL: Tool = {
   name: "tavle",
   description:
-    "Write on the board, a panel beside the conversation: a calculation line by line, with lines you have checked marked riktig, your yellow marker (tusj) over the part that matters, and the next line left to the student (din_tur, with a \\square gap). It can also hold a graph the student should explore. The student can point at any line or spot on it to ask. Each call replaces the board, so send all its lines. Use it for a photo of the student's work, a calculation in several steps, or a graph to explore; not for short answers.",
+    "Write on the board, a panel beside the conversation: a calculation line by line, with lines you have checked marked riktig, your yellow marker (tusj) over the part that matters, and the next line left to the student (din_tur, with a \\square gap). It can also hold a graph, only when the task is about a function's graph. Mark a line riktig only after a kontroll; the task and the steps you write get no status. A line is never marked wrong: copy the student's line as written, put your tusj with a short label over the part in question, and explain in your answer. The student can point at any line or spot on it to ask. Each call replaces the board, so send all its lines; to correct a board, call again. Use it for a photo of the student's work, a calculation in several steps, or a graph to explore. Keep short answers and single formulas in the chat, unless the student asks for the board (e.g. «skriv det på tavla»): then use it.",
   parameters,
 };
 
@@ -141,6 +150,21 @@ function sides(equation: string): [string, string] | null {
   return left && right ? [left, right] : null;
 }
 
+/**
+ * Whether the CAS finds the curve affine (a constant or a straight line): its second derivative is 0. The first
+ * derivative must also be free of x, since abs(x) has second derivative 0 but a corner to look at. False when the
+ * CAS can't say or the answer's budget is spent; drawing the figure then reports what is wrong.
+ */
+async function isAffine(expression: string, budget: CasBudget): Promise<boolean> {
+  if (!EXPRESSION.test(expression) || /:=|;/.test(expression) || !budget.take()) return false;
+  const result = await casEval(
+    `[simplify(diff(${expression},x,2)),has(simplify(diff(${expression},x)),x)]`,
+    CHECK_TIMEOUT_MS,
+    budget.signal
+  );
+  return result.ok && isZero(result.output);
+}
+
 /** Zero, or a list of zeros: the CAS found the two sides equal. */
 const isZero = (output: string) => /^\[?\s*0(\s*,\s*0)*\s*\]?$/.test(output.trim());
 
@@ -167,7 +191,7 @@ export async function buildBoard(raw: unknown, budget: CasBudget, id = newBoardI
     if (l.status === "riktig" && !l.kontroll) {
       return { error: `Linje ${n} er merket riktig uten kontroll. Gi kontroll: det linjen påstår, som en Giac-likning CAS kan sjekke (f.eks. diff(x^2,x)=2*x).` };
     }
-    if (l.kontroll && (l.status === "riktig" || l.status === "feil")) {
+    if (l.status === "riktig" && l.kontroll) {
       const pair = sides(l.kontroll);
       if (!pair) return { error: `Kontrollen for linje ${n} må være én likning med ett =, f.eks. diff(x^2,x)=2*x.` };
       if (budget.signal?.aborted || !budget.take()) {
@@ -176,18 +200,12 @@ export async function buildBoard(raw: unknown, budget: CasBudget, id = newBoardI
       checks++;
       const result = await casEval(`simplify((${pair[0]})-(${pair[1]}))`, CHECK_TIMEOUT_MS, budget.signal);
       if (!result.ok) return { error: `CAS kunne ikke regne ut kontrollen for linje ${n} (${l.kontroll}): ${result.message}` };
-      const holds = isZero(result.output);
-      if (l.status === "riktig" && !holds) {
+      if (!isZero(result.output)) {
         return { error: `CAS sier at linje ${n} ikke stemmer: venstre side minus høyre side er ${result.output.trim()}, ikke 0. Se på linjen igjen; merk den ikke riktig.` };
       }
-      if (l.status === "feil" && holds) {
-        return { error: `CAS sier at linje ${n} stemmer (forskjellen er 0), så den er ikke feil. Se på linjen igjen.` };
-      }
-      if (l.status === "riktig") {
-        // The badge carries the equation the CAS confirmed, as it was checked; the line is still the model's LaTeX.
-        check = `${pair[0]} = ${pair[1]}`;
-        checked.push(`linje ${n}: ${check}`);
-      }
+      // The badge carries the equation the CAS confirmed, as it was checked; the line is still the model's LaTeX.
+      check = `${pair[0]} = ${pair[1]}`;
+      checked.push(`linje ${n}: ${check}`);
     }
     lines.push({
       latex,
@@ -221,6 +239,13 @@ export async function buildBoard(raw: unknown, budget: CasBudget, id = newBoardI
     // These names are what the board calls a spot the student clicks in the plot or on a curve.
     const reserved = (g.punkter ?? []).find((p) => p.navn.trim() === PLOT_SPOT || /^kurven /.test(p.navn.trim()));
     if (reserved) return { error: `Punktet kan ikke hete «${reserved.navn.trim()}» på tavla. Gi det et annet navn, f.eks. A.` };
+    // One straight line with no named point on it shows nothing to explore: filler beside a calculation.
+    if (g.funksjoner.length === 1 && !g.punkter?.length && (await isAffine(g.funksjoner[0].uttrykk.trim(), budget))) {
+      return {
+        error:
+          "Grafen er bare én rett linje uten navngitte punkter, så den viser ingenting å utforske. Tegn graf på tavla bare når oppgaven handler om grafen til en funksjon, og sett da navn på punktet eleven skal se på; ellers send tavla uten graf.",
+      };
+    }
     const figure = await buildFigure(
       `${id}-g`,
       {

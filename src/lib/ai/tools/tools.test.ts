@@ -261,7 +261,7 @@ describe.skipIf(!existsSync(giacPath()))("buildFigure (real Giac)", { timeout: 3
           { latex: "f(x) = x^2 \\cdot e^x" },
           { latex: "(u \\cdot v)' = u'v + uv'" },
           { latex: "u = x^2 \\to u' = 2x", status: "riktig", kontroll: "diff(x^2,x)=2*x" },
-          { latex: "f'(x) = 2x \\cdot e^x", status: "feil", kontroll: "diff(x^2*exp(x),x)=2*x*exp(x)" },
+          { latex: "f'(x) = 2x \\cdot e^x" },
           { latex: "f'(x) = 2x \\cdot e^x + \\square", status: "din_tur" },
         ],
         tusj: [{ linje: 2, utsnitt: "uv'", tekst: "Se her: dette leddet mangler i linje 4" }],
@@ -276,17 +276,16 @@ describe.skipIf(!existsSync(giacPath()))("buildFigure (real Giac)", { timeout: 3
     expect(text(result)).toMatch(/må si nøyaktig det samme som linjen/);
     const board = placed[0] as Board;
     expect(board.kind).toBe("board");
-    expect(board.lines.map((l) => l.status)).toEqual([undefined, undefined, "riktig", "feil", "din_tur"]);
+    expect(board.lines.map((l) => l.status)).toEqual([undefined, undefined, "riktig", undefined, "din_tur"]);
     // The «riktig» line is the model's LaTeX; the badge carries the equation the CAS confirmed.
     expect(board.lines[2]).toEqual({ latex: "u = x^2 \\to u' = 2x", status: "riktig", check: "diff(x^2,x) = 2*x" });
-    expect(board.lines[3].check).toBeUndefined();
-    expect(board.lines[3].latex).toBe("f'(x) = 2x \\cdot e^x");
+    expect(board.lines[3]).toEqual({ latex: "f'(x) = 2x \\cdot e^x" });
     const line2 = board.lines[1].latex;
     expect(board.marks).toEqual([{ line: 2, start: line2.indexOf("uv'"), end: line2.length, label: "Se her: dette leddet mangler i linje 4" }]);
     expect(board.step).toEqual({ n: 3, of: 3 });
     // The checks are CAS calls in the answer's budget.
-    expect(ctx.graphCasCalls).toBe(2);
-    expect(ctx.boardChecks).toBe(2);
+    expect(ctx.graphCasCalls).toBe(1);
+    expect(ctx.boardChecks).toBe(1);
   });
 
   it("refuses a line marked right that the CAS doesn't confirm, or that wasn't checked", async () => {
@@ -309,6 +308,45 @@ describe.skipIf(!existsSync(giacPath()))("buildFigure (real Giac)", { timeout: 3
       0
     );
     expect(text(named)).toMatch(/kan ikke hete «punktet»/);
+  });
+
+  it("has no way to mark a line wrong", async () => {
+    const { ctx, placed } = context();
+    const result = await runTutorTool(
+      call("tavle", { linjer: [{ latex: "f'(x) = 2x e^x", status: "feil", kontroll: "diff(x^2*exp(x),x)=2*x*exp(x)" }] }),
+      ctx,
+      0
+    );
+    expect(result.isError).toBe(true);
+    expect(text(result)).toMatch(/Ugyldig tavle: linjer\.0\.status/);
+    expect(placed).toEqual([]);
+  });
+
+  it("refuses a filler graph: one straight line without a named point", async () => {
+    const graph = (graf: object) => {
+      const { ctx, placed } = context();
+      return runTutorTool(call("tavle", { graf: { x_min: -2, x_max: 4, ...graf } }), ctx, 0).then((result) => ({ result, placed }));
+    };
+    for (const graf of [
+      { funksjoner: [{ uttrykk: "x/2" }] },
+      { funksjoner: [{ uttrykk: "x" }], tusj: { fra: 0, til: 0.1 } },
+      { funksjoner: [{ uttrykk: "(x+1)*3" }], linjer: [{ akse: "y", verdi: 1 }] },
+    ]) {
+      const { result, placed } = await graph(graf);
+      expect(text(result)).toMatch(/bare én rett linje/);
+      expect(placed).toEqual([]);
+    }
+    // Two lines, a named point, a curve, or a corner is something to look at.
+    for (const graf of [
+      { funksjoner: [{ uttrykk: "x" }, { uttrykk: "2*x+1" }] },
+      { funksjoner: [{ uttrykk: "x^2" }] },
+      { funksjoner: [{ uttrykk: "abs(x)" }] },
+    ]) {
+      expect((await graph(graf)).result.isError).toBe(false);
+    }
+    const { result, placed } = await graph({ funksjoner: [{ uttrykk: "2*x+1" }], punkter: [{ navn: "A", x: 1 }] });
+    expect(result.isError).toBe(false);
+    expect((placed[0] as Board).graph?.points).toEqual([{ label: "A", x: 1, y: 3 }]);
   });
 
   it("keeps the model's LaTeX on a right line the CAS can't render, with the check it confirmed", async () => {

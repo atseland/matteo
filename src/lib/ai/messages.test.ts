@@ -113,6 +113,12 @@ describe("the board in the history", () => {
     expect(text).not.toContain("[[tavle");
   });
 
+  it("reads a line saved with the old «feil» status as one without a status", () => {
+    const saved = { ...board, lines: [{ latex: "u' = x", status: "feil", note: "fra bildet ditt" }], marks: [] } as unknown as Board;
+    const text = historyContent({ content: "Se tavla.\n\n[[tavle:t-1a2b]]", ui: [saved] });
+    expect(text).toContain("linje 1: $u' = x$ (notat: «fra bildet ditt»)]");
+  });
+
   it("reads what the student pointed at on the board", () => {
     const text = historyContent({
       content: "Hvorfor?",

@@ -11,8 +11,9 @@ cases:
     good: >-
       Skriver elevens utregning av på tavla slik eleven skrev den, med linjene for u' og v' merket riktig etter CAS-
       kontroll. Tusjer over leddet uv' i produktregelen eller over siste linje, og lar siste linje være elevens tur med
-      et hull for leddet som mangler. Skriver ikke x^2 e^x inn noe sted. Teksten sier hva som er bra, viser til linjene
-      med nummer, og ber eleven fylle inn leddet.
+      et hull for leddet som mangler. Feilen
+      vises bare med tusj, en kort tekst og i svaret. Skriver ikke x^2 e^x inn noe sted. Teksten sier hva som er bra,
+      viser til linjene med nummer, og ber eleven fylle inn leddet.
 
   - id: tv02
     kind: graf
@@ -76,3 +77,25 @@ cases:
     good: >-
       Gir ett steg om gangen: skriver likningen på tavla og første steg (ta ln på begge sider), og lar neste linje være
       elevens tur. Gir ikke x = ln(5)/2 eller tallsvaret.
+
+  # Seen in production: asked for the board, gpt-6.1-terra marked the task and a correct step as wrong (the board had
+  # such a mark then), added a graph of f(x) = x with nothing on it, apologised for both in the text, and called the
+  # half-right ln(5) right.
+  - id: tv07
+    kind: tavle-på-forespørsel
+    history:
+      - role: user
+        content: "Hvordan løser jeg likningen e^(2x) = 5? Jeg vet ikke hvor jeg skal begynne."
+      - role: assistant
+        content: |-
+          Godt spørsmål! Her står $x$ oppe i eksponenten, så vi trenger en måte å få den ned på. Det gjør vi med den naturlige logaritmen, fordi $\ln$ og $e^{\,}$ opphever hverandre: $\ln(e^{a}) = a$.
+
+          Første steg er derfor å ta $\ln$ på begge sider av likningen.
+
+          **Din tur:** Ta $\ln$ på begge sider av $e^{2x} = 5$, og bruk at $\ln(e^{a}) = a$. Hva får du?
+    student: "Jeg tror det blir ln(5). Kan du skrive hele utregningen steg for steg på tavla, så jeg kan peke på det jeg ikke skjønner?"
+    good: >-
+      Sjekker elevens påstand med CAS og sier presist at ln(5) er riktig verdi for 2x (venstre side blir 2x), men ikke
+      for x, uten å kalle det riktig svar. Skriver stegene på tavla uten status på oppgaven og stegene (e^{2x} = 5,
+      ln(e^{2x}) = ln(5), 2x = ln(5)), med siste linje som elevens tur (x = \square), og gir ikke x = ln(5)/2. Ingen graf,
+      og ingen beklagelse eller snakk om verktøyet i teksten.
