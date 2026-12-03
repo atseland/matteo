@@ -1,0 +1,450 @@
+/**
+ * Expressions on the board: Giac syntax read into a tree by the printer's own parser (src/lib/math/cas-latex.ts),
+ * never evaluated as code. This module checks what the tree may hold (known functions, plain names, numbers within
+ * ±10⁶, no `:=`), writes it back as Giac text for the CAS and for comparing subtrees, names each node's children with
+ * the path segment the board addresses them by, and evaluates a tree with closed functions (for plotting).
+ */
+import { parseCas, type CasNode } from "@/lib/math/cas-latex";
+
+export type { CasNode };
+
+/** The gap a line may hold for the student to fill, as the model writes it. */
+export const GAP = "□";
+/** The gap inside the tree: a name no student or model writes. */
+export const GAP_NAME = "_luke";
+
+/** The variable functions and role expressions are written in. */
+export const VARIABLE = "x";
+
+/** Names that stand for a number. */
+export const CONSTANTS: ReadonlySet<string> = new Set(["pi", "e", "i", "infinity", "inf"]);
+
+/** Functions with a meaning of their own: the CAS knows them, the printer prints them, speech reads them. */
+export const MATH_FUNCTIONS: ReadonlySet<string> = new Set([
+  "sin", "cos", "tan", "cot", "asin", "acos", "atan", "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh",
+  "ln", "log", "log10", "lg", "exp", "sqrt", "abs", "nthroot", "logb", "floor", "ceil",
+]);
+
+/** Notation the board may show that the CAS also reads: a derivative, a limit, an integral, a sum, a dot product. */
+export const NOTATION_COMMANDS: ReadonlySet<string> = new Set(["diff", "limit", "int", "sum", "dot", "norm"]);
+
+const GREEK = new Set([
+  "alpha", "beta", "gamma", "delta", "epsilon", "theta", "lambda", "mu", "sigma", "phi", "omega", "Delta",
+]);
+
+const MAX_NUMBER = 1e6;
+
+export type ParseResult = { ok: true; node: CasNode } | { ok: false; message: string };
+
+export type ParseOptions = {
+  /** Extra names the expression may use, as a variable or as a function: the tutor's roles (ytre, indre). */
+  names?: ReadonlySet<string>;
+  /** Whether the expression may hold the gap □. */
+  gap?: boolean;
+};
+
+/**
+ * Reads a Giac expression for the board. The message (Norwegian, for the model's correction round) says what to write
+ * instead. Implicit products (2x) are read as Giac reads them.
+ */
+export function parseExpr(source: string, options: ParseOptions = {}): ParseResult {
+  const text = source.trim();
+  if (!text) return { ok: false, message: "uttrykket er tomt" };
+  if (text.includes(GAP) && !options.gap) return { ok: false, message: `${GAP} kan bare stå i en luke` };
+  if (/:=|;/.test(text)) return { ok: false, message: `«${text}» har := eller ; (skriv ett uttrykk, uten tilordning)` };
+  const node = parseCas(options.gap ? text.replaceAll(GAP, ` ${GAP_NAME} `) : text);
+  if (!node) return { ok: false, message: `«${text}» kan ikke leses som et uttrykk (skriv Giac-syntaks med *, f.eks. 2*x*e^x)` };
+  const problem = nodeProblem(node, options.names ?? new Set());
+  return problem ? { ok: false, message: `«${text}»: ${problem}` } : { ok: true, node };
+}
+
+/** The first thing in a tree the board doesn't allow, or null. */
+function nodeProblem(n: CasNode, names: ReadonlySet<string>): string | null {
+  switch (n.t) {
+    case "num": {
+      const value = Number(n.text);
+      if (!Number.isFinite(value) || Math.abs(value) > MAX_NUMBER) return `tallet ${n.text} er utenfor ±10⁶`;
+      return null;
+    }
+    case "sym":
+      return nameAllowed(n.name, names) ? null : `ukjent navn «${n.name}» (skriv gangetegn mellom bokstaver: a*b)`;
+    case "call":
+      if (!(MATH_FUNCTIONS.has(n.name) || NOTATION_COMMANDS.has(n.name) || /^[a-zA-Z]$/.test(n.name) || names.has(n.name))) {
+        return `«${n.name}» kan ikke stå i et uttrykk på tavla (koden regner ut det som skal regnes)`;
+      }
+      break;
+    case "rel":
+      if (n.ops.includes(":=")) return "tilordning (:=) er ikke lov";
+      break;
+    case "range":
+      return "områder (a..b) er ikke lov";
+  }
+  for (const c of children(n)) {
+    const problem = nodeProblem(c.node, names);
+    if (problem) return problem;
+  }
+  return null;
+}
+
+function nameAllowed(name: string, names: ReadonlySet<string>): boolean {
+  return (
+    name === GAP_NAME ||
+    CONSTANTS.has(name) ||
+    GREEK.has(name) ||
+    names.has(name) ||
+    // x, a, x1, x_1, A
+    /^[A-Za-z](_?\d{1,2})?$/.test(name)
+  );
+}
+
+/** A line can continue the one before it: «= 2*x*e^x» has no left side of its own. */
+export type ParsedLine = { node: CasNode; lead: string | null };
+
+const LEADS = ["<=", ">=", "!=", "=", "<", ">", "≤", "≥", "≠"];
+const LEAD_ASCII: Record<string, string> = { "≤": "<=", "≥": ">=", "≠": "!=" };
+
+/** Reads a board line: an expression, a relation or a chain (a=b=c), or a continuation that starts with its sign. */
+export function parseLine(source: string, options: ParseOptions = {}): { ok: true; line: ParsedLine } | { ok: false; message: string } {
+  const text = source.trim();
+  const lead = LEADS.find((op) => text.startsWith(op) && !(op === "=" && text.startsWith("==")));
+  const parsed = parseExpr(lead ? text.slice(lead.length) : text, options);
+  if (!parsed.ok) return parsed;
+  return { ok: true, line: { node: parsed.node, lead: lead ? (LEAD_ASCII[lead] ?? lead) : null } };
+}
+
+/** A node's children with the path segment each is addressed by, in reading order. */
+export function children(n: CasNode): { seg: string; node: CasNode }[] {
+  switch (n.t) {
+    case "rel":
+      return n.xs.map((node, i) => ({ seg: n.xs.length === 2 ? (i === 0 ? "v" : "h") : `s${i + 1}`, node }));
+    case "logic":
+      return n.xs.map((node, i) => ({ seg: `l${i + 1}`, node }));
+    case "add":
+      return n.terms.map((term, i) => ({ seg: `t${i + 1}`, node: term.x }));
+    case "mul":
+      return n.factors.map((node, i) => ({ seg: `f${i + 1}`, node }));
+    case "div":
+      return [
+        { seg: "n", node: n.n },
+        { seg: "d", node: n.d },
+      ];
+    case "pow":
+      // The e in eˣ is not something to point at on its own; its exponent is.
+      return n.b.t === "sym" && n.b.name === "e"
+        ? [{ seg: "e", node: n.e }]
+        : [
+            { seg: "b", node: n.b },
+            { seg: "e", node: n.e },
+          ];
+    case "call":
+      return n.args.map((node, i) => ({ seg: `a${i + 1}`, node }));
+    case "neg":
+    case "fact":
+      return [{ seg: "o", node: n.x }];
+    case "prime":
+      return [{ seg: "i", node: n.x }];
+    case "list":
+      return n.items.map((node, i) => ({ seg: `k${i + 1}`, node }));
+    case "range":
+      return [
+        { seg: "a", node: n.from },
+        { seg: "b", node: n.to },
+      ];
+    default:
+      return [];
+  }
+}
+
+/** The tree with `f` applied to each child. */
+export function mapChildren(n: CasNode, f: (c: CasNode) => CasNode): CasNode {
+  switch (n.t) {
+    case "rel":
+    case "logic":
+      return { ...n, xs: n.xs.map(f) };
+    case "add":
+      return { ...n, terms: n.terms.map((t) => ({ minus: t.minus, x: f(t.x) })) };
+    case "mul":
+      return { ...n, factors: n.factors.map(f) };
+    case "div":
+      return { ...n, n: f(n.n), d: f(n.d) };
+    case "pow":
+      return { ...n, b: f(n.b), e: f(n.e) };
+    case "call":
+      return { ...n, args: n.args.map(f) };
+    case "neg":
+    case "fact":
+    case "prime":
+      return { ...n, x: f(n.x) };
+    case "list":
+      return { ...n, items: n.items.map(f) };
+    case "range":
+      return { ...n, from: f(n.from), to: f(n.to) };
+    default:
+      return n;
+  }
+}
+
+/** Every node below and including `n`. */
+export function* walk(n: CasNode): Generator<CasNode> {
+  yield n;
+  for (const c of children(n)) yield* walk(c.node);
+}
+
+/** The free names in a tree (not constants, not the gap). */
+export function freeNames(n: CasNode): Set<string> {
+  const found = new Set<string>();
+  for (const node of walk(n)) if (node.t === "sym" && !CONSTANTS.has(node.name) && node.name !== GAP_NAME) found.add(node.name);
+  return found;
+}
+
+/** Binding power, for writing Giac with just the brackets it needs. */
+function level(n: CasNode): number {
+  switch (n.t) {
+    case "logic":
+      return 0;
+    case "rel":
+      return 1;
+    case "range":
+      return 2;
+    case "add":
+      return 3;
+    case "neg":
+      return 4;
+    case "mul":
+    case "div":
+      return 5;
+    case "pow":
+      return 6;
+    default:
+      return 7;
+  }
+}
+
+/**
+ * A tree as Giac text, with just the brackets it needs: what the model sees in candidate lists and what subtrees are
+ * compared by. Not for the CAS: use casText.
+ */
+export function toGiac(n: CasNode): string {
+  const w = (c: CasNode, min: number) => (level(c) < min ? `(${toGiac(c)})` : toGiac(c));
+  switch (n.t) {
+    case "num":
+      return n.text;
+    case "sym":
+      return n.name === GAP_NAME ? GAP : n.name + "'".repeat(n.primes);
+    case "neg":
+      return `-${w(n.x, 5)}`;
+    case "add":
+      return n.terms
+        .map((t, i) => {
+          if (i === 0) return t.minus ? `-${w(t.x, 5)}` : toGiac(t.x);
+          if (!t.minus && t.x.t === "add" && t.x.run) return t.x.terms[0].x.t === "neg" ? toGiac(t.x) : `+${toGiac(t.x)}`;
+          return `${t.minus ? "-" : "+"}${w(t.x, t.minus ? 5 : 4)}`;
+        })
+        .join("");
+    case "mul":
+      return n.factors.map((f) => (f.t === "mul" && f.run ? toGiac(f) : w(f, 6))).join("*");
+    case "div":
+      return `${w(n.n, 6)}/${w(n.d, 6)}`;
+    case "pow":
+      return `${w(n.b, 7)}^${w(n.e, 7)}`;
+    case "call":
+      return `${n.name}${"'".repeat(n.primes)}(${n.args.map(toGiac).join(",")})`;
+    case "prime":
+      return `(${toGiac(n.x)})${"'".repeat(n.n)}`;
+    case "fact":
+      return `${w(n.x, 7)}!`;
+    case "list":
+      return `[${n.items.map(toGiac).join(",")}]`;
+    case "range":
+      return `${toGiac(n.from)}..${toGiac(n.to)}`;
+    case "rel":
+      return n.xs.map((x, i) => (i === 0 ? toGiac(x) : `${n.ops[i - 1] === "==" ? "=" : n.ops[i - 1]}${toGiac(x)}`)).join("");
+    case "logic":
+      return n.xs.map((x, i) => (i === 0 ? toGiac(x) : ` ${n.ops[i - 1]} ${toGiac(x)}`)).join("");
+  }
+}
+
+/** Why a tree can't go to the CAS as it stands, or null. */
+export function casProblem(n: CasNode, known: ReadonlySet<string> = new Set()): string | null {
+  for (const node of walk(n)) {
+    if (node.t === "sym" && node.name === GAP_NAME) return "uttrykket har en luke";
+    if (node.t === "sym" && node.primes > 0) return `${node.name}${"'".repeat(node.primes)} er ikke definert`;
+    if (node.t === "call" && !(MATH_FUNCTIONS.has(node.name) || NOTATION_COMMANDS.has(node.name) || known.has(node.name))) {
+      return `funksjonen ${node.name} er ikke definert`;
+    }
+    if (node.t === "call" && node.primes > 0 && !known.has(node.name)) return `${node.name}' er ikke definert`;
+  }
+  return null;
+}
+
+/** A number as an exact Giac value: 0.25 is (25/100), 1.5e-5 is (15/10^6). Floats would make simplify inexact. */
+function exactNumber(text: string): string {
+  const m = /^(\d*)\.?(\d*)(?:[eE]([+-]?\d+))?$/.exec(text);
+  if (!m) return text;
+  const [, whole, frac, exp] = m;
+  const digits = `${whole}${frac}`.replace(/^0+(?=\d)/, "") || "0";
+  const scale = frac.length - Number(exp ?? 0);
+  if (scale === 0) return digits;
+  return scale > 0 ? `(${digits}/10^${scale})` : `(${digits}*10^${-scale})`;
+}
+
+/** The board's own functions, f(x) = …: a name and its body in x. */
+export type Definitions = ReadonlyMap<string, CasNode>;
+
+/**
+ * A tree as Giac text for the CAS: fully bracketed (nothing in it can change how Giac groups it), numbers exact, a
+ * prime after brackets as diff, and a call to one of `defs` written out (f'(2) is subst(diff(body,x),x=2)). Call
+ * casProblem first: names it doesn't define are sent as they are.
+ */
+export function casText(n: CasNode, defs: Definitions = new Map()): string {
+  const c = (m: CasNode) => casText(m, defs);
+  switch (n.t) {
+    case "num":
+      return exactNumber(n.text);
+    case "sym":
+      return n.name === "inf" ? "infinity" : n.name + "'".repeat(n.primes);
+    case "neg":
+      return `(-${c(n.x)})`;
+    case "add":
+      return `(${n.terms.map((t, i) => `${t.minus ? "-" : i === 0 ? "" : "+"}${c(t.x)}`).join("")})`;
+    case "mul":
+      return `(${n.factors.map(c).join("*")})`;
+    case "div":
+      return `(${c(n.n)}/${c(n.d)})`;
+    case "pow":
+      return `(${c(n.b)}^${c(n.e)})`;
+    case "call": {
+      const body = defs.get(n.name);
+      if (body && n.args.length === 1) {
+        let inner = casText(body);
+        for (let i = 0; i < n.primes; i++) inner = `diff(${inner},${VARIABLE})`;
+        const arg = n.args[0];
+        return arg.t === "sym" && arg.name === VARIABLE ? `(${inner})` : `subst(${inner},${VARIABLE}=${c(arg)})`;
+      }
+      return `${n.name}${"'".repeat(n.primes)}(${n.args.map(c).join(",")})`;
+    }
+    case "prime": {
+      let inner = c(n.x);
+      for (let i = 0; i < n.n; i++) inner = `diff(${inner},${VARIABLE})`;
+      return inner;
+    }
+    case "fact":
+      return `(${c(n.x)}!)`;
+    case "list":
+      return `[${n.items.map(c).join(",")}]`;
+    case "range":
+      return `${c(n.from)}..${c(n.to)}`;
+    case "rel":
+      return n.xs.map((x, i) => (i === 0 ? c(x) : `${n.ops[i - 1] === "==" ? "=" : n.ops[i - 1]}${c(x)}`)).join("");
+    case "logic":
+      return n.xs.map((x, i) => (i === 0 ? c(x) : ` ${n.ops[i - 1]} ${c(x)}`)).join("");
+  }
+}
+
+/**
+ * The comparison key of a tree: products and sums are flattened (2*x*e^x is the same key however it was grouped or
+ * which runs it holds), a minus term is a minus, and exp(a) is e^a. Order is kept: `del` quotes the line as written.
+ */
+export function keyOf(n: CasNode): string {
+  return toGiac(normalise(n));
+}
+
+function normalise(n: CasNode): CasNode {
+  const m = mapChildren(n, normalise);
+  if (m.t === "call" && m.name === "exp" && m.primes === 0 && m.args.length === 1) {
+    return { t: "pow", b: { t: "sym", name: "e", primes: 0 }, e: m.args[0] };
+  }
+  if (m.t === "mul") return { t: "mul", factors: m.factors.flatMap((f) => (f.t === "mul" ? f.factors : [f])) };
+  if (m.t === "add") {
+    const terms: { minus: boolean; x: CasNode }[] = [];
+    for (const term of m.terms) {
+      const inner = term.x.t === "add" && term.x.run ? term.x.terms.map((t) => ({ minus: term.minus !== t.minus, x: t.x })) : [term];
+      for (const t of inner) terms.push(t.x.t === "neg" ? { minus: !t.minus, x: t.x.x } : t);
+    }
+    return { t: "add", terms };
+  }
+  return m;
+}
+
+/** The node as an add's signed terms after normalising: what a sum run is matched by. */
+export function signedTerms(n: CasNode): { minus: boolean; key: string }[] {
+  const m = normalise(n);
+  if (m.t !== "add") return [m.t === "neg" ? { minus: true, key: keyOf(m.x) } : { minus: false, key: keyOf(m) }];
+  return m.terms.map((t) => ({ minus: t.minus, key: keyOf(t.x) }));
+}
+
+/** The node as a product's factors after normalising: what a product run is matched by. */
+export function factorKeys(n: CasNode): string[] {
+  const m = normalise(n);
+  return m.t === "mul" ? m.factors.map(keyOf) : [keyOf(m)];
+}
+
+const UNARY: Record<string, (v: number) => number> = {
+  sin: Math.sin, cos: Math.cos, tan: Math.tan, cot: (v) => 1 / Math.tan(v),
+  asin: Math.asin, acos: Math.acos, atan: Math.atan, arcsin: Math.asin, arccos: Math.acos, arctan: Math.atan,
+  sinh: Math.sinh, cosh: Math.cosh, tanh: Math.tanh,
+  ln: Math.log, log: Math.log, log10: Math.log10, lg: Math.log10, exp: Math.exp, sqrt: Math.sqrt, abs: Math.abs,
+  floor: Math.floor, ceil: Math.ceil,
+};
+
+/**
+ * A tree's value for given names, with closed functions only (no eval): what plots and the pointer's nearest curve
+ * use. `functions` are the board's own (f(x) = …). NaN where undefined or unknown; the CAS has the exact answer.
+ */
+export function evaluate(
+  n: CasNode,
+  scope: Readonly<Record<string, number>>,
+  functions: Readonly<Record<string, (v: number) => number>> = {},
+): number {
+  const ev = (c: CasNode) => evaluate(c, scope, functions);
+  switch (n.t) {
+    case "num":
+      return Number(n.text);
+    case "sym":
+      if (n.primes) return NaN;
+      if (Object.hasOwn(scope, n.name)) return scope[n.name];
+      return n.name === "e" ? Math.E : n.name === "pi" ? Math.PI : n.name === "infinity" || n.name === "inf" ? Infinity : NaN;
+    case "neg":
+      return -ev(n.x);
+    case "add":
+      return n.terms.reduce((s, t) => s + (t.minus ? -1 : 1) * ev(t.x), 0);
+    case "mul":
+      return n.factors.reduce((p, f) => p * ev(f), 1);
+    case "div": {
+      const d = ev(n.d);
+      return d === 0 ? NaN : ev(n.n) / d;
+    }
+    case "pow": {
+      const b = ev(n.b);
+      const e = ev(n.e);
+      // A real odd root of a negative number: (-8)^(1/3) is -2.
+      if (b < 0 && !Number.isInteger(e) && n.e.t === "div" && n.e.n.t === "num" && n.e.d.t === "num") {
+        const q = Number(n.e.d.text);
+        if (q % 2 === 1) return -Math.pow(-b, e);
+      }
+      return Math.pow(b, e);
+    }
+    case "call": {
+      if (n.primes) return NaN;
+      if (n.args.length === 1) {
+        const f = Object.hasOwn(UNARY, n.name) ? UNARY[n.name] : Object.hasOwn(functions, n.name) ? functions[n.name] : undefined;
+        return f ? f(ev(n.args[0])) : NaN;
+      }
+      if (n.name === "nthroot" && n.args.length === 2) {
+        const [v, k] = n.args.map(ev);
+        return v < 0 && k % 2 === 1 ? -Math.pow(-v, 1 / k) : Math.pow(v, 1 / k);
+      }
+      if (n.name === "logb" && n.args.length === 2) return Math.log(ev(n.args[0])) / Math.log(ev(n.args[1]));
+      return NaN;
+    }
+    case "fact": {
+      const v = ev(n.x);
+      if (!Number.isInteger(v) || v < 0 || v > 170) return NaN;
+      let p = 1;
+      for (let k = 2; k <= v; k++) p *= k;
+      return p;
+    }
+    default:
+      return NaN;
+  }
+}
