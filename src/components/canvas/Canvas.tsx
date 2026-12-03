@@ -1,0 +1,112 @@
+"use client";
+
+import { useMemo, useRef, useState, type ReactNode } from "react";
+import type { BoardView, LegendEntry } from "@/lib/board/content";
+import { ROLE_STYLES } from "@/lib/board/palette";
+import { BoardTex } from "./BoardTex";
+import { CanvasContext, type CanvasState } from "./context";
+import { Field } from "./Fields";
+import { columnRows, columnsOf, describeHighlight, markDescriptions, placeNotes, type GraphField } from "./layout";
+import { MarkLayer } from "./MarkLayer";
+import { drawMarks, targetPaths, type Highlight, type Measurement } from "./marks";
+import { useBoardMeasurement } from "./useBoardMeasurement";
+import { useWide } from "./useWide";
+import "katex/dist/katex.min.css";
+import "./canvas.css";
+
+const NO_HIGHLIGHTS: readonly Highlight[] = [];
+
+export type CanvasProps = {
+  /** The board as code built it (boardViewSchema); validate a stored one before passing it in. */
+  view: BoardView;
+  /** The tutor's short glows («uthev»), for as long as they are passed. */
+  highlights?: readonly Highlight[];
+  /** Sends the student's answer to a gap. Without it the board is only looked at, and a gap is an empty box. */
+  onGapSubmit?: (gap: string, answer: string) => void;
+  /** An answer is on its way: «Svar» waits. */
+  gapBusy?: boolean;
+  /** Draws a graph field; without it the field says what the graph will show. */
+  renderGraph?: (field: GraphField) => ReactNode;
+  label?: string;
+};
+
+/**
+ * The tutor's canvas. Code places the fields: two columns when the board is wide, one in the order they arrived when
+ * it is narrow; the fields are one list either way, so a layout change moves nothing in the document (focus and
+ * scroll stay). Over (and behind) them lies the mark layer, anchored to the terms' ids and measured again whenever the
+ * board changes or reflows, so a mark follows its term onto a phone.
+ */
+export function Canvas({ view, highlights = NO_HIGHLIGHTS, onGapSubmit, gapBusy = false, renderGraph, label = "Tavla" }: CanvasProps) {
+  const root = useRef<HTMLDivElement>(null);
+  const [drafts, setDrafts] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const wide = useWide(root);
+
+  const placement = useMemo(() => placeNotes(view), [view]);
+  const descriptions = useMemo(() => markDescriptions(view), [view]);
+  const paths = useMemo(() => targetPaths(view.marks, highlights, [...placement.notes.values()].flat()), [view, highlights, placement]);
+  const content = useMemo(() => JSON.stringify([view, highlights, wide]), [view, highlights, wide]);
+  const two = wide === true && columnsOf(placement.fields) !== null;
+  const rowsOf = (m: Measurement | null) => (two && m ? columnRows(placement.fields, m.heights) : null);
+  const { value: measured, fresh } = useBoardMeasurement(root, paths, content, wide !== null, (m) => JSON.stringify([[...(rowsOf(m) ?? [])], m?.overwide]));
+  const rows = rowsOf(measured);
+  const drawing = useMemo(() => (measured ? drawMarks(view.marks, highlights, measured, wide === true) : null), [view, highlights, measured, wide]);
+
+  const state: CanvasState = {
+    notes: placement.notes,
+    descriptions,
+    highlights,
+    wide: wide === true,
+    overwide: new Set(measured?.overwide),
+    gap: {
+      boxes: measured?.gaps ?? {},
+      drafts,
+      setDraft: (gap, value) => setDrafts((d) => new Map(d).set(gap, value)),
+      submit: onGapSubmit ?? null,
+      busy: gapBusy,
+      names: view.legend.map((l) => l.name),
+    },
+  };
+
+  return (
+    <CanvasContext.Provider value={state}>
+      <div ref={root} className="lerret" data-wide={wide || undefined} role="region" aria-label={label}>
+        <MarkLayer layer="back" shapes={drawing?.back ?? []} stale={!fresh} />
+        <div className={`lerret-felter ${two ? "lerret-kolonner" : "lerret-en"}`} data-rows={rows ? "" : undefined}>
+          {placement.fields.map((f) => {
+            const row = rows?.get(f.id);
+            return (
+              <div key={f.id} className="lerret-plass" data-column={f.column} style={row ? { gridRow: `${row.start} / span ${row.span}` } : undefined}>
+                <Field field={f} renderGraph={renderGraph} />
+              </div>
+            );
+          })}
+        </div>
+        {view.legend.length > 0 && <Legend entries={view.legend} />}
+        <MarkLayer layer="front" shapes={drawing?.front ?? []} stale={!fresh} />
+        {/* The glows are only drawn: each is said when it starts. */}
+        <div className="sr-only" role="status" aria-atomic="false">
+          {highlights.map((h) => (
+            <p key={`${h.id} ${h.target} ${h.word ?? ""}`}>{describeHighlight(view, h)}</p>
+          ))}
+        </div>
+      </div>
+    </CanvasContext.Provider>
+  );
+}
+
+/** The roles under the board («u = x²»), in their colours and signs, so the colours are never the only clue. */
+function Legend({ entries }: { entries: readonly LegendEntry[] }) {
+  return (
+    <ul className="lerret-roller" aria-label="Fargene på tavla" data-block="">
+      {entries.map((entry) => {
+        const sign = ROLE_STYLES[entry.slot].sign;
+        return (
+          <li key={entry.name} data-r={entry.slot}>
+            <BoardTex latex={entry.latex} display={false} />
+            {sign && <span className="sr-only">, merket med {sign}</span>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
