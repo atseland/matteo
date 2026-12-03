@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { useGraphsAsTable } from "@/lib/client/display";
 import { describePoint, fmtNumber, prettyExpression } from "@/lib/graph-data";
@@ -8,7 +8,7 @@ import { plottable } from "@/lib/plot";
 import type { Figure, Pointer } from "@/lib/ui-types";
 import { capitalized, COLORS, DASHES, GraphDrawing, type Plot } from "./GraphDrawing";
 import { CurveName, GraphDescription, GraphTable, GraphTabs, type GraphTab } from "./GraphViews";
-import { PointedContext, PointingContext, SHOW_GRAPH_EVENT } from "./pointing";
+import { AnswerIdContext, PointedContext, PointingContext, SHOW_GRAPH_EVENT } from "./pointing";
 
 export { COLORS, DASHES, type Plot };
 /** A point's name with its coordinates, unless the name already is the coordinates ("(0, 0)"). */
@@ -51,8 +51,16 @@ export function Graph({
   /** One more sentence for the description, e.g. about the tutor's marker on the board. */
   description?: string;
 }) {
-  const point = useContext(PointingContext);
-  const { pointer: pointed, clear } = useContext(PointedContext);
+  const ask = useContext(PointingContext);
+  const { pointer, clear } = useContext(PointedContext);
+  const answer = useContext(AnswerIdContext);
+  const point = useMemo(
+    () => ask && ((p: Pointer) => ask(answer && (p.target === "point" || p.target === "curve") ? { ...p, message: answer } : p)),
+    [ask, answer]
+  );
+  // Graph ids repeat in a long conversation: what is pointed at in another answer isn't marked here.
+  const elsewhere = (pointer?.target === "point" || pointer?.target === "curve") && pointer.message && answer && pointer.message !== answer;
+  const pointed = elsewhere ? null : pointer;
   const board = variant === "board";
   const asTable = useGraphsAsTable();
   const [chosen, setChosen] = useState<GraphTab | null>(null);
@@ -64,10 +72,15 @@ export function Graph({
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const show = () => flushSync(() => setChosen("graph"));
+    const show = () => {
+      // Focus inside the table or the words would be hidden with them: it moves to the tab that is now chosen.
+      const panel = el.contains(document.activeElement) ? document.activeElement?.closest('[role="tabpanel"]') : null;
+      flushSync(() => setChosen("graph"));
+      if (panel && panel.id !== `${id}-panel-graph`) document.getElementById(`${id}-tab-graph`)?.focus({ preventScroll: true });
+    };
     el.addEventListener(SHOW_GRAPH_EVENT, show);
     return () => el.removeEventListener(SHOW_GRAPH_EVENT, show);
-  }, [ref]);
+  }, [ref, id]);
 
   const shell = "not-prose my-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3";
 

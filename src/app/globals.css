@@ -637,15 +637,32 @@ g.se-her .graf-se-her {
   z-index: 10;
 }
 @media (hover: none) {
+  /* The icon is a 44 px action in room of its own, beside the formula, never over the text around it. */
   .pekbar .formel-display {
-    padding-right: 30px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 44px;
+    padding-right: 44px;
   }
   .pekbar .formel-display .formel-hint {
     top: 50%;
     transform: translateY(-50%);
-    padding: 5px;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
     opacity: 1;
     color: var(--text-tertiary);
+  }
+  .pekbar .formel-display .formel-hint::before {
+    content: "";
+    position: absolute;
+    inset: 9px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-full);
   }
   .pekbar .formel-display .formel-hint-text {
     display: none;

@@ -61,6 +61,34 @@ describe.skipIf(!hasDatabase)("POST /api/chat with a photo that already arrived"
   });
 });
 
+describe.skipIf(!hasDatabase)("POST /api/chat with a pointer at another student's graph", () => {
+  const users: Awaited<ReturnType<typeof createTestUser>>[] = [];
+  afterEach(async () => {
+    for (const user of users.splice(0)) {
+      await query("DELETE FROM rate_limits WHERE key = $1", [`chat:${user.id}`]);
+      await user.cleanup();
+    }
+  });
+
+  it("turns it down and saves nothing", async () => {
+    const alice = await createTestUser();
+    const bob = await createTestUser();
+    users.push(alice, bob);
+    const hers = await createConversation(alice.id);
+    const his = await createConversation(bob.id);
+    const figure = { kind: "figure" as const, id: "g1", x: [0, 1] as [number, number], y: [0, 1] as [number, number], curves: [{ label: "f", expression: "x", segments: [] }], points: [], lines: [] };
+    const message = await insertMessage(alice.id, { conversationId: hers.id, role: "assistant", content: "[[figur:g1]]", ui: [figure] });
+    session.user = { id: bob.id, email: "", name: "" };
+    const pointer = { kind: "pointer", target: "curve", figure: "g1", label: "f", message };
+    const parts = [{ type: "data-pointer", data: pointer }, { type: "text", text: "Hva er dette?" }];
+    const res = await POST(
+      new Request("http://app.test/api/chat", { method: "POST", body: JSON.stringify({ conversationId: his.id, message: { role: "user", parts } }) })
+    );
+    expect(res.status).toBe(400);
+    expect((await listMessages(bob.id, his.id)).messages).toHaveLength(0);
+  });
+});
+
 describe.skipIf(!hasDatabase)("POST /api/chat when today's demo answers are used up", () => {
   let user: Awaited<ReturnType<typeof createTestUser>>;
   afterEach(async () => {

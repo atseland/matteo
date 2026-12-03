@@ -15,6 +15,9 @@ export const PointingContext = createContext<((pointer: Pointer) => void) | null
 /** What the student points at right now (the chip above the input), and how to let go of it. */
 export const PointedContext = createContext<{ pointer: Pointer | null; clear: () => void }>({ pointer: null, clear: () => {} });
 
+/** The stored message an answer is, so a pointer at its graph says which one; null while it isn't known. */
+export const AnswerIdContext = createContext<string | null>(null);
+
 /** Fired on what the tutor points at, so a graph showing its table can turn back to the drawing. */
 export const SHOW_GRAPH_EVENT = "matteo:vis-graf";
 

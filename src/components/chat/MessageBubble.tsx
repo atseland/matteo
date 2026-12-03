@@ -7,6 +7,7 @@ import type { ChatUIMessage } from "@/lib/chat-types";
 import type { MessageSource } from "@/lib/repo/conversations";
 import type { Figure, Video } from "@/lib/ui-types";
 import { MarkdownRenderer } from "./MarkdownRenderer";
+import { AnswerIdContext } from "./pointing";
 import { PointerChip } from "./PointerChip";
 import { shortSources, SourceReferences } from "./SourceReferences";
 
@@ -44,8 +45,15 @@ export function MessageBubble({ message }: { message: ChatUIMessage }) {
   }
 
   if (!text) return null;
-  return <Answer text={text} figures={figures} videos={videos} sources={sources} model={model} casCalls={casCalls} />;
+  return (
+    // An answer just streamed in has the page's own id until the stored copy replaces it.
+    <AnswerIdContext.Provider value={STORED_ID.test(message.id) ? message.id : null}>
+      <Answer text={text} figures={figures} videos={videos} sources={sources} model={model} casCalls={casCalls} />
+    </AnswerIdContext.Provider>
+  );
 }
+
+const STORED_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * The tutor's answer: no bubble, the full width of the column. It ends with «Din tur» (what the student does next),

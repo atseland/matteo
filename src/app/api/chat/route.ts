@@ -19,6 +19,7 @@ import {
 } from "@/lib/chat-types";
 import { envInt } from "@/lib/env";
 import { guestAnswerLimit } from "@/lib/guest/config";
+import { resolveGraphPointer } from "@/lib/graph-pointer";
 import { jsonError, rateLimited, readJsonWithLimit, requireUser } from "@/lib/http";
 import { assembleContext, ROLE_LABELS, unitTitle, type Retrieved } from "@/lib/rag/context";
 import { withQueryDeadline } from "@/lib/query-deadline";
@@ -123,12 +124,14 @@ const pointerSchema = z.union([
     label: z.string().min(1).max(40),
     x: z.number().finite(),
     y: z.number().finite(),
+    message: z.uuid().optional(),
   }),
   z.object({
     kind: z.literal("pointer"),
     target: z.literal("curve"),
     figure: z.string().regex(/^[a-z0-9-]{1,20}$/),
     label: z.string().min(1).max(12),
+    message: z.uuid().optional(),
   }),
   // On the board the client sends only which board, line or part (offsets) and graph spot; any content it sends is
   // dropped, and what the tutor reads is looked up in the board stored in this conversation.
@@ -151,11 +154,12 @@ const pointerSchema = z.union([
 ]);
 
 /**
- * The pointer as it is stored and read by the tutor. A pointer at the board is resolved from the board stored in the
- * student's own conversation; null when it names nothing there.
+ * The pointer as it is stored and read by the tutor. A pointer at the board or at a graph is resolved from what is
+ * stored in the student's own conversation; null when it names nothing there.
  */
 async function resolvePointer(userId: string, conversationId: string, sent: z.infer<typeof pointerSchema>): Promise<Pointer | null> {
-  if (sent.target !== "board" && sent.target !== "board-graph") return storable(sent);
+  if (sent.target === "formula") return storable(sent);
+  if (sent.target === "point" || sent.target === "curve") return resolveGraphPointer(userId, conversationId, storable(sent));
   const board = await findBoard(userId, conversationId, sent.board);
   return board ? resolveBoardPointer(board, sent) : null;
 }

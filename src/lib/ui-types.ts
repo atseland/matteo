@@ -73,9 +73,13 @@ export type Board = {
 /** What the student pointed at when asking. */
 export type Pointer =
   | { kind: "pointer"; target: "formula"; latex: string }
-  | { kind: "pointer"; target: "point"; figure: string; label: string; x: number; y: number }
-  /** A whole curve of a graph in an answer, by its name. */
-  | { kind: "pointer"; target: "curve"; figure: string; label: string }
+  /**
+   * A point of a graph in an answer. `message` is the answer the graph is in (graph ids repeat in a long
+   * conversation); `expression` is the curve's, for a spot on a curve, filled in by the server.
+   */
+  | { kind: "pointer"; target: "point"; figure: string; label: string; x: number; y: number; message?: string; expression?: string }
+  /** A whole curve of a graph in an answer, by its name; `message` and `expression` as for a point. */
+  | { kind: "pointer"; target: "curve"; figure: string; label: string; message?: string; expression?: string }
   /**
    * A line on the board, or the part of it at `start`–`end` (offsets into the line's LaTeX). `latex` is what is
    * pointed at; the server fills it in from the stored board, and the client's copy is only for showing.
@@ -115,9 +119,9 @@ export function describePointer(p: Pointer): string {
     p.target === "formula"
       ? { target: "formula", latex: p.latex }
       : p.target === "point"
-        ? { target: "graph-point", graph: p.figure, label: p.label, x: p.x, y: p.y }
+        ? { target: "graph-point", graph: p.figure, label: p.label, x: p.x, y: p.y, expression: p.expression }
         : p.target === "curve"
-          ? { target: "graph-curve", graph: p.figure, label: p.label }
+          ? { target: "graph-curve", graph: p.figure, label: p.label, expression: p.expression }
           : p.target === "board"
             ? { target: p.start !== undefined ? "board-line-part" : "board-line", board: p.board, line: p.line, latex: p.latex }
             : { target: "board-graph", board: p.board, label: p.label, x: p.x, y: p.y };

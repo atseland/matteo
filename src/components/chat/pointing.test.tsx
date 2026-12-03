@@ -7,7 +7,7 @@ import { DEFAULT_DISPLAY } from "@/lib/display";
 import type { Figure, Pointer } from "@/lib/ui-types";
 import { Graph } from "./Graph";
 import { MarkdownRenderer } from "./MarkdownRenderer";
-import { highlightOnPage, PointedContext, PointingContext } from "./pointing";
+import { AnswerIdContext, highlightOnPage, PointedContext, PointingContext } from "./pointing";
 import { PointerChip } from "./PointerChip";
 
 const figure: Figure = {
@@ -131,6 +131,22 @@ describe("the graph's tabs", () => {
     expect(selected()).toBe("Tabell");
   });
 
+  it("moves focus to the chosen tab when the tutor's pointing hides the table being read", () => {
+    saveDisplaySettings({ ...DEFAULT_DISPLAY, graphsAsTable: true });
+    render(<Graph figure={figure} />);
+    Element.prototype.scrollIntoView ??= () => {};
+    window.matchMedia ??= () => ({ matches: false }) as MediaQueryList;
+    screen.getByRole("tabpanel").focus();
+    act(() => highlightOnPage({ target: "figure", figure: "g1" }));
+    expect(document.activeElement).toBe(screen.getByRole("tab", { name: "Graf" }));
+    // Focus elsewhere stays where it is.
+    fireEvent.click(screen.getByRole("tab", { name: "Beskrivelse" }));
+    (document.activeElement as HTMLElement | null)?.blur();
+    act(() => highlightOnPage({ target: "figure", figure: "g1" }));
+    expect(selected()).toBe("Graf");
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it("turn back to the drawing when the tutor points into it, with the marker", () => {
     saveDisplaySettings({ ...DEFAULT_DISPLAY, graphsAsTable: true });
     const { container } = render(<Graph figure={figure} />);
@@ -139,6 +155,27 @@ describe("the graph's tabs", () => {
     act(() => highlightOnPage({ target: "figure", figure: "g1", point: "hull" }));
     expect(selected()).toBe("Graf");
     expect(container.querySelector('[data-punkt="g1:hull"]')!.classList.contains("se-her")).toBe(true);
+  });
+});
+
+describe("a pointer at a graph in a stored answer", () => {
+  it("says which answer the graph is in, and is not marked on a graph with the same id elsewhere", () => {
+    const point = vi.fn();
+    render(
+      <InChat onPoint={point}>
+        <AnswerIdContext.Provider value="answer-1">
+          <Graph figure={figure} />
+        </AnswerIdContext.Provider>
+        <AnswerIdContext.Provider value="answer-2">
+          <Graph figure={figure} />
+        </AnswerIdContext.Provider>
+      </InChat>
+    );
+    const [first, second] = screen.getAllByRole("button", { name: "Kurven f" });
+    fireEvent.click(first);
+    expect(point).toHaveBeenLastCalledWith({ kind: "pointer", target: "curve", figure: "g1", label: "f", message: "answer-1" });
+    expect(first.getAttribute("aria-pressed")).toBe("true");
+    expect(second.getAttribute("aria-pressed")).toBe("false");
   });
 });
 
