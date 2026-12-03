@@ -183,6 +183,7 @@ describe.skipIf(!existsSync(giacPath()))("the board extension (faux model, real 
     await t.run();
     expect(correction).toMatch(/^\[Koden\] Steget «Så ganger vi ut\.» ble ikke vist: gjør\[0\] \(utregning\): linje 2 \(«x\^2\+1»\) holder ikke/);
     expect(correction).toContain("1 steg står alt på tavla");
+    expect(correction).toContain("Svaret har plass til 3 steg til");
     expect(correction).toContain("Skriv bare det som kommer etter, som nye steg");
     expect(correction).toContain("[Tavla nå] (versjon 1)");
     expect(t.text()).toBe("Vi ganger ut parentesen.\n\nFørst står uttrykket.\n\nSå ganger vi ut.");

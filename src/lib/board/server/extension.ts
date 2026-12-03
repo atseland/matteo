@@ -415,7 +415,8 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
 
   function correction(r: Refusal, state: BoardTurnState): string {
     const cut = r.cut ? ` ${r.cut === 1 ? "gjør[0]" : `gjør[0]–gjør[${r.cut - 1}]`} står på tavla, og steget slutter der.` : "";
-    const shown = accepted.length ? ` ${accepted.length} steg står alt på tavla (se under).` : "";
+    const left = Math.max(0, LIMITS.stepsPerAnswer - accepted.length);
+    const shown = accepted.length ? ` ${accepted.length} steg står alt på tavla (se under). Svaret har plass til ${left} steg til.` : "";
     return [
       `[Koden] ${r.what} ble ikke vist: ${r.reason}.${cut}${shown}`,
       describeBoard(state.board, state.secrets),
