@@ -81,6 +81,11 @@ export type ExecuteOptions = {
    */
   whole?: Step;
   offset?: number;
+  /**
+   * Texts the answer has shown before this step (on the board, also what was erased since, and in the chat): a gap the
+   * step makes must not give its answer away in any of them.
+   */
+  shownTexts?: readonly string[];
 };
 
 const COLUMN: Record<string, Column> = { venstre: "venstre", høyre: "høyre", under: "venstre" };
@@ -131,7 +136,7 @@ export async function executeStep(state: BoardState, secrets: BoardSecrets, step
   const gapsBefore = new Set(Object.keys(secrets.gaps));
   const newGap = Object.keys(run.secrets.gaps).some((id) => !gapsBefore.has(id));
   const shown = newGap ? diffViews({ fields: [], marks: [], legend: [] }, view) : ops;
-  const textProblem = await run.guardTexts(step, exposedTexts(shown, run.state));
+  const textProblem = await run.guardTexts(step, [...exposedTexts(shown, run.state), ...(newGap ? (options.shownTexts ?? []) : [])]);
   if (textProblem) return { ok: false, ...textProblem };
   const held = heldNames(run.state);
   const roles = rolesOf(run.state).filter((r) => !held.has(r.name));

@@ -626,3 +626,45 @@ describe.skipIf(!existsSync(giacPath()))("a step shown action by action as the m
     expect(marks).toEqual([null]);
   }, 60_000);
 });
+
+describe.skipIf(!existsSync(giacPath()))("claims and gaps when a step is shown in parts", () => {
+  beforeAll(() => casEval("1+1"), 60_000);
+  afterAll(() => getGiac().close());
+
+  it("never says a step's «Riktig» before the student's work it rests on is checked", async () => {
+    const step = `{"si":"Riktig, alt stemmer.","gjør":[{"type":"notat","id":"m","tekst":"Se her"},{"type":"elevarbeid","id":"e","linjer":["f(x)=x^2*e^x","f'(x)=2*x*e^x"]}]}`;
+    const t = setup([fauxAssistantMessage(step), fauxAssistantMessage("Se på linje 2.")], undefined, { chunk: 1 });
+    await t.run();
+    expect(t.extension.stats().refused).toEqual(["påstand"]);
+    expect(t.steps).toEqual([]);
+    expect(t.text()).toBe("Se på linje 2.");
+  }, 60_000);
+
+  it("holds a sentence's «Riktig!» until the whole step is checked, not just its first part", async () => {
+    const answer = `Helt riktig!\n{"si":"Her er arket ditt.","gjør":[{"type":"notat","id":"m","tekst":"Se her"},{"type":"elevarbeid","id":"e","linjer":["f(x)=x^2","f'(x)=x"]}]}`;
+    const t = setup([fauxAssistantMessage(answer), fauxAssistantMessage("Se på linje 2.")], undefined, { chunk: 1 });
+    await t.run();
+    expect(t.steps.map((s) => s.part)).toEqual([1, 2]);
+    expect(t.text()).not.toContain("riktig");
+    expect(t.extension.stats().refused).toEqual(["påstand"]);
+  }, 60_000);
+
+  it("refuses a gap whose answer an earlier part showed, also when that part was erased", async () => {
+    const step = `{"si":"Se på notatet.","gjør":[{"type":"utregning","id":"r","linjer":["f(x)=x^2"]},{"type":"notat","id":"n","tekst":"Husk: $2x$."},{"type":"fjern","id":"n"},{"type":"luke","id":"l","i":"r","uttrykk":"f'(x)=□","fasit":"2*x"}]}`;
+    const t = setup([fauxAssistantMessage(step), fauxAssistantMessage("Ok.")], undefined, { chunk: 1 });
+    await t.run();
+    expect(t.extension.stats().refused).toEqual(["lekk"]);
+    expect(Object.keys(t.state.secrets.gaps)).toEqual([]);
+  }, 60_000);
+
+  it("refuses a gap whose answer an earlier step of the answer showed and erased", async () => {
+    const answer = [
+      `{"si":"Se på notatet.","gjør":[{"type":"utregning","id":"r","linjer":["f(x)=x^2"]},{"type":"notat","id":"n","tekst":"Husk: $2x$."}]}`,
+      `{"si":"Fyll inn.","gjør":[{"type":"fjern","id":"n"},{"type":"luke","id":"l","i":"r","uttrykk":"f'(x)=□","fasit":"2*x"}]}`,
+    ].join("\n");
+    const t = setup([fauxAssistantMessage(answer), fauxAssistantMessage("Ok.")]);
+    await t.run();
+    expect(t.extension.stats().refused).toEqual(["lekk"]);
+    expect(Object.keys(t.state.secrets.gaps)).toEqual([]);
+  }, 60_000);
+});

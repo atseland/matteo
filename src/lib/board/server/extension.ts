@@ -18,7 +18,10 @@
  * the board comes long before the step's line ends. Every part passes the same checks as a whole step (the sentence
  * and heading are guarded with each part), so a refused action leaves the parts before it on the board and the
  * correction round redoes only the rest. Roles and everything after them in a step wait for the whole line: they
- * colour what follows and can make a later gap's answer, which a whole step holds back from the legend.
+ * colour what follows and can make a later gap's answer, which a whole step holds back from the legend. A step whose
+ * sentence calls the student's work right is shown whole, and a «Riktig!» waiting for the board is said only once
+ * the step it goes with is checked whole. A new gap is checked against everything the answer has shown, also what
+ * was erased since.
  */
 import { randomUUID } from "node:crypto";
 import type { ExtensionSession, ExtIO, MessageEndInfo, TutorExtension } from "@/lib/ai/extension";
@@ -30,7 +33,7 @@ import type { BoardStep } from "../stream";
 import type { CasBudget } from "./budget";
 import { casMention, claimProblem, claimsCorrect } from "./claims";
 import { describeBoard } from "./describe";
-import { executeStep, leakProblem, type RefusalCode } from "./executor";
+import { executeStep, exposedTexts, leakProblem, type RefusalCode } from "./executor";
 import { BOARD_INSTRUCTIONS } from "./instructions";
 import { LineReader, type ReadItem } from "./reader";
 import type { BoardSecrets, BoardState } from "./state";
@@ -142,7 +145,11 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
   /** The version of the last step shown in this answer (or code's step with the student's message): what a sentence after it goes with. */
   let lastVersion: number | null = deps.shownVersion ?? null;
 
+  /** Every text this answer has shown, on the board (erased or not) and in the chat: no later gap may give it away. */
+  const shownTexts: string[] = [];
+
   const say = (text: string, version: number | null) => {
+    shownTexts.push(text);
     deps.mark?.(version);
     io!.say(said ? `\n\n${text}` : text);
     said = true;
@@ -229,6 +236,7 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
       budget: deps.budget,
       whole,
       offset: from,
+      shownTexts,
     });
     if (!outcome.ok) return refuse(outcome.code, what, outcome.message);
     if (io!.signal.aborted) return;
@@ -244,7 +252,8 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
         return false;
       });
     if (!saved) return refuse("lagring", what, "steget kunne ikke lagres");
-    const claims = waiting.filter((w) => w.claim).map((w) => w.text);
+    // A claim waits until the step it goes with is checked whole: a later part can still show work that doesn't hold.
+    const claims = final ? waiting.filter((w) => w.claim).map((w) => w.text) : [];
     const heldProblem = claims.map((t) => claimProblem([t], outcome.state)).find(Boolean) ?? null;
     io!.state.board = outcome.state;
     io!.state.secrets = outcome.secrets;
@@ -259,8 +268,9 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
       stats.steps++;
     }
     const version = sent.version;
-    for (const w of waiting) if (!w.claim || !heldProblem) say(w.text, version);
-    waiting = [];
+    shownTexts.push(...exposedTexts(sent.ops, outcome.state));
+    for (const w of waiting) if (!w.claim || (final && !heldProblem)) say(w.text, version);
+    waiting = final ? [] : waiting.filter((w) => w.claim);
     if (first) say(step.si, version);
     lastVersion = version;
     io!.emit({ type: "step", step: sent, complete: final });
@@ -273,6 +283,8 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
   async function handlePartial(head: Record<string, unknown>, actions: unknown[], raw: string) {
     // The sentence must be known to go with the first part, and the buttons come with the last.
     if (typeof head.si !== "string" || "valg" in head) return;
+    // A step that says the student's work is right is shown whole: what it claims is checked with all its actions.
+    if (claimsCorrect(head.si) || (typeof head.overskrift === "string" && claimsCorrect(head.overskrift))) return;
     writing = raw;
     const parsed = parseStep({ ...head, gjør: actions });
     if (!parsed.ok) return refuse("format", "Steget", `det følger ikke formatet: ${parsed.message}`);
