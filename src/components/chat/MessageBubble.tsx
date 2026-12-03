@@ -147,7 +147,7 @@ function UploadedImage({ src }: { src: string }) {
           <button
             type="button"
             onClick={() => dialog.current?.close()}
-            className="min-h-11 rounded-full bg-white/90 px-4 text-sm font-medium text-[var(--text-primary)]"
+            className="min-h-11 rounded-full bg-[var(--surface)] px-4 text-sm font-medium text-[var(--text-primary)]"
           >
             Lukk
           </button>

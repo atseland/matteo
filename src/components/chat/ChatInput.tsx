@@ -150,7 +150,7 @@ export function ChatInput({
               aria-label="Fjern bilde"
               className="group absolute -top-4 -right-4 flex h-11 w-11 items-center justify-center"
             >
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--text-secondary)] text-white shadow-sm transition-colors group-hover:bg-[var(--text-primary)]">
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--text-primary)] text-[var(--paper)] shadow-sm transition-colors group-hover:bg-[var(--text-secondary)]">
                 <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
                   <line x1="18" y1="6" x2="6" y2="18" />
                   <line x1="6" y1="6" x2="18" y2="18" />
