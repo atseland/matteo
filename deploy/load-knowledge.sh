@@ -9,7 +9,8 @@
 #   deploy/db-roles.sql), which may only SELECT, INSERT and TRUNCATE the eight knowledge tables. Not as the admin role.
 # - The SQL is one transaction in one psql session with ON_ERROR_STOP. It ends with a row-count check per table and a
 #   nearest-neighbour vector query that RAISE EXCEPTION on failure, so a truncated or wrong file changes nothing.
-# - The file is SQL run with that role: only load files you exported yourself.
+# - The file is SQL run with that role: only load files you exported yourself. psql meta-commands in it (\! would run a
+#   shell in the db container) are rejected before the import, and psql runs it in restricted mode as well.
 #
 # Overrides (defaults are the production Compose in deploy/):
 #   LOAD_DB_USER  database role to run as (default matteo_kg)
@@ -58,8 +59,26 @@ gzip -t "$WORK/knowledge.sql.gz" || { echo "$FILE is not a valid gzip file; noth
 gzip -dc "$WORK/knowledge.sql.gz" > "$WORK/knowledge.sql"
 grep -q '^COMMIT;$' "$WORK/knowledge.sql" || { echo "no COMMIT in $FILE; nothing was loaded" >&2; exit 1; }
 
+# psql meta-commands in the archive would run outside the database role (\! runs a shell in the db container). Outside
+# COPY blocks (from `COPY ... FROM stdin;` to `\.`, where anything is data) no line may start with a backslash. The
+# \restrict and \unrestrict lines of newer pg_dump versions are dropped. Then, as a second wall, the SQL is run in psql's
+# restricted mode with a random key the archive cannot know, where meta-commands are refused whatever a parser here
+# believes about the file.
+awk '
+  in_copy { if ($0 == "\\.") in_copy = 0; print; next }
+  /^COPY .* FROM stdin;$/ { in_copy = 1; print; next }
+  /^\\(un)?restrict [A-Za-z0-9]+$/ { next }
+  /^[ \t]*\\/ { printf "line %d starts with a backslash: %s\n", NR, $0 > "/dev/stderr"; bad = 1 }
+  { print }
+  END { exit (bad || in_copy) }
+' "$WORK/knowledge.sql" > "$WORK/checked.sql" \
+  || { echo "$FILE has psql meta-commands outside COPY data, or an unterminated COPY block; nothing was loaded" >&2; exit 1; }
+KEY=$(LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 32)
+[ ${#KEY} -eq 32 ] || { echo "could not make a random key" >&2; exit 1; }
+{ printf '\\restrict %s\n' "$KEY"; cat "$WORK/checked.sql"; } > "$WORK/run.sql" || { echo "could not prepare the SQL" >&2; exit 1; }
+
 # shellcheck disable=SC2086
-$PSQL -q -o /dev/null -v ON_ERROR_STOP=1 < "$WORK/knowledge.sql" || { echo "import failed; the transaction was rolled back" >&2; exit 1; }
+$PSQL -q -o /dev/null -v ON_ERROR_STOP=1 < "$WORK/run.sql" || { echo "import failed; the transaction was rolled back" >&2; exit 1; }
 
 # Summary only: the checks that decide success ran inside the transaction.
 # shellcheck disable=SC2086
