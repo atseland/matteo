@@ -4,6 +4,7 @@
  * compute when the graph is made (src/lib/ai/tools/graph.ts). Graphs saved without such a table get one read off the
  * sampled curve instead, marked as approximate.
  */
+import { casToLatex } from "@/lib/math/cas-latex";
 import { ticks } from "@/lib/plot";
 import type { Figure } from "@/lib/ui-types";
 
@@ -39,6 +40,19 @@ export function prettyExpression(expression: string): string {
 
 /** «f(x)», or the name alone when the tutor named the curve with its variable already («ln(x)»). */
 export const curveName = (label: string) => (label.includes("(") ? label : `${label}(x)`);
+
+/** «f(x) = …» for a curve as LaTeX, or null when its name or expression isn't one casToLatex understands. */
+export function curveEquation(label: string, expression: string): string | null {
+  const name = casToLatex(curveName(label));
+  const body = casToLatex(expression);
+  return name && body ? `${name} = ${body}` : null;
+}
+
+/** «f(x) = …» in a sentence: `$…$` math when it can be printed, otherwise readable text. */
+export function curveEquationText(label: string, expression: string): string {
+  const latex = curveEquation(label, expression);
+  return latex ? `$${latex}$` : `${curveName(label)} = ${prettyExpression(expression)}`;
+}
 
 type Shape = Pick<Figure, "x" | "points" | "lines">;
 
@@ -232,7 +246,8 @@ function shapeSentence(figure: Figure, name: string, segments: [number, number][
 
 /** The graph in words, one sentence or short group of sentences per item. */
 export function describeGraph(figure: Figure): string[] {
-  const names = figure.curves.map((c) => `${curveName(c.label)} = ${prettyExpression(c.expression)}`);
+  // The equations as `$…$` math (src/lib/math/math-text.ts), drawn by KaTeX where the sentences are shown.
+  const names = figure.curves.map((c) => curveEquationText(c.label, c.expression));
   const many = figure.curves.length > 1;
   const out = [
     `Grafen viser ${many ? list(names) : (names[0] ?? "ingen funksjon")}, for x fra ${fmtNumber(figure.x[0])} til ${fmtNumber(figure.x[1])}. ` +

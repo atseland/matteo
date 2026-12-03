@@ -3,11 +3,12 @@
 import { useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { useGraphsAsTable } from "@/lib/client/display";
-import { describePoint, fmtNumber, prettyExpression } from "@/lib/graph-data";
+import { CurveEquation, MathText } from "@/components/math/Math";
+import { describePoint, fmtNumber } from "@/lib/graph-data";
 import { plottable } from "@/lib/plot";
 import type { Figure, Pointer } from "@/lib/ui-types";
 import { capitalized, COLORS, DASHES, GraphDrawing, type Plot } from "./GraphDrawing";
-import { CurveName, GraphDescription, GraphTable, GraphTabs, type GraphTab } from "./GraphViews";
+import { GraphDescription, GraphTable, GraphTabs, type GraphTab } from "./GraphViews";
 import { AnswerIdContext, PointedContext, PointingContext, SHOW_GRAPH_EVENT } from "./pointing";
 
 export { COLORS, DASHES, type Plot };
@@ -88,8 +89,19 @@ export function Graph({
   if (!plottable(figure.x) || !plottable(figure.y)) {
     return (
       <figure data-figur={figure.id} className={`${shell} text-sm text-[var(--text-secondary)]`}>
-        {figure.title && <figcaption className="mb-1 font-medium text-[var(--text-primary)]">{figure.title}</figcaption>}
-        Grafen til {figure.curves.map((c) => `${c.label}(x) = ${c.expression}`).join(", ")} kan ikke tegnes for dette området.
+        {figure.title && (
+          <figcaption className="mb-1 font-medium text-[var(--text-primary)]">
+            <MathText text={figure.title} />
+          </figcaption>
+        )}
+        Grafen til{" "}
+        {figure.curves.map((c, i) => (
+          <span key={c.label}>
+            {i > 0 && ", "}
+            <CurveEquation label={c.label} expression={c.expression} />
+          </span>
+        ))}{" "}
+        kan ikke tegnes for dette området.
       </figure>
     );
   }
@@ -104,17 +116,21 @@ export function Graph({
 
   return (
     <figure ref={ref} data-figur={figure.id} className={`${shell} flex flex-col gap-2.5 sm:p-4`}>
-      {figure.title && !board && <figcaption className="text-[0.9375rem] font-medium text-[var(--text-primary)]">{figure.title}</figcaption>}
+      {figure.title && !board && (
+        <figcaption className="text-[0.9375rem] font-medium text-[var(--text-primary)]">
+          <MathText text={figure.title} />
+        </figcaption>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         {!board && (
-          <ul className="m-0 flex min-w-0 list-none flex-wrap gap-x-5 gap-y-1 p-0 font-math text-[1.0625rem]">
+          <ul className="m-0 flex min-w-0 list-none flex-wrap gap-x-5 gap-y-1 p-0 text-[1.0625rem]">
             {figure.curves.map((c, i) => (
               <li key={c.label} className="flex min-w-0 items-center gap-2">
                 <svg aria-hidden="true" width="28" height="6" viewBox="0 0 28 6" className="shrink-0">
                   <path d="M0 3h28" stroke={COLORS[i % COLORS.length]} strokeDasharray={DASHES[i % DASHES.length]} strokeWidth="3" />
                 </svg>
                 <span className="min-w-0 break-words">
-                  <CurveName label={c.label} /> = <Expression text={prettyExpression(c.expression)} />
+                  <CurveEquation label={c.label} expression={c.expression} />
                 </span>
               </li>
             ))}
@@ -156,11 +172,6 @@ export function Graph({
       {pointing && <PointList figure={figure} pointed={pointed} point={point} clear={clear} />}
     </figure>
   );
-}
-
-/** An expression with its variable in italics, as in print. */
-function Expression({ text }: { text: string }) {
-  return text.split(/(?<![a-zA-Z])(x)(?![a-zA-Z])/).map((part, i) => (i % 2 ? <i key={i}>{part}</i> : part));
 }
 
 /** The graph's points and curves as buttons: the same pointing without the drawing, for a keyboard or a screen reader. */

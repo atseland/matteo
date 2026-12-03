@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Figure } from "@/lib/ui-types";
-import { curveName, describeGraph, fmtNumber, fmtValue, prettyExpression, tableXs, valueTable } from "./graph-data";
+import { curveEquation, curveEquationText, curveName, describeGraph, fmtNumber, fmtValue, prettyExpression, tableXs, valueTable } from "./graph-data";
 
 /** (x² − 4)/(x − 2): the line x + 2 with a hole in (2, 4), sampled as the server samples it. */
 const samples = (from: number, to: number) =>
@@ -120,11 +120,19 @@ describe("the table of values", () => {
 describe("the description", () => {
   it("says what the graph shows: the curve, its shape, the hole and the points", () => {
     expect(describeGraph(computed)).toEqual([
-      "Grafen viser f(x) = (x² − 4)/(x − 2), for x fra −2 til 5. y-aksen går fra 0 til 7.",
+      // The equation as math, for KaTeX to draw where the description is shown.
+      "Grafen viser $f(x) = \\frac{x^{2}-4}{x-2}$, for x fra −2 til 5. y-aksen går fra 0 til 7.",
       "Kurven f stiger hele veien.",
       "Hull i (2, 4): en åpen sirkel der funksjonen ikke er definert.",
       "Markerte punkter: A (1, 3) og B (3, 5).",
     ]);
+  });
+
+  it("names a curve in words it can't print as math", () => {
+    expect(curveEquationText("f", "x^2")).toBe("$f(x) = x^{2}$");
+    expect(curveEquationText("ln(x)", "ln(x)")).toBe("$\\ln(x) = \\ln(x)$");
+    expect(curveEquationText("f", "x^2 +")).toBe("f(x) = x² + ");
+    expect(curveEquation("f", "sqrt(x)")).toBe("f(x) = \\sqrt{x}");
   });
 
   it("says where a curve turns, tells curves apart by their stroke, and names the dashed lines", () => {
