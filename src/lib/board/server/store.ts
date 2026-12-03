@@ -5,6 +5,7 @@
  */
 import type { PoolClient } from "pg";
 import { query, withTransaction } from "@/lib/db";
+import { storable } from "@/lib/validation";
 import type { BoardStep } from "../stream";
 import { emptyBoard, emptySecrets, type BoardSecrets, type BoardState } from "./state";
 
@@ -120,6 +121,7 @@ export type MessageBoardStep = { fromVersion: number; state: BoardState; secrets
  * Writes the board after a step and the step, inside a transaction that already holds the answer's reservation
  * (the conversation row is locked): on top of `fromVersion` only, in a conversation the user owns. With `messageId`
  * the step is tied to that message at once (a code step with the student's message), so no failed answer drops it.
+ * Every string is made storable as a message's are (no NUL, no half characters), so a stray character never fails it.
  */
 export async function writeBoardStep(
   client: PoolClient,
@@ -135,7 +137,7 @@ export async function writeBoardStep(
        SET version = EXCLUDED.version, state = EXCLUDED.state, secrets = EXCLUDED.secrets, updated_at = now()
        WHERE board_states.version = $6 AND board_states.user_id = $2
      RETURNING version`,
-    [conversationId, userId, input.state.version, JSON.stringify(input.state), JSON.stringify(input.secrets), input.fromVersion]
+    [conversationId, userId, input.state.version, JSON.stringify(storable(input.state)), JSON.stringify(storable(input.secrets)), input.fromVersion]
   );
   // Nothing was written: the board moved on, or the conversation isn't the user's.
   if (written.rowCount !== 1) return false;
@@ -148,9 +150,9 @@ export async function writeBoardStep(
       input.answerId,
       input.step.n,
       input.step.version,
-      JSON.stringify(input.step),
-      JSON.stringify(input.state),
-      JSON.stringify(input.secrets),
+      JSON.stringify(storable(input.step)),
+      JSON.stringify(storable(input.state)),
+      JSON.stringify(storable(input.secrets)),
       messageId,
       input.step.id ?? null,
     ]

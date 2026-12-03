@@ -155,7 +155,11 @@ const fields = {
     type: z.literal("elevarbeid"),
     id: fieldId,
     linjer: z.array(lineExpr).min(1).max(LIMITS.linesPerField),
-    kilde: z.enum(["bilde", "tekst"]).optional(),
+    // The sheet read from a photo is put on the board by the upload, never by a step: it waits for the student's
+    // approval, which only the upload's reading can give.
+    kilde: z
+      .literal("tekst", { error: "kilde «bilde» setter koden når eleven sender et bilde; skriv elevens linjer uten kilde" })
+      .optional(),
     plass: place,
     inn: entrance,
   }),

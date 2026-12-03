@@ -36,6 +36,12 @@ export type PlayerSnapshot = {
   announce: string;
 };
 
+/**
+ * Whether the board has nothing to show: nothing drawn, and no «Neste» or answer buttons waiting. The board's part of
+ * the page is hidden then; while it waits for the student it never is, even with nothing drawn.
+ */
+export const boardIsEmpty = (snap: Pick<PlayerSnapshot, "view" | "paused" | "valg">) => !snap.view.fields.length && !snap.paused && !snap.valg;
+
 const INITIAL: PlayerSnapshot = { view: EMPTY_VIEW, played: 0, stepId: null, paused: false, heading: null, highlights: [], valg: null, pending: [], steps: new Map(), loaded: false, announce: "" };
 
 const sleep = (ms: number, signal: AbortSignal) =>
@@ -137,8 +143,18 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
     return history;
   }, [conversationId]);
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  /**
+   * The id of each step shown, by version. A version is used again when the steps of a dropped answer are taken back
+   * on the server, so a step at a version shown before, with another id, means the board shown is not the stored one.
+   */
+  const shownIds = useRef(new Map<number, string>(initial?.stepId ? [[initial.version, initial.stepId]] : []));
+  /** The board shown has a step the server dropped: the stored board is fetched before the next step is drawn. */
+  const stale = useRef(false);
 
   const pendingNow = () => queue.current.filter((s) => s.version > current.current.played);
+  /** Whether a stored board is another than the one shown: another version, or the same version made by another step. */
+  const differs = (history: BoardHistory) =>
+    history.version !== current.current.played || (history.stepId !== null && history.stepId !== current.current.stepId);
 
   // The entrances run as the new board is committed, before it is painted, so nothing flashes in first.
   useLayoutEffect(() => {
@@ -170,6 +186,8 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
       const view = applyOps(before, step.ops);
       const valg = step.valg ? { version: step.version, options: step.valg } : step.n === 1 ? null : current.current.valg;
       const heading = step.overskrift ?? (step.n === 1 ? null : current.current.heading);
+      for (const v of shownIds.current.keys()) if (v >= step.version) shownIds.current.delete(v);
+      if (step.id) shownIds.current.set(step.version, step.id);
       if (signal.aborted) {
         update({ view, played: step.version, stepId: step.id ?? null, valg, heading, pending: pendingNow() });
         return;
@@ -220,6 +238,8 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
       const known = new Map(current.current.steps);
       for (const s of history.steps) known.set(s.version, s);
       queue.current = queue.current.filter((s) => s.version > history.version);
+      // Which steps made the versions before it isn't known from a stored board: only the last one.
+      shownIds.current = new Map(history.stepId ? [[history.version, history.stepId]] : []);
       update({ ...restored(history, known.values()), steps: known, loaded: true });
     },
     [update]
@@ -230,6 +250,15 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
     running.current = true;
     try {
       while (queue.current.length) {
+        if (stale.current) {
+          // A step of a dropped answer is on the board shown: the stored board, then the steps after it.
+          stale.current = false;
+          const history = await fetchNewest();
+          if (history === "superseded") continue;
+          if (!history) break;
+          take(history);
+          continue;
+        }
         const step = queue.current[0];
         if (step.version <= current.current.played) {
           queue.current.shift();
@@ -256,7 +285,7 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
       running.current = false;
       const later = deferred.current;
       deferred.current = null;
-      if (later && later.version !== current.current.played && !queue.current.length) take(later);
+      if (later && differs(later) && !queue.current.length) take(later);
       update({ pending: pendingNow() });
     }
   }, [fetchNewest, play, take, update]);
@@ -268,8 +297,14 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
       const parsed = boardStepSchema.safeParse(raw);
       if (!parsed.success) return;
       const step = parsed.data;
-      if (step.version <= current.current.played || queue.current.some((s) => s.version === step.version)) return;
-      queue.current = [...queue.current, step].sort((a, b) => a.version - b.version);
+      const queued = queue.current.find((s) => s.version === step.version);
+      if (queued && (!step.id || queued.id === step.id)) return;
+      if (step.version <= current.current.played) {
+        // Shown already, unless another step made that version (the answer that drew it was dropped meanwhile).
+        if (!step.id || shownIds.current.get(step.version) === step.id) return;
+        stale.current = true;
+      }
+      queue.current = [...queue.current.filter((s) => s.version !== step.version), step].sort((a, b) => a.version - b.version);
       update({ pending: pendingNow(), steps: new Map(current.current.steps).set(step.version, summary(step)) });
       void run();
     },
@@ -321,7 +356,7 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
       deferred.current = history;
       return update({ steps: known, loaded: true });
     }
-    if (history.version !== current.current.played || !current.current.loaded) take(history);
+    if (differs(history) || !current.current.loaded) take(history);
     else update({ steps: known, loaded: true });
     if (queue.current.length) void run();
   }, [enabled, fetchNewest, run, take, update]);

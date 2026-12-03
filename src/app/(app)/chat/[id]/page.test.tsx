@@ -147,6 +147,42 @@ describe("the board v2", () => {
     expect(fetched.some((u) => u.endsWith("/board"))).toBe(false);
   });
 
+  it("still shows a board the tutor wrote before it was turned on", async () => {
+    // A conversation answered with the flag off: the board (v1) is in the answer's ui, mentioned in its text.
+    const board = {
+      kind: "board",
+      id: "b1",
+      title: "Derivasjon",
+      lines: [
+        { latex: "f(x)=x^2" },
+        { latex: "f'(x)=2x", status: "riktig" },
+      ],
+      marks: [],
+    };
+    const answer = {
+      id: "33333333-3333-4333-8333-333333333333",
+      role: "assistant",
+      content: "Se på tavla.\n\n[[tavle:b1]]",
+      sources: [],
+      image_id: null,
+      model: null,
+      cas_calls: 0,
+      ui: [board],
+      created_at: new Date().toISOString(),
+    };
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/messages")) return Response.json({ messages: [answer], hasMore: false, answering: false, title: "Samtale", board: true, steps: [] });
+      if (url.endsWith("/board")) return Response.json({ version: 0, view: { fields: [], marks: [], legend: [] }, steps: [] });
+      if (url === "/api/ai") return Response.json({ selected: "demo" });
+      return new Response(null, { status: 404 });
+    });
+    render(<ChatConversationPage />);
+    const show = await screen.findByRole("button", { name: /Derivasjon/ });
+    fireEvent.click(show);
+    await waitFor(() => expect(document.querySelector(".katex")?.closest("[data-board-inline]")).toBeTruthy());
+  });
+
   it("comes with the conversation when it is on", async () => {
     serve(true);
     render(<ChatConversationPage />);

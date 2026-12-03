@@ -42,3 +42,10 @@ describe("the pointing bar's dock", () => {
     expect(css).toContain(".tavla2[data-folded] .tavla2-dokk { display: none; }");
   });
 });
+
+describe("«Neste» on a folded board", () => {
+  it("stays in view on a phone while the board waits for it: the canvas folds away, the controls don't", () => {
+    expect(css).toContain(".tavla2[data-folded] .tavla2-innhold:has(.tavla2-neste) { display: block; }");
+    expect(css).toContain(".tavla2[data-folded] .tavla2-scene { display: none; }");
+  });
+});
