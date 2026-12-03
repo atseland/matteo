@@ -29,9 +29,10 @@ export function GuestEntry({ days, variant = "button" }: { days: number; variant
   }
 
   const label = pending ? "Gjør klart..." : "Prøv uten konto";
-  // Darker than --error, which is below 4.5:1 on both the login card and the sign-up page's grey background.
+  // --error-strong: in the light theme darker than --error, which is below 4.5:1 on the login card and the sign-up
+  // page's grey background.
   const failure = error && (
-    <p role="alert" className="mt-2 text-sm text-[#b91c1c]">
+    <p role="alert" className="mt-2 text-sm text-[var(--error-strong)]">
       {error}
     </p>
   );

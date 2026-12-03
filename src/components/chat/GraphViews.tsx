@@ -32,7 +32,7 @@ export function GraphTabs({ id, tab, onChange }: { id: string; tab: GraphTab; on
       aria-label="Vis grafen som"
       onKeyDown={onKey}
       // Each tab takes the room its word needs, so «Beskrivelse» fits on a phone with large text too.
-      className="ml-auto flex w-full gap-1 rounded-xl bg-[var(--surface-secondary)] p-1 text-[0.9375rem] min-[30rem]:w-auto"
+      className="ml-auto flex w-full gap-1 rounded-xl bg-[var(--tabs-bg)] p-1 text-[0.9375rem] ring-1 ring-inset ring-[var(--tabs-edge)] min-[30rem]:w-auto"
     >
       {GRAPH_TABS.map((name) => (
         <button
@@ -48,7 +48,7 @@ export function GraphTabs({ id, tab, onChange }: { id: string; tab: GraphTab; on
           tabIndex={tab === name ? 0 : -1}
           onClick={() => onChange(name)}
           className={`min-h-11 flex-auto rounded-[9px] px-2 text-[var(--text-primary)] min-[30rem]:px-3.5 ${
-            tab === name ? "bg-[var(--surface)] font-semibold shadow-[0_1px_2px_rgba(0,0,0,0.25)] ring-1 ring-[var(--border-hover)]" : "hover:bg-[var(--surface-tertiary)]"
+            tab === name ? "bg-[var(--tab-selected)] font-semibold shadow-[0_1px_2px_rgba(0,0,0,0.25)] ring-1 ring-[var(--tab-selected-edge)]" : "hover:bg-[var(--surface-tertiary)]"
           }`}
         >
           {NAMES[name]}

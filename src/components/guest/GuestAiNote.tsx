@@ -13,7 +13,7 @@ export function GuestAiNote({ dailyLimit }: { dailyLimit: number }) {
       </p>
       <Link
         href="/signup"
-        className="mt-3 inline-flex min-h-11 items-center rounded-xl bg-[var(--accent-hover)] px-4 text-sm font-medium text-white hover:opacity-90"
+        className="mt-3 inline-flex min-h-11 items-center rounded-xl bg-[var(--accent-hover)] px-4 text-sm font-medium text-[var(--on-accent)] hover:opacity-90"
       >
         Lag en konto
       </Link>

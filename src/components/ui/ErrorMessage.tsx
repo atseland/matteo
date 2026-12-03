@@ -9,7 +9,7 @@ type Props = {
 
 export function ErrorMessage({ message, action }: Props) {
   const actionClass =
-    "shrink-0 rounded-lg bg-[var(--error)] px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-red-600";
+    "shrink-0 rounded-lg bg-[var(--error)] px-3 py-1.5 text-sm font-medium text-[var(--on-error)] transition-colors hover:bg-[var(--error-hover)]";
 
   return (
     <div
