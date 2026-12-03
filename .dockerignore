@@ -1,61 +1,39 @@
-# The Dockerfile does `COPY . .`: anything listed here never reaches the build context or the image.
-# Rule of thumb: nothing that can hold student data or secrets, nothing the build does not need.
-# The build needs package*.json, src, db/migrations, ontology, scripts (incl. fetch-giac.sh), public config files.
-.git
-.github
-**/node_modules
-.next
-**/*.tsbuildinfo
+# The Dockerfile does `COPY . .`. This is an allowlist: everything is excluded unless it is let back in below, so a
+# new dump, key, .env file or local data directory can never reach the build context or the image by accident.
+*
 
-# Fetched at build time by scripts/fetch-giac.sh
-vendor
+# What `npm run build` and `next start` need
+!package.json
+!package-lock.json
+!next.config.ts
+!tsconfig.json
+!postcss.config.mjs
+!src
+!src/**
 
-# Secrets and credentials, at any depth
+# Migrations, run from the image by scripts/db/migrate.ts (which needs scripts/env.ts and src/lib/db.ts)
+!db
+db/*
+!db/migrations
+!db/migrations/*.sql
+!scripts
+scripts/*
+!scripts/env.ts
+!scripts/fetch-giac.sh
+!scripts/db
+!scripts/db/*.ts
+
+# Belt and braces: even inside the allowed directories, never these
 **/.env*
-!**/.env.example
-deploy/.env
 **/auth.json
 **/*.pem
 **/*.key
-**/*.p12
-**/*.pfx
-**/id_rsa*
-**/id_ed25519*
-**/.npmrc
-**/.netrc
-.ssh
-.aws
-secrets
-
-# Database dumps, backups and knowledge exports (student data, encrypted credentials)
-backups
-**/backups
 **/*.dump
 **/*.dump.*
+**/*.pgdump
 **/*.partial
 **/*.sql.gz
-**/*.sql.zst
-**/*.sql.xz
-**/*.sql.bz2
 **/*.bak
-**/*.backup
-**/*.sha256
-last-success
-deploy/*.sql.gz
-
-# Local caches and tooling
+**/node_modules
 **/.cache
-.claude
-**/.venv
-**/__pycache__
-
-# Not needed to build or run
-data
-docs
-evals
-anim
-figurmotor
-palett
-scripts/bench
-*.log
-.DS_Store
+**/.DS_Store
