@@ -21,6 +21,7 @@ export function toUIMessage(message: StoredMessage): ChatUIMessage {
   if (message.image_id) parts.push({ type: "data-image", data: message.image_id });
   for (const item of message.ui ?? []) {
     if (item.kind === "pointer") parts.push({ type: "data-pointer", data: item });
+    if (item.kind === "luke") parts.push({ type: "data-luke", data: item });
   }
   parts.push({ type: "text", text: message.content });
   for (const item of message.ui ?? []) {

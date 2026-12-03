@@ -48,9 +48,9 @@ describe("the guests' example conversations", () => {
     const examples = await loadExampleConversations();
     for (const message of examples.flatMap((e) => e.messages)) {
       const markers = [...message.content.matchAll(MARKER)].map(([, , id]) => id);
-      for (const id of markers) expect(message.ui?.some((u) => !isPointer(u) && u.id === id)).toBe(true);
+      for (const id of markers) expect(message.ui?.some((u) => !isPointer(u) && "id" in u && u.id === id)).toBe(true);
       // Nothing is stored that the answer doesn't place.
-      for (const item of message.ui ?? []) if (!isPointer(item)) expect(markers).toContain(item.id);
+      for (const item of message.ui ?? []) if (!isPointer(item) && "id" in item) expect(markers).toContain(item.id);
       for (const source of message.sources ?? []) {
         if (source.url) expect(source.url).toMatch(/^https:\/\/ndla\.no\//);
       }

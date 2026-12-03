@@ -13,7 +13,10 @@ import { openBoardSession } from "@/lib/board/server/extension";
 import { boardV2Enabled, onlyActiveTools, tutorTools } from "@/lib/board/server/flag";
 import { budgetedCas, casBudget, type CasBudget } from "@/lib/board/server/budget";
 import { giacCas } from "@/lib/board/server/giac";
-import { loadBoard, postgresBoardStore } from "@/lib/board/server/store";
+import { loadBoard, postgresBoardStore, saveBoardStep } from "@/lib/board/server/store";
+import { answerGap, MAX_GAP_ANSWER } from "@/lib/board/server/answer";
+import type { BoardStep } from "@/lib/board/stream";
+import { casToLatex } from "@/lib/math/cas-latex";
 import { CAS_TOOL_NAME, MAX_CAS_CALLS } from "@/lib/ai/cas-tool";
 import { describeError, describeModelFailure } from "@/lib/chat-log";
 import {
@@ -51,7 +54,7 @@ import {
 } from "@/lib/repo/conversations";
 import { getImage, type StoredImage } from "@/lib/repo/images";
 import { getTutorName } from "@/lib/repo/settings";
-import { marker, type Figure, type MessageUi, type Pointer } from "@/lib/ui-types";
+import { marker, type Figure, type GapAnswerUi, type MessageUi, type Pointer } from "@/lib/ui-types";
 import { sanitizeText, storable, validateMessageLength } from "@/lib/validation";
 import { createWaitTracker } from "@/lib/wait-steps";
 
@@ -162,6 +165,9 @@ const pointerSchema = z.union([
   }),
 ]);
 
+/** The student's answer in a gap on the board v2: only which gap and what was typed; code checks it with the CAS. */
+const gapAnswerSchema = z.object({ gap: z.string().min(1).max(64), answer: z.string().min(1).max(MAX_GAP_ANSWER) });
+
 /**
  * The pointer as it is stored and read by the tutor. A pointer at the board or at a graph is resolved from what is
  * stored in the student's own conversation; null when it names nothing there.
@@ -232,6 +238,10 @@ export async function POST(request: Request) {
   let userText: string;
   let imageId: string | undefined;
   let pointer: Pointer | undefined;
+  // An answer in a gap (board v2): checked and written on the board by code once the answer is reserved.
+  let gapSent: z.infer<typeof gapAnswerSchema> | undefined;
+  let gapStep: BoardStep | undefined;
+  let gapUi: GapAnswerUi | undefined;
   const [last] = "retry" in parsed.data ? await recentMessages(user.id, conversationId, 1) : [];
   if ("retry" in parsed.data) {
     if (last?.role !== "user") return jsonError(409, "Meldingen er allerede besvart.");
@@ -254,6 +264,14 @@ export async function POST(request: Request) {
     if (sentPointer) {
       pointer = (await resolvePointer(user.id, conversationId, sentPointer)) ?? undefined;
       if (!pointer) return jsonError(400, "Fant ikke det du pekte på. Pek på nytt.");
+    }
+    const gapPart = message.parts.find((p) => p.type === "data-luke");
+    if (gapPart) {
+      const sent = boardV2Enabled() ? gapAnswerSchema.safeParse(gapPart.data).data : undefined;
+      if (!sent || imagePart || pointerPart) return jsonError(400, "Ugyldig svar i luka.");
+      gapSent = sent;
+      // What the tutor reads is set once code has checked it; until then the message isn't empty.
+      userText = "Svaret mitt i luka.";
     }
   }
 
@@ -348,13 +366,38 @@ export async function POST(request: Request) {
       }
     }
 
+    if (gapSent) {
+      // A code step before the model (under 0.1 s plus the CAS): the answer goes into its line, ✓ or a ring, and the
+      // gap is closed, so the guard no longer watches its answer. Stored under this answer, like the tutor's steps.
+      const stored = await loadBoard(user.id, conversationId);
+      const result = await answerGap(stored.board, stored.secrets, gapSent.gap, gapSent.answer, giacCas({ timeoutMs: 8000 }));
+      if (!result.ok) {
+        await release();
+        return jsonError(result.reason === "intern" ? 500 : 400, result.message);
+      }
+      const written = await saveBoardStep(user.id, conversationId, {
+        fromVersion: stored.board.version,
+        state: result.state,
+        secrets: result.secrets,
+        answerId: requestId,
+        step: result.step,
+      });
+      if (!written) {
+        await release();
+        return jsonError(409, "Tavla ble endret imens. Prøv igjen.");
+      }
+      gapStep = result.step;
+      gapUi = { kind: "luke", gap: gapSent.gap, answer: result.answer, latex: casToLatex(result.answer) ?? "", verdict: result.verdict };
+      userText = `Svaret mitt i luka: ${result.answer}`;
+    }
+
     if (!("retry" in parsed.data)) {
       const saved = await insertMessage(user.id, {
         conversationId,
         role: "user",
         content: userText || IMAGE_ONLY_PROMPT,
         imageId: image?.id ?? null,
-        ui: pointer ? [pointer] : [],
+        ui: [...(pointer ? [pointer] : []), ...(gapUi ? [gapUi] : [])],
         reservedBy: requestId,
       });
       if (!saved) {
@@ -438,6 +481,8 @@ export async function POST(request: Request) {
 
       try {
         send({ type: "data-model", data: modelLabel });
+        // The code step for an answer in a gap comes first, before anything the model writes.
+        if (gapStep) send({ type: "data-tavle", id: `tavle-${gapStep.version}`, data: gapStep });
         progress.start({ text: Boolean(userText), photo: Boolean(image) });
         const [retrieved, tutorName] = await Promise.all([
           userText ? retrieveSafely(userText, turnControl.signal, deadline) : NOTHING_FOUND,

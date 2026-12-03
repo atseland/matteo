@@ -97,10 +97,16 @@ export type Pointer =
   | { kind: "pointer"; target: "board-graph"; board: string; label: string; x: number; y: number; point?: number; open?: boolean; curve?: string };
 
 /**
+ * The student's answer in a gap on the board v2 (TAVLE_V2=1), as code checked it before the tutor answered: the
+ * answer in Giac (what the tutor reads) and as LaTeX (what the student sees in the message), and the CAS's verdict.
+ */
+export type GapAnswerUi = { kind: "luke"; gap: string; answer: string; latex: string; verdict: "ok" | "feil" | "uavklart" };
+
+/**
  * Persisted with a message (messages.ui). Figures, videos and boards sit in the text as [[figur:id]], [[video:id]]
  * and [[tavle:id]].
  */
-export type MessageUi = Figure | Video | Board | Pointer;
+export type MessageUi = Figure | Video | Board | Pointer | GapAnswerUi;
 
 /** A highlight the tutor asks for: a formula already in the conversation, or a graph (and a point on it). Not stored. */
 export type Highlight = { target: "formula"; latex: string } | { target: "figure"; figure: string; point?: string };
