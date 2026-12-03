@@ -1,4 +1,5 @@
 import { Pool, type PoolClient, type QueryResultRow } from "pg";
+import { envInt } from "./env";
 
 const globalForDb = globalThis as unknown as { pgPool?: Pool };
 
@@ -11,7 +12,7 @@ export function getPool(): Pool {
   if (!globalForDb.pgPool) {
     globalForDb.pgPool = new Pool({
       connectionString: process.env.DATABASE_URL,
-      max: Number(process.env.DATABASE_POOL_MAX ?? 10),
+      max: envInt("DATABASE_POOL_MAX", 10, { min: 1 }),
       // Fail instead of waiting forever when the pool is exhausted.
       connectionTimeoutMillis: 10_000,
     });
