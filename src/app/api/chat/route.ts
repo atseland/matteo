@@ -492,6 +492,8 @@ export async function POST(request: Request) {
         const result = await runTutorTurn({
           tools: tutorTools(TUTOR_TOOLS, Boolean(board)),
           extensions: board ? [board.session] : undefined,
+          // The board's first step must come within seconds: low reasoning, as measured in the protocol spike.
+          ...(board ? { reasoning: "low" as const } : {}),
           runTool: async (call, casCallsSoFar) => {
             progress.toolStart(call.name);
             let ok = false;
