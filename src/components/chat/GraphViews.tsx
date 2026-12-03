@@ -94,7 +94,8 @@ export function GraphTable({ figure }: { figure: Figure }) {
             {table.rows.map((row) => (
               <tr key={row.x} className={`border-b border-[var(--border)] last:border-0${row.special ? " bg-[var(--surface-secondary)]" : ""}`}>
                 <th scope="row" className="whitespace-nowrap px-3 py-1.5 text-left font-normal">
-                  {fmtNumber(row.x, 6)}
+                  {/* Enough digits to tell a hole's neighbours from the hole itself. */}
+                  {fmtNumber(row.x, 10)}
                 </th>
                 {row.cells.map((cell, i) => (
                   <td key={i} className="px-3 py-1.5">

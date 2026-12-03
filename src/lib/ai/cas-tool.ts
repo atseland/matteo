@@ -17,7 +17,8 @@ export const MAX_RESULT_CHARS = 2_000;
 
 /**
  * At most this many CAS calls per answer; later calls get an error telling the model to answer. The graphs the tutor
- * draws (vis_graf) spend from the same budget: a graph takes one call per curve and one per point it has to compute.
+ * draws (vis_graf) spend from the same budget: a graph takes one call per curve, one per point it has to compute and
+ * one for its table of values.
  */
 export const MAX_CAS_CALLS = 20;
 

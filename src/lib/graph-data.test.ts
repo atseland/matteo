@@ -72,11 +72,37 @@ describe("the table of values", () => {
     const table = valueTable(hole);
     expect(table.exact).toBe(false);
     const at = table.rows.findIndex((r) => r.x === 2);
-    expect(table.rows[at].cells[0].text).toBe("ikke definert (hull)");
+    // No sample, and no CAS to say why.
+    expect(table.rows[at].cells[0].text).toBe("ikke tilgjengelig");
     // The samples right beside the hole, one on each side.
     expect(table.rows[at - 1].x).toBeGreaterThan(1.95);
     expect(table.rows[at + 1].x).toBeLessThan(2.05);
     expect(table.rows.every((r) => r.x === 2 || r.cells[0].text.startsWith("≈ "))).toBe(true);
+  });
+
+  it("keeps the graph's own coordinates to the last digit", () => {
+    const xs = tableXs({ x: [0, 3], points: [{ label: "hull", x: 1.234567890123, y: 2, open: true }], lines: [] });
+    expect(xs).toContain(1.234567890123);
+    // The neighbours picked around it lose the noise of the subtraction.
+    expect(xs).toContain(1.13456789012);
+    expect(tableXs({ x: [0, 4], points: [{ label: "hull", x: 2, y: 4, open: true }], lines: [] })).toEqual([1.9, 1.99, 2, 2.01, 2.1]);
+  });
+
+  it("shows a sampled value on a vertical line, and says nothing about a value it doesn't have", () => {
+    // x² with its axis of symmetry drawn: the sample at x = 0 is there.
+    const xs = Array.from({ length: 241 }, (_, k) => (k - 120) / 40);
+    const parabola: Figure = {
+      ...hole,
+      x: [-3, 3],
+      y: [-1, 10],
+      curves: [{ label: "f", expression: "x^2", segments: [xs.map((x) => [x, Number((x * x).toPrecision(4))])] }],
+      points: [],
+      lines: [{ axis: "x", value: 0, label: "symmetrilinje" }],
+    };
+    expect(valueTable(parabola).rows.find((r) => r.x === 0)).toMatchObject({ special: true, cells: [{ text: "≈ 0", kind: "value" }] });
+    // Without the sample (it may only be outside the view), the table doesn't call the function undefined.
+    const gap: Figure = { ...parabola, curves: [{ ...parabola.curves[0], segments: [parabola.curves[0].segments[0].filter(([x]) => x !== 0)] }] };
+    expect(valueTable(gap).rows.find((r) => r.x === 0)!.cells[0]).toEqual({ text: "ikke tilgjengelig", kind: "missing" });
   });
 
   it("calls a vertical line not defined, not a hole", () => {

@@ -42,16 +42,18 @@ export const curveName = (label: string) => (label.includes("(") ? label : `${la
 
 type Shape = Pick<Figure, "x" | "points" | "lines">;
 
-/** x values within the view, each once (numbers that differ only by rounding noise are one), in order. */
-function inOrder(values: number[], [lo, hi]: [number, number]): number[] {
-  const out: number[] = [];
+/**
+ * x values within the view, each once (numbers that differ only by rounding noise are one), in order. `exact` are the
+ * graph's own coordinates, kept to the last digit; `picked` are chosen here, and lose the noise of their arithmetic.
+ */
+function inOrder(exact: number[], picked: number[], [lo, hi]: [number, number]): number[] {
   const tolerance = (hi - lo) * 1e-9;
-  for (const v of values.map((x) => Number(x.toPrecision(10))).sort((a, b) => a - b)) {
+  const out: number[] = [];
+  for (const v of [...exact, ...picked.map((x) => Number(x.toPrecision(12)))]) {
     if (v < lo - tolerance || v > hi + tolerance) continue;
-    if (out.length && v - out[out.length - 1] <= tolerance) continue;
-    out.push(v);
+    if (!out.some((other) => Math.abs(other - v) <= tolerance)) out.push(v);
   }
-  return out;
+  return out.sort((a, b) => a - b);
 }
 
 /** Where a graph breaks or may break: its holes and vertical lines, those the table looks closely at. */
@@ -78,11 +80,11 @@ export function tableXs(figure: Shape): number[] {
   const marked = figure.points.filter((p) => !p.open).map((p) => p.x);
   const close = breaks(figure);
   if (close.length) {
-    const around = close.flatMap((a) => [a - h, a - h / 10, a, a + h / 10, a + h]);
-    return inOrder([...around, ...marked.slice(0, 4)], figure.x);
+    const around = close.flatMap((a) => [a - h, a - h / 10, a + h / 10, a + h]);
+    return inOrder([...close, ...marked.slice(0, 4)], around, figure.x);
   }
   const sides = marked.length <= 2 ? marked.flatMap((a) => [a - h, a + h]) : [];
-  return inOrder([...ticks(figure.x[0], figure.x[1], 6), ...marked.slice(0, 6), ...sides], figure.x);
+  return inOrder(marked.slice(0, 6), [...ticks(figure.x[0], figure.x[1], 6), ...sides], figure.x);
 }
 
 export type TableCell = { text: string; kind: "value" | "hole" | "undefined" | "missing" };
@@ -119,7 +121,11 @@ function computedTable(figure: Figure, table: NonNullable<Figure["table"]>): Val
   };
 }
 
-/** For a graph saved without a table: the sampled points closest to the x values the table would have had. */
+/**
+ * For a graph saved without a table: the sampled points closest to the x values the table would have had. A missing
+ * sample says nothing about the function (it may only be outside the view), so only the CAS's table says «ikke
+ * definert».
+ */
 function sampledTable(figure: Figure): ValueTable {
   const curves = figure.curves.map((c) => new Map(c.segments.flat().map(([x, y]) => [x, y])));
   const xs = [...new Set(curves.flatMap((c) => [...c.keys()]))].sort((a, b) => a - b);
@@ -127,7 +133,7 @@ function sampledTable(figure: Figure): ValueTable {
   const nearest = (target: number) =>
     xs.reduce<number | null>((best, x) => (best === null || Math.abs(x - target) < Math.abs(best - target) ? x : best), null);
   const close = breaks(figure);
-  const wanted: number[] = [...close];
+  const wanted: number[] = [];
   for (const target of tableXs(figure)) {
     // Right at a break the sample would be rounded onto it; the neighbours below stand in.
     if (close.some((a) => Math.abs(a - target) < step * 2)) continue;
@@ -139,17 +145,23 @@ function sampledTable(figure: Figure): ValueTable {
     const right = xs.find((x) => x > a + step / 4);
     wanted.push(...[left, right].filter((x): x is number => x !== undefined));
   }
+  // At a marked hole of this curve a sample can only be a neighbour rounded onto it.
+  const holeAt = (x: number, values: Map<number, number>) =>
+    figure.points.some(
+      (p) =>
+        p.open &&
+        same(p.x, x, figure.x) &&
+        [...values].some(([at, y]) => Math.abs(at - x) <= step * 3 && Math.abs(y - p.y) <= (figure.y[1] - figure.y[0]) * 0.25)
+    );
   return {
     exact: false,
-    rows: inOrder(wanted, figure.x).map((x) => ({
+    rows: inOrder(close, wanted, figure.x).map((x) => ({
       x,
       special: isSpecial(figure, x),
       cells: curves.map((values) => {
         const v = values.get(x);
-        if (v !== undefined && !isSpecial(figure, x)) return { text: fmtValue(v, false), kind: "value" as const };
-        if (!isSpecial(figure, x)) return { text: "ikke tegnet her", kind: "missing" as const };
-        const near = [...values].filter(([at]) => Math.abs(at - x) <= step * 3).map(([, y]) => y);
-        return noValue(figure, x, near);
+        if (v !== undefined && !holeAt(x, values)) return { text: fmtValue(v, false), kind: "value" as const };
+        return { text: "ikke tilgjengelig", kind: "missing" as const };
       }),
     })),
   };

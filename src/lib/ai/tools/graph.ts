@@ -57,9 +57,21 @@ export async function sample(expression: string, from: number, to: number, n = S
   return values;
 }
 
+/**
+ * A number as the exact fraction of its decimals, e.g. 1.23456 as (123456)/10^5, so the CAS computes at that very x
+ * and not at a float near it: a hole stays a hole.
+ */
+export function exactNumber(x: number): string {
+  const [mantissa, exponent = "0"] = String(x).split("e");
+  const [whole, decimals = ""] = mantissa.split(".");
+  const places = decimals.length - Number(exponent);
+  const digits = BigInt(whole + decimals).toString();
+  return places > 0 ? `(${digits})/10^${places}` : `(${digits})*10^${-places}`;
+}
+
 /** The value of `expression` at x, or null. */
 export async function valueAt(expression: string, x: number, budget?: CasBudget): Promise<number | null> {
-  const result = await cas(`evalf(subst(${expression},x=${x}),10)`, budget);
+  const result = await cas(`evalf(subst(${expression},x=${exactNumber(x)}),10)`, budget);
   return result.ok ? parseValue(result.output) : null;
 }
 
@@ -124,18 +136,17 @@ const TABLE_TIMEOUT_MS = 4_000;
 
 /**
  * The figure's table of values: each curve at the x values picked by `tableXs`, computed from exact fractions, in one
- * CAS call. Not counted in the answer's CAS budget, which is for what the tutor computes. Left out if the CAS can't
- * give it; the browser then reads a table off the samples.
+ * CAS call, counted in the answer's budget. Left out when the budget is spent or the CAS can't give it; the browser
+ * then reads a table off the samples.
  */
 export async function tableValues(
   expressions: string[],
   xs: number[],
-  signal?: AbortSignal
+  budget?: CasBudget
 ): Promise<NonNullable<Figure["table"]> | undefined> {
-  if (!xs.length || !expressions.length || signal?.aborted) return undefined;
-  const fraction = (x: number) => `(${Math.round(x * 1e9)})/1000000000`;
-  const cells = expressions.flatMap((e) => xs.map((x) => `subst(${e},x=${fraction(x)})`));
-  const result = await casEval(`evalf([${cells.join(",")}],10)`, TABLE_TIMEOUT_MS, signal);
+  if (!xs.length || !expressions.length || budget?.signal?.aborted || (budget && !budget.take())) return undefined;
+  const cells = expressions.flatMap((e) => xs.map((x) => `subst(${e},x=${exactNumber(x)})`));
+  const result = await casEval(`evalf([${cells.join(",")}],10)`, TABLE_TIMEOUT_MS, budget?.signal);
   if (!result.ok) return undefined;
   const values = result.output.trim().replace(/^\[|\]$/g, "").split(",").map(parseValue);
   if (values.length !== cells.length) return undefined;
@@ -176,7 +187,8 @@ async function drawFigure(id: string, req: GraphRequest, budget?: CasBudget): Pr
     let y = p.y;
     if (y === undefined && p.open) {
       // A hole: the function isn't defined there, so the point is where the curve is heading (its limit).
-      const result = await cas(`evalf(limit(${req.functions[p.on ? labels.indexOf(p.on) : 0]?.expression},x,${p.x}),10)`, budget);
+      const expression = req.functions[p.on ? labels.indexOf(p.on) : 0]?.expression;
+      const result = await cas(`evalf(limit(${expression},x,${exactNumber(p.x)}),10)`, budget);
       const v = result.ok ? parseValue(result.output) : null;
       if (v === null) return `Fant ikke grenseverdien i x = ${p.x} for hullet «${p.label}». Oppgi y.`;
       y = v;
@@ -189,7 +201,8 @@ async function drawFigure(id: string, req: GraphRequest, budget?: CasBudget): Pr
       if (v === null) return `«${labels[index]}» er ikke definert i x = ${p.x}, så punktet «${p.label}» kan ikke tegnes der.`;
       y = v;
     }
-    points.push({ label: p.label, x: round(p.x), y: round(y), ...(p.open ? { open: true } : {}) });
+    // x is kept as given: the table computes there, and what the student reads is rounded where it is shown.
+    points.push({ label: p.label, x: p.x, y: round(y), ...(p.open ? { open: true } : {}) });
   }
 
   const finite = sampled.flat().filter((v): v is number => v !== null);
@@ -199,7 +212,7 @@ async function drawFigure(id: string, req: GraphRequest, budget?: CasBudget): Pr
   const table = await tableValues(
     req.functions.map((f) => f.expression),
     tableXs({ x: [from, to], points, lines }),
-    budget?.signal
+    budget
   );
   return {
     kind: "figure",
