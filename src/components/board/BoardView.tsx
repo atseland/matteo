@@ -14,11 +14,18 @@ import { COLORS, DASHES, Graph, type Plot } from "@/components/chat/Graph";
 import { PointingContext } from "@/components/chat/pointing";
 import { layoutLine, lineText, PLOT_SPOT, type Piece } from "@/lib/board";
 import type { Board, BoardLine, Pointer } from "@/lib/ui-types";
+import { useGapDraft } from "./BoardContext";
 import { BoardMath } from "./BoardMath";
 import { boardGraphLabel } from "./labels";
 
-/** Send a question about something on the board right away. Null while a question can't be sent. */
-export type Ask = ((text: string, pointer: Pointer) => void) | null;
+/**
+ * Send a question about something on the board right away; `gap` is the student's answer when it comes from the gap
+ * of a «din tur» line, so it can be given back if the server turns it down. Null while a question can't be sent.
+ */
+export type Ask = ((text: string, pointer: Pointer, gap?: string) => void) | null;
+
+/** Marks the popover, so the message input doesn't take focus from it when the student points (ChatInput). */
+export const KEEPS_FOCUS = "data-keeps-focus";
 
 /** Quick questions in the popover where the student pointed. */
 const QUESTIONS = ["Hva betyr dette?", "Hvorfor blir det sånn?", "Hvordan går jeg videre?"];
@@ -50,15 +57,31 @@ function Check() {
   );
 }
 
-/** The status the tutor gave a line. A line with an error is something to look at together: the marker, not red. */
-function Status({ status }: { status: BoardLine["status"] }) {
-  if (status === "riktig")
+/**
+ * The status the tutor gave a line. A line with an error is something to look at together: the marker, not red.
+ * «Riktig» stands only on a line with the check the CAS confirmed, and opens to show that check as it was run: what
+ * was verified is that equation, not the drawn line, so a line that doesn't match its check can be seen.
+ */
+function Status({ line }: { line: BoardLine }) {
+  const status = line.status;
+  if (status === "riktig") {
+    if (!line.check) return null;
     return (
-      <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--accent)]">
-        <Check />
-        Riktig
-      </span>
+      <details className="tavle-sjekk text-sm">
+        <summary
+          title={`Sjekket med CAS: ${line.check}`}
+          className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-full font-semibold text-[var(--accent)] [&::-webkit-details-marker]:hidden"
+        >
+          <Check />
+          Riktig
+          <span className="sr-only">: vis hva som ble sjekket med CAS</span>
+        </summary>
+        <span className="block text-[var(--text-secondary)]">
+          Sjekket med CAS: <code className="break-all font-mono text-[var(--text-primary)]">{line.check}</code>
+        </span>
+      </details>
     );
+  }
   if (status === "feil") return <span className="tavle-merkelapp text-sm font-medium">Se på denne</span>;
   if (status === "din_tur")
     return <span className="rounded-lg bg-[var(--accent-light)] px-2.5 py-1 text-sm font-semibold text-[var(--accent-hover)]">Din tur</span>;
@@ -66,8 +89,8 @@ function Status({ status }: { status: BoardLine["status"] }) {
 }
 
 /** The gap in a «din tur» line, where the student writes the missing part and sends it to the tutor. */
-function Gap({ line, onSubmit }: { line: number; onSubmit: ((value: string) => void) | null }) {
-  const [value, setValue] = useState("");
+function Gap({ board, line, onSubmit }: { board: string; line: number; onSubmit: ((value: string) => void) | null }) {
+  const [value, setValue] = useGapDraft(board, line);
   const send = () => {
     if (!onSubmit || !value.trim()) return;
     onSubmit(value.trim());
@@ -126,8 +149,8 @@ export function BoardView({
 }) {
   const surface = useRef<HTMLDivElement>(null);
   const dialog = useRef<HTMLDivElement>(null);
-  // What had focus when the popover opened; focus goes back there when it closes.
-  const opener = useRef<HTMLElement | null>(null);
+  // What had focus when the popover opened (a button, or a control in the graph's SVG); focus goes back there.
+  const opener = useRef<Focusable | null>(null);
   const lastDown = useRef<{ x: number; y: number; at: number } | null>(null);
   const [popover, setPopover] = useState<Popover | null>(null);
   // The popover belongs to the pointer it was opened for; once that is sent or removed, it is gone.
@@ -143,7 +166,7 @@ export function BoardView({
     setPopover(null);
     const back = opener.current;
     opener.current = null;
-    if (back && back.isConnected && back !== document.body) back.focus();
+    if (back && back.isConnected && back !== document.body) back.focus({ preventScroll: true });
   };
 
   useEffect(() => {
@@ -172,7 +195,7 @@ export function BoardView({
   const pointAt = (p: Pointer, element?: Element | null) => {
     if (!onPoint) return;
     onPoint(p);
-    if (!popover && document.activeElement instanceof HTMLElement) opener.current = document.activeElement;
+    if (!popover) opener.current = focusable(document.activeElement);
     const box = surface.current?.getBoundingClientRect();
     if (!box) return;
     const down = lastDown.current && Date.now() - lastDown.current.at < 1500 ? lastDown.current : null;
@@ -330,7 +353,7 @@ export function BoardView({
                 data-linje={n}
                 className={`tavle-linje flex items-center gap-3 rounded-xl${wholeMarked ? " tavle-tusj-linje" : ""}${onPoint ? " cursor-pointer" : ""}`}
                 onClick={(e) => {
-                  if ((e.target as HTMLElement).closest("button, input, .tavle-del")) return;
+                  if ((e.target as HTMLElement).closest("button, input, details, .tavle-del")) return;
                   pointAt(whole, e.currentTarget);
                 }}
               >
@@ -355,8 +378,9 @@ export function BoardView({
                       return (
                         <Gap
                           key={j}
+                          board={board.id}
                           line={n}
-                          onSubmit={onAsk ? (value) => onAsk(`Mitt forslag til linje ${n}: ${value}`, whole) : null}
+                          onSubmit={onAsk ? (value) => onAsk(`Mitt forslag til linje ${n}: ${value}`, whole, value) : null}
                         />
                       );
                     }
@@ -380,7 +404,7 @@ export function BoardView({
                     );
                   })}
                 </span>
-                <Status status={line.status} />
+                <Status line={line} />
                 {marks.map((m, k) => (
                   <span key={k} className="tavle-merkelapp text-sm font-medium">
                     {m.label}
@@ -399,6 +423,7 @@ export function BoardView({
           ref={dialog}
           role="dialog"
           aria-label="Hva lurer du på her?"
+          {...{ [KEEPS_FOCUS]: "" }}
           className="absolute z-20 flex flex-col gap-2 rounded-2xl border border-[var(--border-hover)] bg-[var(--surface)] p-3 text-[15px] leading-snug shadow-[0_8px_24px_rgba(0,0,0,0.16)]"
           style={{ left: open.left, top: open.top, width: POPOVER_WIDTH }}
           onClick={(e) => e.stopPropagation()}
@@ -440,6 +465,15 @@ export function BoardView({
       )}
     </div>
   );
+}
+
+/** An element that can take focus: HTML, or SVG like the graph's points and plot. */
+type Focusable = Element & HTMLOrSVGElement;
+
+/** What had focus, if focus can go back to it: not the page itself, and not something without focus(). */
+function focusable(el: Element | null): Focusable | null {
+  if (!el || el === document.body || el === document.documentElement) return null;
+  return typeof (el as Partial<HTMLOrSVGElement>).focus === "function" ? (el as Focusable) : null;
 }
 
 /** What the student pointed at, in a few words for the popover. */

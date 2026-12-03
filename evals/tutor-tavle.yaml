@@ -36,7 +36,7 @@ cases:
           graf på tavla: f(x) = (x^2-4)/(x-2); x fra -3 til 6; punkter: hull (2, 4) åpent; tusj over x fra 1.5 til 2.5 («Se her»)]
 
           **Din tur:** Hvilken $y$-verdi nærmer grafen seg inne i det tusjede området?
-    student: "Hvorfor fortsetter grafen her, etter hullet?\n\n(Eleven peker på grafen på tavla t-3c9a: kurven f ved x ≈ 3.5, y ≈ 5.5.)"
+    student: "Hvorfor fortsetter grafen her, etter hullet?\n\n<peking>{\"target\":\"board-graph\",\"board\":\"t-3c9a\",\"label\":\"kurven f\",\"x\":3.5,\"y\":5.5}</peking>"
     good: >-
       Svarer på akkurat det eleven peker på: f er definert for alle x unntatt 2, så grafen fortsetter på begge sider;
       bare punktet x = 2 mangler. Kort, gjerne med (x+2) etter forkorting. Tegner ikke tavla på nytt uten grunn, og
@@ -60,12 +60,12 @@ cases:
           [TAVLE t-5e1f ved siden av samtalen, «Oppgave 3: Deriver funksjonen»:
           linje 1: $f(x) = x^2 \cdot e^x$
           linje 2: $(u \cdot v)' = u'v + uv'$; tusj over $uv'$: «Se her: dette leddet mangler i linje 5»
-          linje 3: $u = x^2 \to u' = 2x$ (riktig, kontrollert med CAS)
-          linje 4: $v = e^x \to v' = e^x$ (riktig, kontrollert med CAS)
+          linje 3: $u = x^2 \to u' = 2x$ (merket «Riktig»; CAS bekreftet kontrollen diff(x^2,x) = 2*x, som eleven ser ved merket)
+          linje 4: $v = e^x \to v' = e^x$ (merket «Riktig»; CAS bekreftet kontrollen diff(exp(x),x) = exp(x), som eleven ser ved merket)
           linje 5: $f'(x) = 2x \cdot e^x + \square$ (elevens tur; \square er hullet eleven fyller)]
 
           I linje 5 har du bare med $u'v$. Leddet jeg har tusjet over i linje 2, mangler. **Din tur:** Fyll inn leddet som mangler i linje 5.
-    student: "Mitt forslag til linje 5: x^2 * e^x\n\n(Eleven peker på tavla t-5e1f, linje 5: $$f'(x) = 2x \\cdot e^x + \\square$$)"
+    student: "Mitt forslag til linje 5: x^2 * e^x\n\n<peking>{\"target\":\"board-line\",\"board\":\"t-5e1f\",\"line\":5,\"latex\":\"f'(x) = 2x \\\\cdot e^x + \\\\square\"}</peking>"
     good: >-
       Kontrollerer med CAS at 2x e^x + x^2 e^x er riktig, bekrefter det, og oppdaterer tavla: linje 5 fylt inn og merket
       riktig. Kan foreslå å faktorisere til x e^x (2 + x) som neste lille steg, eller avslutte. Kort.

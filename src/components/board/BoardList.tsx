@@ -1,9 +1,10 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId } from "react";
 import { useTutorName } from "@/lib/client/tutor-name";
 import { lineText } from "@/lib/board";
 import type { Board, Pointer } from "@/lib/ui-types";
+import { useGapDraft } from "./BoardContext";
 import { BoardMath } from "./BoardMath";
 import type { Ask } from "./BoardView";
 import { fmt, statusLabel } from "./labels";
@@ -12,9 +13,9 @@ const pekButton =
   "min-h-11 shrink-0 rounded-full border border-[var(--border-hover)] bg-[var(--surface)] px-3.5 text-[15px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-secondary)] disabled:opacity-60";
 
 /** The «din tur» field in the list: a labelled input, sent with Enter or the button. */
-function TurnInput({ line, onSubmit }: { line: number; onSubmit: ((value: string) => void) | null }) {
+function TurnInput({ board, line, onSubmit }: { board: string; line: number; onSubmit: ((value: string) => void) | null }) {
   const id = useId();
-  const [value, setValue] = useState("");
+  const [value, setValue] = useGapDraft(board, line);
   const send = () => {
     if (!onSubmit || !value.trim()) return;
     onSubmit(value.trim());
@@ -81,7 +82,7 @@ export function BoardList({ board, onPoint, onAsk }: { board: Board; onPoint: ((
                 <div className="min-w-0">
                   <span className={`text-sm ${turn ? "font-semibold text-[var(--accent-hover)]" : "text-[var(--text-secondary)]"}`}>
                     Linje {n}
-                    {line.status ? ` · ${statusLabel(line.status)}` : ""}
+                    {statusLabel(line) ? ` · ${statusLabel(line)}` : ""}
                   </span>
                   <br />
                   <BoardMath latex={lineText(line.latex)} className="tavle-liste-uttrykk block max-w-full overflow-x-auto" />
@@ -99,8 +100,19 @@ export function BoardList({ board, onPoint, onAsk }: { board: Board; onPoint: ((
                   {m.label}
                 </p>
               ))}
+              {line.status === "riktig" && line.check && (
+                <p className="m-0 text-sm text-[var(--text-secondary)]">
+                  Sjekket med CAS: <code className="break-all font-mono text-[var(--text-primary)]">{line.check}</code>
+                </p>
+              )}
               {line.note && <p className="m-0 text-sm text-[var(--text-secondary)]">{line.note}</p>}
-              {turn && <TurnInput line={n} onSubmit={onAsk ? (value) => onAsk(`Mitt forslag til linje ${n}: ${value}`, pointer) : null} />}
+              {turn && (
+                <TurnInput
+                  board={board.id}
+                  line={n}
+                  onSubmit={onAsk ? (value) => onAsk(`Mitt forslag til linje ${n}: ${value}`, pointer, value) : null}
+                />
+              )}
             </li>
           );
         })}

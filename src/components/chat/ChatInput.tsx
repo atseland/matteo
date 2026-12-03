@@ -91,9 +91,11 @@ export function ChatInput({
     if (!window.matchMedia(COARSE).matches) textareaRef.current?.focus();
   }, []);
 
-  // Pointing at something starts a question about it.
+  // Pointing at something starts a question about it, unless the pointing opened a popover of quick questions (on the
+  // board), which has the focus then: [data-keeps-focus] marks it.
   useEffect(() => {
-    if (pointer) textareaRef.current?.focus();
+    if (!pointer || document.activeElement?.closest("[data-keeps-focus]")) return;
+    textareaRef.current?.focus();
   }, [pointer]);
 
   // Grow with the text, also when it is cleared or put back.

@@ -216,19 +216,22 @@ describe.skipIf(!existsSync(giacPath()))("buildFigure (real Giac)", { timeout: 3
       0
     );
     expect(result.isError).toBe(false);
-    expect(text(result)).toMatch(/CAS bekreftet linje 3/);
+    // The tutor is told exactly what was checked, never that the drawn line itself is verified.
+    expect(text(result)).toContain("CAS bekreftet bare disse kontrollene, ikke linjene slik du skrev dem: linje 3: diff(x^2,x) = 2*x.");
+    expect(text(result)).toMatch(/må si nøyaktig det samme som linjen/);
     const board = placed[0] as Board;
     expect(board.kind).toBe("board");
     expect(board.lines.map((l) => l.status)).toEqual([undefined, undefined, "riktig", "feil", "din_tur"]);
-    // The «riktig» line is the checked equation as the CAS writes it, not the model's LaTeX.
-    expect(board.lines[2].latex).toBe("\\frac{\\mathrm{d} \\left(x^{2}\\right)}{\\mathrm{d} x} = 2 x");
+    // The «riktig» line is the model's LaTeX; the badge carries the equation the CAS confirmed.
+    expect(board.lines[2]).toEqual({ latex: "u = x^2 \\to u' = 2x", status: "riktig", check: "diff(x^2,x) = 2*x" });
+    expect(board.lines[3].check).toBeUndefined();
     expect(board.lines[3].latex).toBe("f'(x) = 2x \\cdot e^x");
     const line2 = board.lines[1].latex;
     expect(board.marks).toEqual([{ line: 2, start: line2.indexOf("uv'"), end: line2.length, label: "Se her: dette leddet mangler i linje 4" }]);
     expect(board.step).toEqual({ n: 3, of: 3 });
-    // The checks (and writing the checked line) are CAS calls in the answer's budget, and the student is told.
-    expect(ctx.graphCasCalls).toBe(3);
-    expect(ctx.boardChecks).toBe(3);
+    // The checks are CAS calls in the answer's budget.
+    expect(ctx.graphCasCalls).toBe(2);
+    expect(ctx.boardChecks).toBe(2);
   });
 
   it("refuses a line marked right that the CAS doesn't confirm, or that wasn't checked", async () => {
@@ -244,19 +247,37 @@ describe.skipIf(!existsSync(giacPath()))("buildFigure (real Giac)", { timeout: 3
     expect(text(marker)).toMatch(/står ikke i linjen/);
     const latex = await runTutorTool(call("tavle", { linjer: [{ latex: "\\frac{1}{" }] }), context().ctx, 0);
     expect(text(latex)).toMatch(/Linje 1 er ikke gyldig LaTeX/);
+    // A point can't take the name the board gives a spot the student clicks, or it would stand in for that spot.
+    const named = await runTutorTool(
+      call("tavle", { graf: { funksjoner: [{ uttrykk: "x" }], x_min: 0, x_max: 4, punkter: [{ navn: "punktet", x: 1, y: 1 }] } }),
+      context().ctx,
+      0
+    );
+    expect(text(named)).toMatch(/kan ikke hete «punktet»/);
   });
 
-  it("leaves the badge off a right line the CAS can't write as what it checked", async () => {
+  it("keeps the model's LaTeX on a right line the CAS can't render, with the check it confirmed", async () => {
     const { ctx, placed } = context();
     const result = await runTutorTool(
-      call("tavle", { linjer: [{ latex: "x = 2 \\lor x = 3", status: "riktig", kontroll: "solve(x^2-5*x+6=0,x)=[2,3]" }] }),
+      call("tavle", {
+        linjer: [
+          { latex: "x = 2 \\lor x = 3", status: "riktig", kontroll: "solve(x^2-5*x+6=0,x)=[2,3]" },
+          { latex: "f''(x) = 12x^2", status: "riktig", kontroll: "diff(x^4,x,2)=12*x^2" },
+        ],
+        tusj: [{ linje: 2, utsnitt: "12x^2", tekst: "Se her" }],
+      }),
       ctx,
       0
     );
     expect(result.isError).toBe(false);
     const board = placed[0] as Board;
-    expect(board.lines).toEqual([{ latex: "x = 2 \\lor x = 3" }]);
-    expect(text(result)).toMatch(/Linje 1 stemmer, men vises uten «riktig»/);
+    expect(board.lines).toEqual([
+      { latex: "x = 2 \\lor x = 3", status: "riktig", check: "solve(x^2-5*x+6=0,x) = [2,3]" },
+      { latex: "f''(x) = 12x^2", status: "riktig", check: "diff(x^4,x,2) = 12*x^2" },
+    ]);
+    // A marker over the model's notation still finds it: the line is not rewritten by the CAS.
+    expect(board.marks).toEqual([{ line: 2, start: 9, end: 14, label: "Se her" }]);
+    expect(text(result)).toContain("linje 1: solve(x^2-5*x+6=0,x) = [2,3]; linje 2: diff(x^4,x,2) = 12*x^2");
   });
 
   it("cleans NUL and half characters out of what the model writes on the board", async () => {

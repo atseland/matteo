@@ -5,15 +5,16 @@
  *
  * Everything is checked here before it reaches the student: every line must be LaTeX KaTeX can draw, a marked part
  * must be a whole sub-expression of its line, and a line marked «riktig» must say what it claims as an equation the
- * CAS confirms (`kontroll`). The «riktig» badge stands on exactly what was checked: such a line is drawn from the
- * checked equation as the CAS writes it, not from the model's LaTeX; one the CAS can't write faithfully is shown
- * without the badge. Model text is cleaned of NUL and half characters first. The graph is computed by the CAS like
- * vis_graf's.
+ * CAS confirms (`kontroll`). The line itself is always drawn from the model's LaTeX, so marks and pointers keep
+ * meaning what the model wrote; what the CAS confirmed is the `kontroll` equation, stored with the line and shown with
+ * its badge («Sjekket med CAS: …»), so a line that doesn't match its check is visible rather than hidden. Neither the
+ * badge nor the tool result claims more than that. Model text is cleaned of NUL and half characters first. The graph
+ * is computed by the CAS like vis_graf's.
  */
 import { randomBytes } from "node:crypto";
 import type { Tool } from "@earendil-works/pi-ai";
 import { z } from "zod";
-import { findPart, lineProblem } from "@/lib/board";
+import { findPart, lineProblem, PLOT_SPOT } from "@/lib/board";
 import { storable } from "@/lib/validation";
 import { casEval } from "@/lib/cas/giac";
 import type { Board, BoardMark } from "@/lib/ui-types";
@@ -29,7 +30,7 @@ const lineSchema = z.object({
     .min(1)
     .max(300)
     .describe(
-      "The line in standard LaTeX, without $. Copy a student's line as they wrote it, errors included. In a din_tur line, \\square is the gap the student fills. A riktig line is drawn from kontroll instead (see kontroll)."
+      "The line in standard LaTeX, without $. Copy a student's line as they wrote it, errors included. In a din_tur line, \\square is the gap the student fills."
     ),
   status: z
     .enum(["riktig", "feil", "din_tur"])
@@ -40,7 +41,7 @@ const lineSchema = z.object({
     .max(300)
     .optional()
     .describe(
-      "Required for riktig, optional for feil: what the line claims, as a Giac equation the CAS compares, written as the line reads, e.g. diff(x^2,x)=2*x or x^2-5*x+6=(x-2)*(x-3). A riktig line is shown as the CAS writes this equation, so the badge is on exactly what was checked; use plain expressions (no solve, limit, int or sum), or the line is shown without the badge."
+      "Required for riktig, optional for feil: what the line claims, as a Giac equation the CAS compares, written as the line reads, e.g. diff(x^2,x)=2*x or x^2-5*x+6=(x-2)*(x-3). The CAS checks only this equation, and the student sees it beside the badge («Sjekket med CAS: …»), so it must say exactly what the line says."
     ),
   notat: z.string().max(80).optional().describe("A few words beside the line, e.g. «fra bildet ditt»."),
 });
@@ -144,29 +145,6 @@ function sides(equation: string): [string, string] | null {
 const isZero = (output: string) => /^\[?\s*0(\s*,\s*0)*\s*\]?$/.test(output.trim());
 
 /**
- * Giac's LaTeX for the parts of its notation it writes faithfully. Some it gets wrong or leaves as a function name
- * (`\lim` without its point, `ln(x)^2` as «\ln\^{2}x», `\mathrm{solve}(…)`): a line written that way would not
- * say what was checked, so it is not drawn at all.
- */
-export function checkedLatex(giac: string): string | null {
-  const text = giac.trim().replace(/^"|"$/g, "");
-  if (!text || /\\mathrm\{|\\\^|\\lim|\\int|\\sum|\\operatorname|"/.test(text)) return null;
-  const latex = text
-    // d/dx, as in school, rather than Giac's partial derivative.
-    .replace(/\\partial /g, "\\mathrm{d} ")
-    // «2\cdot x» is «2x»; a dot stays between letters and before a fraction.
-    .replace(/(\d)\\cdot\s*(?=[a-zA-Z])/g, "$1 ")
-    .trim();
-  return lineProblem(latex) ? null : latex;
-}
-
-/** The checked equation as the board draws it, or null when the CAS can't write it faithfully. */
-async function renderChecked(left: string, right: string, signal?: AbortSignal): Promise<string | null> {
-  const result = await casEval(`latex(quote(${left}))+" = "+latex(quote(${right}))`, CHECK_TIMEOUT_MS, signal);
-  return result.ok ? checkedLatex(result.output) : null;
-}
-
-/**
  * Check, draw and assemble a board. `budget` is the answer's CAS budget, shared with the cas tool and the graphs.
  */
 export async function buildBoard(raw: unknown, budget: CasBudget, id = newBoardId()): Promise<BoardResult> {
@@ -179,12 +157,11 @@ export async function buildBoard(raw: unknown, budget: CasBudget, id = newBoardI
 
   const lines: Board["lines"] = [];
   let checks = 0;
-  const checked: number[] = [];
-  const unmarked: number[] = [];
+  const checked: string[] = [];
   for (const [i, l] of args.linjer.entries()) {
     const n = i + 1;
-    let latex = l.latex.trim().replace(/^\$+|\$+$/g, "").trim();
-    let status = l.status;
+    const latex = l.latex.trim().replace(/^\$+|\$+$/g, "").trim();
+    let check: string | undefined;
     const problem = lineProblem(latex);
     if (problem) return { error: `Linje ${n} ${problem}: ${latex}` };
     if (l.status === "riktig" && !l.kontroll) {
@@ -207,21 +184,15 @@ export async function buildBoard(raw: unknown, budget: CasBudget, id = newBoardI
         return { error: `CAS sier at linje ${n} stemmer (forskjellen er 0), så den er ikke feil. Se på linjen igjen.` };
       }
       if (l.status === "riktig") {
-        // The badge goes on the checked equation itself, as the CAS writes it; without that, no badge.
-        const shown = budget.signal?.aborted || !budget.take() ? null : await renderChecked(pair[0], pair[1], budget.signal);
-        if (shown) {
-          checks++;
-          latex = shown;
-          checked.push(n);
-        } else {
-          status = undefined;
-          unmarked.push(n);
-        }
+        // The badge carries the equation the CAS confirmed, as it was checked; the line is still the model's LaTeX.
+        check = `${pair[0]} = ${pair[1]}`;
+        checked.push(`linje ${n}: ${check}`);
       }
     }
     lines.push({
       latex,
-      ...(status ? { status } : {}),
+      ...(l.status ? { status: l.status } : {}),
+      ...(check ? { check } : {}),
       ...(l.notat?.trim() ? { note: l.notat.trim() } : {}),
     });
   }
@@ -247,6 +218,9 @@ export async function buildBoard(raw: unknown, budget: CasBudget, id = newBoardI
   let graph: Board["graph"];
   if (args.graf) {
     const g = args.graf;
+    // These names are what the board calls a spot the student clicks in the plot or on a curve.
+    const reserved = (g.punkter ?? []).find((p) => p.navn.trim() === PLOT_SPOT || /^kurven /.test(p.navn.trim()));
+    if (reserved) return { error: `Punktet kan ikke hete «${reserved.navn.trim()}» på tavla. Gi det et annet navn, f.eks. A.` };
     const figure = await buildFigure(
       `${id}-g`,
       {
@@ -276,9 +250,8 @@ export async function buildBoard(raw: unknown, budget: CasBudget, id = newBoardI
   const turn = lines.findIndex((l) => l.status === "din_tur") + 1;
   const summary = [
     `Tavla vises nå ved siden av samtalen${lines.length ? ` med ${lines.length} linjer` : ""}${graph ? " og grafen" : ""}.`,
-    checked.length ? `CAS bekreftet linje ${checked.join(", ")}, og de vises slik CAS skriver kontrollen.` : "",
-    unmarked.length
-      ? `Linje ${unmarked.join(", ")} stemmer, men vises uten «riktig» fordi CAS ikke kan skrive kontrollen som en linje (bruk enkle uttrykk, ikke solve, limit, int eller sum).`
+    checked.length
+      ? `CAS bekreftet bare disse kontrollene, ikke linjene slik du skrev dem: ${checked.join("; ")}. Eleven ser kontrollen ved «Riktig»-merket («Sjekket med CAS: …»), så hver kontroll må si nøyaktig det samme som linjen sin; gjør den ikke det, skriv tavla på nytt.`
       : "",
     turn ? `Linje ${turn} er elevens tur.` : "",
     "Den står allerede ved siden av svaret ditt, så ikke skriv utregningen på nytt i teksten, og ikke skriv noen markør for den. Skriv forklaringen i svaret og vis til linjene med nummer («i linje 2»). Eleven kan peke på linjene for å spørre.",
