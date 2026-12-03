@@ -4,7 +4,7 @@ import { useContext, useEffect, useRef, useState, type KeyboardEvent, type Mouse
 import type { Figure, Pointer } from "@/lib/ui-types";
 import { PointingContext } from "./pointing";
 
-const COLORS = ["#2563eb", "#9333ea", "#059669"];
+export const COLORS = ["#2563eb", "#9333ea", "#059669"];
 const PAD = { left: 34, right: 18, top: 22, bottom: 24 };
 /** Half of the 44 px a finger needs to hit something. */
 const HIT = 22;

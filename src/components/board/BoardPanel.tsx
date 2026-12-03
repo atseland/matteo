@@ -67,7 +67,8 @@ export function BoardPanel({
   onClose?: () => void;
 }) {
   const zoomAt = ZOOMS.indexOf(state.zoom);
-  const step = board.step ?? { n: index + 1, of: count };
+  // The tutor's own count of the steps when it gave one; otherwise which of the conversation's boards this is.
+  const position = board.step ? `Steg ${board.step.n} av ${board.step.of}` : count > 1 ? `Tavle ${index + 1} av ${count}` : "";
   const listToggle = (
     <button type="button" aria-pressed={state.list} onClick={() => onState({ ...state, list: !state.list })} className={pill}>
       {!state.list && <ListIcon />}
@@ -130,17 +131,19 @@ export function BoardPanel({
       </div>
 
       <footer className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 text-[15px] lg:gap-3 lg:border-t lg:border-[var(--border)] lg:px-5 lg:py-2">
-        <div role="group" aria-label="Steg på tavla" className="flex items-center gap-1">
+        <div role="group" aria-label="Tavlene i samtalen" className="flex items-center gap-1">
           {count > 1 && (
-            <button type="button" aria-label="Forrige steg" disabled={index <= 0} onClick={() => onStep(index - 1)} className={roundButton}>
+            <button type="button" aria-label="Forrige tavle" disabled={index <= 0} onClick={() => onStep(index - 1)} className={roundButton}>
               <Chevron left />
             </button>
           )}
-          <span className="px-2 font-medium" aria-live="polite">
-            Steg {step.n} av {step.of}
-          </span>
+          {position && (
+            <span className="px-2 font-medium" aria-live="polite">
+              {position}
+            </span>
+          )}
           {count > 1 && (
-            <button type="button" aria-label="Neste steg" disabled={index >= count - 1} onClick={() => onStep(index + 1)} className={roundButton}>
+            <button type="button" aria-label="Neste tavle" disabled={index >= count - 1} onClick={() => onStep(index + 1)} className={roundButton}>
               <Chevron />
             </button>
           )}

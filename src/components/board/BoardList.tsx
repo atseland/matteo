@@ -59,6 +59,7 @@ export function BoardList({ board, onPoint, onAsk }: { board: Board; onPoint: ((
   const graph = board.graph;
   return (
     <div className="flex flex-col gap-2.5 px-3 py-3 sm:px-5">
+      <h3 className="m-0 text-lg font-semibold">Tavla som liste</h3>
       <p className="m-0 text-[15px] text-[var(--text-secondary)]">
         {board.title ? `${board.title}. ` : ""}
         {count === 1 ? "Én linje" : `${count} linjer`}, i den rekkefølgen {tutor} skrev dem.

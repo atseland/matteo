@@ -10,7 +10,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react";
-import { Graph, type Plot } from "@/components/chat/Graph";
+import { COLORS, Graph, type Plot } from "@/components/chat/Graph";
 import { PointingContext } from "@/components/chat/pointing";
 import { layoutLine, lineText } from "@/lib/board";
 import type { Board, BoardLine, Pointer } from "@/lib/ui-types";
@@ -258,10 +258,25 @@ export function BoardView({
         if (e.target === e.currentTarget) setPopover(null);
       }}
     >
-      {board.title && <h3 className="m-0 pl-14 text-base font-semibold text-[var(--text-primary)] sm:text-lg">{board.title}</h3>}
+      {board.title && (
+        <h3 className={`m-0 text-base font-semibold text-[var(--text-primary)] sm:text-lg${board.lines.length ? " pl-14" : ""}`}>{board.title}</h3>
+      )}
+      {onPoint && (
+        <p className="m-0 -mt-2 text-sm text-[var(--text-secondary)] lg:hidden">Trykk hvor som helst på tavla for å vise hva du ikke forstår.</p>
+      )}
 
       {board.graph && (
         <div className="tavle-graf w-full self-center">
+          <ul className="m-0 mb-1 flex list-none flex-wrap gap-x-5 gap-y-1 p-0 text-[17px]">
+            {board.graph.curves.map((c, i) => (
+              <li key={c.label} className="flex items-center gap-2">
+                <svg aria-hidden="true" width="28" height="6" viewBox="0 0 28 6">
+                  <path d="M0 3h28" stroke={COLORS[i % COLORS.length]} strokeWidth="3" />
+                </svg>
+                <span className="font-[KaTeX_Math,'Times_New_Roman',serif] italic">{c.label}(x)</span> = {c.expression.replace(/\*/g, "·")}
+              </li>
+            ))}
+          </ul>
           <PointingContext.Provider value={graphPoint}>
             <Graph
               figure={board.graph}
@@ -291,7 +306,7 @@ export function BoardView({
               <li
                 key={n}
                 data-linje={n}
-                className={`tavle-linje flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl${wholeMarked ? " tavle-tusj-linje" : ""}${onPoint ? " cursor-pointer" : ""}`}
+                className={`tavle-linje flex items-center gap-3 rounded-xl${wholeMarked ? " tavle-tusj-linje" : ""}${onPoint ? " cursor-pointer" : ""}`}
                 onClick={(e) => {
                   if ((e.target as HTMLElement).closest("button, input, .tavle-del")) return;
                   pointAt(whole, e.currentTarget);
@@ -311,7 +326,8 @@ export function BoardView({
                 >
                   {n}
                 </button>
-                <span className="tavle-uttrykk inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5 gap-y-1">
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1.5">
+                <span className="tavle-uttrykk inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-1 gap-y-1">
                   {pieces.map((piece, j) => {
                     if (piece.kind === "gap") {
                       return (
@@ -344,6 +360,7 @@ export function BoardView({
                   </span>
                 ))}
                 {line.note && <span className="text-sm text-[var(--text-secondary)]">{line.note}</span>}
+                </div>
               </li>
             );
           })}
