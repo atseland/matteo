@@ -99,6 +99,7 @@ async function main() {
           queryEmbedding: vectors[i],
           limit: 10,
           perDocument: 10,
+          budget: false,
         });
         results.push({ q, ...score(units.map((u) => u.id), q) });
       }

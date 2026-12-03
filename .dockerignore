@@ -19,6 +19,7 @@ db/*
 !scripts
 scripts/*
 !scripts/env.ts
+!scripts/rotate-credentials-key.ts
 !scripts/fetch-giac.sh
 !scripts/db
 !scripts/db/*.ts
