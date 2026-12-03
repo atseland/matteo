@@ -55,6 +55,8 @@ describe("the shapes", () => {
   it("joins a note to its term from above or below, and not sideways", () => {
     expect(connectorPath(rect(100, 100), rect(80, 140, 200))).toBe("M120,122 L120,139");
     expect(connectorPath(rect(100, 100), rect(200, 100))).toBeNull();
+    // Far to the side with little between them: it would lie along the line.
+    expect(connectorPath(rect(300, 100), rect(20, 126, 200))).toBeNull();
     expect(union([rect(0, 0, 0, 0)])).toBeNull();
   });
 });

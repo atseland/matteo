@@ -84,7 +84,10 @@ export function signPath(box: Rect, side: "under" | "over"): string {
   return `M${pt(box.x, y)} L${pt(right(box), y)}`;
 }
 
-/** The short stroke from a term to its note: from the term's edge nearest the note to the note's. */
+/**
+ * The short stroke from a term to its note: from the term's edge nearest the note to the note's. Null when there is no
+ * room for one, or when the note stands so far to the side that the stroke would lie along the line.
+ */
 export function connectorPath(target: Rect, note: Rect): string | null {
   const below = note.y >= bottom(target) - 2;
   const above = bottom(note) <= target.y + 2;
@@ -93,7 +96,8 @@ export function connectorPath(target: Rect, note: Rect): string | null {
   const x2 = Math.min(Math.max(x1, note.x + 10), right(note) - 10);
   const y1 = below ? bottom(target) + 2 : target.y - 2;
   const y2 = below ? note.y - 1 : bottom(note) + 1;
-  return (below ? y2 - y1 : y1 - y2) < 3 ? null : `M${pt(x1, y1)} L${pt(x2, y2)}`;
+  const rise = below ? y2 - y1 : y1 - y2;
+  return rise < 3 || Math.abs(x2 - x1) > Math.max(24, rise * 2) ? null : `M${pt(x1, y1)} L${pt(x2, y2)}`;
 }
 
 type Side = "top" | "bottom" | "left" | "right";

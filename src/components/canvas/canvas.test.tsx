@@ -192,6 +192,8 @@ describe("the canvas", () => {
     let left = 40;
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
       if (this.classList.contains("katex-base")) return new DOMRect(0, 0, this.closest(".lerret-venstre") ? left : 120, 20);
+      // The ✓'s cell is the whole row once the line scrolls (canvas.css): the answer must not hang on it.
+      if (this.classList.contains("lerret-sjekk")) return new DOMRect(0, 0, this.closest("[data-overwide]") ? 300 : 28, 20);
       return new DOMRect(0, 0, this.hasAttribute("data-line") ? 300 : 40, 20);
     });
     const { container } = render(<Canvas view={example("e1").view} />);
@@ -205,6 +207,9 @@ describe("the canvas", () => {
     expect(wideLines[0]).toHaveAttribute("tabindex", "0");
     expect(wideLines[0].querySelectorAll(".lerret-formel")).toHaveLength(2);
     expect(container.querySelector('[data-t="e.1"]')).toHaveAttribute("data-overwide");
+    // It settles: nothing more is asked of the screen, and the marks are shown.
+    expect(frames).toEqual([]);
+    expect(container.querySelector(".lerret-merker[data-stale]")).toBeNull();
   });
 
   it("draws the marks after measuring, as arrows between columns and as pairs of numbers on one", () => {

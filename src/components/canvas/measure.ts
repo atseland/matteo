@@ -76,18 +76,24 @@ export function inkRect(el: Element, origin: { left: number; top: number }): Rec
   return own.width > 0 && own.height > 0 ? visible([{ box: boxOf(own), at: el }]) : null;
 }
 
+/** The room before the ✓ (canvas.css, .lerret-sjekk). */
+const CHECK_GAP = 10;
+
 /**
  * Whether a line's two sides can't stand beside each other: its left side and the widest unbreakable piece of the rest
- * don't fit, or a long left side would force the rest to wrap. Read from KaTeX's unbreakable pieces, whose widths are
- * the same however the line is laid out, so the answer doesn't change with it.
+ * don't fit, or a long left side would force the rest to wrap. Read only from what is the same however the line is
+ * laid out (KaTeX's unbreakable pieces, the line's width, the ✓ itself), so the answer can't flip back and forth.
  */
 function tooWide(line: Element): boolean {
   const pieces = (side: string) => [...line.querySelectorAll(`${side} .katex-html > .katex-base`)].map((b) => b.getBoundingClientRect().width);
   const left = pieces(".lerret-venstre").reduce((a, b) => a + b, 0);
   if (!left) return false;
   const rest = pieces(".lerret-hoyre");
-  const beside = [".lerret-tegn", ".lerret-sjekk"].reduce((w, s) => w + (line.querySelector(s)?.getBoundingClientRect().width ?? 0), 0);
-  const room = line.getBoundingClientRect().width - beside;
+  const wide = (el: Element) => el.getBoundingClientRect().width;
+  const gutter = line.querySelector(".lerret-tegn");
+  // The ✓ by what it holds, not by its cell, which is the whole row once the line scrolls.
+  const check = Math.max(0, ...[...(line.querySelector(".lerret-sjekk")?.children ?? [])].map(wide));
+  const room = wide(line) - (gutter ? wide(gutter) : 0) - (check ? check + CHECK_GAP : 0);
   if (room <= 0) return false;
   return left + Math.max(0, ...rest) > room || (left > room * 0.6 && left + rest.reduce((a, b) => a + b, 0) > room);
 }
