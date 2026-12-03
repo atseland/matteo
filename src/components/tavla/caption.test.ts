@@ -32,6 +32,13 @@ describe("the caption under the board", () => {
     expect(captionOf(chunks, 1).current.map((c) => c.version)).toEqual([null, 1]);
   });
 
+  it("keeps a step's sentence while the later parts of the step are drawn", () => {
+    // The first step shown in three parts (versions 1–3): the later parts say nothing, so they have no piece of text.
+    const parts: Chunk[] = [intro, one, { ...three, version: 4 }];
+    for (const played of [2, 3]) expect(captionOf(parts, played)).toEqual(captionOf(parts, 1));
+    expect(captionOf(parts, 4).current).toEqual([{ ...three, version: 4 }]);
+  });
+
   it("counts the answer's own first step, whatever the board's version is", () => {
     const later: Chunk[] = [intro, { ...one, version: 7 }, { ...two, version: 8 }];
     expect(captionOf(later, 7)).toMatchObject({ lead: true });
