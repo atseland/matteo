@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { query } from "@/lib/db";
 import { createTestUser, hasDatabase } from "@/test/db";
 import {
   createConversation,
@@ -8,9 +10,14 @@ import {
   insertMessage,
   listConversations,
   listMessages,
+  MAX_CONVERSATIONS,
+  recentMessages,
+  releaseAnswer,
   renameConversation,
+  reserveAnswer,
   setTitleIfDefault,
   startConversation,
+  touchConversation,
 } from "./conversations";
 
 // Access control lives in these queries (there is no row-level security),
@@ -31,20 +38,20 @@ describe.skipIf(!hasDatabase)("conversation repository (Postgres)", () => {
 
   it("only returns a user's own conversations and messages", async () => {
     const conv = await createConversation(alice.id);
-    await insertMessage({ conversationId: conv.id, role: "user", content: "Hei" });
+    await insertMessage(alice.id, { conversationId: conv.id, role: "user", content: "Hei" });
 
     expect(await getConversation(alice.id, conv.id)).not.toBeNull();
     expect(await getConversation(bob.id, conv.id)).toBeNull();
     expect((await listConversations(bob.id)).map((c) => c.id)).not.toContain(conv.id);
-    expect(await listMessages(alice.id, conv.id)).toHaveLength(1);
-    expect(await listMessages(bob.id, conv.id)).toHaveLength(0);
+    expect((await listMessages(alice.id, conv.id)).messages).toHaveLength(1);
+    expect((await listMessages(bob.id, conv.id)).messages).toHaveLength(0);
   });
 
   it("stores how many CAS calls checked an answer", async () => {
     const conv = await createConversation(alice.id);
-    await insertMessage({ conversationId: conv.id, role: "user", content: "Løs x^2=4" });
-    await insertMessage({ conversationId: conv.id, role: "assistant", content: "…", casCalls: 2 });
-    const [question, answer] = await listMessages(alice.id, conv.id);
+    await insertMessage(alice.id, { conversationId: conv.id, role: "user", content: "Løs x^2=4" });
+    await insertMessage(alice.id, { conversationId: conv.id, role: "assistant", content: "…", casCalls: 2 });
+    const [question, answer] = (await listMessages(alice.id, conv.id)).messages;
     expect(question.cas_calls).toBe(0);
     expect(answer.cas_calls).toBe(2);
   });
@@ -77,7 +84,7 @@ describe.skipIf(!hasDatabase)("conversation repository (Postgres)", () => {
       expect(await getConversation(dave.id, empty.id)).toBeNull();
 
       // Once it has a message, starting again makes a new one.
-      await insertMessage({ conversationId: empty.id, role: "user", content: "Hei" });
+      await insertMessage(carol.id, { conversationId: empty.id, role: "user", content: "Hei" });
       const next = await startConversation(carol.id);
       expect(next.id).not.toBe(empty.id);
       expect((await listConversations(carol.id)).map((c) => c.id)).toEqual([next.id, empty.id]);
@@ -90,8 +97,175 @@ describe.skipIf(!hasDatabase)("conversation repository (Postgres)", () => {
   it("sets the title from the first message only", async () => {
     const conv = await createConversation(alice.id);
     expect(conv.title).toBe(DEFAULT_TITLE);
-    await setTitleIfDefault(conv.id, "Hvordan deriverer jeg ln(x)?");
-    await setTitleIfDefault(conv.id, "Et senere spørsmål");
+    await setTitleIfDefault(alice.id, conv.id, "Hvordan deriverer jeg ln(x)?");
+    await setTitleIfDefault(alice.id, conv.id, "Et senere spørsmål");
     expect((await getConversation(alice.id, conv.id))?.title).toBe("Hvordan deriverer jeg ln(x)?");
+  });
+
+  describe("another user's conversation", () => {
+    it("can't be written to: nothing is inserted", async () => {
+      const conv = await createConversation(alice.id);
+      expect(await insertMessage(bob.id, { conversationId: conv.id, role: "user", content: "Bob var her" })).toBeNull();
+      expect((await listMessages(alice.id, conv.id)).messages).toHaveLength(0);
+      expect(await insertMessage(alice.id, { conversationId: conv.id, role: "user", content: "Hei" })).not.toBeNull();
+    });
+
+    it("can't be read through recentMessages", async () => {
+      const conv = await createConversation(alice.id);
+      await insertMessage(alice.id, { conversationId: conv.id, role: "user", content: "Hemmelig" });
+      expect(await recentMessages(bob.id, conv.id, 10)).toEqual([]);
+      expect(await recentMessages(alice.id, conv.id, 10)).toHaveLength(1);
+    });
+
+    it("can't be given a title", async () => {
+      const conv = await createConversation(alice.id);
+      await setTitleIfDefault(bob.id, conv.id, "Bobs tittel");
+      expect((await getConversation(alice.id, conv.id))?.title).toBe(DEFAULT_TITLE);
+    });
+
+    it("can't be touched", async () => {
+      const conv = await createConversation(alice.id);
+      await query("UPDATE conversations SET updated_at = now() - interval '1 day' WHERE id = $1", [conv.id]);
+      const before = (await getConversation(alice.id, conv.id))!.updated_at;
+      await touchConversation(bob.id, conv.id);
+      expect((await getConversation(alice.id, conv.id))!.updated_at).toEqual(before);
+      await touchConversation(alice.id, conv.id);
+      expect(new Date((await getConversation(alice.id, conv.id))!.updated_at).getTime()).toBeGreaterThan(
+        new Date(before).getTime()
+      );
+    });
+
+    it("can't be paged through with a message id from another conversation", async () => {
+      const mine = await createConversation(alice.id);
+      const theirs = await createConversation(bob.id);
+      const id = (await insertMessage(bob.id, { conversationId: theirs.id, role: "user", content: "Bobs" }))!;
+      await insertMessage(alice.id, { conversationId: mine.id, role: "user", content: "Alices" });
+      // The cursor isn't found in Alice's conversation, so it matches nothing rather than leaking a position.
+      expect((await listMessages(alice.id, mine.id, { before: id })).messages).toEqual([]);
+    });
+  });
+
+  describe("long conversations", () => {
+    it("returns the newest messages and pages back with `before`", async () => {
+      const conv = await createConversation(alice.id);
+      for (let i = 1; i <= 5; i++) {
+        await insertMessage(alice.id, { conversationId: conv.id, role: i % 2 ? "user" : "assistant", content: `m${i}` });
+      }
+      const newest = await listMessages(alice.id, conv.id, { limit: 2 });
+      expect(newest.messages.map((m) => m.content)).toEqual(["m4", "m5"]);
+      expect(newest.hasMore).toBe(true);
+
+      const older = await listMessages(alice.id, conv.id, { limit: 2, before: newest.messages[0].id });
+      expect(older.messages.map((m) => m.content)).toEqual(["m2", "m3"]);
+      expect(older.hasMore).toBe(true);
+
+      const oldest = await listMessages(alice.id, conv.id, { limit: 2, before: older.messages[0].id });
+      expect(oldest.messages.map((m) => m.content)).toEqual(["m1"]);
+      expect(oldest.hasMore).toBe(false);
+    });
+
+    it("lists only the newest conversations", async () => {
+      const erin = await createTestUser();
+      try {
+        await query(
+          `INSERT INTO conversations (user_id, updated_at)
+           SELECT $1, now() - g * interval '1 minute' FROM generate_series(1, $2::int) g`,
+          [erin.id, MAX_CONVERSATIONS + 5]
+        );
+        expect(await listConversations(erin.id)).toHaveLength(MAX_CONVERSATIONS);
+      } finally {
+        await erin.cleanup();
+      }
+    });
+  });
+
+  describe("answer reservation", () => {
+    const limits = { ttlMs: 60_000, perUser: 5, everyone: 1_000 };
+
+    it("lets exactly one of several simultaneous attempts win", async () => {
+      const conv = await createConversation(alice.id);
+      const results = await Promise.all(
+        Array.from({ length: 8 }, () => reserveAnswer(alice.id, conv.id, randomUUID(), limits))
+      );
+      expect(results.filter((r) => r.ok)).toHaveLength(1);
+      expect(results.filter((r) => !r.ok).every((r) => !r.ok && r.reason === "busy")).toBe(true);
+      expect((await getConversation(alice.id, conv.id))?.answering).toBe(true);
+    });
+
+    it("frees the conversation when the holder releases, and only for the holder", async () => {
+      const conv = await createConversation(alice.id);
+      const holder = randomUUID();
+      expect(await reserveAnswer(alice.id, conv.id, holder, limits)).toEqual({ ok: true });
+
+      expect(await releaseAnswer(alice.id, conv.id, randomUUID())).toBe(false);
+      expect(await releaseAnswer(bob.id, conv.id, holder)).toBe(false);
+      expect((await getConversation(alice.id, conv.id))?.answering).toBe(true);
+      expect(await reserveAnswer(alice.id, conv.id, randomUUID(), limits)).toEqual({ ok: false, reason: "busy" });
+
+      expect(await releaseAnswer(alice.id, conv.id, holder)).toBe(true);
+      expect((await getConversation(alice.id, conv.id))?.answering).toBe(false);
+      expect(await reserveAnswer(alice.id, conv.id, randomUUID(), limits)).toEqual({ ok: true });
+    });
+
+    it("can be taken over once it has expired, and the old holder can't release the new one", async () => {
+      const conv = await createConversation(alice.id);
+      const first = randomUUID();
+      await reserveAnswer(alice.id, conv.id, first, limits);
+      await query("UPDATE conversations SET answer_expires_at = now() - interval '1 second' WHERE id = $1", [conv.id]);
+      expect((await getConversation(alice.id, conv.id))?.answering).toBe(false);
+
+      const second = randomUUID();
+      expect(await reserveAnswer(alice.id, conv.id, second, limits)).toEqual({ ok: true });
+      expect(await releaseAnswer(alice.id, conv.id, first)).toBe(false);
+      expect((await getConversation(alice.id, conv.id))?.answering).toBe(true);
+    });
+
+    it("can't be taken on another user's conversation", async () => {
+      const conv = await createConversation(alice.id);
+      expect(await reserveAnswer(bob.id, conv.id, randomUUID(), limits)).toEqual({ ok: false, reason: "not_found" });
+      expect((await getConversation(alice.id, conv.id))?.answering).toBe(false);
+    });
+
+    it("limits a user's active answers across conversations, and frees a place on release", async () => {
+      const frank = await createTestUser();
+      const grace = await createTestUser();
+      try {
+        const [a, b, c] = await Promise.all([1, 2, 3].map(() => createConversation(frank.id)));
+        const own = { ttlMs: 60_000, perUser: 2, everyone: 1_000 };
+        const first = randomUUID();
+        expect(await reserveAnswer(frank.id, a.id, first, own)).toEqual({ ok: true });
+        expect(await reserveAnswer(frank.id, b.id, randomUUID(), own)).toEqual({ ok: true });
+        expect(await reserveAnswer(frank.id, c.id, randomUUID(), own)).toEqual({ ok: false, reason: "user_limit" });
+        // Another user isn't held back by Frank's answers.
+        const conv = await createConversation(grace.id);
+        expect(await reserveAnswer(grace.id, conv.id, randomUUID(), own)).toEqual({ ok: true });
+
+        await releaseAnswer(frank.id, a.id, first);
+        expect(await reserveAnswer(frank.id, c.id, randomUUID(), own)).toEqual({ ok: true });
+      } finally {
+        await frank.cleanup();
+        await grace.cleanup();
+      }
+    });
+
+    it("limits the answers running on the whole server, also when attempts race", async () => {
+      const users = await Promise.all([1, 2, 3, 4, 5, 6].map(() => createTestUser()));
+      try {
+        const conversations = await Promise.all(users.map((u) => createConversation(u.id)));
+        // Reservations by other users in the database count too, so the limit is relative to what is there now.
+        const [{ n }] = await query<{ n: string }>(
+          "SELECT count(*) AS n FROM conversations WHERE answer_request_id IS NOT NULL AND answer_expires_at > now()"
+        );
+        const room = 3;
+        const own = { ttlMs: 60_000, perUser: 5, everyone: Number(n) + room };
+        const results = await Promise.all(
+          users.map((u, i) => reserveAnswer(u.id, conversations[i].id, randomUUID(), own))
+        );
+        expect(results.filter((r) => r.ok)).toHaveLength(room);
+        expect(results.filter((r) => !r.ok).every((r) => !r.ok && r.reason === "global_limit")).toBe(true);
+      } finally {
+        await Promise.all(users.map((u) => u.cleanup()));
+      }
+    });
   });
 });

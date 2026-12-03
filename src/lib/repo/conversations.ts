@@ -1,4 +1,5 @@
 import { query, queryOne, withTransaction } from "@/lib/db";
+import { envInt } from "@/lib/env";
 import type { MessageUi } from "@/lib/ui-types";
 
 /**
@@ -41,18 +42,28 @@ export type StoredMessage = {
 
 export const DEFAULT_TITLE = "Ny samtale";
 
+/** The most conversations the list holds: the newest ones. Older ones stay in the database. */
+export const MAX_CONVERSATIONS = 200;
+
+/** The most messages one request returns; also the default. */
+export const MAX_MESSAGES_PER_PAGE = 200;
+
 export function listConversations(userId: string) {
   return query<Conversation>(
     `SELECT id, title, created_at, updated_at FROM conversations
-     WHERE user_id = $1 ORDER BY updated_at DESC`,
-    [userId]
+     WHERE user_id = $1 ORDER BY updated_at DESC LIMIT $2`,
+    [userId, MAX_CONVERSATIONS]
   );
 }
 
+/** A conversation the user owns, and whether an unexpired answer reservation is held on it. */
+export type OwnedConversation = Conversation & { answering: boolean };
+
 export function getConversation(userId: string, conversationId: string) {
-  return queryOne<Conversation>(
-    `SELECT id, title, created_at, updated_at FROM conversations
-     WHERE id = $1 AND user_id = $2`,
+  return queryOne<OwnedConversation>(
+    `SELECT id, title, created_at, updated_at,
+            (answer_request_id IS NOT NULL AND answer_expires_at > now()) AS answering
+     FROM conversations WHERE id = $1 AND user_id = $2`,
     [conversationId, userId]
   );
 }
@@ -124,58 +135,83 @@ export async function deleteConversation(userId: string, conversationId: string)
   });
 }
 
-/** Set the title from the first user message, if it still has the default. */
-export async function setTitleIfDefault(conversationId: string, text: string) {
+/** Set the title from the first user message, if it still has the default. Only for a conversation the user owns. */
+export async function setTitleIfDefault(userId: string, conversationId: string, text: string) {
   const title = text.length > 50 ? `${text.slice(0, 50)}...` : text;
   await query(
-    "UPDATE conversations SET title = $2 WHERE id = $1 AND title = $3",
-    [conversationId, title, DEFAULT_TITLE]
+    "UPDATE conversations SET title = $3 WHERE id = $1 AND user_id = $2 AND title = $4",
+    [conversationId, userId, title, DEFAULT_TITLE]
   );
 }
 
-export async function touchConversation(conversationId: string) {
-  await query("UPDATE conversations SET updated_at = now() WHERE id = $1", [
+/** Move a conversation the user owns to the top of the list. */
+export async function touchConversation(userId: string, conversationId: string) {
+  await query("UPDATE conversations SET updated_at = now() WHERE id = $1 AND user_id = $2", [
     conversationId,
+    userId,
   ]);
 }
 
-/** Messages for a conversation the user owns, oldest first. */
-export function listMessages(userId: string, conversationId: string) {
-  return query<StoredMessage>(
+/**
+ * Messages for a conversation the user owns, oldest first: the newest `limit` of them, or the newest `limit` before
+ * the message `before` (to page back). `hasMore` says there are older ones.
+ */
+export async function listMessages(
+  userId: string,
+  conversationId: string,
+  { limit = MAX_MESSAGES_PER_PAGE, before }: { limit?: number; before?: string } = {}
+) {
+  const size = Math.min(MAX_MESSAGES_PER_PAGE, Math.max(1, Math.trunc(limit)));
+  const rows = await query<StoredMessage>(
     `SELECT m.id, m.role, m.content, m.sources, m.image_id, m.model, m.cas_calls, m.ui, m.created_at
      FROM messages m
      JOIN conversations c ON c.id = m.conversation_id
      WHERE m.conversation_id = $1 AND c.user_id = $2
-     ORDER BY m.created_at ASC`,
-    [conversationId, userId]
+       AND ($3::uuid IS NULL OR (m.created_at, m.id) < (
+         SELECT b.created_at, b.id FROM messages b WHERE b.id = $3 AND b.conversation_id = $1))
+     ORDER BY m.created_at DESC, m.id DESC LIMIT $4`,
+    [conversationId, userId, before ?? null, size + 1]
   );
+  return { messages: rows.slice(0, size).reverse(), hasMore: rows.length > size };
 }
 
-/** The most recent `limit` messages, returned oldest first. */
-export async function recentMessages(conversationId: string, limit: number) {
+/** The most recent `limit` messages of a conversation the user owns, returned oldest first. */
+export async function recentMessages(userId: string, conversationId: string, limit: number) {
   const rows = await query<StoredMessage>(
-    `SELECT id, role, content, sources, image_id, model, cas_calls, ui, created_at FROM messages
-     WHERE conversation_id = $1 ORDER BY created_at DESC LIMIT $2`,
-    [conversationId, limit]
+    `SELECT m.id, m.role, m.content, m.sources, m.image_id, m.model, m.cas_calls, m.ui, m.created_at
+     FROM messages m
+     JOIN conversations c ON c.id = m.conversation_id
+     WHERE m.conversation_id = $1 AND c.user_id = $2
+     ORDER BY m.created_at DESC, m.id DESC LIMIT $3`,
+    [conversationId, userId, limit]
   );
   return rows.reverse();
 }
 
-export async function insertMessage(message: {
-  conversationId: string;
-  role: "user" | "assistant";
-  content: string;
-  sources?: MessageSource[];
-  imageId?: string | null;
-  model?: string | null;
-  casCalls?: number;
-  ui?: MessageUi[];
-}) {
+/**
+ * Save a message in a conversation the user owns. Returns its id, or null when nothing was written because the
+ * conversation isn't the user's (or is gone).
+ */
+export async function insertMessage(
+  userId: string,
+  message: {
+    conversationId: string;
+    role: "user" | "assistant";
+    content: string;
+    sources?: MessageSource[];
+    imageId?: string | null;
+    model?: string | null;
+    casCalls?: number;
+    ui?: MessageUi[];
+  }
+) {
   const row = await queryOne<{ id: string }>(
     `INSERT INTO messages (conversation_id, role, content, sources, image_id, model, cas_calls, ui)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+     SELECT c.id, $3, $4, $5, $6, $7, $8, $9 FROM conversations c WHERE c.id = $1 AND c.user_id = $2
+     RETURNING id`,
     [
       message.conversationId,
+      userId,
       message.role,
       message.content,
       JSON.stringify(message.sources ?? []),
@@ -185,5 +221,87 @@ export async function insertMessage(message: {
       JSON.stringify(message.ui ?? []),
     ]
   );
-  return row!.id;
+  return row?.id ?? null;
+}
+
+/** Limits on answers being written at once, counted from the live reservations in the database. */
+export type AnswerLimits = {
+  /** How long a reservation lasts if it isn't released (the server died). */
+  ttlMs: number;
+  perUser: number;
+  everyone: number;
+};
+
+/** The whole answer's deadline (see startTurn); a reservation outlasts it, so the work has stopped before it ends. */
+export function answerTimeoutMs() {
+  return envInt("TUTOR_ANSWER_TIMEOUT_MS", 4 * 60_000, { min: 5_000 });
+}
+
+export function answerLimits(): AnswerLimits {
+  return {
+    ttlMs: answerTimeoutMs() + 60_000,
+    perUser: envInt("TUTOR_MAX_ACTIVE_ANSWERS_PER_USER", 2, { min: 1 }),
+    everyone: envInt("TUTOR_MAX_ACTIVE_ANSWERS", 8, { min: 1 }),
+  };
+}
+
+/** Why an answer could not be reserved. */
+export type ReserveResult =
+  | { ok: true }
+  | { ok: false; reason: "not_found" | "busy" | "user_limit" | "global_limit" };
+
+/** The key of the advisory lock that serializes reservations, so racing requests can't pass the limits together. */
+const RESERVE_LOCK = "matteo:answer-reservations";
+
+const LIVE = "answer_request_id IS NOT NULL AND answer_expires_at > now()";
+/** The same, for a conversation aliased as `a`. */
+const LIVE_A = "a.answer_request_id IS NOT NULL AND a.answer_expires_at > now()";
+
+/**
+ * Reserve the right to write an answer in a conversation the user owns. One conditional UPDATE takes it, only when
+ * the conversation has no live reservation (one that ran out can be taken over) and the user and the server are
+ * below their limits. The limits are counted from the database, so they hold across server instances; the advisory
+ * lock makes the count and the update one step. `requestId` identifies the holder: only it can release.
+ */
+export async function reserveAnswer(
+  userId: string,
+  conversationId: string,
+  requestId: string,
+  limits: AnswerLimits = answerLimits()
+): Promise<ReserveResult> {
+  return withTransaction<ReserveResult>(async (client) => {
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [RESERVE_LOCK]);
+    const taken = await client.query(
+      `UPDATE conversations SET answer_request_id = $3, answer_expires_at = now() + $4 * interval '1 millisecond'
+       WHERE id = $1 AND user_id = $2
+         AND (answer_request_id IS NULL OR answer_expires_at <= now())
+         AND (SELECT count(*) FROM conversations a WHERE a.user_id = $2 AND ${LIVE_A}) < $5
+         AND (SELECT count(*) FROM conversations a WHERE ${LIVE_A}) < $6
+       RETURNING id`,
+      [conversationId, userId, requestId, limits.ttlMs, limits.perUser, limits.everyone]
+    );
+    if (taken.rowCount) return { ok: true };
+
+    // Not taken: find out why, for the message to the student.
+    const { rows } = await client.query<{ busy: boolean | null; mine: string }>(
+      `SELECT
+         (SELECT ${LIVE} FROM conversations WHERE id = $1 AND user_id = $2) AS busy,
+         (SELECT count(*) FROM conversations WHERE user_id = $2 AND ${LIVE}) AS mine`,
+      [conversationId, userId]
+    );
+    const { busy, mine } = rows[0];
+    if (busy === null) return { ok: false, reason: "not_found" };
+    if (busy) return { ok: false, reason: "busy" };
+    return { ok: false, reason: Number(mine) >= limits.perUser ? "user_limit" : "global_limit" };
+  });
+}
+
+/** Release a reservation, but only the one `requestId` holds (one that ran out and was taken over isn't touched). */
+export async function releaseAnswer(userId: string, conversationId: string, requestId: string) {
+  const rows = await query<{ id: string }>(
+    `UPDATE conversations SET answer_request_id = NULL, answer_expires_at = NULL
+     WHERE id = $1 AND user_id = $2 AND answer_request_id = $3 RETURNING id`,
+    [conversationId, userId, requestId]
+  );
+  return rows.length > 0;
 }

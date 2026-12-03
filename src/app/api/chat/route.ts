@@ -9,25 +9,31 @@ import { createUserModels, getProviderOption, resolveChatModel } from "@/lib/ai/
 import { runTutorTool, TUTOR_TOOLS, type TurnContext } from "@/lib/ai/tools";
 import { startTurn } from "@/lib/ai/turns";
 import { runTutorTurn } from "@/lib/ai/tutor-turn";
-import { AI_NOT_CONNECTED, isAnswering, MAX_MESSAGE_LENGTH, type ChatUIMessage } from "@/lib/chat-types";
+import { describeError, describeFailure } from "@/lib/chat-log";
+import { AI_NOT_CONNECTED, MAX_MESSAGE_LENGTH, type ChatUIMessage } from "@/lib/chat-types";
+import { envInt } from "@/lib/env";
 import { getUser, jsonError, rateLimited, readJsonWithLimit } from "@/lib/http";
 import { assembleContext, ROLE_LABELS, unitTitle, type Retrieved } from "@/lib/rag/context";
 import { retrieve } from "@/lib/rag/retrieve";
 import { checkRateLimit } from "@/lib/rate-limit";
 import {
+  answerTimeoutMs,
   getConversation,
   insertMessage,
   recentMessages,
+  releaseAnswer,
+  reserveAnswer,
   setTitleIfDefault,
   touchConversation,
   type MessageSource,
+  type ReserveResult,
 } from "@/lib/repo/conversations";
 import { getImage } from "@/lib/repo/images";
 import { getTutorName } from "@/lib/repo/settings";
 import { marker, type Figure, type MessageUi, type Pointer } from "@/lib/ui-types";
 import { sanitizeText, validateMessageLength } from "@/lib/validation";
 
-const CHAT_RATE_LIMIT = Number(process.env.CHAT_RATE_LIMIT ?? "60");
+const CHAT_RATE_LIMIT = envInt("CHAT_RATE_LIMIT", 60, { min: 1 });
 const IMAGE_ONLY_PROMPT = "Analyser dette matematiske arbeidet.";
 const MAX_BODY_BYTES = 64 * 1024;
 
@@ -49,8 +55,25 @@ async function retrieveSafely(text: string): Promise<Retrieved> {
   try {
     return await retrieve(text);
   } catch (error) {
-    console.error("[chat] retrieval failed:", error);
+    console.error(`[chat] retrieval failed: ${describeError(error)}`);
     return NOTHING_FOUND;
+  }
+}
+
+/** The answer could not be reserved: tell the student why, and when to try again where that helps. */
+async function turnedAway(reason: Exclude<ReserveResult, { ok: true }>["reason"], userId: string) {
+  switch (reason) {
+    case "not_found":
+      return jsonError(404, "Fant ikke samtalen.");
+    case "busy":
+      return jsonError(409, `${await getTutorName(userId)} svarer fortsatt på forrige melding. Vent til svaret er ferdig.`);
+    case "user_limit":
+      return rateLimited(10, "Du har flere svar på gang. Vent til et av dem er ferdig, så kan du sende neste melding.");
+    case "global_limit":
+      return Response.json(
+        { error: "Det er mange som spør akkurat nå. Prøv igjen om et halvt minutt." },
+        { status: 503, headers: { "Retry-After": "30" } }
+      );
   }
 }
 
@@ -112,15 +135,14 @@ export async function POST(request: Request) {
   const conversation = await getConversation(user.id, conversationId);
   if (!conversation) return jsonError(404, "Fant ikke samtalen.");
 
-  // One answer at a time per conversation, also when the student writes from the phone while the laptop waits.
-  const [last] = await recentMessages(conversationId, 1);
-  if (isAnswering(conversation, last)) {
-    return jsonError(409, `${await getTutorName(user.id)} svarer fortsatt på forrige melding. Vent til svaret er ferdig.`);
-  }
+  // One answer at a time per conversation, also when the student writes from the phone while the laptop waits. This
+  // is only the quick answer; the reservation below is what decides.
+  if (conversation.answering) return turnedAway("busy", user.id);
 
   let userText: string;
   let imageId: string | undefined;
   let pointer: Pointer | undefined;
+  const [last] = "retry" in parsed.data ? await recentMessages(user.id, conversationId, 1) : [];
   if ("retry" in parsed.data) {
     if (last?.role !== "user") return jsonError(409, "Meldingen er allerede besvart.");
     imageId = last.image_id ?? undefined;
@@ -168,27 +190,55 @@ export async function POST(request: Request) {
     );
   }
 
-  if (demo) {
-    const allowance = await takeDemoAnswer(user.id);
-    if (!allowance.allowed) {
-      return rateLimited(
-        allowance.retryAfterSeconds,
-        allowance.scope === "everyone"
-          ? "Demoen har brukt opp dagens svar for alle. Logg inn med ChatGPT under Innstillinger for å fortsette, eller kom tilbake i morgen."
-          : "Du har brukt dagens svar i demoen. Logg inn med ChatGPT under Innstillinger for å fortsette, eller kom tilbake i morgen."
-      );
-    }
-  }
+  // Reserve the answer before anything is saved or paid for: one conditional UPDATE decides who answers this
+  // conversation, and the limits on how many answers run at once. From here the reservation is released on every
+  // way out: when the turn ends below, or at once if the request is turned away or fails before it starts.
+  const requestId = randomUUID();
+  const reservation = await reserveAnswer(user.id, conversationId, requestId);
+  if (!reservation.ok) return turnedAway(reservation.reason, user.id);
+  const release = () =>
+    releaseAnswer(user.id, conversationId, requestId).catch((error) =>
+      console.error(`[chat] release failed: ${describeError(error)}`)
+    );
 
-  if (!("retry" in parsed.data)) {
-    await insertMessage({
-      conversationId,
-      role: "user",
-      content: userText || IMAGE_ONLY_PROMPT,
-      imageId: image?.id ?? null,
-      ui: pointer ? [pointer] : [],
-    });
-    await setTitleIfDefault(conversationId, userText || "Bildeanalyse");
+  try {
+    if (demo) {
+      const allowance = await takeDemoAnswer(user.id);
+      if (!allowance.allowed) {
+        await release();
+        return rateLimited(
+          allowance.retryAfterSeconds,
+          allowance.scope === "everyone"
+            ? "Demoen har brukt opp dagens svar for alle. Logg inn med ChatGPT under Innstillinger for å fortsette, eller kom tilbake i morgen."
+            : "Du har brukt dagens svar i demoen. Logg inn med ChatGPT under Innstillinger for å fortsette, eller kom tilbake i morgen."
+        );
+      }
+    }
+
+    if ("retry" in parsed.data) {
+      // Another request may have saved an answer between reading the message and reserving.
+      const [now] = await recentMessages(user.id, conversationId, 1);
+      if (now?.id !== last?.id) {
+        await release();
+        return jsonError(409, "Meldingen er allerede besvart.");
+      }
+    } else {
+      const saved = await insertMessage(user.id, {
+        conversationId,
+        role: "user",
+        content: userText || IMAGE_ONLY_PROMPT,
+        imageId: image?.id ?? null,
+        ui: pointer ? [pointer] : [],
+      });
+      if (!saved) {
+        await release();
+        return jsonError(404, "Fant ikke samtalen.");
+      }
+      await setTitleIfDefault(user.id, conversationId, userText || "Bildeanalyse");
+    }
+  } catch (error) {
+    await release();
+    throw error;
   }
 
   const providerName = getProviderOption(model.provider)?.name ?? model.provider;
@@ -198,8 +248,9 @@ export async function POST(request: Request) {
 
   // The answer belongs to the conversation, not to this request: it is written to the end and saved even if the
   // student reloads or closes the laptop (request.signal is deliberately not used). Only an explicit stop
-  // (POST /api/chat/stop) aborts it; see src/lib/ai/turns.ts. `after` keeps the work alive past the response.
-  const turnControl = startTurn(conversationId);
+  // (POST /api/chat/stop) or the deadline for the whole answer aborts it; see src/lib/ai/turns.ts. `after` keeps the
+  // work alive past the response.
+  const turnControl = startTurn(conversationId, { timeoutMs: answerTimeoutMs() });
   let turnDone!: () => void;
   after(new Promise<void>((resolve) => (turnDone = resolve)));
 
@@ -243,7 +294,7 @@ export async function POST(request: Request) {
         ]);
         if (!image) status("Tenker");
 
-        const recent = await recentMessages(conversationId, 10);
+        const recent = await recentMessages(user.id, conversationId, 10);
         // Markers become what the student saw, and what the student pointed at is part of the question.
         const history = recent.map((m) => ({ role: m.role, content: historyContent(m) }));
         const figures = new Map(
@@ -262,6 +313,7 @@ export async function POST(request: Request) {
           figures,
           videos: new Map(retrieved.videos.map((v) => [v.url, v])),
           drawn: 0,
+          graphCasCalls: 0,
           place(item) {
             ui.push(item);
             if (item.kind === "figure") send({ type: "data-figure", id: item.id, data: item });
@@ -305,12 +357,13 @@ export async function POST(request: Request) {
         failure = error instanceof Error ? error.message : String(error);
       } finally {
         // Keep a partial answer, but mark it so it isn't mistaken for a complete one.
-        if (answer && turnControl.signal.aborted) emit("\n\n*[Du stoppet svaret her.]*");
+        if (answer && turnControl.timedOut()) emit("\n\n*[Svaret tok for lang tid og ble avbrutt.]*");
+        else if (answer && turnControl.signal.aborted) emit("\n\n*[Du stoppet svaret her.]*");
         else if (answer && failure) emit("\n\n*[Svaret ble avbrutt.]*");
         try {
           if (started) {
             send({ type: "text-end", id: textId });
-            await insertMessage({
+            const saved = await insertMessage(user.id, {
               conversationId,
               role: "assistant",
               content: answer,
@@ -319,17 +372,25 @@ export async function POST(request: Request) {
               casCalls,
               ui,
             });
+            if (!saved) console.error("[chat] the answer was not saved: the conversation is gone");
           }
         } finally {
-          // Ends the turn for clients that wait for it (isAnswering), however it ended.
-          await touchConversation(conversationId).catch((error) => console.error("[chat] touch failed:", error));
+          // Ends the turn for clients that wait for it (the reservation shows as "answering"), however it ended.
+          await touchConversation(user.id, conversationId).catch((error) =>
+            console.error(`[chat] touch failed: ${describeError(error)}`)
+          );
+          await release();
           turnControl.end();
           turnDone();
         }
       }
 
+      if (turnControl.timedOut()) {
+        throw new UserFacingError("Svaret tok for lang tid. Prøv igjen, gjerne med et enklere spørsmål.");
+      }
       if (failure && !turnControl.signal.aborted) {
-        console.error(`[chat] ${chatModel.provider}/${chatModel.id} failed:`, failure);
+        // Only the kind of failure is logged: the provider's message can quote the student's text or a key.
+        console.error(`[chat] ${chatModel.provider}/${chatModel.id} failed: ${describeFailure(failure)}`);
         throw new UserFacingError(
           demo
             ? "Demoen svarer ikke akkurat nå. Prøv igjen om litt, eller logg inn med ChatGPT under Innstillinger."

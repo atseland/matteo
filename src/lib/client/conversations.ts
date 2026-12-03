@@ -1,5 +1,5 @@
 import type { Conversation, StoredMessage } from "@/lib/repo/conversations";
-import type { ChatUIMessage } from "@/lib/chat-types";
+import type { ChatUIMessage, LoadedConversation } from "@/lib/chat-types";
 
 /** Fired when the conversation list may have changed (new chat, new title, deletion). */
 export const CONVERSATIONS_CHANGED = "conversations:changed";
@@ -31,6 +31,22 @@ export function toUIMessage(message: StoredMessage): ChatUIMessage {
   if (message.model) parts.push({ type: "data-model", data: message.model });
   if (message.cas_calls > 0) parts.push({ type: "data-cas", data: message.cas_calls });
   return { id: message.id, role: message.role, parts };
+}
+
+/**
+ * A page of messages older than `beforeId` (the oldest message on screen), oldest first, or null if the fetch failed.
+ * The conversation itself comes with the newest messages and `hasMore`.
+ */
+export async function loadOlderMessages(
+  conversationId: string,
+  beforeId: string
+): Promise<{ messages: ChatUIMessage[]; hasMore: boolean } | null> {
+  const res = await fetch(`/api/conversations/${conversationId}/messages?before=${encodeURIComponent(beforeId)}`, {
+    cache: "no-store",
+  }).catch(() => null);
+  if (!res?.ok) return null;
+  const body: LoadedConversation<StoredMessage> = await res.json();
+  return { messages: body.messages.map(toUIMessage), hasMore: body.hasMore };
 }
 
 /** Parse an error from useChat. HTTP errors carry the JSON body as the message. */
