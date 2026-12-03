@@ -118,8 +118,9 @@ function Line({ line, number, gutter }: { line: LineView; number: number; gutter
           <Gap
             line={number}
             box={box}
-            value={gap.drafts.get(gapId) ?? ""}
-            onChange={(value) => gap.setDraft(gapId, value)}
+            // By the gap's instance: a new gap with the same id (a new task) starts empty.
+            value={gap.drafts.get(line.gapKey ?? gapId) ?? ""}
+            onChange={(value) => gap.setDraft(line.gapKey ?? gapId, value)}
             onSubmit={(value) => gap.submit?.(gapId, value)}
             busy={gap.busy}
             names={gap.names}
