@@ -26,7 +26,7 @@ import { applyOps, diffViews, type BoardOp, type BoardStep } from "../stream";
 import { isPendingSheet } from "../sheet";
 import { addressLine, findDel, lineId, nodeAt, plainLatex } from "../terms";
 import { OVER_BUDGET, type CasBudget } from "./budget";
-import { claimProblem } from "./claims";
+import { claimProblem, unsupportedClaim } from "./claims";
 import { heldNames, holdBackRoles } from "./held";
 import {
   analyseSigns,
@@ -65,7 +65,8 @@ export type RefusalCode = "format" | "json" | "regel" | "handling" | "tekst" | "
 
 export type StepOutcome =
   | { ok: true; state: BoardState; secrets: BoardSecrets; view: BoardView; part: BoardStep }
-  | { ok: false; code: RefusalCode; message: string };
+  /** `at`: the action of the step that failed (code «handling»), so the ones before it can still be shown. */
+  | { ok: false; code: RefusalCode; message: string; at?: number };
 
 export type ExecuteOptions = {
   /** The steps of this answer already shown (for the rules over the whole answer). */
@@ -74,6 +75,18 @@ export type ExecuteOptions = {
   n: number;
   /** The answer's CAS budget: a batch (a table) is reserved before it is scheduled. */
   budget?: CasBudget;
+  /**
+   * When the step is a part of a step shown action by action: the model's step as far as it is shown with this part
+   * (for the rules over the whole answer), and how many of its actions came before this part (so a message names the
+   * action as the model numbered it).
+   */
+  whole?: Step;
+  offset?: number;
+  /**
+   * Texts the answer has shown before this step (on the board, also what was erased since, and in the chat): a gap the
+   * step makes must not give its answer away in any of them.
+   */
+  shownTexts?: readonly string[];
 };
 
 const COLUMN: Record<string, Column> = { venstre: "venstre", høyre: "høyre", under: "venstre" };
@@ -81,16 +94,17 @@ const RESERVED = new Set([VARIABLE, ...CONSTANTS]);
 
 /** Runs a step on a copy of the board. The board passed in is never changed. */
 export async function executeStep(state: BoardState, secrets: BoardSecrets, step: Step, cas: Cas, options: ExecuteOptions): Promise<StepOutcome> {
-  const whole = answerProblem([...options.earlier, step]);
-  if (whole) return { ok: false, code: "regel", message: whole };
+  const rules = answerProblem([...options.earlier, options.whole ?? step]);
+  if (rules) return { ok: false, code: "regel", message: rules };
   const before = boardView(state);
   const run = new StepRun(structuredClone(state), structuredClone(secrets), cas, options.budget);
   for (const [i, action] of step.gjør.entries()) {
     const problem = await run.act(action);
     if (problem) {
       // Out of budget, the action failed for want of CAS calls, whatever it says.
-      const code = options.budget && options.budget.remaining() === 0 ? "budsjett" : "handling";
-      return { ok: false, code, message: `gjør[${i}] (${action.type}): ${problem}` };
+      const message = `gjør[${i + (options.offset ?? 0)}] (${action.type}): ${problem}`;
+      if (options.budget && options.budget.remaining() === 0) return { ok: false, code: "budsjett", message };
+      return { ok: false, code: "handling", message, at: i };
     }
   }
 
@@ -120,11 +134,11 @@ export async function executeStep(state: BoardState, secrets: BoardSecrets, step
     return { ok: false, code: "intern", message: "koden kunne ikke tegne steget (prøv en enklere variant)" };
   }
 
-  // Every text the step shows anew (and, when it makes a gap, everything on the board) is guarded.
-  const gapsBefore = new Set(Object.keys(secrets.gaps));
-  const newGap = Object.keys(run.secrets.gaps).some((id) => !gapsBefore.has(id));
+  // Every text the step shows anew (and, when it makes a gap, everything on the board) is guarded. A gap is new by its
+  // instance, so one made anew under the id of a gap it replaced is guarded too.
+  const newGap = newGapIn(secrets, run.secrets);
   const shown = newGap ? diffViews({ fields: [], marks: [], legend: [] }, view) : ops;
-  const textProblem = await run.guardTexts(step, exposedTexts(shown, run.state));
+  const textProblem = await run.guardTexts(step, [...exposedTexts(shown, run.state), ...(newGap ? (options.shownTexts ?? []) : [])]);
   if (textProblem) return { ok: false, ...textProblem };
   const held = heldNames(run.state);
   const roles = rolesOf(run.state).filter((r) => !held.has(r.name));
@@ -138,6 +152,12 @@ export async function executeStep(state: BoardState, secrets: BoardSecrets, step
     ops: [...ops, ...run.effects],
   };
   return { ok: true, state: run.state, secrets: run.secrets, view, part };
+}
+
+/** Whether the secrets after a step hold a gap that wasn't there before: by its instance (`key`), not its id. */
+export function newGapIn(before: BoardSecrets, after: BoardSecrets): boolean {
+  const had = new Set(Object.entries(before.gaps).map(([id, g]) => g.key ?? `id:${id}`));
+  return Object.entries(after.gaps).some(([id, g]) => !had.has(g.key ?? `id:${id}`));
 }
 
 /** Each piece of maths in a sentence that names a role, with the role's slot: the chat colours it as the board does. */
@@ -1178,7 +1198,7 @@ class StepRun {
     const all = [step.si, step.overskrift ?? "", ...(step.valg ?? []), ...this.texts, ...shown].filter(Boolean);
     const leak = await this.leak(all);
     if (leak) return leak;
-    const claim = claimProblem([step.si, step.overskrift ?? ""], this.state);
+    const claim = claimProblem([step.si, step.overskrift ?? ""], this.state) ?? unsupportedClaim([step.si, step.overskrift ?? ""], this.state);
     return claim ? { code: "påstand", message: claim } : null;
   }
 

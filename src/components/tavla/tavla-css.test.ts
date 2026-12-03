@@ -36,6 +36,13 @@ describe("the role colours in the chat", () => {
   });
 });
 
+describe("the caption's cue that it goes on", () => {
+  it("is drawn on a layer of its own, never as a mask on the caption, so its focus ring shows whole", () => {
+    expect(css).not.toMatch(/\.tavla2-teksting[^{]*\{[^}]*mask-image/);
+    expect(css).toMatch(/\.tavla2-mer\s*\{[^}]*pointer-events:\s*none/);
+  });
+});
+
 describe("the pointing bar's dock", () => {
   it("stands below the board and never over it, with room made for it while something is pointed at", () => {
     expect(css).toMatch(/\.tavla2-dokk \{[^}]*flex: none;/);

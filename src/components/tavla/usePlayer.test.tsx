@@ -60,6 +60,33 @@ describe("the board's player", () => {
     expect(result.current.snap.view.fields.map((f) => f.id)).toEqual(["o1", "o2", "o3"]);
   });
 
+  it("shows a later part of a step as soon as it comes, keeping the step's sub-goal and buttons", async () => {
+    const { result } = renderHook(() => usePlayer("c", true, EMPTY));
+    act(() => {
+      result.current.receive(step(1, 1, { overskrift: "Nærm deg", part: 1 }));
+    });
+    await settle(0);
+    expect(result.current.snap.played).toBe(1);
+    // The model is still writing: the next action comes while the first part's sentence is being read.
+    await settle(300);
+    act(() => {
+      result.current.receive(step(2, 1, { si: "", part: 2 }));
+    });
+    await settle(0);
+    expect(result.current.snap.played).toBe(2);
+    expect(result.current.snap.heading).toBe("Nærm deg");
+    expect(result.current.snap.paused).toBe(false);
+    // The next step still waits until the first part's sentence has been read.
+    act(() => {
+      result.current.receive(step(3, 2));
+    });
+    await settle(400);
+    expect(result.current.snap.played).toBe(2);
+    await settle(2000);
+    expect(result.current.snap.played).toBe(3);
+    expect(result.current.snap.view.fields.map((f) => f.id)).toEqual(["o1", "o2", "o3"]);
+  });
+
   it("shows the rest at once when the student answers", async () => {
     const { result } = renderHook(() => usePlayer("c", true, EMPTY));
     act(() => {
@@ -174,7 +201,43 @@ describe("the board's player", () => {
     act(() => result.current.next());
     await settle(0);
     expect(boardIsEmpty(result.current.snap)).toBe(false);
-    expect(boardIsEmpty({ ...result.current.snap, view: { fields: [], marks: [], legend: [] }, paused: false, valg: null })).toBe(true);
+    expect(boardIsEmpty({ ...result.current.snap, view: { fields: [], marks: [], legend: [] }, paused: false, valg: null, heading: null })).toBe(true);
+  });
+
+  it("keeps the board in view after «Neste» when the new sub-goal's first part clears it, until the next part draws", async () => {
+    // The step after the stop is shown action by action: «tøm» first, the content in a later part.
+    const { result } = renderHook(() => usePlayer("c", true, EMPTY));
+    act(() => {
+      result.current.receive(step(1, 1));
+      result.current.receive(step(2, 2, { overskrift: "Nytt delmål", part: 1, ops: [{ op: "tøm" }] }));
+    });
+    await settle(8000);
+    expect(result.current.snap.paused).toBe(true);
+    act(() => result.current.next());
+    await settle(0);
+    expect(result.current.snap.played).toBe(2);
+    expect(result.current.snap.view.fields).toEqual([]);
+    // The sub-goal stands (where «Neste» hands the focus), so the board's part of the page is not hidden under it.
+    expect(result.current.snap.heading).toBe("Nytt delmål");
+    expect(boardIsEmpty(result.current.snap)).toBe(false);
+    act(() => result.current.receive(step(3, 2, { si: "", part: 2 })));
+    await settle(10);
+    expect(result.current.snap.view.fields.map((f) => f.id)).toEqual(["o3"]);
+    expect(result.current.snap.heading).toBe("Nytt delmål");
+  });
+
+  it("restores the first sub-goal's heading on a reload that ends in a later part of it", async () => {
+    // The answer's first step, shown in three parts: only the first has the heading.
+    const summary = (version: number, part: number, extra: object = {}) => ({ version, n: 1, part, si: part === 1 ? "Her." : "", colours: [], messageId: null, ...extra });
+    const history = {
+      version: 3,
+      view: { fields: [task("o1", "1").field], marks: [], legend: [] },
+      steps: [summary(1, 1, { overskrift: "Finn u og v" }), summary(2, 2), summary(3, 3)],
+      stepId: null,
+    };
+    const { result } = renderHook(() => usePlayer("c", true, history));
+    await settle(10);
+    expect(result.current.snap.heading).toBe("Finn u og v");
   });
 
   it("never takes focus from the student's input for a new gap, and says it instead", async () => {

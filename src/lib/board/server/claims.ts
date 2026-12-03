@@ -87,6 +87,20 @@ export function claimProblem(texts: readonly string[], state: BoardState): strin
   return null;
 }
 
+/**
+ * Why the texts can't be shown yet, or null: one calls the student's work right while code hasn't checked that it holds
+ * (a line of it after the first is unsettled, or not checked at all). The work being on the board is not enough.
+ */
+export function unsupportedClaim(texts: readonly string[], state: BoardState): string | null {
+  const open = state.fields.flatMap((f) =>
+    isLineField(f) && f.kind === "elevarbeid" ? f.lines.flatMap((l, i) => (i > 0 && !l.gap && l.check !== "ok" ? [lineId(f.id, i + 1)] : [])) : []
+  );
+  const claim = open.length ? texts.find(claimsCorrect) : undefined;
+  return claim === undefined
+    ? null
+    : `«${claim.slice(0, 80)}» sier at elevens arbeid er riktig, men koden har ikke vist at ${open.join(", ")} holder. Si bare det koden har vist`;
+}
+
 /** Whether a text claims something is right at all: such a text waits until the board shows what code found. */
 export function claimsCorrect(text: string): boolean {
   return statements(text).some((s) => WHOLE.some((re) => re.test(s)) || new RegExp(LINE.source, "i").test(s));

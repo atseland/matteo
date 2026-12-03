@@ -29,6 +29,7 @@ import {
 } from "@/lib/board/server/practice";
 import { kgMisconceptions } from "@/lib/board/server/candidates";
 import { readPhoto } from "@/lib/board/server/reading";
+import { messageWorkStep, workInMessage } from "@/lib/board/server/message-work";
 import { MAX_READING_LINE, MAX_READING_LINES } from "@/lib/board/sheet";
 import { cleanReadingLines, confirmProblem, confirmReading, PHOTO_UNREAD, photoReply } from "@/lib/board/server/student-work";
 import type { BoardStep } from "@/lib/board/stream";
@@ -308,6 +309,8 @@ export async function POST(request: Request) {
   let gapSent: z.infer<typeof gapAnswerSchema> | undefined;
   let codeStep: BoardStep | undefined;
   let stepWrite: MessageBoardStep | undefined;
+  // What the tutor is told about the student's lines code put on the board from the message.
+  let workNote: string | undefined;
   let gapUi: GapAnswerUi | undefined;
   let boardPointing: BoardPointingUi | undefined;
   // The student approves the reading of a photo (board v2): checked again and written on the board by code first.
@@ -604,6 +607,19 @@ export async function POST(request: Request) {
       practiceUi = task.ui;
     }
 
+    // The student's own lines in the text («… og fikk f'(x) = 2x·eˣ»): code puts them on the board before the tutor
+    // answers, checked with the CAS within this answer's budget, and writes them with the student's message, so the
+    // first thing on the board comes before the model has written a word (message-work.ts). The tutor is told.
+    if (boardV2Enabled() && !("retry" in parsed.data) && !stepWrite && !image && !boardPointing && !followsUp && workInMessage(userText)) {
+      const workBoard = await loadBoard(user.id, conversationId);
+      const work = await messageWorkStep(workBoard.board, workBoard.secrets, userText, codeStepCas(answerBudget, reservedAt + answerTimeoutMs()));
+      if (work) {
+        stepWrite = { fromVersion: workBoard.board.version, state: work.state, secrets: work.secrets, step: work.step };
+        codeStep = work.step;
+        workNote = work.note;
+      }
+    }
+
     if (!("retry" in parsed.data)) {
       const saved = await insertMessage(user.id, {
         conversationId,
@@ -720,6 +736,7 @@ export async function POST(request: Request) {
         send({ type: "data-model", data: modelLabel });
         // The code step for an answer in a gap comes first, before anything the model writes.
         if (codeStep) send({ type: "data-tavle", id: `tavle-${codeStep.version}`, data: codeStep });
+        if (codeStep) clock.mark("firstStep");
         // What the student pointed at lights up at once, as the server found it.
         if (boardPointing) send({ type: "data-tavlepek", data: boardPointing.paths, transient: true });
         // The board v2 reads a photo of the student's work first (the photo's one answer, with the student's model, or
@@ -841,6 +858,7 @@ export async function POST(request: Request) {
             board: storedBoard,
             emit: (event) => {
               clock.mark("firstStep");
+              if (event.complete) clock.mark("firstFullStep");
               send({ type: "data-tavle", id: `tavle-${event.step.version}`, data: event.step });
             },
             deps: {
@@ -849,6 +867,9 @@ export async function POST(request: Request) {
               store: postgresBoardStore(user.id, conversationId),
               answerId: requestId,
               startedAt: clock.t0,
+              // A code step went first: the board has content, so the answer's first sentence needn't wait for a step.
+              ...(codeStep ? { shownVersion: codeStep.version } : {}),
+              ...(workNote ? { notes: [workNote] } : {}),
               mark: (version) => {
                 sentences.push({ at: answer.length, version });
                 send({ type: "data-setninger", id: "setninger", data: [...sentences] });

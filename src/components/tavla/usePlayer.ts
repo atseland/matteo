@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { Highlight } from "@/components/canvas";
 import type { BoardView } from "@/lib/board/content";
 import type { BoardHistory, BoardResume, StepSummary } from "@/lib/board/server/history";
-import { applyOps, boardStepSchema, EMPTY_VIEW, type BoardOp, type BoardStep } from "@/lib/board/stream";
+import { applyOps, boardStepSchema, EMPTY_VIEW, isContinuation, type BoardOp, type BoardStep } from "@/lib/board/stream";
 import { boardViewSchema } from "@/lib/board/content";
 import { prefersLessMotion } from "@/lib/client/display";
 import { playEntrances } from "./blocks";
@@ -40,10 +40,12 @@ export type PlayerSnapshot = {
 };
 
 /**
- * Whether the board has nothing to show: nothing drawn, and no «Neste» or answer buttons waiting. The board's part of
- * the page is hidden then; while it waits for the student it never is, even with nothing drawn.
+ * Whether the board has nothing to show: nothing drawn, no sub-goal, and no «Neste» or answer buttons waiting. The
+ * board's part of the page is hidden then; while it waits for the student it never is, even with nothing drawn, and
+ * a sub-goal keeps it (after «Neste» the focus is on it, also while the sub-goal's first part has cleared the board).
  */
-export const boardIsEmpty = (snap: Pick<PlayerSnapshot, "view" | "paused" | "valg">) => !snap.view.fields.length && !snap.paused && !snap.valg;
+export const boardIsEmpty = (snap: Pick<PlayerSnapshot, "view" | "paused" | "valg" | "heading">) =>
+  !snap.view.fields.length && !snap.paused && !snap.valg && !snap.heading;
 
 const INITIAL: PlayerSnapshot = { view: EMPTY_VIEW, played: 0, stepId: null, reveal: null, paused: false, heading: null, highlights: [], valg: null, pending: [], steps: new Map(), loaded: false, announce: "" };
 
@@ -80,6 +82,7 @@ const shown = (before: BoardView, step: BoardStep) => {
 const summary = (s: BoardStep, messageId: string | null = null): StepSummary => ({
   version: s.version,
   n: s.n,
+  ...(s.part ? { part: s.part } : {}),
   si: s.si,
   colours: s.colours,
   ...(s.overskrift ? { overskrift: s.overskrift } : {}),
@@ -134,9 +137,10 @@ function restored(history: BoardHistory, known: Iterable<StepSummary> = []): Pic
     .sort((a, b) => a.version - b.version);
   const last = steps.at(-1);
   let heading: string | null = null;
+  // Back to the last heading, but not past the start of the answer's first step (its parts all have n 1).
   for (const s of [...steps].reverse()) {
     if (s.overskrift) heading = s.overskrift;
-    if (heading || s.n === 1) break;
+    if (heading || (s.n === 1 && !isContinuation(s))) break;
   }
   const valg = last?.valg && last.version === history.version ? { version: history.version, options: last.valg } : null;
   return { view: history.view, played: history.version, stepId: history.stepId, heading, valg };
@@ -184,6 +188,13 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
   }, [conversationId]);
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
   /**
+   * What the steps shown still hold the board for (their sentence's reading time, their glows, the calm gap): the next
+   * step waits for it, but a later part of the same step (shown action by action as the model wrote it) comes at once.
+   */
+  const owed = useRef<Promise<void>>(Promise.resolve());
+  /** Whether what the steps shown hold the board for is over (so the next step starts without a wait). */
+  const paid = useRef(true);
+  /**
    * The id of each step shown, by version. A version is used again when the steps of a dropped answer are taken back
    * on the server, so a step at a version shown before, with another id, means the board shown is not the stored one.
    */
@@ -219,18 +230,21 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
     [update]
   );
 
+  /** Shows a step and runs its motion; resolves to what it still holds the board for afterwards (`rest`). */
   const play = useCallback(
-    async (step: BoardStep) => {
+    async (step: BoardStep): Promise<{ rest: Promise<void> }> => {
       const signal = fast.current.signal;
       const before = current.current.view;
       const view = applyOps(before, step.ops);
-      const valg = step.valg ? { version: step.version, options: step.valg } : step.n === 1 ? null : current.current.valg;
-      const heading = step.overskrift ?? (step.n === 1 ? null : current.current.heading);
+      // A step's later part keeps its sub-goal and buttons; a new answer's first step clears them.
+      const starts = step.n === 1 && !isContinuation(step);
+      const valg = step.valg ? { version: step.version, options: step.valg } : starts ? null : current.current.valg;
+      const heading = step.overskrift ?? (starts ? null : current.current.heading);
       for (const v of shownIds.current.keys()) if (v >= step.version) shownIds.current.delete(v);
       if (step.id) shownIds.current.set(step.version, step.id);
       if (signal.aborted) {
         update({ view, played: step.version, stepId: step.id ?? null, reveal: shown(before, step), valg, heading, pending: pendingNow() });
-        return;
+        return { rest: Promise.resolve() };
       }
       const reduced = prefersLessMotion();
       const read = sleep(step.si.trim() ? readMs(step.si) : 0, signal);
@@ -266,8 +280,7 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
         }
       }
       motionStore.set(null);
-      await Promise.all(lasting);
-      await sleep(STEP_GAP_MS, signal);
+      return { rest: Promise.all(lasting).then(() => sleep(STEP_GAP_MS, signal)) };
     },
     [glow, update]
   );
@@ -284,6 +297,13 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
     },
     [update]
   );
+
+  /** A stored board fetched while steps were shown, taken once they are done (and nothing waits in the queue). */
+  const settleDeferred = useCallback(() => {
+    const later = deferred.current;
+    deferred.current = null;
+    if (later && differs(later) && !queue.current.length) take(later);
+  }, [take]);
 
   const run = useCallback(async () => {
     if (running.current) return;
@@ -312,6 +332,11 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
           take(history);
           continue;
         }
+        // A new step waits until the one before has been read; a later part of the same step comes as it is written.
+        if (!isContinuation(step) && !paid.current) {
+          await owed.current;
+          if (queue.current[0] !== step || step.version !== current.current.played + 1) continue;
+        }
         if (stopsBefore(step) && !fast.current.signal.aborted) {
           update({ paused: true, pending: pendingNow(), announce: `Tavla venter. Trykk «Neste» for neste delmål: ${step.overskrift}.` });
           await new Promise<void>((resolve) => (proceed.current = resolve));
@@ -319,16 +344,21 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
           update({ paused: false, announce: "" });
         }
         queue.current.shift();
-        await play(step);
+        const { rest } = await play(step);
+        const debt = Promise.all([owed.current, rest]).then(() => {
+          if (owed.current !== debt) return;
+          paid.current = true;
+          if (!running.current) settleDeferred();
+        });
+        owed.current = debt;
+        paid.current = false;
       }
     } finally {
       running.current = false;
-      const later = deferred.current;
-      deferred.current = null;
-      if (later && differs(later) && !queue.current.length) take(later);
+      if (paid.current) settleDeferred();
       update({ pending: pendingNow() });
     }
-  }, [fetchNewest, play, take, update]);
+  }, [fetchNewest, play, settleDeferred, take, update]);
 
   /** A step from the stream: validated, queued in version order, and played when its turn comes. */
   const receive = useCallback(
@@ -392,7 +422,8 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
     if (!history) return update({ loaded: true });
     const known = new Map(current.current.steps);
     for (const s of history.steps) known.set(s.version, s);
-    if (running.current) {
+    // While steps are shown (or still being read), the stored board waits until they are done.
+    if (running.current || !paid.current) {
       deferred.current = history;
       return update({ steps: known, loaded: true });
     }
@@ -402,9 +433,12 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
   }, [enabled, fetchNewest, run, take, update]);
 
   // Restored with the conversation when the page had it; otherwise fetched now. At a stop, the rest waits in the queue.
+  // The stop's steps are queued once: played, they are not queued again when the effect runs again.
+  const resumed = useRef(false);
   useEffect(() => {
     if (!initial) void refresh();
-    else if (stop && !queue.current.length) {
+    else if (stop && !resumed.current && !queue.current.length) {
+      resumed.current = true;
       queue.current = [...stop.steps];
       void run();
     }

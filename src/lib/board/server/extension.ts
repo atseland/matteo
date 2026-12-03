@@ -4,25 +4,39 @@
  * changes the board.
  *
  * The flow for one model message: the reader cuts the stream into lines; each line is handled in order on one queue
- * (a step's CAS checks run while the model writes the next line). A sentence goes to the chat. A step is run by the
- * executor on a copy of the board; accepted, the board and the step are stored (in one transaction, while the answer
- * holds its reservation), and only then does its sentence go to the chat and the step (validated BoardView changes)
- * to the client. At the first refused line the model's message is stopped at once, and the extension asks for one
- * correction round with the reason (the core's message, candidates included) and the board as it now stands. A step
- * that can't be stored, a used-up CAS budget or an answer past its length stops the board for the answer instead.
- * Logs carry fixed reason codes and counts only.
+ * (a step's CAS checks run while the model writes the next line). A sentence goes to the chat, but never ahead of the
+ * board: before the first board content it waits for it. A step is run by the executor on a copy of the board;
+ * accepted, the board and the step are stored (in one transaction, while the answer holds its reservation), and only
+ * then does its sentence go to the chat and the step (validated BoardView changes) to the client. At the first refused
+ * line the model's message is stopped at once, and the extension asks for one correction round with the reason (the
+ * core's message, candidates included) and the board as it now stands. A step that can't be stored, a used-up CAS
+ * budget or an answer past its length stops the board for the answer instead. Logs carry fixed reason codes and
+ * counts only.
+ *
+ * A step is shown action by action: each action that is whole (while the model writes, one with another after it)
+ * is checked against the format, run, stored and sent as a part of the step, with the step's sentence on the first
+ * part, so the first thing on the board comes long before the step's line ends. There is one way to do it: a line
+ * that comes whole is shown as one written in pieces, so what is shown never depends on how the stream was cut. A
+ * heading must come before the actions (once a part is shown, a later one can't go with it). Every part passes the
+ * same checks as a whole step; every part sent validates for the client. A refused action leaves the parts before it
+ * on the board and ends the step there; the correction round writes only new steps, checked like any other (nothing
+ * is matched against what is shown, so a step written again is shown again). Roles and everything after them in a
+ * step wait for the whole line: they colour what follows and can make a later gap's answer, which a whole step holds
+ * back from the legend. A step whose sentence calls the student's work right is shown whole, and a «Riktig!» waiting
+ * for the board is said only once the step it goes with is checked whole. A new gap (by instance) is checked against
+ * everything the answer has shown, also what was erased since, and against the sentences waiting to be said with it.
  */
 import { randomUUID } from "node:crypto";
 import type { ExtensionSession, ExtIO, MessageEndInfo, TutorExtension } from "@/lib/ai/extension";
 import { openSession } from "@/lib/ai/extension";
 import { describeError } from "@/lib/chat-log";
 import type { Cas } from "../cas";
-import { parseStep, type Step } from "../lang";
-import type { BoardStep } from "../stream";
+import { LIMITS, parseStep, type Step } from "../lang";
+import { boardStepSchema, type BoardStep } from "../stream";
 import type { CasBudget } from "./budget";
-import { casMention, claimProblem, claimsCorrect } from "./claims";
+import { casMention, claimProblem, claimsCorrect, unsupportedClaim } from "./claims";
 import { describeBoard } from "./describe";
-import { executeStep, leakProblem, type RefusalCode } from "./executor";
+import { executeStep, exposedTexts, leakProblem, newGapIn, type RefusalCode } from "./executor";
 import { BOARD_INSTRUCTIONS } from "./instructions";
 import { LineReader, type ReadItem } from "./reader";
 import type { BoardSecrets, BoardState } from "./state";
@@ -30,13 +44,19 @@ import type { BoardStore } from "./store";
 
 export type BoardTurnState = { board: BoardState; secrets: BoardSecrets };
 
-/** What the extension sends the client: each accepted step, once it is stored. */
-export type BoardEvent = { type: "step"; step: BoardStep };
+/**
+ * What the extension sends the client: each accepted step (or part of a step), once it is stored. `complete`: the
+ * model's step is shown whole with it.
+ */
+export type BoardEvent = { type: "step"; step: BoardStep; complete: boolean };
 
 export type BoardStats = {
   /** Milliseconds from the answer's start to the first sentence and the first accepted step. */
   firstTextMs?: number;
+  /** The first board content shown: the first step, or the first part of a step shown in parts. */
   firstStepMs?: number;
+  /** When the first step the model wrote was shown whole (its last part, or the step at once). */
+  firstFullStepMs?: number;
   /** When the model had written the first step's line (before code checked and stored it). */
   firstStepLineMs?: number;
   steps: number;
@@ -65,6 +85,13 @@ export type BoardExtensionDeps = {
    * the chat shows it as the board shows that step.
    */
   mark?: (version: number | null) => void;
+  /**
+   * The version of a step code showed with the student's message before this answer (their own lines, a gap's
+   * answer): the board has content, so the answer's first sentence needn't wait for a step of its own.
+   */
+  shownVersion?: number;
+  /** Facts code adds to «[Tavla nå]» for this turn («[Koden] …»). */
+  notes?: readonly string[];
 };
 
 /** Lines and characters of the model's text one answer may have: past them, the board stops reading. */
@@ -74,7 +101,23 @@ export const MAX_ANSWER_CHARS = 24_000;
 /** Refusals a correction round can't mend: the board stops for this answer. */
 const FINAL: ReadonlySet<RefusalCode> = new Set(["lagring", "budsjett", "lengde", "intern"]);
 
-type Refusal = { code: RefusalCode; what: string; reason: string };
+/** `cut`: how many of the refused step's actions were shown before it (the step ends there). */
+type Refusal = { code: RefusalCode; what: string; reason: string; cut?: number };
+
+/** A step shown (whole, or the parts of it shown so far): its number in the answer and its place in `accepted`. */
+type Shown = { n: number; parts: number; step: Step; index: number; complete: boolean };
+
+/** The members of a step the model wrote before `gjør`, in its order: what is known while the actions come. */
+function headOf(value: Record<string, unknown>): Record<string, unknown> {
+  const head: Record<string, unknown> = {};
+  for (const [key, v] of Object.entries(value)) {
+    if (key === "gjør") break;
+    head[key] = v;
+  }
+  return head;
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 export type BoardExtension = TutorExtension<BoardTurnState, BoardEvent> & {
   /** Resolves when every line read so far is handled (the route awaits it before saving the answer). */
@@ -87,14 +130,25 @@ export type BoardExtension = TutorExtension<BoardTurnState, BoardEvent> & {
 export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
   const maxCorrections = deps.maxCorrections ?? 1;
   const stats: BoardStats = { steps: 0, refused: [], reasons: [], corrections: 0 };
+  /** The model's steps as far as they are shown (a step shown in parts grows as its parts come), in order. */
   const accepted: Step[] = [];
+  /** The line of the model's message being read (each whole line counts; a partial belongs to the line after them). */
+  let lineNo = 0;
+  /** The step on the active line, as far as it is shown: each step line is a step of its own. */
+  let active: { line: number; shown: Shown | null } | null = null;
   const seen = new Set<string>();
   let queue: Promise<void> = Promise.resolve();
   let said = false;
-  /** Sentences that claim something is right, held until the board shows what code found about the student's work. */
-  let held: string[] = [];
+  /**
+   * Sentences waiting for the board. A sentence before the first board content waits for it, so the chat never runs
+   * ahead of the board; a sentence that claims something is right (`claim`) waits until the board shows what code
+   * found about the student's work.
+   */
+  let waiting: { text: string; claim: boolean }[] = [];
   let reader: LineReader | null = null;
   let lines: string[] = [];
+  /** The line of the step being written, as far as it is read (kept with the model's message if it is refused). */
+  let writing: string | null = null;
   let refusal: Refusal | null = null;
   /** The board stopped for this answer (a step not stored, the budget or the length used up): nothing more is read. */
   let stopped = false;
@@ -104,10 +158,14 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
 
   const elapsed = () => (deps.startedAt === undefined ? undefined : Math.round(performance.now() - deps.startedAt));
 
-  /** The version of the last step shown in this answer: what a sentence after it goes with. */
-  let lastVersion: number | null = null;
+  /** The version of the last step shown in this answer (or code's step with the student's message): what a sentence after it goes with. */
+  let lastVersion: number | null = deps.shownVersion ?? null;
+
+  /** Every text this answer has shown, on the board (erased or not) and in the chat: no later gap may give it away. */
+  const shownTexts: string[] = [];
 
   const say = (text: string, version: number | null) => {
+    shownTexts.push(text);
     deps.mark?.(version);
     io!.say(said ? `\n\n${text}` : text);
     said = true;
@@ -122,7 +180,16 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     stats.reasons.push(`${what}: ${reason}`);
     // A fixed code only: the reason can quote the student's maths.
     console.warn(`[tavla] refused: ${code}`);
-    held = [];
+    // A claim waits for no correction; a sentence waiting for the board waits for the correction's steps.
+    waiting = waiting.filter((w) => !w.claim);
+    // A step broken off with parts shown ends there: what is shown stays, and the correction writes new steps.
+    const broken = active?.line === lineNo && active.shown && !active.shown.complete ? active.shown : null;
+    if (broken) {
+      broken.complete = true;
+      refusal.cut = broken.step.gjør.length;
+    }
+    if (writing !== null) lines.push(writing);
+    writing = null;
     reader?.discard();
     io!.abort(code);
   };
@@ -138,59 +205,217 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     const claim = claimProblem([text], board) ?? casMention([text]);
     if (claim) return refuse("påstand", `Setningen «${text.slice(0, 80)}»`, claim);
     seen.add(key);
-    // «Riktig!» before the board has the student's work: it waits until a step shows what code found.
-    if (claimsCorrect(text) && !hasStudentWork(board)) held.push(text);
+    // «Riktig!» before code has checked the student's work (not on the board, or there but not checked to hold): it
+    // waits until a step shows what code found.
+    if (claimsCorrect(text) && (!hasStudentWork(board) || unsupportedClaim([text], board))) waiting.push({ text, claim: true });
+    // Before the board shows anything, a sentence waits for it.
+    else if (lastVersion === null) waiting.push({ text, claim: false });
     else say(text, lastVersion);
   }
 
-  async function handleStep(value: unknown) {
-    const parsed = parseStep(value);
-    if (!parsed.ok) return refuse("format", "Steget", `det følger ikke formatet: ${parsed.message}`);
-    const step = parsed.step;
-    // A provider that retries starts the answer over: a step already shown is skipped, not shown twice.
-    const key = `s:${JSON.stringify(step)}`;
-    if (seen.has(key)) return;
-    const what = `Steget «${step.si.slice(0, 80)}»`;
+  /**
+   * The units a step is shown in, as ranges of its actions, in the order the model wrote them: each action alone, up to
+   * the first `roller`, which goes with everything after it (roles colour what follows and can be a later gap's
+   * answer). A step that calls the student's work right is one unit: its claim is checked with all its actions. Before
+   * the line is whole (`whole` false), only the units that are surely whole: never the held ones.
+   */
+  function unitsOf(step: Step, whole: boolean): [number, number][] {
+    const n = step.gjør.length;
+    if (claimsCorrect(step.si) || (step.overskrift !== undefined && claimsCorrect(step.overskrift))) return whole ? [[0, n]] : [];
+    const roles = step.gjør.findIndex((a) => a.type === "roller");
+    const hold = roles < 0 ? n : roles;
+    const units: [number, number][] = [];
+    for (let i = 0; i < hold; i++) units.push([i, i + 1]);
+    if (whole && (hold < n || n === 0)) units.push([hold, n]);
+    return units;
+  }
+
+  /**
+   * The one way a step's line is shown, whether it streamed in pieces or came whole: the actions known (`actions`; while
+   * the line is written, those with another after them), checked against the format one at a time in the model's
+   * order, and the units not shown yet run, stored and sent one by one. An action the format refuses stops the step
+   * after the ones before it; `final`: the line is whole (the last unit and the buttons go with it).
+   */
+  async function advance(head: Record<string, unknown>, actions: readonly unknown[], final: boolean) {
+    if (active?.line !== lineNo) active = { line: lineNo, shown: null };
+    const from = active.shown?.step.gjør.length ?? 0;
+    let step: Step | null = active.shown?.step ?? null;
+    let bad: { index: number; message: string } | null = null;
+    for (let k = from + 1; k <= actions.length; k++) {
+      const parsed = parseStep({ ...head, gjør: actions.slice(0, k) });
+      if (!parsed.ok) {
+        bad = { index: k - 1, message: parsed.message };
+        break;
+      }
+      step = parsed.step;
+    }
+    if (!bad && final && actions.length === 0) {
+      const parsed = parseStep({ ...head, gjør: [] });
+      if (parsed.ok) step = parsed.step;
+      else bad = { index: 0, message: parsed.message };
+    }
+    const whole = final && !bad;
+    if (step) {
+      // An action the format refuses ends the step: what is valid before it is shown, the held units too.
+      const units = unitsOf(step, whole || bad !== null);
+      // What isn't shown yet (a step without actions is one empty unit, shown once).
+      const todo = units.filter(([a, b]) => b > from || (a === b && !active!.shown));
+      // A step of one unit, whole, is shown as one step; every other is shown in parts.
+      const split = !whole || units.length > 1;
+      for (const [i, [a, b]] of todo.entries()) {
+        if (!(await commit(step, a, b, whole && i === todo.length - 1, split))) return;
+      }
+    }
+    if (bad) {
+      const what = active.shown ? `Steget «${String(head.si).slice(0, 80)}» fra gjør[${bad.index}]` : "Steget";
+      return refuse("format", what, `det følger ikke formatet: ${bad.message}`);
+    }
+  }
+
+  /** Shows actions a..b of a step as one part; false when it was refused. */
+  async function commit(step: Step, a: number, b: number, final: boolean, split: boolean): Promise<boolean> {
+    const prior = active!.shown;
+    const first = !prior;
+    const valg = final ? step.valg : undefined;
+    const what = first ? `Steget «${step.si.slice(0, 80)}»` : `Steget «${step.si.slice(0, 80)}» fra gjør[${a}]`;
     // What the student reads: the CAS is never named to them.
-    const named = casMention([step.si, ...(step.valg ?? [])]);
-    if (named) return refuse("påstand", what, named);
+    const named = casMention([...(first ? [step.si] : []), ...(valg ?? [])]);
+    if (named) return (refuse("påstand", what, named), false);
+    const head = { ...(step.overskrift ? { overskrift: step.overskrift } : {}), si: step.si };
+    const piece: Step = { ...head, gjør: step.gjør.slice(a, b), ...(valg ? { valg } : {}) };
+    const whole: Step = { ...head, gjør: step.gjør.slice(0, b), ...(valg ? { valg } : {}) };
+    const n = prior?.n ?? accepted.length + 1;
+    const part = prior ? prior.parts + 1 : split ? 1 : undefined;
     const { board, secrets } = io!.state;
-    const outcome = await executeStep(board, secrets, step, deps.cas, { earlier: accepted, n: accepted.length + 1, budget: deps.budget });
-    if (!outcome.ok) return refuse(outcome.code, what, outcome.message);
-    if (io!.signal.aborted) return;
+    const outcome = await executeStep(board, secrets, piece, deps.cas, {
+      earlier: accepted.filter((_, i) => i !== prior?.index),
+      n,
+      budget: deps.budget,
+      whole,
+      offset: a,
+      shownTexts,
+    });
+    if (!outcome.ok) {
+      // An action code can't carry out ends the step: the ones before it in the part are still shown.
+      if (outcome.at && !io!.signal.aborted) await commit(step, a, a + outcome.at, false, true);
+      return (refuse(outcome.code, what, outcome.message), false);
+    }
+    if (io!.signal.aborted) return false;
+    // The sentences waiting to be said with this part were checked against the gaps open when they came: a gap the part
+    // makes may not give its answer away in them either. Such a sentence is never said.
+    if (waiting.length && newGapIn(secrets, outcome.secrets)) {
+      for (const w of waiting) {
+        const leak = await leakProblem([w.text], outcome.state, outcome.secrets, deps.cas);
+        if (!leak) continue;
+        waiting = waiting.filter((x) => x !== w);
+        return (refuse(leak.code, `Setningen «${w.text.slice(0, 80)}»`, leak.message), false);
+      }
+    }
     // Its own id, which a pointing names: the version alone can come to mean another step.
-    const part: BoardStep = { ...outcome.part, id: randomUUID() };
+    const built: BoardStep = { ...outcome.part, id: randomUUID(), ...(part ? { part } : {}) };
+    // A later part continues the step: the sentence, the heading and its colours went with the first.
+    const sent: BoardStep = first ? built : { ...withoutHeading(built), si: "", colours: [] };
+    // Never stored unless the client takes it: a part it refuses would leave the board it replays short.
+    if (!boardStepSchema.safeParse(sent).success) {
+      console.error("[tavla] a step part does not validate for the client");
+      return (refuse("intern", what, "koden kunne ikke vise steget (prøv færre handlinger)"), false);
+    }
     // Stored first, shown after: the student never sees a step the board can't replay.
     const saved = await deps.store
-      .saveStep({ fromVersion: board.version, state: outcome.state, secrets: outcome.secrets, answerId: deps.answerId, step: part })
+      .saveStep({ fromVersion: board.version, state: outcome.state, secrets: outcome.secrets, answerId: deps.answerId, step: sent })
       .catch((error: unknown) => {
         console.error(`[tavla] saving a step failed: ${describeError(error)}`);
         return false;
       });
-    if (!saved) return refuse("lagring", what, "steget kunne ikke lagres");
-    const heldProblem = held.map((t) => claimProblem([t], outcome.state)).find(Boolean) ?? null;
+    if (!saved) return (refuse("lagring", what, "steget kunne ikke lagres"), false);
+    // A claim waits until the step it goes with is checked whole: a later part can still show work that doesn't hold.
+    const claims = final ? waiting.filter((w) => w.claim).map((w) => w.text) : [];
+    const heldProblem = claims.map((t) => claimProblem([t], outcome.state) ?? unsupportedClaim([t], outcome.state)).find(Boolean) ?? null;
     io!.state.board = outcome.state;
     io!.state.secrets = outcome.secrets;
-    accepted.push(step);
-    seen.add(key);
-    const version = outcome.part.version;
-    if (!heldProblem) for (const t of held) say(t, version);
-    held = [];
-    say(step.si, version);
+    if (prior) {
+      prior.step = whole;
+      prior.parts = part!;
+      prior.complete = final;
+      accepted[prior.index] = whole;
+    } else {
+      accepted.push(whole);
+      active!.shown = { n, parts: part ?? 1, step: whole, index: accepted.length - 1, complete: final };
+      stats.steps++;
+    }
+    const version = sent.version;
+    // The heading is shown too: no later gap may give it away.
+    if (first && step.overskrift) shownTexts.push(step.overskrift);
+    shownTexts.push(...exposedTexts(sent.ops, outcome.state));
+    for (const w of waiting) if (!w.claim || (final && !heldProblem)) say(w.text, version);
+    waiting = final ? [] : waiting.filter((w) => w.claim);
+    if (first) say(step.si, version);
     lastVersion = version;
-    io!.emit({ type: "step", step: part });
-    stats.steps++;
+    io!.emit({ type: "step", step: sent, complete: final });
     stats.firstStepMs ??= elapsed();
-    if (heldProblem) refuse("påstand", "En setning før steget", heldProblem);
+    if (final) stats.firstFullStepMs ??= elapsed();
+    if (heldProblem) return (refuse("påstand", "En setning før steget", heldProblem), false);
+    return true;
+  }
+
+  /**
+   * What of a step's line is whole while it is written: shown as it comes, once the sentence is known (it goes with
+   * the first part) and unless the buttons came first (they go with the last).
+   */
+  async function stream(head: Record<string, unknown>, actions: readonly unknown[]) {
+    if (typeof head.si !== "string" || "valg" in head) return;
+    await advance(head, actions, false);
+  }
+
+  async function handlePartial(head: Record<string, unknown>, actions: unknown[], raw: string) {
+    writing = raw;
+    await stream(head, actions);
+  }
+
+  /**
+   * A step's whole line: first what a stream would have shown of it before its last action (so a line that came whole
+   * is shown exactly as one written in pieces), then the rest with the members written after `gjør`.
+   */
+  async function handleStep(value: unknown) {
+    writing = null;
+    // Without «gjør» the step has no actions (buttons only, say), as the format allows.
+    if (!isRecord(value) || ("gjør" in value && !Array.isArray(value.gjør))) {
+      const parsed = parseStep(value);
+      return refuse("format", "Steget", `det følger ikke formatet: ${parsed.ok ? "gjør er ikke en liste" : parsed.message}`);
+    }
+    const head = headOf(value);
+    const actions = (value.gjør ?? []) as unknown[];
+    await stream(head, actions.slice(0, -1));
+    if (refusal || stopped) return;
+    // A heading can only go with the first part: written after the actions, it is too late once a part is shown.
+    if ("overskrift" in value && !("overskrift" in head) && active?.line === lineNo && active.shown) {
+      return refuse(
+        "format",
+        `Steget «${String(value.si).slice(0, 80)}» fra gjør[${active.shown.step.gjør.length}]`,
+        "«overskrift» må stå før «gjør» (det første i steget vises mens resten skrives)"
+      );
+    }
+    const rest = { ...value };
+    delete rest.gjør;
+    await advance(rest, actions, true);
   }
 
   async function handle(item: ReadItem) {
     if (refusal || stopped || io!.signal.aborted) return;
+    // A line counts before any part of it is shown, once: where the model's chunks break it doesn't matter.
+    if (item.kind === "partial") {
+      if (items + 1 > MAX_ANSWER_LINES) return refuse("lengde", "Svaret", `høyst ${MAX_ANSWER_LINES} linjer i et svar`);
+      return handlePartial(item.head, item.actions, item.raw);
+    }
     if (++items > MAX_ANSWER_LINES) return refuse("lengde", "Svaret", `høyst ${MAX_ANSWER_LINES} linjer i et svar`);
     lines.push(item.raw);
-    if (item.kind === "text") return handleText(item.text);
-    if (item.kind === "broken") return refuse("json", "Steget", item.message);
-    return handleStep(item.value);
+    try {
+      if (item.kind === "text") return await handleText(item.text);
+      if (item.kind === "broken") return refuse("json", "Steget", item.message);
+      return await handleStep(item.value);
+    } finally {
+      lineNo++;
+    }
   }
 
   const enqueue = (item: ReadItem) => {
@@ -202,19 +427,27 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
   };
 
   function correction(r: Refusal, state: BoardTurnState): string {
-    const shown = accepted.length ? ` ${accepted.length} steg er alt vist; gjenta dem ikke.` : "";
+    const cut = r.cut ? ` ${r.cut === 1 ? "gjør[0]" : `gjør[0]–gjør[${r.cut - 1}]`} står på tavla, og steget slutter der.` : "";
+    const left = Math.max(0, LIMITS.stepsPerAnswer - accepted.length);
+    const shown = accepted.length ? ` ${accepted.length} steg står alt på tavla (se under). Svaret har plass til ${left} steg til.` : "";
     return [
-      `[Koden] ${r.what} ble ikke vist: ${r.reason}.${shown}`,
+      `[Koden] ${r.what} ble ikke vist: ${r.reason}.${cut}${shown}`,
       describeBoard(state.board, state.secrets),
-      "Skriv resten av svaret i samme format (én JSON-linje per steg), og rett det som ble avvist.",
+      `Skriv bare det som kommer etter, som nye steg i samme format (én JSON-linje per steg, høyst ${LIMITS.actionsPerStep} handlinger), og rett det som ble avvist. Gjenta ikke det som står på tavla.`,
     ].join("\n");
   }
+
+  /** The sentences still waiting are said (the answer ends without more steps): the claims only if nothing refused them. */
+  const sayWaiting = (claims: boolean) => {
+    for (const w of waiting) if (!w.claim || claims) say(w.text, lastVersion);
+    waiting = [];
+  };
 
   return {
     name: "tavla",
     ownsText: true,
     systemSection: () => BOARD_INSTRUCTIONS,
-    turnContext: (state) => describeBoard(state.board, state.secrets),
+    turnContext: (state) => [describeBoard(state.board, state.secrets), ...(deps.notes ?? [])].join("\n"),
     onTextDelta(delta, host) {
       io = host;
       if (refusal || stopped) return;
@@ -230,16 +463,31 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
       io = host;
       if (!refusal && !stopped && !info.abortedByExtension) reader?.end();
       await queue;
-      // The message ended without the student's work on the board: what was held, is said.
-      if (!refusal && !stopped) for (const t of held) say(t, lastVersion);
-      held = [];
+      // A claim still waiting when the message ends is refused like any other the board doesn't back (never dropped
+      // without a word): the correction round says what code has shown. With no round left, nothing is released, and
+      // an answer left empty gets the chat route's own sentence for one.
+      if (!refusal && !stopped && !host.signal.aborted) {
+        const { board } = host.state;
+        for (const w of waiting.filter((x) => x.claim)) {
+          const problem = claimProblem([w.text], board) ?? unsupportedClaim([w.text], board);
+          if (problem) {
+            refuse("påstand", `Setningen «${w.text.slice(0, 80)}»`, problem);
+            break;
+          }
+        }
+      }
       const r = refusal;
       const kept = lines.join("\n");
       reader = null;
       lines = [];
+      writing = null;
       refusal = null;
-      if (!r || stopped || host.signal.aborted) return;
-      if (stats.corrections >= maxCorrections || info.roundsLeft <= 0) return;
+      lineNo = 0;
+      active = null;
+      const corrects = Boolean(r) && !stopped && !host.signal.aborted && stats.corrections < maxCorrections && info.roundsLeft > 0;
+      // The message ended without more steps: what waited for the board is said (a claim only if nothing refused it).
+      if (!corrects) sayWaiting(!r && !stopped);
+      if (!r || !corrects) return;
       stats.corrections++;
       return { followUp: correction(r, host.state), keep: kept };
     },
@@ -254,6 +502,13 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     stats: () => ({ ...stats, refused: [...stats.refused], reasons: [...stats.reasons] }),
     shown: () => structuredClone(accepted),
   };
+}
+
+/** A step without its heading (a later part of a step shown in parts). */
+function withoutHeading(step: BoardStep): BoardStep {
+  const rest = { ...step };
+  delete rest.overskrift;
+  return rest;
 }
 
 /** Opens the board for one answer: the extension bound to the conversation's stored board and the client channel. */

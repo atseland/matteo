@@ -122,9 +122,11 @@ export function TavlaBoard({
   const toHeading = useRef(false);
   useEffect(() => {
     if (!toHeading.current || snap.paused) return;
-    toHeading.current = false;
-    (heading.current ?? stage.current)?.focus({ preventScroll: false });
-  }, [snap.played, snap.paused, stage]);
+    const target = heading.current ?? stage.current;
+    target?.focus({ preventScroll: false });
+    // A target not shown yet can't take the focus: it is tried again as the sub-goal's next part is drawn.
+    if (target && document.activeElement === target) toHeading.current = false;
+  }, [snap.played, snap.paused, snap.heading, stage]);
   const valg = valgOpen ? snap.valg : null;
   const controls = (snap.paused || valg || notice || practice) && (
 

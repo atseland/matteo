@@ -29,7 +29,7 @@ export type Caption = {
   media: string[];
   /** Nothing said so far goes with a step: the answer is shown as it is, not cut to a caption's height. */
   free: boolean;
-  /** The first step's caption, which still has what was said before it. */
+  /** The first step's caption, which still has what was said before it (it gets more room). */
   lead: boolean;
 };
 
@@ -52,5 +52,9 @@ export function captionOf(chunks: readonly Chunk[], played: number): Caption {
   const first = shown.findIndex((c) => c.version !== null);
   const isFirst = shown[first].version === version;
   const from = isFirst ? 0 : shown.findIndex((c) => c.version === version);
-  return { current: words(from), media, free: false, lead: isFirst && first > 0 };
+  const current = words(from);
+  // The lead: the first step's caption with what was said before it, whether that came before the step or waited for
+  // the board and goes with the step.
+  const sentences = current.flatMap((c) => c.text.split(/\n{2,}/).filter((t) => t.trim())).length;
+  return { current, media, free: false, lead: isFirst && sentences > 1 };
 }

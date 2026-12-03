@@ -162,7 +162,12 @@ export type RunRecord = {
     firstText?: number;
     /** When the model had written the first step's line; firstStep is when code had checked and stored it. */
     firstStepLine?: number;
+    /** The first board content: code's step with the student's lines, or the first step (or the first part of one). */
     firstStep?: number;
+    /** When the model's first step was shown whole (older runs: as firstStep). */
+    firstFullStep?: number;
+    /** When code's step with the student's lines from the message was stored and shown. */
+    codeStep?: number;
     done: number;
   };
   /** How the search went: full (with the embedding), lexical (the embedding came too late), skipped, failed. */
