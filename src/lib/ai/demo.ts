@@ -8,6 +8,7 @@ import {
   type Models,
 } from "@earendil-works/pi-ai";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
+import { envInt } from "@/lib/env";
 import { opperConfigured } from "@/lib/opper";
 import { checkRateLimit, type RateLimitResult } from "@/lib/rate-limit";
 
@@ -26,9 +27,9 @@ export const DEMO_PROVIDER_ID = "opper";
 const BASE_URL = "https://api.opper.ai/v3/compat";
 /** Opper's route to the model; the EU route keeps the students' conversations in the EU. */
 const DEMO_MODEL_ID = process.env.TUTOR_DEMO_MODEL || "azure:eu/gpt-6.1-terra";
-export const DEMO_DAILY_LIMIT = Number(process.env.TUTOR_DEMO_DAILY_LIMIT ?? "40");
+export const DEMO_DAILY_LIMIT = envInt("TUTOR_DEMO_DAILY_LIMIT", 40);
 /** Demo answers per day for all students together: about USD 0.0024 each, so 400 is about a dollar a day. */
-export const DEMO_TOTAL_DAILY_LIMIT = Number(process.env.TUTOR_DEMO_TOTAL_DAILY_LIMIT ?? "400");
+export const DEMO_TOTAL_DAILY_LIMIT = envInt("TUTOR_DEMO_TOTAL_DAILY_LIMIT", 400);
 
 export function demoEnabled(): boolean {
   return process.env.TUTOR_DEMO === "1" && opperConfigured();
