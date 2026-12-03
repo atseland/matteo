@@ -1,6 +1,7 @@
 import type { UIMessage } from "ai";
 import type { MessageSource } from "@/lib/repo/conversations";
 import type { WaitStatus } from "@/lib/wait-steps";
+import type { BoardStep } from "@/lib/board/stream";
 import type { Board, Figure, Highlight, Pointer, Video } from "@/lib/ui-types";
 
 /** Message type shared by the chat API stream and useChat on the client. */
@@ -27,6 +28,11 @@ export type ChatUIMessage = UIMessage<
     pointer: Pointer;
     /** The steps of the answer being made, while the student waits (src/lib/wait-steps.ts). Transient. */
     status: WaitStatus;
+    /**
+     * A step on the board v2 (TAVLE_V2=1) that code accepted: the tutor's sentence and the changes to the board
+     * (src/lib/board/stream.ts). Stored in board_steps, not in the message.
+     */
+    tavle: BoardStep;
   }
 >;
 

@@ -8,6 +8,10 @@ import { createUserModels, CredentialsUnreadableError, getProviderOption, resolv
 import { runTutorTool, TUTOR_TOOLS, type TurnContext } from "@/lib/ai/tools";
 import { startTurn } from "@/lib/ai/turns";
 import { runTutorTurn } from "@/lib/ai/tutor-turn";
+import { openBoardSession } from "@/lib/board/server/extension";
+import { boardV2Enabled, tutorTools } from "@/lib/board/server/flag";
+import { giacCas } from "@/lib/board/server/giac";
+import { attachBoardSteps, loadBoard, postgresBoardStore } from "@/lib/board/server/store";
 import { describeError, describeModelFailure } from "@/lib/chat-log";
 import {
   AI_NOT_CONNECTED,
@@ -412,6 +416,8 @@ export async function POST(request: Request) {
       const sources: MessageSource[] = [];
       // What the tools put into this answer, kept with it.
       const ui: MessageUi[] = [];
+      // The board v2 (TAVLE_V2=1): the extension that owns the board for this answer. Null leaves the turn as before.
+      let board: ReturnType<typeof openBoardSession> | null = null;
 
       const emit = (raw: string) => {
         // NUL can't be stored; a half character split across deltas is mended when the answer is saved.
@@ -468,8 +474,24 @@ export async function POST(request: Request) {
           },
         };
 
+        if (boardV2Enabled()) {
+          board = openBoardSession({
+            userId: user.id,
+            conversationId,
+            board: await loadBoard(user.id, conversationId),
+            emit: (event) => send({ type: "data-tavle", id: `tavle-${event.step.version}`, data: event.step }),
+            deps: {
+              cas: giacCas({ signal: turnControl.signal }),
+              store: postgresBoardStore(user.id, conversationId),
+              answerId: requestId,
+              startedAt: reservedAt,
+            },
+          });
+        }
+
         const result = await runTutorTurn({
-          tools: TUTOR_TOOLS,
+          tools: tutorTools(TUTOR_TOOLS, Boolean(board)),
+          extensions: board ? [board.session] : undefined,
           runTool: async (call, casCallsSoFar) => {
             progress.toolStart(call.name);
             let ok = false;
@@ -497,6 +519,12 @@ export async function POST(request: Request) {
           onCasCalls: (count) => send({ type: "data-cas", id: "cas", data: count + (turn.boardChecks ?? 0) }),
         });
         failure = result.failure;
+        if (board) {
+          await board.extension.settled();
+          // Times and counts only: the reasons can quote the student's maths.
+          const { refused, ...stats } = board.extension.stats();
+          console.info(`[tavla] ${JSON.stringify({ ...stats, refused: refused.length })}`);
+        }
         // The board's checks of the lines it marks are CAS calls the student is told about too.
         casCalls = result.casCalls + (turn.boardChecks ?? 0);
         if (!failure && !turnControl.signal.aborted) {
@@ -523,6 +551,8 @@ export async function POST(request: Request) {
         else if (answer && turnControl.signal.aborted) emit("\n\n*[Du stoppet svaret her.]*");
         else if (answer && failure) emit("\n\n*[Svaret ble avbrutt.]*");
         try {
+          // Lines still being checked finish (and their steps are stored) before the answer is saved.
+          await board?.extension.settled().catch(() => undefined);
           if (started) {
             send({ type: "text-end", id: textId });
             const saved = await insertMessage(user.id, {
@@ -536,6 +566,11 @@ export async function POST(request: Request) {
               reservedBy: requestId,
             });
             if (!saved) console.error("[chat] the answer was not saved: the conversation is gone or the reservation is no longer ours");
+            if (saved && board) {
+              await attachBoardSteps(user.id, conversationId, requestId, saved).catch((error) =>
+                console.error(`[chat] board steps not tied to the answer: ${describeError(error)}`)
+              );
+            }
           }
         } finally {
           // Ends the turn for clients that wait for it (the reservation shows as "answering"), however it ended.
