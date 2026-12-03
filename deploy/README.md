@@ -51,6 +51,7 @@ Optional limits, with their defaults. An invalid number stops the app at start i
 | `CAS_MAX_QUEUE` | 8 | Giac calls waiting or running; more are turned away at once |
 | `SIGNUP_DAILY_LIMIT` | 200 | New accounts per day |
 | `TUTOR_GUEST_DAILY_LIMIT` | 15 | Demo answers per guest per day. `TUTOR_DEMO_TOTAL_DAILY_LIMIT` applies to guests and students together |
+| `TUTOR_GUEST_TOTAL_DAILY_LIMIT` | 200 | Demo answers per day for all guests together, so they can't use up the students' share of the total |
 | `GUEST_PER_IP_DAILY_LIMIT`, `GUEST_DAILY_LIMIT` | 5, 100 | New guests per client address and in all per day. `GUEST_DAILY_LIMIT=0` turns guests off |
 | `GUEST_MAX_AGE_DAYS` | 7 | Guests older than this are deleted with all their data |
 | `IMAGE_GUEST_QUOTA_MB`, `IMAGE_GUEST_TOTAL_QUOTA_MB` | 20, 1000 | Stored images per guest and for all guests together, within the two limits above |

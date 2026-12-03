@@ -18,6 +18,7 @@ import { DELETE as deleteRoute, PATCH as renameRoute } from "@/app/api/conversat
 import { GET as messagesRoute } from "@/app/api/conversations/[id]/messages/route";
 import { GET as imageRoute } from "@/app/api/images/[id]/route";
 import { POST as uploadRoute } from "@/app/api/images/route";
+import { GUEST_TOTAL_DAILY_LIMIT } from "@/lib/ai/demo";
 import { auth } from "@/lib/auth";
 import { query, queryOne } from "@/lib/db";
 import { getUser } from "@/lib/http";
@@ -273,6 +274,24 @@ describe.skipIf(!hasDatabase)("guests (Postgres)", () => {
         "Du har brukt dagens svar som gjest. Lag en gratis konto for å fortsette, eller kom tilbake i morgen."
       );
       expect((await listMessages(guest.id, conversation.id)).messages).toHaveLength(before);
+    });
+
+    it("tells a guest when the guests' shared demo answers are used up for the day", async () => {
+      const guest = await newGuest();
+      const [conversation] = (await listConversations(guest.id)).conversations;
+      const dayStart = Math.floor(Date.now() / 86_400_000) * 86_400_000;
+      await query(
+        `INSERT INTO rate_limits (key, window_start, count) VALUES ('demo:guests', to_timestamp($1 / 1000.0), $2)
+         ON CONFLICT (key, window_start) DO UPDATE SET count = EXCLUDED.count`,
+        [dayStart, GUEST_TOTAL_DAILY_LIMIT]
+      );
+      const message = { role: "user", parts: [{ type: "text", text: "Hva er en derivert?" }] };
+      const response = await chat(request(guest.headers, "POST", { conversationId: conversation.id, message }));
+      await query("DELETE FROM rate_limits WHERE key = 'demo:guests'");
+      expect(response.status).toBe(429);
+      expect((await response.json()).error).toBe(
+        "Gjestedemoen er brukt opp for i dag. Lag en gratis konto for å fortsette, eller kom tilbake i morgen."
+      );
     });
 
     it("gives guests less room for images, and all guests together a share of it", async () => {

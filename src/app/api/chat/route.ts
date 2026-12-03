@@ -125,13 +125,15 @@ const pointerSchema = z.union([
 const demoWayOn = (guest: boolean) => (guest ? "lag en gratis konto" : "logg inn med ChatGPT under Innstillinger");
 
 /** Why the demo has no answer left today, and what to do about it. */
-function demoUsedUp(guest: boolean, scope: "student" | "everyone" | undefined) {
+function demoUsedUp(guest: boolean, scope: "student" | "guests" | "everyone" | undefined) {
   const what =
     scope === "everyone"
       ? "Demoen har brukt opp dagens svar for alle."
-      : guest
-        ? "Du har brukt dagens svar som gjest."
-        : "Du har brukt dagens svar i demoen.";
+      : scope === "guests"
+        ? "Gjestedemoen er brukt opp for i dag."
+        : guest
+          ? "Du har brukt dagens svar som gjest."
+          : "Du har brukt dagens svar i demoen.";
   const way = demoWayOn(guest);
   return `${what} ${way[0].toUpperCase()}${way.slice(1)} for å fortsette, eller kom tilbake i morgen.`;
 }
@@ -264,7 +266,7 @@ export async function POST(request: Request) {
     }
 
     if (demo) {
-      const allowance = await takeDemoAnswer(user.id, guest ? guestAnswerLimit() : undefined);
+      const allowance = await takeDemoAnswer(user.id, guest ? { guestDailyLimit: guestAnswerLimit() } : undefined);
       if (!allowance.allowed) {
         await release();
         return rateLimited(allowance.retryAfterSeconds, demoUsedUp(guest, allowance.scope));
