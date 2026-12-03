@@ -171,11 +171,12 @@ export function TavlaBoard({
                 onClick={() => {
                   practice.onDone();
                   // The buttons go; the focus goes to what is in sight. On a phone with the board folded away, that is
-                  // «Vis tavla»; otherwise the board (its sub-goal, or the board itself), once a frame has shown it
-                  // again (pressing here closes an open conversation, which hides the board until then).
+                  // «Vis tavla» (hidden by desktop CSS once the page has grown, folded or not); otherwise the board
+                  // (its sub-goal, or the board itself), once a frame has shown it again (pressing here closes an
+                  // open conversation, which hides the board until then).
                   const layout = stage.current?.closest(".tavla2");
                   const unfold = layout?.hasAttribute("data-folded") ? layout.querySelector<HTMLElement>(".tavla2-brett") : null;
-                  if (unfold) return unfold.focus();
+                  if (unfold && unfold.checkVisibility?.() !== false) return unfold.focus();
                   requestAnimationFrame(() => (heading.current ?? stage.current)?.focus({ preventScroll: true }));
                 }}
               >

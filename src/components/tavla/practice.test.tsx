@@ -129,6 +129,18 @@ describe("«Ferdig» on a phone", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Vis tavla" }));
   });
 
+  it("focuses the board, not the hidden toggle, when the page grew to a desktop with the board folded", async () => {
+    phone();
+    fireEvent.click(screen.getByRole("button", { name: "Skjul tavla" }));
+    // Desktop CSS hides the fold toggle; the folded state is left from the phone.
+    const unfold = screen.getByRole("button", { name: "Vis tavla" });
+    unfold.checkVisibility = () => false;
+    const done = screen.getByRole("button", { name: "Ferdig" });
+    done.focus();
+    fireEvent.click(done);
+    await waitFor(() => expect(document.activeElement?.className).toBe("tavla2-scene"));
+  });
+
   it("brings the board back from the conversation, with the focus on it", async () => {
     phone();
     fireEvent.click(screen.getByRole("button", { name: /Samtalen/ }));
