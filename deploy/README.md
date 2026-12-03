@@ -64,8 +64,8 @@ Optional limits, with their defaults. An invalid number stops the app at start i
 With the demo tutor on, anyone can try the app without an account («Prøv uten konto»). A guest is a user row with
 `"isAnonymous"` (Better Auth's anonymous plugin), starts with the example conversations in
 [`data/showcase/`](../data/showcase) (copied in; no model is called), answers through the demo tutor, and can't store
-AI credentials or set an e-mail address or password. A guest who creates an account keeps the conversations they wrote
-in.
+AI credentials or set an e-mail address or password. Guests stay guests: signing up or logging in gives an ordinary
+account with none of the guest's conversations.
 
 The limit per client address relies on Caddy: it replaces any `X-Forwarded-For` a client sends with the address it
 sees, and only Caddy can reach the app. Don't add `trusted_proxies` to the [`Caddyfile`](Caddyfile), and if something

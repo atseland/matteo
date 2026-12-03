@@ -22,7 +22,7 @@ import { auth } from "@/lib/auth";
 import { query, queryOne } from "@/lib/db";
 import { getUser } from "@/lib/http";
 import { createConversation, insertMessage, listConversations, listMessages } from "@/lib/repo/conversations";
-import { adoptGuestData, deleteExpiredGuests, insertExampleConversations } from "@/lib/repo/guests";
+import { deleteExpiredGuests, insertExampleConversations } from "@/lib/repo/guests";
 import { getImage, insertImage } from "@/lib/repo/images";
 import { getTutorName, setTutorName } from "@/lib/repo/settings";
 import { createTestUser, hasDatabase } from "@/test/db";
@@ -354,7 +354,7 @@ describe.skipIf(!hasDatabase)("guests (Postgres)", () => {
 
   describe("creating an account", () => {
     /** An account with a password, as sign-up would make it, without counting against the day's sign-ups. */
-    async function account(createdDaysAgo = 0) {
+    async function account() {
       const user = await createTestUser();
       users.push(user.id);
       const { email } = (await queryOne<{ email: string }>(`SELECT email FROM "user" WHERE id = $1`, [user.id]))!;
@@ -363,7 +363,6 @@ describe.skipIf(!hasDatabase)("guests (Postgres)", () => {
          VALUES ($1, $2, 'credential', $2, $3, now())`,
         [randomUUID(), user.id, await hashPassword("et-langt-passord")]
       );
-      if (createdDaysAgo) await age(user.id, createdDaysAgo);
       return { id: user.id, email };
     }
 
@@ -371,45 +370,32 @@ describe.skipIf(!hasDatabase)("guests (Postgres)", () => {
       const guest = await newGuest();
       await setTutorName(guest.id, "Mattea");
       const own = await createConversation(guest.id);
-      const image = await insertImage(guest.id, "image/png", Buffer.from("mine"));
-      if (!image.ok) throw new Error("no image");
-      await insertMessage(guest.id, { conversationId: own.id, role: "user", content: "mitt spørsmål", imageId: image.id });
-      const examples = (await listConversations(guest.id)).conversations.filter((c) => c.id !== own.id);
-      const continued = examples.find((c) => c.title === "Eksempel: Kjerneregelen")!;
-      await insertMessage(guest.id, { conversationId: continued.id, role: "user", content: "en til" });
-      return { ...guest, own: own.id, continued: continued.id, image: image.id };
+      await insertMessage(guest.id, { conversationId: own.id, role: "user", content: "mitt spørsmål" });
+      return guest;
     }
 
-    const logIn = (headers: Headers, email: string) =>
-      auth.api.signInEmail({ headers, body: { email, password: "et-langt-passord" }, asResponse: true });
-
-    it("keeps what the guest wrote in, leaves the untouched examples, and deletes the guest", async () => {
+    it("moves nothing to the account logged in to, and doesn't delete the guest", async () => {
       const guest = await guestWhoAskedSomething();
       const mine = await account();
-      expect((await logIn(guest.headers, mine.email)).status).toBe(200);
+      const response = await auth.api.signInEmail({
+        headers: guest.headers,
+        body: { email: mine.email, password: "et-langt-passord" },
+        asResponse: true,
+      });
+      expect(response.status).toBe(200);
 
-      const { conversations } = await listConversations(mine.id);
-      expect(conversations.map((c) => c.id).sort()).toEqual([guest.own, guest.continued].sort());
-      expect((await getImage(mine.id, guest.image))?.data.toString()).toBe("mine");
-      expect(await getTutorName(mine.id)).toBe("Mattea");
-      expect(await exists(guest.id)).toBe(false);
+      const session = new Headers({ cookie: cookiesOf(response) });
+      expect((await getUser(session))?.id).toBe(mine.id);
+      expect((await listConversations(mine.id)).conversations).toHaveLength(0);
+      expect(await getTutorName(mine.id)).not.toBe("Mattea");
+      expect(await exists(guest.id)).toBe(true);
+      expect((await listConversations(guest.id)).conversations).toHaveLength(4);
     });
 
-    it("takes nothing into an account that existed before the guest", async () => {
-      const older = await account(30);
-      const guest = await guestWhoAskedSomething();
-      expect((await logIn(guest.headers, older.email)).status).toBe(200);
-      expect((await listConversations(older.id)).conversations).toHaveLength(0);
-      expect(await exists(guest.id)).toBe(false);
-    });
-
-    it("never moves a real user's data, and gives no examples to anyone but a new guest", async () => {
+    it("gives no examples to anyone but a new guest", async () => {
       const student = await account();
       const conversation = await createConversation(student.id);
       await insertMessage(student.id, { conversationId: conversation.id, role: "user", content: "privat" });
-      const other = await account();
-      expect(await adoptGuestData(student.id, other.id)).toBe(0);
-      expect((await listConversations(other.id)).conversations).toHaveLength(0);
 
       const examples = await loadExampleConversations();
       await insertExampleConversations(student.id, examples);
@@ -417,19 +403,6 @@ describe.skipIf(!hasDatabase)("guests (Postgres)", () => {
       await insertExampleConversations(guest.id, examples);
       expect((await listConversations(student.id)).conversations).toHaveLength(1);
       expect((await listConversations(guest.id)).conversations).toHaveLength(3);
-    });
-
-    it("moves nothing when the login fails", async () => {
-      const guest = await guestWhoAskedSomething();
-      const mine = await account();
-      const response = await auth.api.signInEmail({
-        headers: guest.headers,
-        body: { email: mine.email, password: "feil-passord-her" },
-        asResponse: true,
-      });
-      expect(response.status).toBe(401);
-      expect((await listConversations(mine.id)).conversations).toHaveLength(0);
-      expect((await listConversations(guest.id)).conversations).toHaveLength(4);
     });
   });
 });

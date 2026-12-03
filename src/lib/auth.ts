@@ -4,13 +4,11 @@ import { nextCookies } from "better-auth/next-js";
 import { anonymous } from "better-auth/plugins";
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "./auth-forms";
 import { getPool } from "./db";
-import { describeError } from "./chat-log";
 import { envInt } from "./env";
 import { admitGuest, welcomeGuest } from "./guest/lifecycle";
 import { GUEST_ERRORS } from "./guest/messages";
 import { sendMail } from "./mail";
 import { checkRateLimit } from "./rate-limit";
-import { adoptGuestData } from "./repo/guests";
 
 /**
  * Whether a new account must confirm its e-mail address before it can log in (REQUIRE_EMAIL_VERIFICATION=1). Off by
@@ -130,14 +128,9 @@ export const auth = betterAuth({
         await admitGuest(ctx.headers ?? ctx.request?.headers);
         return "Gjest";
       },
-      // A guest who creates an account keeps their conversations. The plugin deletes the guest right after this.
-      async onLinkAccount({ anonymousUser, newUser }) {
-        try {
-          await adoptGuestData(anonymousUser.user.id, newUser.user.id);
-        } catch (error) {
-          console.error(`[guest] keeping the conversations failed: ${describeError(error)}`);
-        }
-      },
+      // Signing up or in while a guest makes or opens an ordinary account: nothing is moved to it, and the plugin
+      // deletes nothing. The guest account stays until the cleanup removes it.
+      disableDeleteAnonymousUser: true,
     }),
     // nextCookies must be the last plugin.
     nextCookies(),
