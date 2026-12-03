@@ -5,12 +5,16 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { LoadingDots } from "@/components/ui/LoadingDots";
 import { prefersLessMotion } from "@/lib/client/display";
 import type { ChatUIMessage } from "@/lib/chat-types";
+import { MARKER } from "@/lib/ui-types";
 import { MessageBubble } from "./MessageBubble";
+import { PointingTip } from "./PointingTip";
 
 type Props = {
   messages: ChatUIMessage[];
   /** The tutor is answering: dots, with what it is doing if there is something to say. */
   waiting?: { label?: string } | null;
+  /** An answer is being written: the last one isn't finished. */
+  writing?: boolean;
   /** The last message is the student's and has no answer: offer to send it again. */
   onRetry?: () => void;
   /** There are older messages than these: a button above the first one loads them. */
@@ -22,8 +26,15 @@ const ANSWER_MARGIN = 72;
 
 const hasText = (m: ChatUIMessage) => m.parts.some((p) => p.type === "text" && p.text);
 
-export function MessageList({ messages, waiting, onRetry, older }: Props) {
+/** An answer with a display formula or a graph: something to point at. */
+const pointable = (m: ChatUIMessage) =>
+  m.role === "assistant" &&
+  m.parts.some((p) => p.type === "data-figure" || (p.type === "text" && p.text.replace(MARKER, "").includes("$$")));
+
+export function MessageList({ messages, waiting, onRetry, older, writing }: Props) {
   const tutor = useTutorName();
+  // The tip about pointing stands above the newest finished answer that has something to point at.
+  const tipAt = messages.findLast((m, i) => pointable(m) && !(writing && i === messages.length - 1))?.id;
   const scrollRef = useRef<HTMLDivElement>(null);
   // Follow the newest answer until the student scrolls on their own.
   const follow = useRef(true);
@@ -116,6 +127,7 @@ export function MessageList({ messages, waiting, onRetry, older }: Props) {
         {messages.map((message) =>
           message.role === "assistant" && !hasText(message) ? null : (
             <div key={message.id} data-message-id={message.id}>
+              {message.id === tipAt && <PointingTip />}
               <MessageBubble message={message} />
             </div>
           )

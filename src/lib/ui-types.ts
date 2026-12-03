@@ -69,6 +69,8 @@ export type Board = {
 export type Pointer =
   | { kind: "pointer"; target: "formula"; latex: string }
   | { kind: "pointer"; target: "point"; figure: string; label: string; x: number; y: number }
+  /** A whole curve of a graph in an answer, by its name. */
+  | { kind: "pointer"; target: "curve"; figure: string; label: string }
   /**
    * A line on the board, or the part of it at `start`–`end` (offsets into the line's LaTeX). `latex` is what is
    * pointed at; the server fills it in from the stored board, and the client's copy is only for showing.
@@ -102,6 +104,8 @@ export function describePointer(p: Pointer): string {
       return `(Eleven peker på denne formelen i samtalen: $$${p.latex}$$)`;
     case "point":
       return `(Eleven peker på punktet «${p.label}» (${p.x}, ${p.y}) på grafen ${p.figure}.)`;
+    case "curve":
+      return `(Eleven peker på kurven «${p.label}» på grafen ${p.figure}.)`;
     // Read from the stored board, not from the student's message.
     case "board":
       return `(Eleven peker på tavla ${p.board}, linje ${p.line}${p.start !== undefined ? ", en del av linjen" : ""}: $$${p.latex}$$)`;

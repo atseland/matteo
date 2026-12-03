@@ -13,6 +13,8 @@ import {
 import { COLORS, DASHES, Graph, type Plot } from "@/components/chat/Graph";
 import { PointingContext } from "@/components/chat/pointing";
 import { layoutLine, lineText, PLOT_SPOT, type Piece } from "@/lib/board";
+import { curveName, fmtNumber } from "@/lib/graph-data";
+import { useTutorName } from "@/lib/client/tutor-name";
 import type { Board, BoardLine, Pointer } from "@/lib/ui-types";
 import { BoardMath } from "./BoardMath";
 import { boardGraphLabel } from "./labels";
@@ -124,6 +126,7 @@ export function BoardView({
   onPoint: ((pointer: Pointer) => void) | null;
   onAsk: Ask;
 }) {
+  const tutor = useTutorName();
   const surface = useRef<HTMLDivElement>(null);
   const dialog = useRef<HTMLDivElement>(null);
   // What had focus when the popover opened; focus goes back there when it closes.
@@ -295,14 +298,19 @@ export function BoardView({
                 <svg aria-hidden="true" width="28" height="6" viewBox="0 0 28 6">
                   <path d="M0 3h28" stroke={COLORS[i % COLORS.length]} strokeDasharray={DASHES[i % DASHES.length]} strokeWidth="3" />
                 </svg>
-                <span className="font-[KaTeX_Math,'Times_New_Roman',serif] italic">{c.label}(x)</span> = {c.expression.replace(/\*/g, "·")}
+                <span className="font-[KaTeX_Math,'Times_New_Roman',serif] italic">{curveName(c.label)}</span> = {c.expression.replace(/\*/g, "·")}
               </li>
             ))}
           </ul>
           <PointingContext.Provider value={graphPoint}>
             <Graph
               figure={board.graph}
-              hint={false}
+              variant="board"
+              description={
+                board.graph.band
+                  ? `${tutor} har tusjet over området fra x = ${fmtNumber(board.graph.band.from)} til x = ${fmtNumber(board.graph.band.to)}${board.graph.band.label ? `: «${board.graph.band.label}»` : ""}.`
+                  : undefined
+              }
               overlay={overlay}
               onPlotClick={
                 onPoint

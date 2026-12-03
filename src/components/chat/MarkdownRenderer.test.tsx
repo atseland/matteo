@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render } from "@testing-library/react";
+import { fireEvent, render, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { Figure, Pointer, Video } from "@/lib/ui-types";
 import { Graph, pointLabel } from "./Graph";
@@ -98,6 +98,7 @@ describe("MarkdownRenderer", () => {
     fireEvent.click(formula!);
     expect(point).toHaveBeenCalledWith({ kind: "pointer", target: "formula", latex: "f'(x) = 2x" });
     fireEvent.click(container.querySelector('[data-punkt="g1:bunnpunkt"]')!);
+    fireEvent.click(within(container).getByRole("button", { name: "Spør om punktet" }));
     expect(point).toHaveBeenLastCalledWith({ kind: "pointer", target: "point", figure: "g1", label: "bunnpunkt", x: 0, y: 0 });
   });
 
@@ -175,7 +176,7 @@ describe("MarkdownRenderer", () => {
         <MarkdownRenderer content={"Når $x$ går mot $2$, går $f(x)$ mot $-4$."} pointable />
       </PointingContext.Provider>
     );
-    expect([...container.querySelectorAll("[role=button]")].map((b) => b.getAttribute("data-latex"))).toEqual(["f(x)"]);
+    expect([...container.querySelectorAll(".formel[role=button]")].map((b) => b.getAttribute("data-latex"))).toEqual(["f(x)"]);
   });
 
   it("makes nothing pointable outside the tutor's answers", () => {
@@ -199,7 +200,7 @@ describe("Graph", () => {
     expect(pointLabel("A(1, 2)", 1, 2)).toBe("A(1, 2)");
   });
 
-  it("lets the student reach a marked point with the keyboard", () => {
+  it("lets the student reach a marked point with the keyboard, through the buttons under the graph", () => {
     const point = vi.fn<(p: Pointer) => void>();
     const { container } = render(
       <PointingContext.Provider value={point}>
@@ -207,11 +208,12 @@ describe("Graph", () => {
       </PointingContext.Provider>
     );
     const target = container.querySelector<SVGGElement>('[data-punkt="g1:bunnpunkt"]')!;
-    expect(target.getAttribute("tabindex")).toBe("0");
-    expect(target.getAttribute("aria-label")).toBe("Spør om bunnpunkt (0, 0)");
+    // One way for the keyboard: the button, not a second tab stop in the drawing.
+    expect(target.getAttribute("tabindex")).toBeNull();
     // A target as big as a fingertip: 44 px across.
     expect(target.querySelector("circle")!.getAttribute("r")).toBe("22");
-    fireEvent.keyDown(target, { key: "Enter" });
+    const button = within(container).getByRole("button", { name: "Bunnpunkt (0, 0)" });
+    fireEvent.click(button);
     expect(point).toHaveBeenCalledWith({ kind: "pointer", target: "point", figure: "g1", label: "bunnpunkt", x: 0, y: 0 });
   });
 });

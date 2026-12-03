@@ -129,6 +129,12 @@ const pointerSchema = z.union([
     x: z.number().finite(),
     y: z.number().finite(),
   }),
+  z.object({
+    kind: z.literal("pointer"),
+    target: z.literal("curve"),
+    figure: z.string().regex(/^[a-z0-9-]{1,20}$/),
+    label: z.string().min(1).max(12),
+  }),
   // On the board the client sends only which board, line or part (offsets) and graph spot; any content it sends is
   // dropped, and what the tutor reads is looked up in the board stored in this conversation.
   z.object({

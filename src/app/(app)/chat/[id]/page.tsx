@@ -10,7 +10,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "r
 import { BoardLayout } from "@/components/board/BoardLayout";
 import { ChatInput, type ChatInputHandle } from "@/components/chat/ChatInput";
 import { ChatHeaderActionsContext, ChatTitleContext } from "@/components/chat/chat-title";
-import { highlightOnPage, PointingContext } from "@/components/chat/pointing";
+import { highlightOnPage, PointedContext, PointingContext } from "@/components/chat/pointing";
 import { EmptyState } from "@/components/chat/EmptyState";
 import { MessageList } from "@/components/chat/MessageList";
 import { SendFromPhoneButton, SendFromPhoneDialog } from "@/components/chat/phone/SendFromPhone";
@@ -397,9 +397,11 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
       ? { label: `${tutor} skriver fortsatt på svaret` }
       : null;
   const unanswered = last?.role === "user" && !isBusy && !serverAnswering && !settling;
+  const pointed = useMemo(() => ({ pointer, clear: () => setPointer(null) }), [pointer]);
 
   return (
     <PointingContext.Provider value={needsConnection ? null : setPointer}>
+      <PointedContext.Provider value={pointed}>
       {/* The board (tavle), beside the conversation on a laptop and behind a switch on a phone, once there is one. */}
       <BoardLayout
         messages={messages}
@@ -414,6 +416,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
           <MessageList
             messages={messages}
             waiting={waiting}
+            writing={isBusy || serverAnswering}
             older={hasOlder ? { loading: loadingOlderState, failed: olderError, onLoad: () => void showOlder() } : undefined}
             onRetry={unanswered && !chatError && !needsConnection ? handleRetry : undefined}
           />
@@ -456,6 +459,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
       {phoneOpen && (
         <SendFromPhoneDialog conversationId={conversationId} title={title} messages={messages} onClose={closePhone} />
       )}
+      </PointedContext.Provider>
     </PointingContext.Provider>
   );
 }
