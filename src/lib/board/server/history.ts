@@ -10,7 +10,8 @@ import { query } from "@/lib/db";
 import { loadBoard } from "./store";
 
 /** A step as the chat needs it after a reload: no operations (the board comes whole). */
-export type StepSummary = Pick<BoardStep, "version" | "n" | "si" | "colours" | "overskrift" | "valg"> & { messageId: string | null };
+/** What a step said, by its version; `part`: which part of its step it is, when the step was shown in parts. */
+export type StepSummary = Pick<BoardStep, "version" | "n" | "part" | "si" | "colours" | "overskrift" | "valg"> & { messageId: string | null };
 
 /**
  * Where the last answer waits for «Neste»: the board as it stood before its first new sub-goal (`from`, the step that
@@ -26,6 +27,7 @@ export function summarize(step: BoardStep & { messageId: string | null }): StepS
   return {
     version: step.version,
     n: step.n,
+    ...(step.part ? { part: step.part } : {}),
     si: step.si,
     colours: step.colours,
     ...(step.overskrift ? { overskrift: step.overskrift } : {}),

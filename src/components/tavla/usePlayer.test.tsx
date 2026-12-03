@@ -226,6 +226,20 @@ describe("the board's player", () => {
     expect(result.current.snap.heading).toBe("Nytt delmål");
   });
 
+  it("restores the first sub-goal's heading on a reload that ends in a later part of it", async () => {
+    // The answer's first step, shown in three parts: only the first has the heading.
+    const summary = (version: number, part: number, extra: object = {}) => ({ version, n: 1, part, si: part === 1 ? "Her." : "", colours: [], messageId: null, ...extra });
+    const history = {
+      version: 3,
+      view: { fields: [task("o1", "1").field], marks: [], legend: [] },
+      steps: [summary(1, 1, { overskrift: "Finn u og v" }), summary(2, 2), summary(3, 3)],
+      stepId: null,
+    };
+    const { result } = renderHook(() => usePlayer("c", true, history));
+    await settle(10);
+    expect(result.current.snap.heading).toBe("Finn u og v");
+  });
+
   it("never takes focus from the student's input for a new gap, and says it instead", async () => {
     const composer = document.createElement("textarea");
     document.body.append(composer);

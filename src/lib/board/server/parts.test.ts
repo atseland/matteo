@@ -10,7 +10,7 @@ import { createTestUser, hasDatabase } from "@/test/db";
 import { applyOps, EMPTY_VIEW, type BoardStep } from "../stream";
 import { openBoardSession } from "./extension";
 import { giacCas } from "./giac";
-import { boardHistory } from "./history";
+import { boardHistory, stepsOfMessages } from "./history";
 import { boardSteps, loadBoard, postgresBoardStore } from "./store";
 
 /** Two steps: the first written as it streams (three parts), the second a new sub-goal the board stops before. */
@@ -89,6 +89,14 @@ describe.skipIf(!hasDatabase || !existsSync(giacPath()))("a step stored in parts
     const history = await boardHistory(alice.id, conversation);
     expect(view).toEqual(history.view);
     expect(history.stepId).toBe(sent[3].id);
+    // What each step said is known with its part, so a reload finds where a step starts.
+    const said = await stepsOfMessages(alice.id, conversation, [message!]);
+    expect(said.map((s) => [s.version, s.n, s.part ?? null])).toEqual([
+      [1, 1, 1],
+      [2, 1, 2],
+      [3, 1, 3],
+      [4, 2, null],
+    ]);
     // A reload stops before the new sub-goal (the second step), never inside the first step's parts.
     expect(history.resume).toMatchObject({ from: 3, stepId: sent[2].id });
     expect(history.resume?.steps.map((s) => s.version)).toEqual([4]);

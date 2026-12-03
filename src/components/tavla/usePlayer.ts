@@ -82,6 +82,7 @@ const shown = (before: BoardView, step: BoardStep) => {
 const summary = (s: BoardStep, messageId: string | null = null): StepSummary => ({
   version: s.version,
   n: s.n,
+  ...(s.part ? { part: s.part } : {}),
   si: s.si,
   colours: s.colours,
   ...(s.overskrift ? { overskrift: s.overskrift } : {}),
@@ -136,9 +137,10 @@ function restored(history: BoardHistory, known: Iterable<StepSummary> = []): Pic
     .sort((a, b) => a.version - b.version);
   const last = steps.at(-1);
   let heading: string | null = null;
+  // Back to the last heading, but not past the start of the answer's first step (its parts all have n 1).
   for (const s of [...steps].reverse()) {
     if (s.overskrift) heading = s.overskrift;
-    if (heading || s.n === 1) break;
+    if (heading || (s.n === 1 && !isContinuation(s))) break;
   }
   const valg = last?.valg && last.version === history.version ? { version: history.version, options: last.valg } : null;
   return { view: history.view, played: history.version, stepId: history.stepId, heading, valg };
