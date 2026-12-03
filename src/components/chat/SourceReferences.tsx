@@ -44,33 +44,35 @@ export function shortSources(sources: MessageSource[]): ShortSource[] {
 }
 
 const chip =
-  "kilde inline-flex max-w-full items-center gap-1.5 rounded-lg bg-[var(--surface-secondary)] px-2.5 py-1 text-xs text-[var(--text-secondary)]";
+  "kilde inline-flex min-h-11 max-w-full items-center rounded-full border border-[var(--border-hover)] bg-[var(--surface)] px-3.5 text-[0.9375rem] text-[var(--text-primary)] no-underline";
 
+/** «Fra NDLA:» and up to three chips under an answer, each a link to the page on NDLA. */
 export function SourceReferences({ sources }: { sources: MessageSource[] }) {
   const shown = shortSources(sources);
   if (shown.length === 0) return null;
 
   return (
-    // Inline flow, so the label and the chips wrap together like words.
-    <div className="mt-2">
-      <span className="mr-1.5 align-middle text-xs text-[var(--text-secondary)]">Fra NDLA:</span>
-      <ul className="inline" aria-label="Kilder fra NDLA">
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="text-[0.9375rem] text-[var(--text-secondary)]">Fra NDLA:</span>
+      {/* The list takes part in the row, so the chips wrap together with the label. */}
+      <ul className="contents" aria-label="Kilder fra NDLA">
         {shown.map((s) => {
           const body = (
             <>
-              <span className="min-w-0 truncate font-medium text-[var(--text-primary)]">{s.title}</span>{" "}
-              {s.kind && <span className="shrink-0">· {s.kind}</span>}
+              <span className="min-w-0 truncate">{s.title}</span>{" "}
+              {/* The space above is for the link's name; in the flex row, the margin makes it. */}
+              {s.kind && <span className="ml-1 shrink-0">· {s.kind}</span>}
             </>
           );
           return (
-            <li key={s.key} className="my-1 mr-1.5 inline-block max-w-full align-middle">
+            <li key={s.key} className="min-w-0 max-w-full">
               {s.url ? (
                 <a
                   href={s.url}
                   target="_blank"
                   rel="noopener noreferrer"
                   title={`${s.path} (åpnes på NDLA i ny fane)`}
-                  className={`${chip} hover:bg-[var(--surface-tertiary)] hover:underline`}
+                  className={`${chip} transition-colors hover:border-[var(--text-primary)] hover:bg-[var(--surface-secondary)]`}
                 >
                   {body}
                 </a>

@@ -1,27 +1,31 @@
 import Link from "next/link";
+import { LogoMark, Wordmark } from "@/components/brand/Logo";
 
 export const metadata = { title: "Fant ikke siden · Matteo" };
 
-/** 404 for addresses that don't exist, in the app's own look. */
+/** 404 for addresses that don't exist, in the app's own look: the mark is a line with a hole in it, after all. */
 export default function NotFound() {
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-[var(--surface-secondary)] px-4 py-8">
-      <div className="w-full max-w-sm text-center">
-        <p className="mb-6 text-sm font-semibold tracking-tight text-[var(--text-primary)]">Matteo</p>
-        <div className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-[var(--shadow-input)] sm:p-8">
-          <p className="text-sm font-medium text-[var(--text-tertiary)]">404</p>
-          <h1 className="mt-1 text-xl font-semibold tracking-tight">Fant ikke siden</h1>
-          <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">
-            Adressen finnes ikke, eller siden er flyttet. Sjekk at lenken er riktig.
+    <div className="flex min-h-dvh flex-col bg-[var(--paper)] px-4 py-8 sm:px-6">
+      <Link href="/" className="self-start rounded-lg" aria-label="Matteo, til forsiden">
+        <Wordmark />
+      </Link>
+      <main className="flex flex-1 items-center justify-center py-10">
+        <div className="flex w-full max-w-[30rem] flex-col items-start gap-4">
+          <LogoMark size={72} strokeWidth={2.2} />
+          <p className="font-medium text-[var(--text-secondary)]">404</p>
+          <h1 className="text-[2rem] font-semibold leading-tight tracking-tight">Her er det et hull</h1>
+          <p className="text-[1.0625rem] text-[var(--text-secondary)]">
+            Siden finnes ikke, eller den er flyttet. Sjekk at lenken er riktig, eller gå tilbake til samtalene dine.
           </p>
           <Link
             href="/chat"
-            className="mt-6 flex min-h-11 w-full items-center justify-center rounded-xl bg-[var(--text-primary)] py-2.5 text-[15px] font-medium text-[var(--surface)] hover:opacity-90"
+            className="mt-2 inline-flex min-h-[3.25rem] items-center rounded-full bg-[var(--accent)] px-6 text-[1.0625rem] font-semibold text-[var(--on-accent)] hover:bg-[var(--accent-hover)]"
           >
             Gå til chatten
           </Link>
         </div>
-      </div>
-    </main>
+      </main>
+    </div>
   );
 }

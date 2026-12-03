@@ -3,6 +3,51 @@
 import { useState } from "react";
 import { announceTutorName, useTutorName } from "@/lib/client/tutor-name";
 import { TUTOR_NAMES, type TutorName } from "@/lib/tutor-name";
+import { choiceCard, choiceInput, savedLine } from "./choice";
+import { SavedTick } from "./SavedTick";
+
+/** Save the tutor's name; returns an error message, or null when it was saved. */
+export async function saveTutorName(name: TutorName): Promise<string | null> {
+  const res = await fetch("/api/settings", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ tutorName: name }),
+  }).catch(() => null);
+  if (!res?.ok) return "Fikk ikke lagret navnet. Prøv igjen.";
+  announceTutorName(name);
+  return null;
+}
+
+/** The two names as radio cards, in the wordmark's type. Saved as soon as one is picked. */
+export function TutorNameChoice({
+  name,
+  value,
+  onChange,
+  size = "md",
+}: {
+  name: string;
+  value: TutorName;
+  onChange: (name: TutorName) => void;
+  size?: "md" | "lg";
+}) {
+  return (
+    <div className="flex flex-wrap gap-3">
+      {TUTOR_NAMES.map((tutor) => (
+        <label key={tutor} className={`${choiceCard} ${size === "lg" ? "min-h-14 min-w-[13rem] flex-1 sm:flex-none" : "min-h-[3.25rem] min-w-[11.25rem]"}`}>
+          <input
+            type="radio"
+            name={name}
+            value={tutor}
+            checked={value === tutor}
+            onChange={() => onChange(tutor)}
+            className={choiceInput}
+          />
+          <span className={`wordmark ${size === "lg" ? "text-2xl" : "text-[1.375rem]"}`}>{tutor}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
 
 /** What the student calls the tutor: Matteo, or Mattea for a female teacher. */
 export function TutorNameSettings() {
@@ -12,51 +57,23 @@ export function TutorNameSettings() {
 
   async function choose(name: TutorName) {
     setSaved(false);
-    setError(null);
-    const res = await fetch("/api/settings", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ tutorName: name }),
-    }).catch(() => null);
-    if (!res?.ok) return setError("Fikk ikke lagret navnet. Prøv igjen.");
-    announceTutorName(name);
+    setError(await saveTutorName(name));
     setSaved(true);
   }
 
   return (
-    <section aria-labelledby="tutor-name-heading">
-      <h2 id="tutor-name-heading" className="text-base font-semibold">
-        Læreren din
-      </h2>
-      <p className="mt-1 text-sm text-[var(--text-secondary)]">Hva vil du kalle læreren din?</p>
-      <div role="radiogroup" aria-labelledby="tutor-name-heading" className="mt-3 flex flex-wrap gap-2">
-        {TUTOR_NAMES.map((name) => (
-          <button
-            key={name}
-            type="button"
-            role="radio"
-            aria-checked={current === name}
-            onClick={() => void choose(name)}
-            className={
-              current === name
-                ? "min-h-11 rounded-xl bg-[var(--text-primary)] px-4 py-2 text-sm font-medium text-[var(--surface)]"
-                : "min-h-11 rounded-xl border border-[var(--border)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--surface-secondary)]"
-            }
-          >
-            {name}
-          </button>
+    <fieldset>
+      <legend className="mb-1 text-[1.375rem] font-semibold">Læreren din</legend>
+      <p className="mb-3.5 text-[var(--text-secondary)]">Samme lærer, to navn. Velg det du liker best.</p>
+      <TutorNameChoice name="tutor-name" value={current} onChange={(name) => void choose(name)} />
+      <p role={error ? "alert" : "status"} className={`mt-3 min-h-6 ${savedLine} ${error ? "text-[var(--error)]" : ""}`}>
+        {error ?? (saved && (
+          <>
+            <SavedTick />
+            Lagret. Læreren heter nå {current}.
+          </>
         ))}
-      </div>
-      {saved && (
-        <p role="status" className="mt-2 text-sm text-[var(--accent)]">
-          ✓ Lagret. Læreren din heter nå {current}.
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="mt-2 text-sm text-[var(--error)]">
-          {error}
-        </p>
-      )}
-    </section>
+      </p>
+    </fieldset>
   );
 }

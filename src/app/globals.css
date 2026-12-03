@@ -1,49 +1,267 @@
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
 
-/* ── Design Tokens ─────────────────────────────────────── */
-:root {
-  --sidebar-bg: #171717;
-  --sidebar-hover: #212121;
-  --sidebar-active: #2a2a2a;
-  --sidebar-text: #ececec;
-  --sidebar-text-muted: #8e8e8e;
-  --sidebar-border: #2e2e2e;
+/* ── Design tokens ─────────────────────────────────────────
+   Matteo's identity (paper, ink, green, light green, marker, sidebar), in three themes. Components use only these
+   variables, so a theme is a set of values here. The root layout puts the student's display settings on <html>
+   (src/lib/display.ts): data-theme (system, light, dark, contrast), data-text (normal, large, largest), data-motion
+   (reduce) and data-graphs (table). "system" follows the device: prefers-color-scheme and prefers-contrast. */
+@layer base {
+  :root {
+    color-scheme: light;
 
-  --surface: #ffffff;
-  --surface-secondary: #f4f4f4;
-  --surface-tertiary: #ececec;
+    /* The page, and what sits on it */
+    --paper: #fafaf7;
+    --surface: #ffffff; /* cards, inputs, figures */
+    --surface-secondary: #f1f2ee; /* quiet panels, tips, toggles */
+    --surface-tertiary: #e9ece6; /* pressed, the student's bubble */
+    --user-bubble: #e9ece6;
 
-  --text-primary: #0d0d0d;
-  --text-secondary: #6b6b6b;
-  /* 4.5:1 or better on --surface, --surface-secondary and --surface-tertiary (WCAG AA for small text). */
-  --text-tertiary: #686878;
-  --text-on-dark: #ececec;
+    --text-primary: #17211c; /* ink, 15.8:1 on paper */
+    --text-secondary: #4a5650; /* 7.3:1 on paper, 6.4:1 on the bubble */
+    --text-tertiary: #5c6862; /* 4.5:1 or better on every surface (WCAG AA for small text) */
+    --text-on-dark: #eaf0ec;
 
-  --accent: #2d6a4f;
-  --accent-light: #d8f3dc;
-  --accent-hover: #1b4332;
+    --accent: #1f5f4a; /* green, 7.5:1 */
+    --accent-light: #ddefe6;
+    --accent-hover: #123d2f;
+    --on-accent: #ffffff;
+    --accent-text: #123d2f; /* text on --accent-light */
 
-  --border: #e5e5e5;
-  --border-hover: #c8c8c8;
+    /* The marker: what the tutor points at ("se her") */
+    --tusj: #ffe08a;
+    --tusj-edge: #7a4d00; /* 5.3:1 on --tusj and on --tusj-soft */
+    --tusj-soft: #fff6d6; /* a whole marked line on the board */
+    --on-tusj: #17211c; /* text on --tusj, in every theme */
+    --board-grid: #e3e9f0; /* the board's squared paper */
 
-  --error: #ef4444;
-  --error-bg: #fef2f2;
+    --border: #dcdfd8; /* dividers and card edges */
+    --border-hover: #7f8983; /* controls: 3:1 or better against the paper */
+    --focus: #1d4ed8;
 
-  --radius-sm: 8px;
-  --radius-md: 16px;
-  --radius-lg: 24px;
-  --radius-full: 9999px;
+    --error: #b42318;
+    --error-bg: #fef3f2;
 
-  --shadow-input: 0 0 0 1px rgba(0,0,0,0.05), 0 2px 8px rgba(0,0,0,0.05);
-  --shadow-input-focus: 0 0 0 1px rgba(45,106,79,0.3), 0 2px 12px rgba(0,0,0,0.08);
+    /* Graph curves are told apart by colour and stroke: f solid, g dashed, h dotted; guides dashed. */
+    --curve-1: #1d4ed8;
+    --curve-2: #b45309;
+    --curve-3: #7e22ce;
+    --guide: #4a5650;
+    --grid: #d5dee8;
+
+    --sidebar-bg: #13231d;
+    --sidebar-hover: #1d3028;
+    --sidebar-active: #24392f;
+    --sidebar-text: #eaf0ec;
+    --sidebar-text-muted: #a9b8b0;
+    --sidebar-border: #34493f;
+    --sidebar-control: #7c9186;
+    --sidebar-grid: #1d3028;
+    --mark-ring: #7fd1ae; /* the ring in the logo, on dark */
+    --mark-ring-light: #1f5f4a; /* the ring in the logo, on paper */
+
+    --radius-sm: 8px;
+    --radius-md: 16px;
+    --radius-lg: 24px;
+    --radius-full: 9999px;
+
+    --shadow-input: 0 4px 16px rgba(23, 33, 28, 0.08);
+    --shadow-input-focus: 0 4px 20px rgba(23, 33, 28, 0.12);
+
+    --font-math: var(--font-stix), "STIX Two Text", "Times New Roman", serif;
+  }
+
+  /* Dark: the same identity at night. */
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --paper: #0f1a16;
+    --surface: #18261f;
+    --surface-secondary: #1c2b24;
+    --surface-tertiary: #26362e;
+    --user-bubble: #26362e;
+    --text-primary: #eef3ef;
+    --text-secondary: #b5c2ba;
+    --text-tertiary: #9daba3;
+    --accent: #7fd1ae;
+    --accent-light: #1e3a2e;
+    --accent-hover: #a6e3c8;
+    --on-accent: #0f1a16;
+    --accent-text: #a6e3c8;
+    --tusj: #ffe08a;
+    --tusj-edge: #ffe08a;
+    --tusj-soft: #362f17;
+    --board-grid: #21302a;
+    --border: #34493f;
+    --border-hover: #62786c;
+    --focus: #ffe08a;
+    --error: #ff9c8f;
+    --error-bg: #2a1715;
+    --curve-1: #8ab4ff;
+    --curve-2: #f5a65b;
+    --curve-3: #d8a6ff;
+    --guide: #b5c2ba;
+    --grid: #26362e;
+    --sidebar-bg: #13231d;
+    --sidebar-border: #34493f;
+    --mark-ring-light: #7fd1ae;
+    --shadow-input: 0 4px 16px rgba(0, 0, 0, 0.3);
+    --shadow-input-focus: 0 4px 20px rgba(0, 0, 0, 0.4);
+  }
+
+  /* High contrast: black on white, strong edges, no quiet greys. */
+  :root[data-theme="contrast"] {
+    color-scheme: light;
+    --paper: #ffffff;
+    --surface: #ffffff;
+    --surface-secondary: #f2f2f2;
+    --surface-tertiary: #e6e6e6;
+    --user-bubble: #e6ece8;
+    --text-primary: #000000;
+    --text-secondary: #1f2a24;
+    --text-tertiary: #1f2a24;
+    --accent: #0b3d2e;
+    --accent-light: #d4ebdf;
+    --accent-hover: #000000;
+    --on-accent: #ffffff;
+    --accent-text: #000000;
+    --tusj-edge: #000000;
+    --tusj-soft: #fff3c4;
+    --on-tusj: #000000;
+    --board-grid: #c9d0cc;
+    --border: #3a453f;
+    --border-hover: #000000;
+    --focus: #1d4ed8;
+    --error: #8a1a10;
+    --error-bg: #fff0ee;
+    --guide: #000000;
+    --grid: #9aa5a0;
+    --sidebar-bg: #000000;
+    --sidebar-hover: #1a1a1a;
+    --sidebar-active: #2b2b2b;
+    --sidebar-text: #ffffff;
+    --sidebar-text-muted: #e0e0e0;
+    --sidebar-border: #8a8a8a;
+    --sidebar-control: #ffffff;
+    --sidebar-grid: #000000;
+    --mark-ring: #7fd1ae;
+    --mark-ring-light: #0b3d2e;
+  }
+
+  /* "Følg enheten": the device's dark mode and contrast setting. Kept in step with the two rules above. */
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"], [data-theme="dark"], [data-theme="contrast"]) {
+      color-scheme: dark;
+      --paper: #0f1a16;
+      --surface: #18261f;
+      --surface-secondary: #1c2b24;
+      --surface-tertiary: #26362e;
+      --user-bubble: #26362e;
+      --text-primary: #eef3ef;
+      --text-secondary: #b5c2ba;
+      --text-tertiary: #9daba3;
+      --accent: #7fd1ae;
+      --accent-light: #1e3a2e;
+      --accent-hover: #a6e3c8;
+      --on-accent: #0f1a16;
+      --accent-text: #a6e3c8;
+      --tusj-edge: #ffe08a;
+      --tusj-soft: #362f17;
+      --board-grid: #21302a;
+      --border: #34493f;
+      --border-hover: #62786c;
+      --focus: #ffe08a;
+      --error: #ff9c8f;
+      --error-bg: #2a1715;
+      --curve-1: #8ab4ff;
+      --curve-2: #f5a65b;
+      --curve-3: #d8a6ff;
+      --guide: #b5c2ba;
+      --grid: #26362e;
+      --mark-ring-light: #7fd1ae;
+      --shadow-input: 0 4px 16px rgba(0, 0, 0, 0.3);
+      --shadow-input-focus: 0 4px 20px rgba(0, 0, 0, 0.4);
+    }
+  }
+  @media (prefers-contrast: more) and (prefers-color-scheme: light) {
+    :root:not([data-theme="light"], [data-theme="dark"], [data-theme="contrast"]) {
+      --paper: #ffffff;
+      --text-secondary: #1f2a24;
+      --text-tertiary: #1f2a24;
+      --border: #3a453f;
+      --border-hover: #000000;
+    }
+  }
+
+  /* Text size. Sizes in the app are in rem, so everything follows. */
+  :root[data-text="large"] {
+    font-size: 118.75%; /* 19 px */
+  }
+  :root[data-text="largest"] {
+    font-size: 137.5%; /* 22 px */
+  }
+
+  /* ── Base ─────────────────────────────────────────────── */
+  body {
+    font-family: var(--font-geist-sans), system-ui, sans-serif;
+    color: var(--text-primary);
+    background: var(--paper);
+  }
+
+  a {
+    color: inherit;
+  }
+
+  /* One focus ring for everything a keyboard can reach: blue, 3 px (yellow in the dark). */
+  :focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  ::placeholder {
+    color: var(--text-secondary);
+    opacity: 1;
+  }
 }
 
-/* ── Base ───────────────────────────────────────────────── */
-body {
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
-  color: var(--text-primary);
-  background: var(--surface);
+/* Less motion: the student's choice, or the device's. Nothing slides, fades or blinks. */
+:root[data-motion="reduce"] *,
+:root[data-motion="reduce"] *::before,
+:root[data-motion="reduce"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* The wordmark and maths outside KaTeX. */
+.font-math {
+  font-family: var(--font-math);
+}
+.wordmark {
+  font-family: var(--font-math);
+  font-style: italic;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1;
+}
+
+/* The dark panel's squared paper (login, signup). */
+.grid-paper {
+  background-color: var(--sidebar-bg);
+  background-image:
+    linear-gradient(var(--sidebar-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--sidebar-grid) 1px, transparent 1px);
+  background-size: 36px 36px;
 }
 
 /* ── Scrollbar (Webkit) ─────────────────────────────────── */
@@ -56,12 +274,12 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(0,0,0,0.15);
+  background: color-mix(in srgb, var(--text-primary) 18%, transparent);
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(0,0,0,0.25);
+  background: color-mix(in srgb, var(--text-primary) 30%, transparent);
 }
 
 /* Dark sidebar scrollbar */
@@ -133,13 +351,20 @@ body {
 .prose-chat {
   overflow-wrap: anywhere;
   --tw-prose-body: var(--text-primary);
+  --tw-prose-bullets: var(--text-secondary);
+  --tw-prose-counters: var(--text-secondary);
+  --tw-prose-th-borders: var(--border);
+  --tw-prose-td-borders: var(--border);
+  --tw-prose-hr: var(--border);
+  --tw-prose-quotes: var(--text-secondary);
   --tw-prose-headings: var(--text-primary);
   --tw-prose-bold: var(--text-primary);
   --tw-prose-links: var(--accent);
   --tw-prose-code: var(--text-primary);
   --tw-prose-pre-bg: var(--surface-secondary);
   --tw-prose-pre-code: var(--text-primary);
-  line-height: 1.7;
+  font-size: 1.0625rem;
+  line-height: 1.6;
 }
 
 .prose-chat p {
@@ -206,6 +431,26 @@ body {
 .prose-chat hr {
   border-color: var(--border);
   margin: 1.5em 0;
+}
+
+/* «Din tur» (src/components/chat/your-turn.ts): the student's next step, with a small heading. */
+.prose-chat .din-tur {
+  margin-top: 1rem;
+}
+.prose-chat .din-tur:first-child {
+  margin-top: 0;
+}
+.prose-chat .din-tur > h2 {
+  margin: 0 0 0.25rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--accent-text);
+}
+.prose-chat .din-tur > h2 + * {
+  margin-top: 0;
+}
+.prose-chat .din-tur > :last-child {
+  margin-bottom: 0;
 }
 
 /* ── Animations ─────────────────────────────────────────── */
@@ -410,15 +655,14 @@ g.pek-glow circle:last-of-type {
   transform: translate(-50%, -50%);
 }
 
-/* ── The board (src/components/board/) ─────────────────────
-   The tutor's yellow marker («tusj») and the board's squared paper. --tusj-ink edges the marker, so it stands out
-   without colour too, and is dark enough for text on --tusj (WCAG AA). */
-:root {
-  --tusj: #ffe08a;
-  --tusj-ink: #7a4d00;
-  --tusj-soft: #fff6d6;
-  --board-grid: #e3e9f0;
+/* On the dark panels (sidebar, the login page's panel), the focus ring is the marker yellow: blue doesn't show there. */
+.on-dark {
+  --focus: #ffe08a;
 }
+
+/* ── The board (src/components/board/) ─────────────────────
+   The tutor's yellow marker («tusj», with the tokens --tusj, --tusj-edge, --tusj-soft and --on-tusj above) and the
+   board's squared paper (--board-grid). Text on the marker is always --on-tusj, dark ink, in every theme. */
 
 /* The conversation and the board: side by side on a laptop; on a phone one at a time, behind a switch, above the input. */
 .tavle-oppsett {
@@ -498,29 +742,30 @@ g.pek-glow circle:last-of-type {
   padding: 0 0.2em;
   border-radius: 6px;
   background-color: var(--tusj);
+  color: var(--on-tusj);
   /* Inset, so a formula's own scroll box never clips it. */
-  box-shadow: inset 0 0 0 2px var(--tusj-ink);
+  box-shadow: inset 0 0 0 2px var(--tusj-edge);
 }
 .tavle-tusj-linje {
   background-color: var(--tusj-soft);
-  box-shadow: inset 4px 0 0 var(--tusj-ink);
+  box-shadow: inset 4px 0 0 var(--tusj-edge);
 }
 .tavle-merkelapp {
   padding: 4px 10px;
   border-radius: 8px;
   background-color: var(--tusj);
-  outline: 2px solid var(--tusj-ink);
-  color: var(--text-primary);
+  outline: 2px solid var(--tusj-edge);
+  color: var(--on-tusj);
 }
 
 /* The gap in a «din tur» line. */
 .tavle-hull {
-  border: 2px dashed var(--tusj-ink);
+  border: 2px dashed var(--tusj-edge);
   background-color: var(--tusj-soft);
   font-family: KaTeX_Math, "Times New Roman", serif;
 }
 .tavle-hull::placeholder {
-  color: var(--tusj-ink);
+  color: var(--tusj-edge);
   opacity: 1;
 }
 .tavle-liste-uttrykk {

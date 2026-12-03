@@ -1,12 +1,12 @@
 import { z } from "zod";
 import { cancelChatGPTLogin, completeChatGPTLogin, LoginError } from "@/lib/ai/chatgpt-login";
-import { requireUser, isUuid, jsonError, readJsonWithLimit } from "@/lib/http";
+import { requireAccountUser, isUuid, jsonError, readJsonWithLimit } from "@/lib/http";
 
 const codeSchema = z.object({ code: z.string().trim().min(1).max(4000) });
 
 /** Finish a sign-in with the redirect URL the user copied from the address bar. */
 export async function POST(request: Request, ctx: RouteContext<"/api/ai/login/[id]">) {
-  const session = await requireUser(request.headers);
+  const session = await requireAccountUser(request.headers);
   if ("response" in session) return session.response;
   const { user } = session;
 
@@ -26,7 +26,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/ai/login/[i
 }
 
 export async function DELETE(request: Request, ctx: RouteContext<"/api/ai/login/[id]">) {
-  const session = await requireUser(request.headers);
+  const session = await requireAccountUser(request.headers);
   if ("response" in session) return session.response;
   const { user } = session;
 

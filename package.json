@@ -12,6 +12,7 @@
     "test:watch": "vitest",
     "db:migrate": "tsx scripts/db/migrate.ts",
     "images:cleanup": "tsx scripts/db/cleanup-images.ts",
+    "guests:cleanup": "tsx scripts/db/cleanup-guests.ts",
     "setup": "docker compose up -d && npm run db:migrate && npm run cas:fetch",
     "content:fetch": "tsx scripts/ndla/fetch.ts",
     "content:convert": "tsx scripts/ndla/convert.ts",

@@ -1,9 +1,12 @@
 import { betterAuth } from "better-auth";
-import { APIError, createAuthMiddleware } from "better-auth/api";
+import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
+import { anonymous } from "better-auth/plugins";
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "./auth-forms";
 import { getPool } from "./db";
 import { envInt } from "./env";
+import { admitGuest, welcomeGuest } from "./guest/lifecycle";
+import { GUEST_ERRORS } from "./guest/messages";
 import { sendMail } from "./mail";
 import { checkRateLimit } from "./rate-limit";
 
@@ -25,6 +28,21 @@ export function signupDailyLimit(): number {
 
 export const SIGNUP_LIMIT_MESSAGE = "Det er for mange nye kontoer i dag. Prøv igjen i morgen.";
 
+/** What a guest may not do with their account: it has no e-mail address or password to look after. */
+const NOT_FOR_GUESTS = new Set([
+  "/change-email",
+  "/change-password",
+  "/update-user",
+  "/delete-user",
+  "/delete-anonymous-user",
+  "/send-verification-email",
+  "/link-social",
+  "/unlink-account",
+]);
+
+/** A guest's address is a made-up one on a domain that doesn't exist; nothing is ever mailed to it. */
+const isGuestUser = (user: object) => Boolean((user as { isAnonymous?: boolean | null }).isAnonymous);
+
 const verifyEmail = emailVerificationRequired();
 
 export const auth = betterAuth({
@@ -41,6 +59,7 @@ export const auth = betterAuth({
     requireEmailVerification: verifyEmail,
     revokeSessionsOnPasswordReset: true,
     async sendResetPassword({ user, url }) {
+      if (isGuestUser(user)) return;
       await sendMail({
         to: user.email,
         subject: "Tilbakestill passordet ditt",
@@ -63,6 +82,7 @@ export const auth = betterAuth({
         // Whoever opens the link is not necessarily who chose the password, so the link doesn't log anyone in.
         autoSignInAfterVerification: false,
         async sendVerificationEmail({ user, url }) {
+          if (isGuestUser(user)) return;
           await sendMail({
             to: user.email,
             subject: "Bekreft e-postadressen din",
@@ -83,15 +103,38 @@ export const auth = betterAuth({
     // pool for a second connection while the handler holds one, and many sign-ups at once could exhaust the pool
     // waiting on itself. It counts attempts, so invalid or duplicate ones use the day's allowance too.
     before: createAuthMiddleware(async (ctx) => {
+      if (NOT_FOR_GUESTS.has(ctx.path)) {
+        const session = await getSessionFromCtx(ctx, { disableRefresh: true });
+        if (session && isGuestUser(session.user)) throw APIError.from("FORBIDDEN", GUEST_ERRORS.notAllowed);
+      }
       if (ctx.path !== "/sign-up/email") return;
       const allowance = await checkRateLimit("signup:everyone", signupDailyLimit(), DAY_MS);
       if (!allowance.allowed) {
         throw APIError.from("TOO_MANY_REQUESTS", { message: SIGNUP_LIMIT_MESSAGE, code: "SIGNUP_LIMIT_REACHED" });
       }
     }),
+    // A new guest gets the example conversations before the response, so they are there when the chat opens.
+    after: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== "/sign-in/anonymous" || !ctx.context.newSession) return;
+      await welcomeGuest(ctx.context.newSession.user.id);
+    }),
   },
-  // nextCookies must be the last plugin.
-  plugins: [nextCookies()],
+  plugins: [
+    // «Prøv uten konto» (src/lib/guest/).
+    anonymous({
+      // Runs inside the endpoint, after its cross-site check and before the guest is created, so a forged request
+      // from another site uses nobody's allowance.
+      async generateName(ctx) {
+        await admitGuest(ctx.headers ?? ctx.request?.headers);
+        return "Gjest";
+      },
+      // Signing up or in while a guest makes or opens an ordinary account: nothing is moved to it, and the plugin
+      // deletes nothing. The guest account stays until the cleanup removes it.
+      disableDeleteAnonymousUser: true,
+    }),
+    // nextCookies must be the last plugin.
+    nextCookies(),
+  ],
 });
 
 export type Session = typeof auth.$Infer.Session;

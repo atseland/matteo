@@ -11,7 +11,8 @@ import {
   setModelPreference,
 } from "@/lib/ai/providers";
 import { PgCredentialStore } from "@/lib/ai/credential-store";
-import { requireUser, jsonError, readJsonWithLimit } from "@/lib/http";
+import { guestAnswerLimit } from "@/lib/guest/config";
+import { requireAccountUser, requireUser, jsonError, readJsonWithLimit } from "@/lib/http";
 
 export type AiSettingsResponse = {
   providers: {
@@ -82,7 +83,12 @@ export async function GET(request: Request) {
     selected: active
       ? { providerId: active.provider, modelId: active.id, name: active.name }
       : demoEnabled() && !unreadable
-        ? { providerId: DEMO_PROVIDER_ID, modelId: "demo", name: DEMO_MODEL_NAME, demo: { dailyLimit: DEMO_DAILY_LIMIT } }
+        ? {
+            providerId: DEMO_PROVIDER_ID,
+            modelId: "demo",
+            name: DEMO_MODEL_NAME,
+            demo: { dailyLimit: user.isAnonymous ? guestAnswerLimit() : DEMO_DAILY_LIMIT },
+          }
         : null,
   };
   return Response.json(body);
@@ -92,7 +98,7 @@ const preferenceSchema = z.object({ providerId: z.string().max(100), modelId: z.
 
 /** Choose the model used for chat. */
 export async function PUT(request: Request) {
-  const session = await requireUser(request.headers);
+  const session = await requireAccountUser(request.headers);
   if ("response" in session) return session.response;
   const { user } = session;
 

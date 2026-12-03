@@ -4,7 +4,7 @@
 
 *Matteo er en digital mattelærer for R1. Appen og læreren snakker norsk; koden er på engelsk.*
 
-**Live:** <https://matteo.lektorseland.no>
+**Live:** <https://matteo.lektorseland.no> (no account needed: choose «Prøv uten konto» to open example conversations and ask your own questions)
 
 | Laptop | Phone: a photo of handwritten work |
 |---|---|
@@ -20,7 +20,7 @@ This is a concept project. It shows how retrieval (RAG), a knowledge graph and a
 - **Never guesses at mathematics.** Every calculation goes through [Giac](https://www-fourier.univ-grenoble-alpes.fr/~parisse/giac.html), running as WebAssembly on the server. Checking NDLA's own worked exam solutions this way found 12 errors in 91 of them.
 - **Shows and points.** It draws exact graphs in the answer (holes, asymptotes, marked points), shows NDLA videos, and highlights the formula where a student's work goes wrong. The student can tap a formula or a point on a graph to ask about exactly that.
 - **Reads handwritten work.** A photo from the phone lands in the conversation open on the laptop; the tutor finds the mistake without handing over the solution.
-- **Uses the student's own AI account.** Students sign in with ChatGPT or OpenRouter, or paste an API key (OpenAI, Gemini, Anthropic, OpenRouter); the owner doesn't pay for their usage. An optional demo mode lets someone try it without an account, capped per student per day.
+- **Uses the student's own AI account.** Students sign in with ChatGPT or OpenRouter, or paste an API key (OpenAI, Gemini, Anthropic, OpenRouter); the owner doesn't pay for their usage. An optional demo mode lets someone try it without an AI account of their own, or without any account as a guest, capped per day.
 
 ## How it is built
 

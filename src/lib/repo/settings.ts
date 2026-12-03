@@ -14,3 +14,23 @@ export async function setTutorName(userId: string, name: TutorName): Promise<voi
     [userId, name]
   );
 }
+
+/** Whether the student has got going on «Kom i gang» (/welcome); until then, /chat sends them there. */
+export async function isWelcomed(userId: string): Promise<boolean> {
+  const row = await queryOne<{ welcomed: boolean }>(
+    "SELECT welcomed_at IS NOT NULL AS welcomed FROM user_settings WHERE user_id = $1",
+    [userId]
+  );
+  return row?.welcomed ?? false;
+}
+
+/** The student chose how to start on «Kom i gang». True only the first time. */
+export async function markWelcomed(userId: string): Promise<boolean> {
+  const row = await queryOne<{ user_id: string }>(
+    `INSERT INTO user_settings (user_id, welcomed_at) VALUES ($1, now())
+     ON CONFLICT (user_id) DO UPDATE SET welcomed_at = now() WHERE user_settings.welcomed_at IS NULL
+     RETURNING user_id`,
+    [userId]
+  );
+  return row !== null;
+}

@@ -14,6 +14,8 @@ export async function GET(request: Request, ctx: RouteContext<"/api/ai/[provider
 
   const user = await getUser(request.headers);
   if (!user) return Response.redirect(page("/login", request), 303);
+  // Guests can't store credentials; their settings page says so.
+  if (user.isAnonymous) return Response.redirect(page("/settings", request), 303);
 
   const params = new URL(request.url).searchParams;
   try {

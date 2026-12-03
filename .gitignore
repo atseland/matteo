@@ -64,6 +64,8 @@ last-success
 # transcribed R1 exams from Udir may be published, so their text, CAS checks and figure code are in git, but not the
 # source PDFs, page images, extracted images or the working files.
 data/*
+# The guests' ready-made example conversations (src/lib/guest/examples.ts)
+!data/showcase/
 !data/exams/
 data/exams/*
 !data/exams/r1-lk20/

@@ -6,7 +6,12 @@ export type StoredImage = {
   data: Buffer;
 };
 
-export type ImageQuotas = { userBytes: number; totalBytes: number };
+export type ImageQuotas = {
+  userBytes: number;
+  totalBytes: number;
+  /** For a guest's upload: the room all guests' images share. */
+  guestTotalBytes?: number;
+};
 
 export type InsertImageResult =
   | { ok: true; id: string }
@@ -39,6 +44,15 @@ export async function insertImage(
       }
       if (Number(rows[0].total_bytes) + data.byteLength > quotas.totalBytes) {
         return { ok: false, reason: "total_quota" };
+      }
+      if (quotas.guestTotalBytes !== undefined) {
+        const guests = await client.query<{ bytes: string }>(
+          `SELECT COALESCE(SUM(i.byte_size), 0) AS bytes FROM "user" u JOIN images i ON i.user_id = u.id
+           WHERE u."isAnonymous"`
+        );
+        if (Number(guests.rows[0].bytes) + data.byteLength > quotas.guestTotalBytes) {
+          return { ok: false, reason: "total_quota" };
+        }
       }
     }
     const { rows } = await client.query<{ id: string }>(
