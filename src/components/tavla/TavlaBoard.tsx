@@ -164,7 +164,16 @@ export function TavlaBoard({
                   {PRACTICE_LABELS[choice]}
                 </button>
               ))}
-              <button type="button" className="tavla2-knapp" disabled={busy} onClick={practice.onDone}>
+              <button
+                type="button"
+                className="tavla2-knapp"
+                disabled={busy}
+                onClick={() => {
+                  practice.onDone();
+                  // The buttons go: the focus stays on the board (its sub-goal, or the board itself).
+                  (heading.current ?? stage.current)?.focus({ preventScroll: true });
+                }}
+              >
                 Ferdig
               </button>
             </div>

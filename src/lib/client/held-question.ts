@@ -5,13 +5,15 @@
  * after a week at the latest (a guest's no later than guest data is kept).
  */
 import type { DemoLimitInfo } from "@/lib/chat-types";
-import type { Pointer } from "@/lib/ui-types";
+import type { Pointer, PracticeChoice } from "@/lib/ui-types";
 
 export type HeldQuestion = {
   text: string;
   /** The photo that was to go with it, already uploaded. */
   imageId?: string;
   pointer?: Pointer;
+  /** A press on «Prøv en lignende» (`text` is its label): given back as the offer's button, never as text to send. */
+  practice?: { choice: PracticeChoice; offer: string };
   limit: DemoLimitInfo;
 };
 
