@@ -227,9 +227,9 @@ describe.skipIf(!hasDatabase)("POST /api/chat approving the reading of a photo",
     return { user, conversation: conversation.id, reading: shown!.step.id };
   }
 
-  function approve(userId: string, conversationId: string, reading: string) {
+  function approve(userId: string, conversationId: string, reading: string, lines = ["f(x)=x^2*e^x", "f'(x)=2*x*e^x"]) {
     session.user = { id: userId, email: "", name: "" };
-    const message = { role: "user", parts: [{ type: "data-avlesning", data: { field: "ark", reading, lines: ["f(x)=x^2*e^x", "f'(x)=2*x*e^x"] } }] };
+    const message = { role: "user", parts: [{ type: "data-avlesning", data: { field: "ark", reading, lines } }] };
     return POST(new Request("http://app.test/api/chat", { method: "POST", body: JSON.stringify({ conversationId, message }) }));
   }
 
@@ -257,6 +257,15 @@ describe.skipIf(!hasDatabase)("POST /api/chat approving the reading of a photo",
     const { user, conversation, reading } = await withSheet(true);
     const res = await approve(user.id, conversation, reading);
     expect(res.status).toBe(409);
+    expect((await listMessages(user.id, conversation)).messages).toHaveLength(0);
+    expect((await query(`SELECT 1 FROM rate_limits WHERE key = $1`, [`demo:${user.id}`])).length).toBe(0);
+  });
+
+  it("turns away a line of characters that can't be stored, before any of the demo's answers is spent", async () => {
+    demo();
+    const { user, conversation, reading } = await withSheet(false);
+    const res = await approve(user.id, conversation, reading, ["f(x)=x^2*e^x", "\u0000"]);
+    expect(res.status).toBe(400);
     expect((await listMessages(user.id, conversation)).messages).toHaveLength(0);
     expect((await query(`SELECT 1 FROM rate_limits WHERE key = $1`, [`demo:${user.id}`])).length).toBe(0);
   });

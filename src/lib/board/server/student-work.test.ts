@@ -10,7 +10,7 @@ import { executeStep } from "./executor";
 import { giacCas } from "./giac";
 import { parseReading } from "./reading";
 import { boardView, emptyBoard, emptySecrets } from "./state";
-import { checkStudentLines, confirmProblem, confirmReading, photoReply, READING_SENTENCE, readingStep } from "./student-work";
+import { checkStudentLines, cleanReadingLines, confirmProblem, confirmReading, photoReply, READING_SENTENCE, readingStep } from "./student-work";
 
 const cas = giacCas();
 
@@ -264,5 +264,23 @@ describe("the reader's answer", () => {
     expect(parseReading('Her er det:\n{"linjer":[]}')).toEqual([]);
     expect(parseReading("f(x)=x^2")).toBeNull();
     expect(parseReading('{"linjer":[1,2]}')).toBeNull();
+  });
+});
+
+describe("characters a reading can't keep", () => {
+  it("are taken out of the lines read from a photo, so the board can be stored", () => {
+    const shown = readingStep(emptyBoard(), ["f(x)=x^2\u0000", "\u0007\u0000", "f'(x)=2*x\ud800"]);
+    expect(shown).not.toBeNull();
+    const json = JSON.stringify([shown!.state, shown!.step]);
+    expect(json).not.toMatch(/\\u0000|\\u0007|\\ud800/);
+    // A line of nothing but control characters is no line.
+    const field = shown!.state.fields[0];
+    expect(field.kind === "elevarbeid" && field.lines.length).toBe(2);
+  });
+
+  it("make an approved line that holds nothing else empty, which is refused before anything is spent", () => {
+    const shown = readingStep(emptyBoard(), ["f(x)=x^2"])!;
+    expect(confirmProblem(shown.state, "ark", shown.step.id, cleanReadingLines(["\u0000"]))).toMatchObject({ status: 400 });
+    expect(cleanReadingLines(["f(x)=x^2\u0000", "\ud800x"])).toEqual(["f(x)=x^2", "\ufffdx"]);
   });
 });

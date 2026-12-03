@@ -23,8 +23,15 @@ import type { Role } from "../roles";
 import { MAX_READING_LINE, MAX_READING_LINES, normaliseLine, READING_FIELD, readSheetLine, UNREADABLE_TEX } from "../sheet";
 import { applyOps, diffViews, type BoardStep } from "../stream";
 import { addressLine, lineId } from "../terms";
+import { sanitizeText, storableText } from "@/lib/validation";
 import { candidateErrors, type CandidateError, type MisconceptionLookup } from "./candidates";
 import { boardView, rolesOf, type BoardSecrets, type BoardState, type FieldState, type LineState } from "./state";
+
+/**
+ * The lines of a reading (the reader's, or the student's corrections) with what can't be stored taken out: control
+ * characters, NUL and half characters (Postgres's jsonb refuses them). A line of nothing else becomes empty.
+ */
+export const cleanReadingLines = (lines: readonly string[]): string[] => lines.map((l) => storableText(sanitizeText(l)));
 
 /** The ring code puts round the first line that doesn't hold. */
 const ringId = (field: string) => `kode-${field}`;
@@ -33,7 +40,7 @@ type ReadingField = Extract<FieldState, { kind: "elevarbeid" }>;
 
 /** The sheet's lines as the board keeps them: addressed with the board's roles, a line that can't be read kept as read. */
 function sheetLines(field: string, raw: readonly string[], roles: readonly Role[]): LineState[] {
-  return raw.map((text, i) => {
+  return cleanReadingLines(raw).map((text, i) => {
     const line = readSheetLine(text);
     const addressed = line.source === null ? null : addressLine(lineId(field, i + 1), line.source, { roles });
     if (!addressed?.ok) return { source: null, tex: UNREADABLE_TEX, raw: "raw" in line ? line.raw : text.trim().slice(0, MAX_READING_LINE), role: "elev", check: null, dels: [] };
@@ -131,7 +138,7 @@ const OVERFLOW_SENTENCE = `Slik leste jeg arket ditt. Det var flere enn ${MAX_RE
  * is nothing to show.
  */
 export function readingStep(state: BoardState, raw: readonly string[]): ReadingStep | null {
-  const kept = raw.filter((l) => l.trim());
+  const kept = cleanReadingLines(raw).filter((l) => l.trim());
   if (!kept.length) return null;
   const overflow = kept.length > MAX_READING_LINES;
   const fresh: BoardState = { ...structuredClone(state), roles: [], fields: [], marks: [] };

@@ -18,7 +18,7 @@ import { answerGap, gapProblem, MAX_GAP_ANSWER, type GapRefusal } from "@/lib/bo
 import { kgMisconceptions } from "@/lib/board/server/candidates";
 import { readPhoto } from "@/lib/board/server/reading";
 import { MAX_READING_LINE, MAX_READING_LINES } from "@/lib/board/sheet";
-import { confirmProblem, confirmReading, PHOTO_UNREAD, photoReply } from "@/lib/board/server/student-work";
+import { cleanReadingLines, confirmProblem, confirmReading, PHOTO_UNREAD, photoReply } from "@/lib/board/server/student-work";
 import type { BoardStep } from "@/lib/board/stream";
 import { casToLatex } from "@/lib/math/cas-latex";
 import { CAS_TOOL_NAME, MAX_CAS_CALLS } from "@/lib/ai/cas-tool";
@@ -311,7 +311,8 @@ export async function POST(request: Request) {
     if (readingPart) {
       const sent = readingSchema.safeParse(readingPart.data).data;
       if (!sent || imagePart || pointerPart || gapPart) return jsonError(400, "Ugyldig avlesning.");
-      readingSent = sent;
+      // Characters that can't be stored (NUL, half a character) are taken out before anything is checked or spent.
+      readingSent = { ...sent, lines: cleanReadingLines(sent.lines) };
       userText = "Avlesningen stemmer.";
     }
   }
@@ -374,7 +375,7 @@ export async function POST(request: Request) {
   // tutor's turn take from it, and the code step's CAS stops at the answer's deadline.
   const answerBudget = casBudget();
   const codeStepCas = () =>
-    budgetedCas(giacCas({ timeoutMs: 8000, signal: AbortSignal.timeout(Math.max(1, reservedAt + answerTimeoutMs() - performance.now())) }), answerBudget);
+    budgetedCas(giacCas({ timeoutMs: 8000, signal: AbortSignal.timeout(Math.max(1, Math.ceil(reservedAt + answerTimeoutMs() - performance.now()))) }), answerBudget);
   try {
     if ("retry" in parsed.data) {
       // Another request may have saved an answer between reading the message and reserving. Checked before the demo
