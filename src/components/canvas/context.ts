@@ -4,6 +4,7 @@ import { createContext, useContext } from "react";
 import type { Rect } from "./geometry";
 import type { Note } from "./layout";
 import type { Highlight } from "./marks";
+import type { ReadingReviewState } from "./ReadingReview";
 
 /** What every line and field of one canvas reads. */
 export type CanvasState = {
@@ -24,6 +25,8 @@ export type CanvasState = {
     busy: boolean;
     names: readonly string[];
   };
+  /** The approval of a photo's reading, under the sheet it belongs to; null when there is nothing to approve here. */
+  reading: ReadingReviewState | null;
 };
 
 export const CanvasContext = createContext<CanvasState | null>(null);
