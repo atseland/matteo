@@ -225,7 +225,7 @@ export function BoardView({
         ? (p: Pointer) => {
             if (p.target !== "point") return;
             const at = document.querySelector(`[data-punkt="${CSS.escape(`${p.figure}:${p.label}`)}"]`);
-            pointAt({ kind: "pointer", target: "board-graph", board: board.id, label: p.label, x: p.x, y: p.y }, at);
+            pointAt({ kind: "pointer", target: "board-graph", board: board.id, label: p.label, x: p.x, y: p.y, ...(p.open && { open: true }) }, at);
           }
         : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps -- pointAt reads refs and the latest props
@@ -491,6 +491,6 @@ function describe(p: Pointer): ReactNode {
         linje {p.line}: <BoardMath latex={lineText(p.latex)} className="inline-block max-w-full overflow-x-auto align-middle" />
       </>
     );
-  if (p.target === "board-graph") return boardGraphLabel(p.label, p.x, p.y);
+  if (p.target === "board-graph") return boardGraphLabel(p.label, p.x, p.y, p.open);
   return null;
 }

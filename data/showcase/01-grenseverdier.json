@@ -1086,7 +1086,8 @@
      "kind": "pointer",
      "board": "t-b9c060fd",
      "label": "hull",
-     "target": "board-graph"
+     "target": "board-graph",
+     "open": true
     }
    ]
   },

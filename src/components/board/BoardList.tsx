@@ -7,6 +7,7 @@ import type { Board, Pointer } from "@/lib/ui-types";
 import { useGapDraft } from "./BoardContext";
 import { BoardMath } from "./BoardMath";
 import type { Ask } from "./BoardView";
+import { holeName } from "@/lib/graph-data";
 import { fmt, statusLabel } from "./labels";
 
 const pekButton =
@@ -134,14 +135,14 @@ export function BoardList({ board, onPoint, onAsk }: { board: Board; onPoint: ((
             <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
               {graph.points.map((p) => (
                 <li key={p.label} className="flex items-center justify-between gap-2">
-                  <span>
-                    {p.open ? "Hull" : "Punkt"} {p.label} ({fmt(p.x)}; {fmt(p.y)})
-                  </span>
+                  <span>{p.open ? holeName(p.x, "Hull") : `Punkt ${p.label} (${fmt(p.x)}; ${fmt(p.y)})`}</span>
                   <button
                     type="button"
-                    aria-label={`Pek på ${p.label}`}
+                    aria-label={`Pek på ${p.open ? holeName(p.x) : p.label}`}
                     disabled={!onPoint}
-                    onClick={() => onPoint?.({ kind: "pointer", target: "board-graph", board: board.id, label: p.label, x: p.x, y: p.y })}
+                    onClick={() =>
+                      onPoint?.({ kind: "pointer", target: "board-graph", board: board.id, label: p.label, x: p.x, y: p.y, ...(p.open && { open: true }) })
+                    }
                     className={pekButton}
                   >
                     Pek

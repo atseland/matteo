@@ -11,7 +11,7 @@ import { CurveName, GraphDescription, GraphTable, GraphTabs, type GraphTab } fro
 import { AnswerIdContext, PointedContext, PointingContext, SHOW_GRAPH_EVENT } from "./pointing";
 
 export { COLORS, DASHES, type Plot };
-/** A point's name with its coordinates, unless the name already is the coordinates ("(0, 0)"). */
+/** A point as the student reads it. */
 export const pointLabel = describePoint;
 
 /** The drawing's size follows the space it has, so text stays readable on a phone; it is never taller than 320 px. */
@@ -182,8 +182,8 @@ function PointList({
       .sort((a, b) => a.x - b.x)
       .map((p) => ({
         key: `p-${p.label}`,
-        pointer: { kind: "pointer", target: "point", figure: figure.id, label: p.label, x: p.x, y: p.y } as const,
-        text: capitalized(describePoint(p.label, p.x, p.y)),
+        pointer: { kind: "pointer", target: "point", figure: figure.id, label: p.label, x: p.x, y: p.y, ...(p.open && { open: true }) } as const,
+        text: capitalized(describePoint(p.label, p.x, p.y, p.open === true)),
       })),
     ...figure.curves.map((c) => ({
       key: `c-${c.label}`,

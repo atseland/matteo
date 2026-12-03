@@ -246,5 +246,5 @@ export function resolveBoardPointer(board: Board, ref: BoardPointerRef): Pointer
     return { ...base, label: ref.label, x: clamp(ref.x, graph.x), y: clamp(ref.y, graph.y) };
   }
   const point = graph.points.find((p) => p.label === ref.label);
-  return point ? { ...base, label: point.label, x: point.x, y: point.y } : null;
+  return point ? { ...base, label: point.label, x: point.x, y: point.y, ...(point.open && { open: true }) } : null;
 }

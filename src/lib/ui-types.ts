@@ -71,14 +71,17 @@ export type Board = {
   step?: { n: number; of: number };
 };
 
-/** What the student pointed at when asking. */
+/**
+ * What the student pointed at when asking. `open` marks a point that is a hole: its `y` is for the tutor, and is never
+ * written to the student.
+ */
 export type Pointer =
   | { kind: "pointer"; target: "formula"; latex: string }
   /**
    * A point of a graph in an answer. `message` is the answer the graph is in (graph ids repeat in a long
    * conversation); `expression` is the curve's, for a spot on a curve, filled in by the server.
    */
-  | { kind: "pointer"; target: "point"; figure: string; label: string; x: number; y: number; message?: string; expression?: string }
+  | { kind: "pointer"; target: "point"; figure: string; label: string; x: number; y: number; open?: boolean; message?: string; expression?: string }
   /** A whole curve of a graph in an answer, by its name; `message` and `expression` as for a point. */
   | { kind: "pointer"; target: "curve"; figure: string; label: string; message?: string; expression?: string }
   /**
@@ -87,7 +90,7 @@ export type Pointer =
    */
   | { kind: "pointer"; target: "board"; board: string; line: number; start?: number; end?: number; latex: string }
   /** A spot on the board's graph: a marked point, the curve, or anywhere in the plot. Resolved on the server too. */
-  | { kind: "pointer"; target: "board-graph"; board: string; label: string; x: number; y: number };
+  | { kind: "pointer"; target: "board-graph"; board: string; label: string; x: number; y: number; open?: boolean };
 
 /**
  * Persisted with a message (messages.ui). Figures, videos and boards sit in the text as [[figur:id]], [[video:id]]

@@ -48,6 +48,14 @@ describe.skipIf(!hasDatabase)("a pointer at a graph in an older answer", () => {
     expect(await resolveGraphPointer(alice.id, alice.conversationId, { ...curve, label: "g" })).toBeNull();
   });
 
+  it("marks a pointer at a hole from the stored graph", async () => {
+    const alice = await student();
+    const holed: Figure = { ...graph("x^2"), id: "g2", points: [{ label: "L", x: 1, y: 1, open: true }] };
+    await insertMessage(alice.id, { conversationId: alice.conversationId, role: "assistant", content: marker(holed), ui: [holed] });
+    const spot = { kind: "pointer", target: "point", figure: "g2", label: "L", x: 1, y: 1 } as const;
+    expect(await resolveGraphPointer(alice.id, alice.conversationId, spot)).toMatchObject({ ...spot, open: true });
+  });
+
   it("resolves nothing from another student's message", async () => {
     const alice = await student();
     const bob = await student();

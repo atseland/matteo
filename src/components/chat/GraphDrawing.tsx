@@ -87,10 +87,10 @@ export function GraphDrawing({
   const pointSpot = (p: Figure["points"][number]): Spot => {
     const hole = valueTable(figure).rows.some((r) => r.x === p.x && r.cells.some((c) => c.kind === "hole"));
     return {
-      pointer: { kind: "pointer", target: "point", figure: figure.id, label: p.label, x: p.x, y: p.y },
+      pointer: { kind: "pointer", target: "point", figure: figure.id, label: p.label, x: p.x, y: p.y, ...(p.open && { open: true }) },
       x: p.x,
       y: p.y,
-      title: capitalized(describePoint(p.label, p.x, p.y)),
+      title: capitalized(describePoint(p.label, p.x, p.y, p.open === true)),
       detail: p.open ? `Åpen sirkel: ${hole ? "ikke definert her" : "punktet er ikke med"}` : "Markert punkt på grafen",
       action: p.open ? "Spør om hullet" : "Spør om punktet",
     };
@@ -358,14 +358,15 @@ export function GraphDrawing({
         )}
         {figure.points.map((p) => {
           if (p.x < x0 || p.x > x1 || p.y < y0 || p.y > y1) return null;
-          const label = describePoint(p.label, p.x, p.y);
+          const label = describePoint(p.label, p.x, p.y, p.open === true);
           const ringed = follows;
           const offset = ringed ? 12 : 8;
           // The label goes left of the point when it would run off the right edge.
           const leftSide = sx(p.x) + offset + label.length * 6.6 > W;
           // In an answer it stays off a curve that rises through the point: below on the right, above on the left.
           const below = ringed && rises(p.x, p.y) !== leftSide;
-          const pick = () => point?.({ kind: "pointer", target: "point", figure: figure.id, label: p.label, x: p.x, y: p.y });
+          const pick = () =>
+            point?.({ kind: "pointer", target: "point", figure: figure.id, label: p.label, x: p.x, y: p.y, ...(p.open && { open: true }) });
           return (
             <g
               key={`p${p.label}`}

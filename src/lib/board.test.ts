@@ -119,7 +119,7 @@ describe("pointing at the board", () => {
   });
 
   it("takes a marked point's own coordinates, and keeps a spot inside the graph", () => {
-    expect(resolveBoardPointer(board, { target: "board-graph", board: "t-1", label: "hull", x: 99, y: 99 })).toMatchObject({ x: 2, y: 4 });
+    expect(resolveBoardPointer(board, { target: "board-graph", board: "t-1", label: "hull", x: 99, y: 99 })).toMatchObject({ x: 2, y: 4, open: true });
     expect(resolveBoardPointer(board, { target: "board-graph", board: "t-1", label: PLOT_SPOT, x: 40, y: -9 })).toMatchObject({ x: 6, y: -1 });
     expect(resolveBoardPointer(board, { target: "board-graph", board: "t-1", label: "kurven f", x: 3.14159, y: 5 })).toMatchObject({ x: 3.14 });
   });

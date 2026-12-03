@@ -80,6 +80,7 @@ describe("the guests' example conversations on the page", () => {
         const { container } = render(<PointerChip pointer={pointer} />);
         expect(container.textContent).toMatch(/\S/);
         expect(container.querySelector(".katex-error")).toBeNull();
+        if ("open" in pointer && pointer.open) expect(container.textContent).toContain("hull ved x = 2");
         cleanup();
       }
     }

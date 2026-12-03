@@ -248,13 +248,13 @@ export function describeGraph(figure: Figure): string[] {
     const row = table.rows.find((r) => same(r.x, p.x, figure.x));
     const undefinedThere = row?.cells.some((c) => c.kind === "hole");
     out.push(
-      `Hull i (${fmtNumber(p.x)}, ${fmtNumber(p.y)}): en åpen sirkel${undefinedThere ? " der funksjonen ikke er definert" : ""}.`
+      `${holeName(p.x, "Hull")}: en åpen sirkel${undefinedThere ? " der funksjonen ikke er definert" : ""}.`
     );
   }
   const filled = figure.points.filter((p) => !p.open);
   if (filled.length) {
     out.push(
-      `${filled.length === 1 ? "Markert punkt" : "Markerte punkter"}: ${list(filled.map((p) => describePoint(p.label, p.x, p.y)))}.`
+      `${filled.length === 1 ? "Markert punkt" : "Markerte punkter"}: ${list(filled.map((p) => describePoint(p.label, p.x, p.y, false)))}.`
     );
   }
   for (const l of figure.lines) {
@@ -264,7 +264,20 @@ export function describeGraph(figure: Figure): string[] {
   return out;
 }
 
-/** A point's name with its coordinates, unless the name already is the coordinates ("(0, 0)"). */
-export function describePoint(label: string, x: number, y: number): string {
+/**
+ * A hole as the student reads it: by its x value only. Its height is usually the limit the student is asked to find.
+ * The tutor's label is left out too, since it may state that height.
+ */
+export const holeName = (x: number, word = "hull") => `${word} ved x = ${fmtNumber(x)}`;
+
+/** Pointers stored before they carried `open` leave it undefined, and are told by the name the tutor gives holes. */
+export const isHole = (label: string, open?: boolean) => open ?? /^hull(?!\p{L})/iu.test(label);
+
+/**
+ * A point as the student reads it. A filled point has its name and coordinates, unless the name already is the
+ * coordinates ("(0, 0)"); an open one is a hole (`holeName`).
+ */
+export function describePoint(label: string, x: number, y: number, open?: boolean): string {
+  if (isHole(label, open)) return holeName(x);
   return /\(\s*[-−]?[\d.,]+\s*[,;]\s*[-−]?[\d.,]+\s*\)/.test(label) ? label : `${label} (${fmtNumber(x)}, ${fmtNumber(y)})`;
 }

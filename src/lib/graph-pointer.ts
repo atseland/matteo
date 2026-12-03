@@ -24,5 +24,12 @@ export async function resolveGraphPointer(userId: string, conversationId: string
   const curve = found?.figure.curves.find((c) => c.label === name);
   // A curve is nothing without its graph; a marked point still says where it is, unless its answer was named.
   if (sent.target === "curve" ? !curve : message !== undefined && !found) return null;
-  return { ...reference, ...(found ? { message: found.message } : {}), ...(curve ? { expression: curve.expression } : {}) };
+  // Whether the point is a hole is read off the stored graph: it decides how the student sees it.
+  const hole = reference.target === "point" && found?.figure.points.some((p) => p.open && p.label === reference.label && p.x === reference.x);
+  return {
+    ...reference,
+    ...(hole ? { open: true } : {}),
+    ...(found ? { message: found.message } : {}),
+    ...(curve ? { expression: curve.expression } : {}),
+  };
 }

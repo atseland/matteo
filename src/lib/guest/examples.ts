@@ -61,6 +61,7 @@ const pointerSchema = z.union([
     label: z.string(),
     x: z.number(),
     y: z.number(),
+    open: z.boolean().optional(),
     expression: z.string().optional(),
   }),
   z.strictObject({ kind: z.literal("pointer"), target: z.literal("curve"), figure: id, label: z.string(), expression: z.string().optional() }),
@@ -73,7 +74,15 @@ const pointerSchema = z.union([
     end: z.number().int().optional(),
     latex: z.string().min(1),
   }),
-  z.strictObject({ kind: z.literal("pointer"), target: z.literal("board-graph"), board: id, label: z.string(), x: z.number(), y: z.number() }),
+  z.strictObject({
+    kind: z.literal("pointer"),
+    target: z.literal("board-graph"),
+    board: id,
+    label: z.string(),
+    x: z.number(),
+    y: z.number(),
+    open: z.boolean().optional(),
+  }),
 ]);
 
 const uiSchema = z.union([

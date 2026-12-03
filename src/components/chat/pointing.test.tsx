@@ -47,6 +47,15 @@ function InChat({ onPoint, children }: { onPoint?: (p: Pointer | null) => void; 
 }
 
 describe("pointing at a graph in an answer", () => {
+  it("never writes a hole's height to the student, whatever the tutor named it", () => {
+    const named: Figure = { ...figure, points: [{ label: "L (2, 4)", x: 2, y: 4, open: true }] };
+    const { container } = render(<InChat>{<Graph figure={named} />}</InChat>);
+    fireEvent.click(screen.getByRole("button", { name: "Hull ved x = 2" }));
+    expect(container.querySelector('[data-punkt="g1:L (2, 4)"] > text')!.textContent).toBe("hull ved x = 2");
+    expect(screen.getByText("Peker på").parentElement!.textContent).toContain("hull ved x = 2 på grafen");
+    expect(container.textContent).not.toContain("(2, 4)");
+  });
+
   it("rings the points, and asks from a small window by the tapped one", () => {
     const point = vi.fn();
     const { container } = render(<InChat onPoint={point} />);
@@ -54,14 +63,14 @@ describe("pointing at a graph in an answer", () => {
     expect(screen.getByText(/Punkter med ring rundt/)).toBeTruthy();
     fireEvent.click(container.querySelector('[data-punkt="g1:hull"]')!);
     const window_ = screen.getByRole("dialog", { name: "Valgt sted på grafen" });
-    expect(window_.textContent).toContain("Hull (2, 4)");
+    expect(window_.textContent).toContain("Hull ved x = 2");
     expect(window_.textContent).toContain("ikke definert her");
     expect(point).not.toHaveBeenCalled();
     fireEvent.click(within(window_).getByRole("button", { name: "Spør om hullet" }));
-    expect(point).toHaveBeenCalledWith({ kind: "pointer", target: "point", figure: "g1", label: "hull", x: 2, y: 4 });
+    expect(point).toHaveBeenCalledWith({ kind: "pointer", target: "point", figure: "g1", label: "hull", x: 2, y: 4, open: true });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(container.querySelectorAll('[data-ring="valgt"]')).toHaveLength(1);
-    expect(screen.getByText("Peker på").parentElement!.textContent).toContain("hull (2, 4) på grafen");
+    expect(screen.getByText("Peker på").parentElement!.textContent).toContain("hull ved x = 2 på grafen");
   });
 
   it("closes the window with Escape", () => {
@@ -75,7 +84,7 @@ describe("pointing at a graph in an answer", () => {
   it("lists the points and curves as buttons that point and let go", () => {
     const point = vi.fn();
     const { container } = render(<InChat onPoint={point} />);
-    const hole = screen.getByRole("button", { name: "Hull (2, 4)" });
+    const hole = screen.getByRole("button", { name: "Hull ved x = 2" });
     expect(hole.getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(hole);
     expect(hole.getAttribute("aria-pressed")).toBe("true");
@@ -120,7 +129,7 @@ describe("the graph's tabs", () => {
     expect(screen.getByRole("table").textContent).toContain("ikke definert (hull)");
     expect(screen.getByRole("tabpanel").getAttribute("aria-labelledby")).toBe(screen.getByRole("tab", { selected: true }).id);
     fireEvent.keyDown(screen.getByRole("tab", { name: "Tabell" }), { key: "End" });
-    expect(screen.getByRole("tabpanel").textContent).toContain("Hull i (2, 4)");
+    expect(screen.getByRole("tabpanel").textContent).toContain("Hull ved x = 2");
     fireEvent.keyDown(screen.getByRole("tab", { name: "Beskrivelse" }), { key: "ArrowRight" });
     expect(selected()).toBe("Graf");
   });

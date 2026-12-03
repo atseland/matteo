@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Figure } from "@/lib/ui-types";
-import { curveName, describeGraph, fmtNumber, fmtValue, prettyExpression, tableXs, valueTable } from "./graph-data";
+import { describePoint, curveName, describeGraph, fmtNumber, fmtValue, prettyExpression, tableXs, valueTable } from "./graph-data";
 
 /** (x² − 4)/(x − 2): the line x + 2 with a hole in (2, 4), sampled as the server samples it. */
 const samples = (from: number, to: number) =>
@@ -122,7 +122,7 @@ describe("the description", () => {
     expect(describeGraph(computed)).toEqual([
       "Grafen viser f(x) = (x² − 4)/(x − 2), for x fra −2 til 5. y-aksen går fra 0 til 7.",
       "Kurven f stiger hele veien.",
-      "Hull i (2, 4): en åpen sirkel der funksjonen ikke er definert.",
+      "Hull ved x = 2: en åpen sirkel der funksjonen ikke er definert.",
       "Markerte punkter: A (1, 3) og B (3, 5).",
     ]);
   });
@@ -150,5 +150,16 @@ describe("the description", () => {
       Array.from({ length: 50 }, (_, k) => from + (k * (to - from)) / 49).map((x) => [x, 1 / (x - 1)] as [number, number]);
     const text = describeGraph({ ...hole, x: [-1, 3], y: [-10, 10], curves: [{ label: "f", expression: "1/(x-1)", segments: [side(-1, 0.9), side(1.1, 3)] }], points: [] });
     expect(text[1]).toBe("Kurven f synker på hver del av grafen.");
+  });
+});
+
+describe("a point as the student reads it", () => {
+  it("names a hole by its x value only, and a filled point with its coordinates", () => {
+    expect(describePoint("hull", 2, 4, true)).toBe("hull ved x = 2");
+    expect(describePoint("A (2, 4)", 2, 4, true)).toBe("hull ved x = 2");
+    // A pointer stored before it said whether the point is open.
+    expect(describePoint("hull", 2, 4)).toBe("hull ved x = 2");
+    expect(describePoint("A", 1, 3)).toBe("A (1, 3)");
+    expect(describePoint("hull", 1, 3, false)).toBe("hull (1, 3)");
   });
 });
