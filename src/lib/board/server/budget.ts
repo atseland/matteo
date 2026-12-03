@@ -6,6 +6,7 @@
  */
 import { envInt } from "@/lib/env";
 import type { Cas } from "../cas";
+import { giacCas } from "./giac";
 
 export type CasBudget = {
   readonly limit: number;
@@ -37,4 +38,14 @@ export const OVER_BUDGET = "CAS-budsjettet for svaret er brukt opp";
 /** A Cas that takes each call from the budget before it is scheduled, and fails at once when none is left. */
 export function budgetedCas(cas: Cas, budget: CasBudget): Cas {
   return async (expr) => (budget.take(1) ? cas(expr) : { ok: false, message: OVER_BUDGET });
+}
+
+/**
+ * The CAS for a code step of an answer (a gap's answer, an approved reading): each call takes from the answer's
+ * budget, and Giac stops at the answer's deadline (`deadline`, in performance.now() milliseconds) or after `timeoutMs`.
+ */
+export function codeStepCas(budget: CasBudget, deadline: number, timeoutMs = 8000): Cas {
+  // AbortSignal.timeout takes whole milliseconds only.
+  const left = Math.max(1, Math.ceil(deadline - performance.now()));
+  return budgetedCas(giacCas({ timeoutMs, signal: AbortSignal.timeout(left) }), budget);
 }

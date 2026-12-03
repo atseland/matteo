@@ -11,7 +11,7 @@ import { startTurn } from "@/lib/ai/turns";
 import { runTutorTurn } from "@/lib/ai/tutor-turn";
 import { openBoardSession } from "@/lib/board/server/extension";
 import { boardV2Enabled, onlyActiveTools, tutorTools } from "@/lib/board/server/flag";
-import { budgetedCas, casBudget, type CasBudget } from "@/lib/board/server/budget";
+import { budgetedCas, casBudget, codeStepCas, type CasBudget } from "@/lib/board/server/budget";
 import { giacCas } from "@/lib/board/server/giac";
 import { BoardMovedError, loadBoard, postgresBoardStore, saveBoardStep, type MessageBoardStep } from "@/lib/board/server/store";
 import { answerGap, gapProblem, MAX_GAP_ANSWER, type GapRefusal } from "@/lib/board/server/answer";
@@ -374,8 +374,6 @@ export async function POST(request: Request) {
   // One hard CAS budget for the answer (board v2): the code step (a gap's answer, the approval of a reading) and the
   // tutor's turn take from it, and the code step's CAS stops at the answer's deadline.
   const answerBudget = casBudget();
-  const codeStepCas = () =>
-    budgetedCas(giacCas({ timeoutMs: 8000, signal: AbortSignal.timeout(Math.max(1, Math.ceil(reservedAt + answerTimeoutMs() - performance.now()))) }), answerBudget);
   try {
     if ("retry" in parsed.data) {
       // Another request may have saved an answer between reading the message and reserving. Checked before the demo
@@ -440,7 +438,7 @@ export async function POST(request: Request) {
       // closes the gap; another stands beside the gap, which stays open. The CAS takes from this answer's budget and
       // stops at its deadline; the step is written with the student's message, on top of exactly this version, in
       // one transaction (insertMessage).
-      const result = await answerGap(gapBoard.board, gapBoard.secrets, gapSent.gap, gapSent.answer, gapSent.key, codeStepCas());
+      const result = await answerGap(gapBoard.board, gapBoard.secrets, gapSent.gap, gapSent.answer, gapSent.key, codeStepCas(answerBudget, reservedAt + answerTimeoutMs()));
       if (!result.ok) {
         await release();
         return jsonError(gapStatus(result), result.message);
@@ -461,7 +459,7 @@ export async function POST(request: Request) {
         readingSent.field,
         readingSent.reading,
         readingSent.lines,
-        codeStepCas(),
+        codeStepCas(answerBudget, reservedAt + answerTimeoutMs()),
         kgMisconceptions
       );
       if (!result.ok) {
