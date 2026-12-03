@@ -20,6 +20,12 @@ describe("the student's own lines in a message", () => {
     expect(workInMessage("Jeg deriverte f(x) = x^3 og fikk f'(x) = 3x^2, så f'(2) = 12.")).toEqual(["f(x) = x^3", "f'(x) = 3x^2", "f'(2) = 12"]);
   });
 
+  it("keeps the student's lines apart: a line break ends a line, and two equations never merge into one", () => {
+    expect(workInMessage("Jeg regnet: x^2=9\nx=3. Så fikk jeg y=4.")).toEqual(["x^2=9", "x=3", "y=4"]);
+    expect(workInMessage("Jeg fikk x^2=9 x=3")).toEqual(["x^2=9", "x=3"]);
+    expect(workInMessage("Jeg fikk x = 2 y = 3")).toEqual(["x = 2", "y = 3"]);
+  });
+
   it("reads nothing when the student doesn't say it is their work, or there is only one equation", () => {
     expect(workInMessage("Hvordan løser jeg e^(2x) = 5? Jeg vet ikke hvor jeg skal begynne.")).toBeNull();
     expect(workInMessage("Hvordan finner jeg topp- og bunnpunktene til f(x) = x^3 - 3x?")).toBeNull();

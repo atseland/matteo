@@ -46,22 +46,44 @@ const normalise = (text: string) => normaliseLine(text.replace(/[·×]/g, "*").r
  */
 export function workInMessage(text: string): string[] | null {
   if (!OWN_WORK.test(text)) return null;
-  const words = normalise(text).split(" ");
   const runs: string[][] = [];
   let run: string[] = [];
   const close = () => {
-    if (run.length) runs.push(run);
+    if (run.length) runs.push(...oneEquationEach(run));
     run = [];
   };
-  for (const raw of words) {
-    const word = raw.replace(/^[«"“”]+|[»"“”]+$/g, "").replace(END, "").replace(/[»"“”]+$/g, "");
-    if (word && isMaths(word)) run.push(word);
-    else close();
-    if (END.test(raw.replace(/[»"“”]+$/g, ""))) close();
+  // Each line of the message on its own: a line break always ends a line of maths.
+  for (const line of text.split(/\r?\n/)) {
+    for (const raw of normalise(line).split(" ")) {
+      const word = raw.replace(/^[«"“”]+|[»"“”]+$/g, "").replace(END, "").replace(/[»"“”]+$/g, "");
+      if (word && isMaths(word)) run.push(word);
+      else close();
+      if (END.test(raw.replace(/[»"“”]+$/g, ""))) close();
+    }
+    close();
   }
-  close();
   const lines = groupRoots(runs.map((r) => trimToLine(r)).filter((l): l is string => l !== null)).slice(0, LIMITS.linesPerField);
   return lines.length >= 2 ? lines : null;
+}
+
+/**
+ * A run of maths words cut so each piece holds one «=»: «x^2=9 x=3» is two equations, never x² = 9x = 3. A cut falls
+ * before the word that has the next «=» in it, or before the one word ahead of a lone «=» (its left side).
+ */
+function oneEquationEach(run: readonly string[]): string[][] {
+  const eqs = run.flatMap((w, i) => (/(^|[^<>!=])=(?!=)/.test(w) ? [i] : []));
+  if (eqs.length < 2) return [[...run]];
+  const pieces: string[][] = [];
+  let start = 0;
+  for (const i of eqs.slice(1)) {
+    const cut = /^=/.test(run[i]) ? i - 1 : i;
+    if (cut > start) {
+      pieces.push(run.slice(start, cut));
+      start = cut;
+    }
+  }
+  pieces.push(run.slice(start));
+  return pieces;
 }
 
 /** A line in solved form: one variable equal to what doesn't hold it (x = 2), or several such joined by «or». */
