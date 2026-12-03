@@ -150,7 +150,7 @@ function BoardAnswer({
   if (!chunks.some((c) => c.text.trim())) return null;
   return (
     <article aria-label={`Svar fra ${tutor}`} className="flex min-w-0 max-w-full flex-col gap-3 animate-fade-in" data-model={model || undefined}>
-      <div className="rollefarger min-w-0" aria-live="polite">
+      <div className="rollefarger flex min-w-0 flex-col gap-3" aria-live="polite">
         {chunks.map((chunk, i) => (
           <RoleColoursContext.Provider key={i} value={colours(chunk.version)}>
             <MarkdownRenderer content={chunk.text} figures={figures} videos={videos} />
