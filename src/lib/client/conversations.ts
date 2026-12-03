@@ -30,6 +30,7 @@ export function toUIMessage(message: StoredMessage): ChatUIMessage {
     if (item.kind === "video") parts.push({ type: "data-video", id: item.id, data: item });
     if (item.kind === "board") parts.push({ type: "data-board", id: item.id, data: item });
     if (item.kind === "setninger") parts.push({ type: "data-setninger", id: "setninger", data: item.segments });
+    if (item.kind === "ovelse") parts.push({ type: "data-ovelse", id: "ovelse", data: item });
   }
   if (message.sources.length > 0) parts.push({ type: "data-sources", data: message.sources });
   if (message.model) parts.push({ type: "data-model", data: message.model });

@@ -12,6 +12,10 @@ import { BoardDockContext } from "./dock";
 import { followScroller } from "./reveal";
 import { prefersLessMotion } from "@/lib/client/display";
 import type { Player } from "./usePlayer";
+import { PRACTICE_LABELS, type PracticeChoice } from "@/lib/ui-types";
+
+/** After a finished task: a task like it (or a step harder), made by code, or «Ferdig» to leave it be. */
+export type PracticeControls = { options: readonly PracticeChoice[]; onChoose: (choice: PracticeChoice) => void; onDone: () => void };
 
 const ignore = () => {};
 
@@ -33,6 +37,7 @@ export function TavlaBoard({
   onPoint,
   pointReset,
   onReadingConfirm,
+  practice = null,
 }: {
   player: Player;
   /** An answer is being written: gaps and buttons wait. */
@@ -51,6 +56,8 @@ export function TavlaBoard({
   pointReset: number;
   /** The student approves the reading of a photo, as corrected; null when nothing can be sent. */
   onReadingConfirm: ((field: string, reading: string, lines: string[], changed: boolean) => void) | null;
+  /** «Prøv en lignende» after the task was finished; null when it isn't offered (or the board is still playing). */
+  practice?: PracticeControls | null;
 }) {
   const { snap, stage, next } = player;
   const dock = useContext(BoardDockContext);
@@ -115,7 +122,7 @@ export function TavlaBoard({
     toHeading.current = false;
     (heading.current ?? stage.current)?.focus({ preventScroll: false });
   }, [snap.played, snap.paused, stage]);
-  const controls = (snap.paused || snap.valg || notice) && (
+  const controls = (snap.paused || snap.valg || notice || practice) && (
 
         <div className="tavla2-styring">
           {notice && (
@@ -138,6 +145,24 @@ export function TavlaBoard({
                   <BoardSentence text={option} />
                 </button>
               ))}
+            </div>
+          )}
+          {practice && !snap.paused && (
+            <div role="group" aria-label="Øv mer" className="tavla2-valg">
+              {practice.options.map((choice, i) => (
+                <button
+                  key={choice}
+                  type="button"
+                  className={`tavla2-knapp${i === 0 ? " tavla2-neste" : ""}`}
+                  disabled={busy}
+                  onClick={() => practice.onChoose(choice)}
+                >
+                  {PRACTICE_LABELS[choice]}
+                </button>
+              ))}
+              <button type="button" className="tavla2-knapp" disabled={busy} onClick={practice.onDone}>
+                Ferdig
+              </button>
             </div>
           )}
           {snap.paused && (

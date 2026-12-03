@@ -40,7 +40,7 @@ import { followResend, saveHeld, type HeldQuestion } from "@/lib/client/held-que
 import { createSerial } from "@/lib/client/serial";
 import { useDemoLimit } from "@/lib/client/use-demo-limit";
 import type { StoredMessage } from "@/lib/repo/conversations";
-import { MARKER, type Pointer } from "@/lib/ui-types";
+import { MARKER, PRACTICE_LABELS, type Pointer, type PracticeChoice } from "@/lib/ui-types";
 import type { WaitStatus } from "@/lib/wait-steps";
 
 /** How often an open conversation looks for messages from the student's other device (the phone's photo). */
@@ -543,6 +543,38 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
       ),
     [sendFromCanvas]
   );
+  // «Prøv en lignende» after a finished task: the offer on the latest answer, until the student takes it or says
+  // «Ferdig» (remembered in this browser, so a reload doesn't offer it again).
+  const offer = useMemo(() => {
+    const latest = messages.at(-1);
+    return latest?.role === "assistant" ? (latest.parts.find((p) => p.type === "data-ovelse")?.data ?? null) : null;
+  }, [messages]);
+  const doneKey = `tavla:ferdig:${conversationId}`;
+  const [practiceDone, setPracticeDone] = useState<string | null>(() => {
+    try {
+      return typeof window === "undefined" ? null : window.localStorage.getItem(doneKey);
+    } catch {
+      return null;
+    }
+  });
+  const handlePractice = useCallback(
+    (choice: PracticeChoice) => {
+      if (!offer) return;
+      const label = PRACTICE_LABELS[choice];
+      sendFromCanvas([{ type: "data-oving", data: { choice, offer: offer.id } }, { type: "text", text: label }], label, false);
+    },
+    [offer, sendFromCanvas]
+  );
+  const handlePracticeDone = useCallback(() => {
+    if (!offer) return;
+    setPracticeDone(offer.id);
+    try {
+      window.localStorage.setItem(doneKey, offer.id);
+    } catch {
+      // Without storage it is offered again after a reload.
+    }
+  }, [offer, doneKey]);
+
   const handleChoose = useCallback(
     (choice: string, version: number) => {
       setChosen({ version, option: choice });
@@ -721,6 +753,12 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
                 onPoint={closed ? null : setBoardPoint}
                 pointReset={pointReset}
                 onReadingConfirm={closed ? null : handleReadingConfirm}
+                practice={
+                  // Once the board has shown the answer's last step (nothing waiting, no «Neste»).
+                  offer && offer.id !== practiceDone && !closed && !settling && !player.snap.paused && player.snap.pending.length === 0
+                    ? { options: offer.options, onChoose: handlePractice, onDone: handlePracticeDone }
+                    : null
+                }
               />
             }
           >
