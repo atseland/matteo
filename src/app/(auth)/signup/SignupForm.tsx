@@ -32,7 +32,7 @@ export function SignupForm({ demo, verifyEmail }: { demo: boolean; verifyEmail: 
       password,
       name: address.split("@")[0],
       // Where the confirmation link leads once it has been opened.
-      callbackURL: "/settings?welcome=1",
+      callbackURL: "/login?verified=1",
     });
     if (error) {
       setError({

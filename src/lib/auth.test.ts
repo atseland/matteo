@@ -47,6 +47,21 @@ describe.skipIf(!hasDatabase)("sign-up (Postgres)", () => {
     expect(Number(count)).toBe(2);
   });
 
+  it("counts concurrent sign-ups exactly, outside the handler's own transaction", async () => {
+    vi.stubEnv("SIGNUP_DAILY_LIMIT", "5");
+    const { auth } = await loadAuth();
+    const results = await Promise.all(
+      Array.from({ length: 24 }, () =>
+        auth.api.signUpEmail({ body: { email: newEmail(), password: "et-langt-passord", name: "Test" } }).then(
+          () => "ok",
+          (error) => (error as { body?: { code?: string } }).body?.code
+        )
+      )
+    );
+    expect(results.filter((r) => r === "ok")).toHaveLength(5);
+    expect(results.filter((r) => r === "SIGNUP_LIMIT_REACHED")).toHaveLength(19);
+  });
+
   it("rejects a limit that isn't a whole number instead of switching it off", async () => {
     vi.stubEnv("SIGNUP_DAILY_LIMIT", "many");
     const { signupDailyLimit } = await loadAuth();
@@ -77,7 +92,10 @@ describe.skipIf(!hasDatabase)("sign-up (Postgres)", () => {
 
     // Opening the link confirms the address; after that the login works.
     const token = new URL(message.text.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
-    await auth.api.verifyEmail({ query: { token } });
+    const verified = await auth.api.verifyEmail({ query: { token }, asResponse: true });
+    // The link confirms the address but doesn't log anyone in: whoever opens it may not know the password.
+    expect(verified.headers.get("set-cookie") ?? "").not.toMatch(/session_token/);
+    expect(message.text).toContain("Har du ikke opprettet konto, kan du se bort fra denne e-posten.");
     const session = await auth.api.signInEmail({ body: { email, password: "et-langt-passord" } });
     expect(session.token).toBeTruthy();
   });

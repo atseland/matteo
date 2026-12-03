@@ -1,5 +1,5 @@
 import { betterAuth } from "better-auth";
-import { APIError } from "better-auth/api";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "./auth-forms";
 import { getPool } from "./db";
@@ -60,7 +60,8 @@ export const auth = betterAuth({
         sendOnSignUp: true,
         // A student who tries to log in before confirming gets a new link.
         sendOnSignIn: true,
-        autoSignInAfterVerification: true,
+        // Whoever opens the link is not necessarily who chose the password, so the link doesn't log anyone in.
+        autoSignInAfterVerification: false,
         async sendVerificationEmail({ user, url }) {
           await sendMail({
             to: user.email,
@@ -71,24 +72,23 @@ export const auth = betterAuth({
               "Takk for at du registrerte deg på Matteo.",
               `Åpne denne lenken for å bekrefte e-postadressen din: ${url}`,
               "",
-              "Lenken virker i én time. Hvis det ikke var deg, kan du se bort fra denne e-posten.",
+              "Lenken virker i én time. Har du ikke opprettet konto, kan du se bort fra denne e-posten.",
             ].join("\n"),
           });
         },
       }
     : undefined,
-  databaseHooks: {
-    user: {
-      create: {
-        // Runs for every new account, whatever the way in, before anything is stored.
-        async before() {
-          const allowance = await checkRateLimit("signup:everyone", signupDailyLimit(), DAY_MS);
-          if (!allowance.allowed) {
-            throw APIError.from("TOO_MANY_REQUESTS", { message: SIGNUP_LIMIT_MESSAGE, code: "SIGNUP_LIMIT_REACHED" });
-          }
-        },
-      },
-    },
+  hooks: {
+    // Runs before the sign-up handler opens its database transaction. A check inside a database hook would ask the
+    // pool for a second connection while the handler holds one, and many sign-ups at once could exhaust the pool
+    // waiting on itself. It counts attempts, so invalid or duplicate ones use the day's allowance too.
+    before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== "/sign-up/email") return;
+      const allowance = await checkRateLimit("signup:everyone", signupDailyLimit(), DAY_MS);
+      if (!allowance.allowed) {
+        throw APIError.from("TOO_MANY_REQUESTS", { message: SIGNUP_LIMIT_MESSAGE, code: "SIGNUP_LIMIT_REACHED" });
+      }
+    }),
   },
   // nextCookies must be the last plugin.
   plugins: [nextCookies()],
