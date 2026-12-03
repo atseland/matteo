@@ -23,7 +23,7 @@ export const CONSTANTS: ReadonlySet<string> = new Set(["pi", "e", "i", "infinity
 /** Functions with a meaning of their own: the CAS knows them, the printer prints them, speech reads them. */
 export const MATH_FUNCTIONS: ReadonlySet<string> = new Set([
   "sin", "cos", "tan", "cot", "asin", "acos", "atan", "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh",
-  "ln", "log", "log10", "lg", "exp", "sqrt", "abs", "nthroot", "logb", "floor", "ceil",
+  "ln", "log", "log10", "lg", "exp", "sqrt", "abs", "nthroot", "surd", "logb", "floor", "ceil",
 ]);
 
 /** Notation the board may show that the CAS also reads: a derivative, a limit, an integral, a sum, a dot product. */
@@ -296,16 +296,32 @@ class Refused extends Error {}
  */
 export function toCas(n: CasNode, env: CasEnv = {}): { ok: true; text: CasText } | { ok: false; message: string } {
   try {
-    return { ok: true, text: serialise(n, env, 0) as CasText };
+    const text = serialise(n, env, 0, { left: CAS_BUDGET });
+    if (text.length > CAS_MAX_LENGTH) throw new Refused("uttrykket blir for stort for CAS");
+    return { ok: true, text: text as CasText };
   } catch (error) {
     if (error instanceof Refused) return { ok: false, message: error.message };
     throw error;
   }
 }
 
-function serialise(n: CasNode, env: CasEnv, depth: number): string {
-  if (depth > 8) throw new Refused("rollene viser til hverandre");
-  const c = (m: CasNode) => serialise(m, env, depth);
+/**
+ * How many nodes one tree may grow to when roles and the board's functions are written out (shared by the whole
+ * expansion, so f(f(f(x))) can't multiply the work before the CAS sees it), and the longest text the CAS gets.
+ */
+const CAS_BUDGET = 2000;
+const CAS_MAX_LENGTH = 4000;
+
+type Budget = { left: number };
+
+function spend(budget: Budget) {
+  if (--budget.left < 0) throw new Refused("uttrykket blir for stort når funksjonene skrives ut");
+}
+
+function serialise(n: CasNode, env: CasEnv, depth: number, budget: Budget): string {
+  if (depth > 8) throw new Refused("rollene og funksjonene viser til hverandre for dypt");
+  spend(budget);
+  const c = (m: CasNode) => serialise(m, env, depth, budget);
   switch (n.t) {
     case "num":
       if (!/^(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(n.text)) throw new Refused(`tallet ${n.text} kan ikke leses`);
@@ -314,7 +330,7 @@ function serialise(n: CasNode, env: CasEnv, depth: number): string {
       if (n.name === GAP_NAME) throw new Refused("uttrykket har en luke");
       const role = env.roles?.get(n.name + "'".repeat(n.primes));
       // A role's expression is serialised without the roles, so roles can't refer to each other in a loop.
-      if (role) return `(${serialise(role, { defs: env.defs }, depth + 1)})`;
+      if (role) return `(${serialise(role, { defs: env.defs }, depth + 1, budget)})`;
       if (n.primes) throw new Refused(`${n.name}${"'".repeat(n.primes)} er ikke definert`);
       if (CONSTANTS.has(n.name)) return n.name === "inf" ? "infinity" : n.name;
       if (!GREEK.has(n.name) && !CAS_NAME.test(n.name)) throw new Refused(`navnet ${n.name} er ikke definert`);
@@ -328,12 +344,16 @@ function serialise(n: CasNode, env: CasEnv, depth: number): string {
       return `(${n.factors.map(c).join("*")})`;
     case "div":
       return `(${c(n.n)}/${c(n.d)})`;
-    case "pow":
+    case "pow": {
+      // An odd root is Giac's real root (surd), as on the plot and in a textbook: (-8)^(2/3) is surd(-8,3)^2 = 4.
+      const r = rationalExponent(n.e);
+      if (r && r.q > 1 && r.q % 2 === 1) return r.p === 1 ? `surd(${c(n.b)},${r.q})` : `(surd(${c(n.b)},${r.q})^(${r.p}))`;
       return `(${c(n.b)}^${c(n.e)})`;
+    }
     case "call": {
       const body = env.defs?.get(n.name);
       if (body && n.args.length === 1) {
-        let inner = serialise(body, { defs: env.defs }, depth + 1);
+        let inner = serialise(body, { defs: env.defs }, depth + 1, budget);
         for (let i = 0; i < n.primes; i++) inner = `diff(${inner},${VARIABLE})`;
         const arg = n.args[0];
         return arg.t === "sym" && arg.name === VARIABLE && !arg.primes ? `(${inner})` : `subst(${inner},${VARIABLE}=${c(arg)})`;
@@ -360,6 +380,42 @@ function serialise(n: CasNode, env: CasEnv, depth: number): string {
     case "logic":
       return n.xs.map((x, i) => (i === 0 ? c(x) : ` ${n.ops[i - 1] === "and" ? "and" : "or"} ${c(x)}`)).join("");
   }
+}
+
+/**
+ * A tree with role names replaced by their expressions and the board's functions written out where that is a tree
+ * (f(a) is the body with x = a; a derivative f'(a) is left for the checks, which ask the CAS for it). Shares the CAS
+ * budget, so a definition that refers to itself over and over is refused early. Throws nothing: an error message.
+ */
+export function expandNames(n: CasNode, env: CasEnv): { ok: true; node: CasNode } | { ok: false; message: string } {
+  const budget = { left: CAS_BUDGET };
+  const go = (m: CasNode, depth: number): CasNode => {
+    if (depth > 8) throw new Refused("rollene og funksjonene viser til hverandre for dypt");
+    spend(budget);
+    if (m.t === "sym") {
+      const role = env.roles?.get(m.name + "'".repeat(m.primes));
+      return role ? go(role, depth + 1) : m;
+    }
+    if (m.t === "call") {
+      const args = m.args.map((a) => go(a, depth));
+      const body = env.defs?.get(m.name);
+      if (body && m.primes === 0 && args.length === 1) return go(replaceVariable(body, args[0]), depth + 1);
+      return { ...m, args };
+    }
+    return mapChildren(m, (c) => go(c, depth));
+  };
+  try {
+    return { ok: true, node: go(n, 0) };
+  } catch (error) {
+    if (error instanceof Refused) return { ok: false, message: error.message };
+    throw error;
+  }
+}
+
+/** The tree with the variable x replaced by `by` (a function's body at an argument). */
+export function replaceVariable(n: CasNode, by: CasNode): CasNode {
+  if (n.t === "sym" && n.name === VARIABLE && !n.primes) return by;
+  return mapChildren(n, (c) => replaceVariable(c, by));
 }
 
 /**
@@ -400,18 +456,26 @@ export function factorKeys(n: CasNode): string[] {
   return m.t === "mul" ? m.factors.map(keyOf) : [keyOf(m)];
 }
 
-/** An exponent written as a fraction of whole numbers, reduced: 2/3, -1/3, -(4/6) is -2/3; null otherwise. */
-function rational(n: CasNode): { p: number; q: number } | null {
+/** An exponent as a reduced fraction of whole numbers (2, 0.5, 2/3, -1/3, -(4/6) is -2/3), or null. */
+export function rationalExponent(n: CasNode): { p: number; q: number } | null {
   if (n.t === "neg") {
-    const r = rational(n.x);
+    const r = rationalExponent(n.x);
     return r && { p: -r.p, q: r.q };
   }
-  if (n.t !== "div" || n.n.t !== "num" || n.d.t !== "num" || !/^\d+$/.test(n.n.text) || !/^\d+$/.test(n.d.text)) return null;
-  const p = Number(n.n.text);
-  const q = Number(n.d.text);
-  if (!q) return null;
+  let p: number;
+  let q: number;
+  if (n.t === "num" && /^\d+(\.\d+)?$/.test(n.text)) {
+    const [a, b = ""] = n.text.split(".");
+    if (b.length > 9) return null;
+    p = Number(a + b);
+    q = 10 ** b.length;
+  } else if (n.t === "div" && n.n.t === "num" && n.d.t === "num" && /^\d+$/.test(n.n.text) && /^\d+$/.test(n.d.text)) {
+    p = Number(n.n.text);
+    q = Number(n.d.text);
+  } else return null;
+  if (!q || !Number.isSafeInteger(p) || !Number.isSafeInteger(q)) return null;
   const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
-  const g = gcd(p, q);
+  const g = gcd(p, q) || 1;
   return { p: p / g, q: q / g };
 }
 
@@ -456,7 +520,7 @@ export function evaluate(
       // A negative base with a rational exponent p/q, q odd, is the real root, as in a textbook: (-8)^(2/3) is
       // ((-8)^(1/3))^2 = 4, and (-8)^(1/3) is -2. With q even there is no real value.
       if (b < 0 && !Number.isInteger(e)) {
-        const r = rational(n.e);
+        const r = rationalExponent(n.e);
         if (!r || r.q % 2 === 0) return NaN;
         return (r.p % 2 === 0 ? 1 : -1) * Math.pow(-b, r.p / r.q);
       }
@@ -468,7 +532,7 @@ export function evaluate(
         const f = Object.hasOwn(UNARY, n.name) ? UNARY[n.name] : Object.hasOwn(functions, n.name) ? functions[n.name] : undefined;
         return f ? f(ev(n.args[0])) : NaN;
       }
-      if (n.name === "nthroot" && n.args.length === 2) {
+      if ((n.name === "nthroot" || n.name === "surd") && n.args.length === 2) {
         const [v, k] = n.args.map(ev);
         return v < 0 && k % 2 === 1 ? -Math.pow(-v, 1 / k) : Math.pow(v, 1 / k);
       }

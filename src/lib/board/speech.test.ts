@@ -17,7 +17,7 @@ describe("speech", () => {
     expect(say("(x^2-4)/(x-2)")).toBe("brøken med teller x i andre minus 4 og nevner x minus 2");
     expect(say("1/2")).toBe("en halv");
     expect(say("3/4*x")).toBe("tre fjerdedeler ganger x");
-    expect(say("sqrt(x+1)")).toBe("kvadratroten av x pluss 1");
+    expect(say("sqrt(x+1)")).toBe("kvadratroten av parentes x pluss 1 slutt parentes");
     expect(say("e^(3*x^2)")).toBe("e opphøyd i 3 x i andre, slutt eksponent");
     expect(say("ln(x)")).toBe("ln av x");
     expect(say("-(x+1)")).toBe("minus parentes x pluss 1 slutt parentes");
@@ -29,6 +29,11 @@ describe("speech", () => {
     // 10: grouping is kept.
     expect(say("x-(y+z)")).toBe("x minus parentes y pluss z slutt parentes");
     expect(say("x+(y-z)")).toBe("x pluss parentes y minus z slutt parentes");
+    // Re-check 7: a compound argument, base or exponent has spoken boundaries.
+    expect(say("sin(x+1)")).not.toBe(say("sin(x)+1"));
+    expect(say("sin(x+1)")).toBe("sinus til parentes x pluss 1 slutt parentes");
+    expect(say("2^(3^x)")).not.toBe(say("(2^3)^x"));
+    expect(say("e^(x^2)+1")).not.toBe(say("e^(x^2+1)"));
     const run = addressLine("a.1", "a-b+c", { dels: ["-b+c"] });
     expect(run.ok && run.line.terms[0].speech).toBe("a minus b pluss c");
   });
