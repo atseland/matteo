@@ -124,23 +124,53 @@ It writes `/var/backups/matteo/matteo-YYYY-MM-DD.dump` (0600, kept 14 days), che
 archive back before keeping it, and only then updates `/var/backups/matteo/last-success`. Unused student images older
 than a day are cleaned up by the app itself; `docker exec matteo-app-1 npm run -s images:cleanup` does the same by hand.
 
-Hostinger also backs up the whole VPS weekly. **There is no copy outside the VPS yet**; until there is, losing the
-VPS or the Hostinger account loses the data.
+Hostinger also backs up the whole VPS weekly.
 
-**Restoring** (tested 3 December 2026: the newest dump restored into an empty, isolated container in 7 seconds with
-the same row counts as production). Restore into an empty database, never over the live one:
+### Off-site copy and monitoring on hermes
+
+The same job sends each new dump, together with `deploy/.env` and `deploy/db.env` (they hold the encryption key the
+students' AI credentials need), to a restic repository on **hermes**, the owner's Linux machine at home, over
+Tailscale. It is set up from [`hermes/`](hermes/) in a checkout on hermes (`~/ATSeland/matteo`), and costs nothing:
+
+| On hermes | |
+|---|---|
+| `restic/rest-server` | Append-only, with a password: the VPS can add snapshots but not delete them (tested: 403) |
+| Uptime Kuma | Watches `/api/health` (and the certificate) every two minutes, and the off-site backup's heartbeat; alerts by e-mail through `matteo@lektorseland.no` |
+| `~/.local/bin/matteo-backup-maintenance` | Hourly: a heartbeat to Kuma when the newest snapshot is under 26 hours old. Sundays: keep 14 daily, 8 weekly, 12 monthly, and check a tenth of the data |
+
+Both services listen on 127.0.0.1 and are reachable only in the tailnet, through `tailscale serve --bg --tcp 8000
+tcp://127.0.0.1:8000` (and 3001 for Kuma). The tailnet policy (`maskin/tailscale/policy.hujson`) lets the VPS reach
+port 8000 on hermes and nothing else. The VPS's side is `/etc/matteo/offsite.env` (root, 0600: `RESTIC_REPOSITORY`,
+`RESTIC_PASSWORD`); hermes has the repository password in `~/.config/matteo-backup/restic-password`. **Keep a copy of
+that password in your password manager**: without it the off-site copies can't be read.
+
+When hermes is off or offline, the off-site step fails (the local backup is unaffected) and Kuma sends an alert.
+
+**Restoring** (tested 3 December 2026, both from the VPS's own dump and from the off-site copy on hermes: an empty,
+isolated container restored in 7–8 seconds with the same row counts as production, and vector search works). Restore
+into an empty database, never over the live one. The dump grants rights to `matteo_app` and `matteo_kg`, which a new
+database doesn't have, so restore without privileges and let `db-roles.sh` grant them afterwards:
 
 ```sh
 docker run -d --rm --name restore-test --network none -e POSTGRES_USER=matteo -e POSTGRES_DB=matteo \
   -e POSTGRES_PASSWORD="$(openssl rand -hex 16)" pgvector/pgvector:0.8.7-pg18-bookworm
-docker exec -i restore-test pg_restore --exit-on-error -U matteo -d matteo < /var/backups/matteo/matteo-DATE.dump
+docker exec -i restore-test pg_restore --exit-on-error --no-privileges -U matteo -d matteo < matteo-DATE.dump
 docker exec restore-test psql -U matteo -d matteo -c 'select count(*) from "user"'   # compare with production
 docker stop restore-test
 ```
 
-To bring a lost server back: a new VPS with Docker, this checkout, `deploy/.env` and `deploy/db.env` with the **same**
-`CREDENTIALS_ENCRYPTION_KEY` (without it the students must reconnect their AI accounts), `docker compose up -d db`,
-restore the dump into it as above, then `sh deploy/deploy.sh`.
+From hermes, get the files out first (they are restored as root, mode 0600):
+
+```sh
+docker run --rm -v matteo-hermes_restic-data:/data:ro -v ~/.config/matteo-backup/restic-password:/password:ro \
+  -v "$PWD/restore:/restore" restic/restic:0.18.1 -r /data/matteo --password-file /password --no-lock \
+  restore latest --target /restore      # restore/backups/matteo-DATE.dump, restore/settings/.env and db.env
+```
+
+To bring a lost server back: a new VPS with Docker and this checkout; `deploy/.env` and `deploy/db.env` from the
+off-site copy (the **same** `CREDENTIALS_ENCRYPTION_KEY`, or the students must reconnect their AI accounts);
+`docker compose up -d db`; restore the dump into it as above; then `sh deploy/deploy.sh`, which also creates the roles
+and grants their rights.
 
 ## Changing the credentials encryption key
 
