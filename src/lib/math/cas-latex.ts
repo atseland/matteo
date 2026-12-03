@@ -595,8 +595,9 @@ function printCall(n: Extract<Node, { t: "call" }>): string {
       if (!variable || !at || variable.t !== "sym") throw new Unsupported(name);
       let side = "";
       if (dir) {
-        const v = print(dir);
-        side = v === "1" ? "^{+}" : v === "-1" ? "^{-}" : "";
+        // Read from the tree, not the printed text, which the board's printer wraps.
+        const one = (n: Node) => n.t === "num" && number(n.text) === "1";
+        side = one(dir) ? "^{+}" : dir.t === "neg" && one(dir.x) ? "^{-}" : "";
         if (!side) throw new Unsupported("limit direction");
       }
       const body = args[0].t === "add" ? paren(arg(0)) : arg(0);
@@ -669,11 +670,10 @@ function printBare(n: Node): string {
     case "add":
       return n.terms
         .map(({ minus, x }, i) => {
-          // A run is printed inline; it carries its own first sign (a run that starts with a minus starts with a neg).
-          if (i > 0 && !minus && x.t === "add" && x.run) {
-            const first = x.terms[0].x;
-            return first.t === "neg" ? print(x) : `+${print(x)}`;
-          }
+          // A run is printed inline and carries its own first sign: a − b + c with the run «−b + c».
+          if (i > 0 && !minus && x.t === "add" && x.run) return x.terms[0].minus ? print(x) : `+${print(x)}`;
+          // Only a run starts with a minus term (the parser gives a leading minus as a neg).
+          if (i === 0 && minus) return `-${wrapped(x, 5)}`;
           // a + (-b) is a - b; a - (-b) keeps its brackets.
           if (!minus && i > 0 && x.t === "neg") return `-${wrapped(x.x, 4)}`;
           const latex = i === 0 ? print(x) : wrapped(x, minus ? 5 : 4);

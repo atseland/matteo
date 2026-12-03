@@ -50,6 +50,8 @@ const fieldId = z.string().regex(FIELD_ID, "id-en må være små bokstaver og ta
 const objectId = z.string().regex(OBJECT_ID, "id-en må starte med en bokstav (høyst 16 tegn)");
 
 const readable = (s: string) => parseCas(s.replaceAll(GAP, ` ${GAP_NAME} `)) !== null;
+/** The sign a continuation line starts with (parseLine reads it the same way). */
+const LEAD = /^\s*(<=|>=|!=|≤|≥|≠|=(?!=)|<|>)/;
 
 /** An expression in Giac syntax. Names and roles are checked later, when the board's roles are known. */
 const expr = z
@@ -59,6 +61,15 @@ const expr = z
   .max(LIMITS.expression, `uttrykket er lengre enn ${LIMITS.expression} tegn`)
   .refine((s) => !s.includes(GAP), `${GAP} kan bare stå i en luke`)
   .refine(readable, "kan ikke leses som et uttrykk (skriv Giac-syntaks med *, f.eks. 2*x*e^x)");
+
+/** A line of maths: an expression, or one that continues the line before it with its sign («= x^2+2*x+1»). */
+const lineExpr = z
+  .string()
+  .trim()
+  .min(1, "linja er tom")
+  .max(LIMITS.expression, `uttrykket er lengre enn ${LIMITS.expression} tegn`)
+  .refine((s) => !s.includes(GAP), `${GAP} kan bare stå i en luke`)
+  .refine((s) => readable(s.replace(LEAD, "")), "kan ikke leses som et uttrykk (skriv Giac-syntaks med *, f.eks. 2*x*e^x)");
 
 /** An expression that may hold the gap □. */
 const gapExpr = z
@@ -113,7 +124,7 @@ const address = z
  */
 const lineObject = z
   .strictObject({
-    uttrykk: expr.optional(),
+    uttrykk: lineExpr.optional(),
     tex: text(LIMITS.tex).optional(),
     rolle: z.enum(["gitt", "steg", "regel"]).optional(),
     rel: z.enum(["=", "⇒", "⇔"]).optional(),
@@ -136,7 +147,7 @@ const fields = {
   elevarbeid: z.strictObject({
     type: z.literal("elevarbeid"),
     id: fieldId,
-    linjer: z.array(expr).min(1).max(LIMITS.linesPerField),
+    linjer: z.array(lineExpr).min(1).max(LIMITS.linesPerField),
     kilde: z.enum(["bilde", "tekst"]).optional(),
     plass: place,
     inn: entrance,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseExpr } from "./expr";
 import { speak } from "./speech";
+import { addressLine } from "./terms";
 
 const say = (s: string, names: string[] = []) => {
   const p = parseExpr(s, { names: new Set(names), gap: true });
@@ -25,6 +26,11 @@ describe("speech", () => {
     expect(say("ytre'(indre(x))", ["ytre", "indre"])).toBe("ytre derivert av indre av x");
     expect(say("2*x+□")).toBe("2 x pluss luke");
     expect(say("x=2 or x=-2")).toBe("x er lik 2 eller x er lik minus 2");
+    // 10: grouping is kept.
+    expect(say("x-(y+z)")).toBe("x minus parentes y pluss z slutt parentes");
+    expect(say("x+(y-z)")).toBe("x pluss parentes y minus z slutt parentes");
+    const run = addressLine("a.1", "a-b+c", { dels: ["-b+c"] });
+    expect(run.ok && run.line.terms[0].speech).toBe("a minus b pluss c");
   });
 
   it("refuses what it doesn't know how to read, rather than reading it wrong", () => {

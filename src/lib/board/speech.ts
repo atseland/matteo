@@ -72,8 +72,10 @@ function say(n: CasNode, roles: ReadonlySet<string>): string {
     case "add":
       return n.terms
         .map((t, i) => {
-          const inner = say(t.x, roles);
+          // A sum or a minus inside a sum was written in brackets (a run is not: it is a stretch of this sum).
+          const inner = (t.x.t === "add" && !t.x.run) || t.x.t === "neg" ? bracketed(t.x, roles) : say(t.x, roles);
           if (i === 0) return t.minus ? `minus ${inner}` : inner;
+          if (t.x.t === "add" && t.x.run && t.x.terms[0].minus && !t.minus) return inner;
           return `${t.minus ? "minus" : "pluss"} ${inner}`;
         })
         .join(" ");
