@@ -166,6 +166,23 @@ describe.skipIf(!existsSync(giacPath()))("buildFigure (real Giac)", () => {
     expect(text(cas)).toMatch(/limit/);
   });
 
+  it("starts nothing once the answer has been stopped", async () => {
+    const stopped = new AbortController();
+    stopped.abort();
+    const { ctx, placed } = context({ signal: stopped.signal });
+    for (const c of [
+      call("cas", { expression: "1+1" }),
+      call("fagstoff", { sporsmal: "kjerneregelen" }),
+      call("vis_graf", { funksjoner: [{ uttrykk: "x^2" }], x_min: -1, x_max: 1 }),
+    ]) {
+      const result = await runTutorTool(c, ctx, 0);
+      expect(result.isError).toBe(true);
+      expect(text(result)).toMatch(/stopped/);
+    }
+    expect(placed).toEqual([]);
+    expect(ctx.graphCasCalls).toBe(0);
+  });
+
   it("turns a graph away when the CAS queue is full", async () => {
     process.env.CAS_MAX_QUEUE = "1";
     try {

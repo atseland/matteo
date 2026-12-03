@@ -40,6 +40,8 @@ export type TurnContext = {
   drawn: number;
   /** CAS calls the graphs of this answer have made. They share the answer's budget with the cas tool (MAX_CAS_CALLS). */
   graphCasCalls?: number;
+  /** Aborts when the answer is stopped or runs out of time: no new paid search or CAS call starts after it. */
+  signal?: AbortSignal;
 };
 
 const MAX_FIGURES = 4;
@@ -340,7 +342,7 @@ const TOOLS: { tool: Tool; run: Run }[] = [
       // The graph's CAS calls come out of the same budget as the model's own cas calls.
       const budget: CasBudget = {
         take() {
-          if (casCallsSoFar + (ctx.graphCasCalls ?? 0) >= MAX_CAS_CALLS) return false;
+          if (ctx.signal?.aborted || casCallsSoFar + (ctx.graphCasCalls ?? 0) >= MAX_CAS_CALLS) return false;
           ctx.graphCasCalls = (ctx.graphCasCalls ?? 0) + 1;
           return true;
         },
@@ -439,7 +441,6 @@ export const TUTOR_TOOLS: Tool[] = [CAS_TOOL, ...TOOLS.map((t) => t.tool)];
 
 /** Run one tool call. CAS calls are counted against their own limit (`casCallsSoFar`). */
 export async function runTutorTool(call: ToolCall, ctx: TurnContext, casCallsSoFar: number): Promise<ToolResultMessage> {
-  if (call.name === CAS_TOOL_NAME) return runCasTool(call, casCallsSoFar + (ctx.graphCasCalls ?? 0));
   const started = performance.now();
   const reply = (text: string, isError: boolean): ToolResultMessage => ({
     role: "toolResult",
@@ -450,6 +451,9 @@ export async function runTutorTool(call: ToolCall, ctx: TurnContext, casCallsSoF
     timestamp: Date.now(),
     durationMs: Math.round(performance.now() - started),
   });
+  // The answer was stopped or ran out of time: nothing new is started (no paid search, no CAS call).
+  if (ctx.signal?.aborted) return reply("The answer was stopped. Do not call more tools.", true);
+  if (call.name === CAS_TOOL_NAME) return runCasTool(call, casCallsSoFar + (ctx.graphCasCalls ?? 0));
   const tool = TOOLS.find((t) => t.tool.name === call.name);
   if (!tool) return reply(`Unknown tool "${call.name}".`, true);
   if (call.argumentsError || typeof call.arguments !== "object" || call.arguments === null)

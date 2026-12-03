@@ -34,6 +34,21 @@ export function toUIMessage(message: StoredMessage): ChatUIMessage {
 }
 
 /**
+ * Put the newest page of messages (as polling fetches it) into what is on screen, by id: older pages the student has
+ * already loaded stay. `keptOlder` is false when the page replaced everything (nothing on screen was older than its
+ * first message, or the page has moved past what was on screen).
+ */
+export function mergeNewest(
+  current: ChatUIMessage[],
+  newest: ChatUIMessage[]
+): { messages: ChatUIMessage[]; keptOlder: boolean } {
+  const first = newest[0];
+  const at = first ? current.findIndex((m) => m.id === first.id) : -1;
+  if (at <= 0) return { messages: newest, keptOlder: false };
+  return { messages: [...current.slice(0, at), ...newest], keptOlder: true };
+}
+
+/**
  * A page of messages older than `beforeId` (the oldest message on screen), oldest first, or null if the fetch failed.
  * The conversation itself comes with the newest messages and `hasMore`.
  */

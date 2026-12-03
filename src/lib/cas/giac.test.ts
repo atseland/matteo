@@ -40,6 +40,13 @@ describe.skipIf(!existsSync(giacPath()))("Giac", () => {
     expect(await casEval("a+1")).toMatchObject({ ok: true, output: "a+1" });
   }, 60_000);
 
+  it("counts starting Giac against the deadline, and the start carries on for the next call", async () => {
+    await getGiac().close();
+    const impatient = await casEval("1+1", 50);
+    expect(impatient).toMatchObject({ ok: false, error: "timeout" });
+    expect(await casEval("5+5", 30_000)).toMatchObject({ ok: true, output: "10" });
+  }, 60_000);
+
   describe("the queue", () => {
     const LOOP = "x:=0;while(true){x:=x+1;}";
     afterEach(() => {

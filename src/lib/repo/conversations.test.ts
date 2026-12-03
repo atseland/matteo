@@ -1,12 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { query } from "@/lib/db";
+import { insertImage } from "@/lib/repo/images";
 import { createTestUser, hasDatabase } from "@/test/db";
 import {
   createConversation,
   deleteConversation,
   DEFAULT_TITLE,
   getConversation,
+  getImageMeta,
   insertMessage,
   listConversations,
   listMessages,
@@ -42,7 +44,7 @@ describe.skipIf(!hasDatabase)("conversation repository (Postgres)", () => {
 
     expect(await getConversation(alice.id, conv.id)).not.toBeNull();
     expect(await getConversation(bob.id, conv.id)).toBeNull();
-    expect((await listConversations(bob.id)).map((c) => c.id)).not.toContain(conv.id);
+    expect((await listConversations(bob.id)).conversations.map((c) => c.id)).not.toContain(conv.id);
     expect((await listMessages(alice.id, conv.id)).messages).toHaveLength(1);
     expect((await listMessages(bob.id, conv.id)).messages).toHaveLength(0);
   });
@@ -58,8 +60,8 @@ describe.skipIf(!hasDatabase)("conversation repository (Postgres)", () => {
 
   it("does not let another user delete a conversation", async () => {
     const conv = await createConversation(alice.id);
-    expect(await deleteConversation(bob.id, conv.id)).toBe(false);
-    expect(await deleteConversation(alice.id, conv.id)).toBe(true);
+    expect(await deleteConversation(bob.id, conv.id)).toBe("not_found");
+    expect(await deleteConversation(alice.id, conv.id)).toBe("deleted");
     expect(await getConversation(alice.id, conv.id)).toBeNull();
   });
 
@@ -87,7 +89,7 @@ describe.skipIf(!hasDatabase)("conversation repository (Postgres)", () => {
       await insertMessage(carol.id, { conversationId: empty.id, role: "user", content: "Hei" });
       const next = await startConversation(carol.id);
       expect(next.id).not.toBe(empty.id);
-      expect((await listConversations(carol.id)).map((c) => c.id)).toEqual([next.id, empty.id]);
+      expect((await listConversations(carol.id)).conversations.map((c) => c.id)).toEqual([next.id, empty.id]);
     } finally {
       await carol.cleanup();
       await dave.cleanup();
@@ -145,6 +147,12 @@ describe.skipIf(!hasDatabase)("conversation repository (Postgres)", () => {
     });
   });
 
+  it("gives an image's type only to its owner", async () => {
+    const imageId = await insertImage(alice.id, "image/png", Buffer.from([1, 2, 3]));
+    expect(await getImageMeta(alice.id, imageId)).toEqual({ id: imageId, mime_type: "image/png" });
+    expect(await getImageMeta(bob.id, imageId)).toBeNull();
+  });
+
   describe("long conversations", () => {
     it("returns the newest messages and pages back with `before`", async () => {
       const conv = await createConversation(alice.id);
@@ -172,7 +180,16 @@ describe.skipIf(!hasDatabase)("conversation repository (Postgres)", () => {
            SELECT $1, now() - g * interval '1 minute' FROM generate_series(1, $2::int) g`,
           [erin.id, MAX_CONVERSATIONS + 5]
         );
-        expect(await listConversations(erin.id)).toHaveLength(MAX_CONVERSATIONS);
+        const first = await listConversations(erin.id);
+        expect(first.conversations).toHaveLength(MAX_CONVERSATIONS);
+        expect(first.hasMore).toBe(true);
+
+        // The next page continues where the first ended; a cursor that isn't the user's own matches nothing.
+        const second = await listConversations(erin.id, { before: first.conversations.at(-1)!.id });
+        expect(second.conversations).toHaveLength(5);
+        expect(second.hasMore).toBe(false);
+        const alicesConversation = await createConversation(alice.id);
+        expect((await listConversations(erin.id, { before: alicesConversation.id })).conversations).toEqual([]);
       } finally {
         await erin.cleanup();
       }
@@ -218,6 +235,44 @@ describe.skipIf(!hasDatabase)("conversation repository (Postgres)", () => {
       expect(await reserveAnswer(alice.id, conv.id, second, limits)).toEqual({ ok: true });
       expect(await releaseAnswer(alice.id, conv.id, first)).toBe(false);
       expect((await getConversation(alice.id, conv.id))?.answering).toBe(true);
+    });
+
+    it("is not deleted while an answer is being written, so the answer keeps counting", async () => {
+      const conv = await createConversation(alice.id);
+      const holder = randomUUID();
+      await reserveAnswer(alice.id, conv.id, holder, limits);
+      expect(await deleteConversation(alice.id, conv.id)).toBe("busy");
+      expect(await getConversation(alice.id, conv.id)).not.toBeNull();
+      await releaseAnswer(alice.id, conv.id, holder);
+      expect(await deleteConversation(alice.id, conv.id)).toBe("deleted");
+    });
+
+    it("can be deleted once the reservation has expired", async () => {
+      const conv = await createConversation(alice.id);
+      await reserveAnswer(alice.id, conv.id, randomUUID(), limits);
+      await query("UPDATE conversations SET answer_expires_at = now() - interval '1 second' WHERE id = $1", [conv.id]);
+      expect(await deleteConversation(alice.id, conv.id)).toBe("deleted");
+    });
+
+    it("lets only the current holder save a message", async () => {
+      const conv = await createConversation(alice.id);
+      const first = randomUUID();
+      const message = { conversationId: conv.id, role: "assistant" as const, content: "Svar" };
+      // No reservation yet: nobody holds one, so a writer claiming one is turned away.
+      expect(await insertMessage(alice.id, { ...message, reservedBy: first })).toBeNull();
+
+      await reserveAnswer(alice.id, conv.id, first, limits);
+      expect(await insertMessage(alice.id, { ...message, reservedBy: randomUUID() })).toBeNull();
+      expect(await insertMessage(alice.id, { ...message, reservedBy: first })).not.toBeNull();
+
+      // The reservation ran out and a new answer started: the old worker can no longer write.
+      await query("UPDATE conversations SET answer_expires_at = now() - interval '1 second' WHERE id = $1", [conv.id]);
+      expect(await insertMessage(alice.id, { ...message, reservedBy: first })).toBeNull();
+      const second = randomUUID();
+      await reserveAnswer(alice.id, conv.id, second, limits);
+      expect(await insertMessage(alice.id, { ...message, reservedBy: first })).toBeNull();
+      expect(await insertMessage(alice.id, { ...message, reservedBy: second })).not.toBeNull();
+      expect((await listMessages(alice.id, conv.id)).messages).toHaveLength(2);
     });
 
     it("can't be taken on another user's conversation", async () => {

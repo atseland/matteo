@@ -59,17 +59,51 @@ export function Sidebar({ onClose }: Props) {
   const [listError, setListError] = useState<string | null>(null);
   const lastLoad = useRef(0);
 
+  // The server sends the newest conversations in pages; older pages are fetched on request and kept when the first
+  // page is fetched again.
+  const listRef = useRef<Conversation[]>([]);
+  useEffect(() => {
+    listRef.current = conversations;
+  });
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+
   const loadConversations = useCallback(async () => {
     lastLoad.current = Date.now();
     const res = await fetch("/api/conversations").catch(() => null);
-    if (res?.ok) setConversations(await res.json());
+    if (res?.ok) {
+      const page: { conversations: Conversation[]; hasMore: boolean } = await res.json();
+      const oldest = page.conversations.at(-1)?.updated_at;
+      const keep = page.hasMore && oldest ? listRef.current.filter((c) => c.updated_at < oldest) : [];
+      setConversations([...page.conversations, ...keep]);
+      // Older pages already loaded stay, and their "more" stays with them.
+      if (keep.length === 0) setHasMore(page.hasMore);
+    }
     setLoading(false);
   }, []);
+
+  async function loadMore() {
+    const last = conversations.at(-1);
+    if (!last || loadingMore) return;
+    setLoadingMore(true);
+    setListError(null);
+    const res = await fetch(`/api/conversations?before=${last.id}`).catch(() => null);
+    if (res?.ok) {
+      const page: { conversations: Conversation[]; hasMore: boolean } = await res.json();
+      setConversations((current) => {
+        const have = new Set(current.map((c) => c.id));
+        return [...current, ...page.conversations.filter((c) => !have.has(c.id))];
+      });
+      setHasMore(page.hasMore);
+    } else {
+      setListError("Kunne ikke hente eldre samtaler. Prøv igjen.");
+    }
+    setLoadingMore(false);
+  }
 
   // Reload when a chat creates a conversation or a reply sets its title, and when the student comes back to the
   // window: the other device (phone or laptop) may have changed the list in the meantime.
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial fetch
     void loadConversations();
     const reload = () => void loadConversations();
     const reloadIfStale = () => {
@@ -107,7 +141,9 @@ export function Sidebar({ onClose }: Props) {
           [...prev, removed].sort((a, b) => b.updated_at.localeCompare(a.updated_at))
         );
       }
-      setListError("Kunne ikke slette samtalen. Prøv igjen.");
+      // 409: the tutor is still writing an answer in it, and the server says so in Norwegian.
+      const body = res?.status === 409 ? await res.json().catch(() => null) : null;
+      setListError(body?.error ?? "Kunne ikke slette samtalen. Prøv igjen.");
       return;
     }
     // Navigate only after the delete, or /chat could redirect back to this conversation.
@@ -195,6 +231,16 @@ export function Sidebar({ onClose }: Props) {
               </ul>
             </section>
           ))
+        )}
+        {hasMore && !loading && (
+          <button
+            type="button"
+            onClick={() => void loadMore()}
+            disabled={loadingMore}
+            className="mx-1 mb-2 w-[calc(100%-0.5rem)] rounded-lg px-3 py-2.5 text-sm text-[var(--sidebar-text-muted)] transition-colors hover:bg-[var(--sidebar-hover)] hover:text-[var(--sidebar-text)] disabled:opacity-60 pointer-coarse:min-h-11"
+          >
+            {loadingMore ? "Henter …" : "Vis eldre samtaler"}
+          </button>
         )}
       </nav>
 

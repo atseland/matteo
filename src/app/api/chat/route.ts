@@ -19,6 +19,7 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import {
   answerTimeoutMs,
   getConversation,
+  getImageMeta,
   insertMessage,
   recentMessages,
   releaseAnswer,
@@ -28,7 +29,7 @@ import {
   type MessageSource,
   type ReserveResult,
 } from "@/lib/repo/conversations";
-import { getImage } from "@/lib/repo/images";
+import { getImage, type StoredImage } from "@/lib/repo/images";
 import { getTutorName } from "@/lib/repo/settings";
 import { marker, type Figure, type MessageUi, type Pointer } from "@/lib/ui-types";
 import { sanitizeText, validateMessageLength } from "@/lib/validation";
@@ -166,10 +167,11 @@ export async function POST(request: Request) {
   const lengthError = validateMessageLength(userText, MAX_MESSAGE_LENGTH);
   if (lengthError) return jsonError(400, lengthError);
 
-  // Images are referenced by id and must belong to the user; the server loads the bytes.
-  const image = imageId ? await getImage(user.id, imageId) : null;
-  if (imageId && !image) return jsonError(404, "Fant ikke bildet.");
-  if (!userText && !image) return jsonError(400, "Meldingen er tom.");
+  // Images are referenced by id and must belong to the user. Only the metadata is read here; the bytes (up to 10 MiB)
+  // are loaded once the answer is reserved.
+  const imageMeta = imageId ? await getImageMeta(user.id, imageId) : null;
+  if (imageId && !imageMeta) return jsonError(404, "Fant ikke bildet.");
+  if (!userText && !imageMeta) return jsonError(400, "Meldingen er tom.");
 
   let models = createUserModels(user.id);
   let model = await resolveChatModel(user.id, models);
@@ -183,7 +185,7 @@ export async function POST(request: Request) {
       { code: AI_NOT_CONNECTED }
     );
   }
-  if (image && !model.input.includes("image")) {
+  if (imageMeta && !model.input.includes("image")) {
     return jsonError(
       400,
       `${model.name} kan ikke lese bilder. Velg en annen modell under Innstillinger.`
@@ -196,12 +198,33 @@ export async function POST(request: Request) {
   const requestId = randomUUID();
   const reservation = await reserveAnswer(user.id, conversationId, requestId);
   if (!reservation.ok) return turnedAway(reservation.reason, user.id);
+  // The answer's deadline counts from here, the same moment the reservation does.
+  const reservedAt = performance.now();
   const release = () =>
     releaseAnswer(user.id, conversationId, requestId).catch((error) =>
       console.error(`[chat] release failed: ${describeError(error)}`)
     );
 
+  let image: StoredImage | null = null;
   try {
+    if ("retry" in parsed.data) {
+      // Another request may have saved an answer between reading the message and reserving. Checked before the demo
+      // allowance is spent, so an old retry doesn't cost one.
+      const [now] = await recentMessages(user.id, conversationId, 1);
+      if (now?.id !== last?.id) {
+        await release();
+        return jsonError(409, "Meldingen er allerede besvart.");
+      }
+    }
+
+    if (imageMeta) {
+      image = await getImage(user.id, imageMeta.id);
+      if (!image) {
+        await release();
+        return jsonError(404, "Fant ikke bildet.");
+      }
+    }
+
     if (demo) {
       const allowance = await takeDemoAnswer(user.id);
       if (!allowance.allowed) {
@@ -215,20 +238,14 @@ export async function POST(request: Request) {
       }
     }
 
-    if ("retry" in parsed.data) {
-      // Another request may have saved an answer between reading the message and reserving.
-      const [now] = await recentMessages(user.id, conversationId, 1);
-      if (now?.id !== last?.id) {
-        await release();
-        return jsonError(409, "Meldingen er allerede besvart.");
-      }
-    } else {
+    if (!("retry" in parsed.data)) {
       const saved = await insertMessage(user.id, {
         conversationId,
         role: "user",
         content: userText || IMAGE_ONLY_PROMPT,
         imageId: image?.id ?? null,
         ui: pointer ? [pointer] : [],
+        reservedBy: requestId,
       });
       if (!saved) {
         await release();
@@ -250,7 +267,7 @@ export async function POST(request: Request) {
   // student reloads or closes the laptop (request.signal is deliberately not used). Only an explicit stop
   // (POST /api/chat/stop) or the deadline for the whole answer aborts it; see src/lib/ai/turns.ts. `after` keeps the
   // work alive past the response.
-  const turnControl = startTurn(conversationId, { timeoutMs: answerTimeoutMs() });
+  const turnControl = startTurn(conversationId, { timeoutMs: Math.max(1, answerTimeoutMs() - (performance.now() - reservedAt)) });
   let turnDone!: () => void;
   after(new Promise<void>((resolve) => (turnDone = resolve)));
 
@@ -314,6 +331,7 @@ export async function POST(request: Request) {
           videos: new Map(retrieved.videos.map((v) => [v.url, v])),
           drawn: 0,
           graphCasCalls: 0,
+          signal: turnControl.signal,
           place(item) {
             ui.push(item);
             if (item.kind === "figure") send({ type: "data-figure", id: item.id, data: item });
@@ -371,8 +389,9 @@ export async function POST(request: Request) {
               model: modelLabel,
               casCalls,
               ui,
+              reservedBy: requestId,
             });
-            if (!saved) console.error("[chat] the answer was not saved: the conversation is gone");
+            if (!saved) console.error("[chat] the answer was not saved: the conversation is gone or the reservation is no longer ours");
           }
         } finally {
           // Ends the turn for clients that wait for it (the reservation shows as "answering"), however it ended.

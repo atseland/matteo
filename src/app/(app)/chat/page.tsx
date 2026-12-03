@@ -7,7 +7,7 @@ export default async function ChatPage() {
   const user = await getUser();
   if (!user) redirect("/login");
 
-  const [latest] = await listConversations(user.id);
+  const [latest] = (await listConversations(user.id)).conversations;
   const conversation = latest ?? (await createConversation(user.id));
   redirect(`/chat/${conversation.id}`);
 }

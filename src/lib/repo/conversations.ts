@@ -48,12 +48,20 @@ export const MAX_CONVERSATIONS = 200;
 /** The most messages one request returns; also the default. */
 export const MAX_MESSAGES_PER_PAGE = 200;
 
-export function listConversations(userId: string) {
-  return query<Conversation>(
+/**
+ * The user's conversations, newest first: one page of `MAX_CONVERSATIONS`, or the page after the conversation
+ * `before` (its id, which must be the user's own). `hasMore` says there are older ones.
+ */
+export async function listConversations(userId: string, { before }: { before?: string } = {}) {
+  const rows = await query<Conversation>(
     `SELECT id, title, created_at, updated_at FROM conversations
-     WHERE user_id = $1 ORDER BY updated_at DESC LIMIT $2`,
-    [userId, MAX_CONVERSATIONS]
+     WHERE user_id = $1
+       AND ($3::uuid IS NULL OR (updated_at, id) < (
+         SELECT b.updated_at, b.id FROM conversations b WHERE b.id = $3 AND b.user_id = $1))
+     ORDER BY updated_at DESC, id DESC LIMIT $2`,
+    [userId, MAX_CONVERSATIONS + 1, before ?? null]
   );
+  return { conversations: rows.slice(0, MAX_CONVERSATIONS), hasMore: rows.length > MAX_CONVERSATIONS };
 }
 
 /** A conversation the user owns, and whether an unexpired answer reservation is held on it. */
@@ -111,27 +119,35 @@ export async function renameConversation(userId: string, conversationId: string,
 /**
  * Delete a conversation and the images attached to its messages (students'
  * photos shouldn't outlive the conversation). Messages cascade.
- * Returns true when a conversation was deleted.
+ * A conversation with a live answer reservation is not deleted ("busy"): the reservation lives on its row, and the
+ * answer being written must keep counting against the limits until it has ended. The row lock makes this atomic with
+ * reserveAnswer.
  */
-export async function deleteConversation(userId: string, conversationId: string) {
-  return withTransaction(async (client) => {
+export async function deleteConversation(
+  userId: string,
+  conversationId: string
+): Promise<"deleted" | "not_found" | "busy"> {
+  return withTransaction<"deleted" | "not_found" | "busy">(async (client) => {
+    const owned = await client.query<{ busy: boolean }>(
+      `SELECT (${LIVE}) AS busy FROM conversations WHERE id = $1 AND user_id = $2 FOR UPDATE`,
+      [conversationId, userId]
+    );
+    if (owned.rowCount === 0) return "not_found";
+    if (owned.rows[0].busy) return "busy";
     const { rows } = await client.query<{ image_id: string }>(
       `SELECT m.image_id FROM messages m
        JOIN conversations c ON c.id = m.conversation_id
        WHERE c.id = $1 AND c.user_id = $2 AND m.image_id IS NOT NULL`,
       [conversationId, userId]
     );
-    const deleted = await client.query(
-      "DELETE FROM conversations WHERE id = $1 AND user_id = $2",
-      [conversationId, userId]
-    );
+    await client.query("DELETE FROM conversations WHERE id = $1 AND user_id = $2", [conversationId, userId]);
     if (rows.length > 0) {
       await client.query("DELETE FROM images WHERE user_id = $1 AND id = ANY($2::uuid[])", [
         userId,
         rows.map((r) => r.image_id),
       ]);
     }
-    return (deleted.rowCount ?? 0) > 0;
+    return "deleted";
   });
 }
 
@@ -203,11 +219,19 @@ export async function insertMessage(
     model?: string | null;
     casCalls?: number;
     ui?: MessageUi[];
+    /**
+     * The request id of the answer reservation the writer holds. When given, the message is only written while that
+     * reservation is the conversation's current, unexpired one, so a worker that ran past its deadline (and whose
+     * conversation has been taken over) can't write.
+     */
+    reservedBy?: string;
   }
 ) {
   const row = await queryOne<{ id: string }>(
     `INSERT INTO messages (conversation_id, role, content, sources, image_id, model, cas_calls, ui)
-     SELECT c.id, $3, $4, $5, $6, $7, $8, $9 FROM conversations c WHERE c.id = $1 AND c.user_id = $2
+     SELECT c.id, $3, $4, $5, $6, $7, $8, $9 FROM conversations c
+     WHERE c.id = $1 AND c.user_id = $2
+       AND ($10::uuid IS NULL OR (c.answer_request_id = $10 AND c.answer_expires_at > now()))
      RETURNING id`,
     [
       message.conversationId,
@@ -219,9 +243,18 @@ export async function insertMessage(
       message.model ?? null,
       message.casCalls ?? 0,
       JSON.stringify(message.ui ?? []),
+      message.reservedBy ?? null,
     ]
   );
   return row?.id ?? null;
+}
+
+/** An uploaded image's type, if it is the user's: checked before an answer is reserved, so the bytes load after. */
+export function getImageMeta(userId: string, imageId: string) {
+  return queryOne<{ id: string; mime_type: string }>(
+    "SELECT id, mime_type FROM images WHERE id = $1 AND user_id = $2",
+    [imageId, userId]
+  );
 }
 
 /** Limits on answers being written at once, counted from the live reservations in the database. */

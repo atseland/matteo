@@ -39,8 +39,10 @@ export async function DELETE(request: Request, ctx: RouteContext<"/api/conversat
   if (!user) return jsonError(401, "Unauthorized");
 
   const { id } = await ctx.params;
-  if (!isUuid(id) || !(await deleteConversation(user.id, id))) {
-    return jsonError(404, "Conversation not found");
+  const result = isUuid(id) ? await deleteConversation(user.id, id) : "not_found";
+  if (result === "not_found") return jsonError(404, "Conversation not found");
+  if (result === "busy") {
+    return jsonError(409, "Svaret skrives fortsatt. Stopp det, eller vent til det er ferdig, før du sletter samtalen.");
   }
   return Response.json({ ok: true });
 }
