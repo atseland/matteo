@@ -2,11 +2,7 @@
 -- tables (matteo in production), and safe to run again: every run re-applies the grants.
 --
 -- Needs the psql variable app_password (db-roles.sh sets it on stdin). The app role cannot create or alter anything
--- (no CREATE on the schema, no ownership), is no superuser, and only reads the knowledge tables: the knowledge graph
--- and the content are loaded by npm run kg:load / deploy/load-knowledge.sh as the owner.
---
--- A new table is readable by the app from the moment a migration creates it. To let the app write to it, add it to
--- app_writable below; the tests run as this role in CI, so a forgotten entry fails there.
+-- (no CREATE on the schema, no ownership), is no superuser, and only reads the knowledge tables.
 \set ON_ERROR_STOP on
 
 -- A failed statement must not put the password in the server log.
@@ -25,22 +21,24 @@ GRANT CONNECT ON DATABASE :"db_name" TO matteo_app;
 GRANT USAGE ON SCHEMA public TO matteo_app;
 REVOKE CREATE ON SCHEMA public FROM matteo_app;
 
--- Tables the app writes to: the sign-in tables of Better Auth and the students' own data.
-SELECT ARRAY['user', 'session', 'account', 'verification', 'conversations', 'messages', 'images', 'ai_credentials',
-             'ai_preferences', 'ai_oauth_logins', 'rate_limits', 'app_settings', 'user_settings'] AS app_writable \gset
+-- The app may read and write every table, except these, which it only reads: the knowledge graph and the content (loaded
+-- by matteo_kg below) and the migration log. A new table from a migration is writable at once, through the default
+-- privileges below, so a new table of students' data is never forgotten; a new knowledge table has to be added here.
+SELECT ARRAY['kg_goals', 'kg_nodes', 'kg_edges', 'content_units', 'unit_nodes', 'unit_refs', 'unit_embeddings',
+             'node_embeddings', 'schema_migrations'] AS app_read_only \gset
 
 -- In one transaction, so the app never sees a half-applied set of grants.
 BEGIN;
 SELECT format('REVOKE ALL ON TABLE public.%I FROM matteo_app', tablename)
   FROM pg_tables WHERE schemaname = 'public' \gexec
+SELECT format('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.%I TO matteo_app', tablename)
+  FROM pg_tables WHERE schemaname = 'public' AND tablename <> ALL (:'app_read_only'::text[]) \gexec
 SELECT format('GRANT SELECT ON TABLE public.%I TO matteo_app', tablename)
-  FROM pg_tables WHERE schemaname = 'public' \gexec
-SELECT format('GRANT INSERT, UPDATE, DELETE ON TABLE public.%I TO matteo_app', tablename)
-  FROM pg_tables WHERE schemaname = 'public' AND tablename = ANY (:'app_writable'::text[]) \gexec
+  FROM pg_tables WHERE schemaname = 'public' AND tablename = ANY (:'app_read_only'::text[]) \gexec
 GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO matteo_app;
 
--- Tables and sequences that later migrations create (as the owner) are readable at once.
-ALTER DEFAULT PRIVILEGES FOR ROLE :"owner_role" IN SCHEMA public GRANT SELECT ON TABLES TO matteo_app;
+-- Tables and sequences that later migrations create (as the owner) work for the app at once.
+ALTER DEFAULT PRIVILEGES FOR ROLE :"owner_role" IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO matteo_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE :"owner_role" IN SCHEMA public GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO matteo_app;
 COMMIT;
 

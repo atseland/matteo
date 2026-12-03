@@ -1,4 +1,29 @@
 # HTTPS with a certificate from Let's Encrypt for SITE_ADDRESS (deploy/.env), in front of the app.
+
+# What the logs must not contain: cookies and authorization, redirects and referrers (a reset link's token travels in
+# them), query strings (OAuth code and state) and reset-password paths (the token is in the path; the whole uri is then
+# emptied).
+(redact) {
+	request>headers>Cookie delete
+	request>headers>Authorization delete
+	request>headers>Proxy-Authorization delete
+	request>headers>Referer delete
+	resp_headers>Set-Cookie delete
+	resp_headers>Location delete
+	request>uri regexp `^/api/auth/reset-password/[^?]*|\?.*$` ""
+}
+
+{
+	# Everything not logged by the site below (errors such as a failed proxy request, which carry the request).
+	log {
+		output stderr
+		format filter {
+			wrap json
+			import redact
+		}
+	}
+}
+
 {$SITE_ADDRESS} {
 	encode zstd gzip
 
@@ -8,17 +33,12 @@
 		-X-Powered-By
 	}
 
-	# Access log as JSON on stdout (docker compose logs caddy), without anything secret: no cookies or authorization,
-	# and no query strings (OAuth codes and state) or reset-password paths (the token is in the path).
+	# Access log as JSON on stdout (docker compose logs caddy), redacted as above.
 	log {
 		output stdout
 		format filter {
 			wrap json
-			request>headers>Cookie delete
-			request>headers>Authorization delete
-			request>headers>Proxy-Authorization delete
-			resp_headers>Set-Cookie delete
-			request>uri regexp `^/api/auth/reset-password/[^?]*|\?.*$` ""
+			import redact
 		}
 	}
 
