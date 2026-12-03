@@ -12,6 +12,7 @@
  * that can't be stored, a used-up CAS budget or an answer past its length stops the board for the answer instead.
  * Logs carry fixed reason codes and counts only.
  */
+import { randomUUID } from "node:crypto";
 import type { ExtensionSession, ExtIO, MessageEndInfo, TutorExtension } from "@/lib/ai/extension";
 import { openSession } from "@/lib/ai/extension";
 import { describeError } from "@/lib/chat-log";
@@ -140,9 +141,11 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     const outcome = await executeStep(board, secrets, step, deps.cas, { earlier: accepted, n: accepted.length + 1, budget: deps.budget });
     if (!outcome.ok) return refuse(outcome.code, what, outcome.message);
     if (io!.signal.aborted) return;
+    // Its own id, which a pointing names: the version alone can come to mean another step.
+    const part: BoardStep = { ...outcome.part, id: randomUUID() };
     // Stored first, shown after: the student never sees a step the board can't replay.
     const saved = await deps.store
-      .saveStep({ fromVersion: board.version, state: outcome.state, secrets: outcome.secrets, answerId: deps.answerId, step: outcome.part })
+      .saveStep({ fromVersion: board.version, state: outcome.state, secrets: outcome.secrets, answerId: deps.answerId, step: part })
       .catch((error: unknown) => {
         console.error(`[tavla] saving a step failed: ${describeError(error)}`);
         return false;
@@ -156,7 +159,7 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     if (!heldProblem) for (const t of held) say(t);
     held = [];
     say(step.si);
-    io!.emit({ type: "step", step: outcome.part });
+    io!.emit({ type: "step", step: part });
     stats.steps++;
     stats.firstStepMs ??= elapsed();
     if (heldProblem) refuse("påstand", "En setning før steget", heldProblem);

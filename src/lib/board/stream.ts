@@ -54,6 +54,11 @@ export type BoardOp = z.infer<typeof boardOpSchema>;
 const colourSchema = z.strictObject({ math: z.string().max(200), slot: z.enum(ROLE_SLOTS) });
 
 export const boardStepSchema = z.strictObject({
+  /**
+   * The step's own id, given by the server before it is stored (board_steps.id). A pointing names it with the
+   * version: a version is used again when the steps of a lost answer are dropped, an id never is.
+   */
+  id: z.uuid().optional(),
   /** The board's version after this step; the pointer refers to it. */
   version: z.number().int().positive(),
   /** The step's number in the answer, from 1. */
