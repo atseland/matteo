@@ -13,12 +13,16 @@
  * budget or an answer past its length stops the board for the answer instead. Logs carry fixed reason codes and
  * counts only.
  *
- * A step is shown action by action while the model writes it: each action that is whole (and has another after it)
+ * A step is shown action by action: each action that is whole (while the model writes, one with another after it)
  * is run, stored and sent as a part of the step, with the step's sentence on the first part, so the first thing on
- * the board comes long before the step's line ends. Every part passes the same checks as a whole step (the sentence
- * and heading are guarded with each part), so a refused action leaves the parts before it on the board and the
- * correction round redoes only the rest. Roles and everything after them in a step wait for the whole line: they
- * colour what follows and can make a later gap's answer, which a whole step holds back from the legend. A step whose
+ * the board comes long before the step's line ends. The parts are the same whatever pieces the stream comes in: one
+ * action at a time, in the model's order. Every part passes the same checks as a whole step (the sentence and
+ * heading are guarded with each part), so a refused action leaves the parts before it on the board and the correction
+ * round redoes only the rest: its first new step line with the same sentence continues the step (written from the
+ * start again or only the rest), and steps it writes again from the answer's start are skipped. Within a message each
+ * step line is a step of its own, also one written again after a «tøm». Roles and everything after them in a step
+ * wait for the whole line: they colour what follows and can make a later gap's answer, which a whole step holds back
+ * from the legend. A step whose
  * sentence calls the student's work right is shown whole, and a «Riktig!» waiting for the board is said only once
  * the step it goes with is checked whole. A new gap is checked against everything the answer has shown, also what
  * was erased since.
@@ -118,8 +122,20 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
   const stats: BoardStats = { steps: 0, refused: [], reasons: [], corrections: 0 };
   /** The model's steps as far as they are shown (a step shown in parts grows as its parts come), in order. */
   const accepted: Step[] = [];
-  /** Each step shown, by its heading and sentence: its number, its parts so far and its place in `accepted`. */
-  const shownSteps = new Map<string, Shown>();
+  /** The line of the model's message being read (each whole line counts; a partial belongs to the line after them). */
+  let lineNo = 0;
+  /**
+   * The step on the active line, as far as it is shown; `base`: the actions shown before, when the line writes only
+   * the rest of a step the correction round continues.
+   */
+  let active: { line: number; shown: Shown | null; base: Step["gjør"] } | null = null;
+  /** The step a refusal broke off with parts shown: the correction round's first new step line may continue it. */
+  let continuation: Shown | null = null;
+  /**
+   * In a correction round, the next of the answer's shown steps the model may write again from the start (it was
+   * told not to): such a step is skipped, in order, until a line differs. Null: every step line is new.
+   */
+  let replay: number | null = null;
   const seen = new Set<string>();
   let queue: Promise<void> = Promise.resolve();
   let said = false;
@@ -166,6 +182,8 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     console.warn(`[tavla] refused: ${code}`);
     // A claim waits for no correction; a sentence waiting for the board waits for the correction's steps.
     waiting = waiting.filter((w) => !w.claim);
+    // A step broken off with parts shown: the correction round may continue it.
+    continuation = active?.shown && !active.shown.complete ? active.shown : null;
     if (writing !== null) lines.push(writing);
     writing = null;
     reader?.discard();
@@ -190,56 +208,128 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     else say(text, lastVersion);
   }
 
-  /** The step already shown that this one starts as (the same heading, sentence and first actions), if any. */
-  function shownAs(step: Step): Shown | null {
-    const s = shownSteps.get(headKey(step));
-    if (!s) return null;
-    // The same start: the step being written now is the one shown (as far as both go).
-    const k = Math.min(s.step.gjør.length, step.gjør.length);
-    return JSON.stringify(s.step.gjør.slice(0, k)) === JSON.stringify(step.gjør.slice(0, k)) ? s : null;
+  /**
+   * The units a step is shown in, as ranges of its actions, in the order the model wrote them: each action alone, up to
+   * the first `roller`, which goes with everything after it (roles colour what follows and can be a later gap's
+   * answer). A step that calls the student's work right is one unit: its claim is checked with all its actions. While
+   * the line is being written (`whole` false), only the units that are surely whole: never the held ones.
+   */
+  function unitsOf(step: Step, whole: boolean): [number, number][] {
+    const n = step.gjør.length;
+    if (claimsCorrect(step.si) || (step.overskrift !== undefined && claimsCorrect(step.overskrift))) return whole ? [[0, n]] : [];
+    const roles = step.gjør.findIndex((a) => a.type === "roller");
+    const hold = roles < 0 ? n : roles;
+    const units: [number, number][] = [];
+    for (let i = 0; i < hold; i++) units.push([i, i + 1]);
+    if (whole && (hold < n || n === 0)) units.push([hold, n]);
+    return units;
+  }
+
+  /** A step as one comparable key: its heading, sentence, actions and buttons. */
+  const stepKey = (step: Step) => JSON.stringify([step.overskrift ?? null, step.si, step.gjør, step.valg ?? null]);
+  const sameActions = (a: readonly unknown[], b: readonly unknown[]) => JSON.stringify(a) === JSON.stringify(b);
+
+  /**
+   * Whether a step line of a correction round repeats the next step already shown (a partial: could still): it is
+   * skipped. The first line that doesn't ends the replay for the round.
+   */
+  function replayed(step: Step, final: boolean): boolean {
+    if (replay === null) return false;
+    const old = accepted[replay];
+    const repeats = old
+      ? final
+        ? stepKey(old) === stepKey(step)
+        : headKey(old) === headKey(step) && sameActions(old.gjør.slice(0, step.gjør.length), step.gjør)
+      : false;
+    if (!repeats) replay = null;
+    else if (final) replay++;
+    return repeats;
   }
 
   /**
-   * Shows a step's actions up to `upto` that aren't shown yet: run on a copy of the board, stored, then sent. A step
-   * still being written (`final` false) is shown in parts as its actions come; the whole line ends it. Only the first
-   * part says the sentence; a later part continues the step on the board. A part refused leaves the parts before it
-   * on the board, and the correction round is asked only for the rest.
+   * The step on the active line as the board takes it, or null while it can't be told. Each step line is its own
+   * step, so a step written again later in the answer (after a «tøm») is shown again. The exception is the first new
+   * step line of a correction round with the heading and sentence of the step the refusal broke off: it continues that
+   * step, whether it writes the step from the start again or only the rest.
    */
-  async function show(step: Step, upto: number, final: boolean) {
-    const prior = shownAs(step);
+  function place(step: Step, final: boolean): Step | null {
+    if (active?.line !== lineNo) {
+      const c = continuation;
+      if (c && headKey(c.step) === headKey(step)) {
+        // A partial without actions can't tell yet whether it repeats the start or writes the rest.
+        if (!step.gjør.length && !final) return null;
+        const k = Math.min(c.step.gjør.length, step.gjør.length);
+        const again = sameActions(c.step.gjør.slice(0, k), step.gjør.slice(0, k));
+        active = { line: lineNo, shown: c, base: again ? [] : c.step.gjør };
+      } else active = { line: lineNo, shown: null, base: [] };
+      continuation = null;
+    }
+    return active.base.length ? { ...step, gjør: [...active.base, ...step.gjør] } : step;
+  }
+
+  /**
+   * Shows the units of a step that aren't shown yet, one at a time in the model's order: each is run on a copy of the
+   * board, stored, then sent. A step still being written (`final` false) is shown as its actions come; the whole line
+   * ends it. The first part says the sentence; a later part continues the step on the board. What is shown never
+   * depends on the pieces the stream came in: a unit refused leaves the units before it on the board, and the
+   * correction round is asked only for the rest.
+   */
+  async function show(written: Step, final: boolean) {
+    if (replayed(written, final)) return;
+    const step = place(written, final);
+    if (!step) return;
+    const prior = active!.shown;
     const from = prior?.step.gjør.length ?? 0;
-    const actions = from < upto ? step.gjør.slice(from, upto) : [];
-    const valg = final ? step.valg : undefined;
-    // A provider that retries starts the answer over: what is shown already is skipped, not shown twice.
-    if (prior && !actions.length && !(valg && !prior.step.valg)) {
-      if (final && !prior.complete) {
-        prior.complete = true;
+    // A step continued from the start must keep what is already on the board.
+    if (prior && !sameActions(step.gjør.slice(0, from), prior.step.gjør.slice(0, step.gjør.length))) {
+      return refuse("format", `Steget «${step.si.slice(0, 80)}»`, `det skriver om handlinger som alt står på tavla (gjør[0..${from - 1}]); skriv bare resten`);
+    }
+    const units = unitsOf(step, final);
+    // What isn't shown yet (a step without actions is one empty unit, shown once).
+    const todo = units.filter(([a, b]) => b > from || (a === b && !prior)).map(([a, b]): [number, number] => [Math.max(a, from), b]);
+    // Split: more than one unit, or a continuation. A step of one unit is shown whole, as before.
+    // (While the line is written, a unit shown always has another after it.)
+    const split = !final || units.length > 1 || prior !== null;
+    for (const [i, [a, b]] of todo.entries()) {
+      const last = final && i === todo.length - 1;
+      if (!(await commit(step, a, b, last, split))) return;
+    }
+    // The buttons came after the last action was shown: they go with a part of their own.
+    const s = active!.shown;
+    if (final && s && !todo.length) {
+      if (step.valg && !s.step.valg) await commit(step, s.step.gjør.length, s.step.gjør.length, true, true);
+      else if (!s.complete) {
+        s.complete = true;
         stats.firstFullStepMs ??= elapsed();
       }
-      return;
     }
-    if (!prior && !actions.length && !final) return;
+  }
+
+  /** Shows actions a..b of a step as one part; false when it was refused. */
+  async function commit(step: Step, a: number, b: number, final: boolean, split: boolean): Promise<boolean> {
+    const prior = active!.shown;
     const first = !prior;
-    const what = first ? `Steget «${step.si.slice(0, 80)}»` : `Resten av steget «${step.si.slice(0, 80)}» (fra gjør[${from}]; det før står alt på tavla)`;
+    const valg = final ? step.valg : undefined;
+    const what = first ? `Steget «${step.si.slice(0, 80)}»` : `Resten av steget «${step.si.slice(0, 80)}» (fra gjør[${a}]; det før står alt på tavla)`;
     // What the student reads: the CAS is never named to them.
     const named = casMention([...(first ? [step.si] : []), ...(valg ?? [])]);
-    if (named) return refuse("påstand", what, named);
+    if (named) return (refuse("påstand", what, named), false);
     const head = { ...(step.overskrift ? { overskrift: step.overskrift } : {}), si: step.si };
-    const piece: Step = { ...head, gjør: actions, ...(valg ? { valg } : {}) };
-    const whole: Step = { ...head, gjør: step.gjør.slice(0, from + actions.length), ...(valg ? { valg } : {}) };
+    const piece: Step = { ...head, gjør: step.gjør.slice(a, b), ...(valg ? { valg } : {}) };
+    const whole: Step = { ...head, gjør: step.gjør.slice(0, b), ...(valg ? { valg } : {}) };
     const n = prior?.n ?? accepted.length + 1;
-    const part = prior ? prior.parts + 1 : final ? undefined : 1;
+    const part = prior ? prior.parts + 1 : split ? 1 : undefined;
     const { board, secrets } = io!.state;
     const outcome = await executeStep(board, secrets, piece, deps.cas, {
       earlier: accepted.filter((_, i) => i !== prior?.index),
       n,
       budget: deps.budget,
       whole,
-      offset: from,
+      offset: a,
       shownTexts,
     });
-    if (!outcome.ok) return refuse(outcome.code, what, outcome.message);
-    if (io!.signal.aborted) return;
+    if (!outcome.ok) return (refuse(outcome.code, what, outcome.message), false);
+    if (io!.signal.aborted) return false;
     // Its own id, which a pointing names: the version alone can come to mean another step.
     const built: BoardStep = { ...outcome.part, id: randomUUID(), ...(part ? { part } : {}) };
     // A later part continues the step: the sentence, the heading and its colours went with the first.
@@ -251,7 +341,7 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
         console.error(`[tavla] saving a step failed: ${describeError(error)}`);
         return false;
       });
-    if (!saved) return refuse("lagring", what, "steget kunne ikke lagres");
+    if (!saved) return (refuse("lagring", what, "steget kunne ikke lagres"), false);
     // A claim waits until the step it goes with is checked whole: a later part can still show work that doesn't hold.
     const claims = final ? waiting.filter((w) => w.claim).map((w) => w.text) : [];
     const heldProblem = claims.map((t) => claimProblem([t], outcome.state)).find(Boolean) ?? null;
@@ -264,7 +354,7 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
       accepted[prior.index] = whole;
     } else {
       accepted.push(whole);
-      shownSteps.set(headKey(step), { n, parts: part ?? 1, step: whole, index: accepted.length - 1, complete: final });
+      active!.shown = { n, parts: part ?? 1, step: whole, index: accepted.length - 1, complete: final };
       stats.steps++;
     }
     const version = sent.version;
@@ -276,29 +366,25 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     io!.emit({ type: "step", step: sent, complete: final });
     stats.firstStepMs ??= elapsed();
     if (final) stats.firstFullStepMs ??= elapsed();
-    if (heldProblem) refuse("påstand", "En setning før steget", heldProblem);
+    if (heldProblem) return (refuse("påstand", "En setning før steget", heldProblem), false);
+    return true;
   }
 
-  /** The whole part of a step still being written: its actions are shown as they come, up to the first `roller`. */
+  /** The whole part of a step still being written: its units are shown as they come. */
   async function handlePartial(head: Record<string, unknown>, actions: unknown[], raw: string) {
     // The sentence must be known to go with the first part, and the buttons come with the last.
     if (typeof head.si !== "string" || "valg" in head) return;
-    // A step that says the student's work is right is shown whole: what it claims is checked with all its actions.
-    if (claimsCorrect(head.si) || (typeof head.overskrift === "string" && claimsCorrect(head.overskrift))) return;
     writing = raw;
     const parsed = parseStep({ ...head, gjør: actions });
     if (!parsed.ok) return refuse("format", "Steget", `det følger ikke formatet: ${parsed.message}`);
-    // Roles colour what comes after them in the step and can be a later gap's answer: from them on, the step is shown
-    // whole when its line ends, as a step not shown in parts would be.
-    const roles = parsed.step.gjør.findIndex((a) => a.type === "roller");
-    await show(parsed.step, roles < 0 ? parsed.step.gjør.length : roles, false);
+    await show(parsed.step, false);
   }
 
   async function handleStep(value: unknown) {
     writing = null;
     const parsed = parseStep(value);
     if (!parsed.ok) return refuse("format", "Steget", `det følger ikke formatet: ${parsed.message}`);
-    await show(parsed.step, parsed.step.gjør.length, true);
+    await show(parsed.step, true);
   }
 
   async function handle(item: ReadItem) {
@@ -306,9 +392,13 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     if (item.kind === "partial") return handlePartial(item.head, item.actions, item.raw);
     if (++items > MAX_ANSWER_LINES) return refuse("lengde", "Svaret", `høyst ${MAX_ANSWER_LINES} linjer i et svar`);
     lines.push(item.raw);
-    if (item.kind === "text") return handleText(item.text);
-    if (item.kind === "broken") return refuse("json", "Steget", item.message);
-    return handleStep(item.value);
+    try {
+      if (item.kind === "text") return await handleText(item.text);
+      if (item.kind === "broken") return refuse("json", "Steget", item.message);
+      return await handleStep(item.value);
+    } finally {
+      lineNo++;
+    }
   }
 
   const enqueue = (item: ReadItem) => {
@@ -360,7 +450,11 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
       lines = [];
       writing = null;
       refusal = null;
+      lineNo = 0;
+      active = null;
       const corrects = Boolean(r) && !stopped && !host.signal.aborted && stats.corrections < maxCorrections && info.roundsLeft > 0;
+      if (!corrects) continuation = null;
+      replay = corrects && accepted.length ? 0 : null;
       // The message ended without more steps: what waited for the board is said (a claim only if nothing refused it).
       if (!corrects) sayWaiting(!r && !stopped);
       if (!r || !corrects) return;
