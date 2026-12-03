@@ -12,6 +12,11 @@ const START_PAGES = ["/", "/chat"];
  * steers navigation; pages and API routes verify the session themselves.
  */
 export async function proxy(request: NextRequest) {
+  // The development pages don't exist in production, for anyone: no redirect to log in first.
+  const { pathname } = request.nextUrl;
+  if (process.env.NODE_ENV === "production" && (pathname === "/dev" || pathname.startsWith("/dev/"))) {
+    return new NextResponse(null, { status: 404 });
+  }
   const response = await route(request);
   // A redirect has no page to protect.
   if (response.headers.has("location")) return response;
