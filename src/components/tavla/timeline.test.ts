@@ -32,12 +32,18 @@ describe("the player's timing", () => {
 });
 
 describe("the chat in step with the board", () => {
+  // As the server says them: each sentence after the first with a blank line before it.
   const text = "Se på tavla.\n\nFørst $u'$.\n\nSå $v'$.\n\nHva blir summen?";
-  const one = step(11, "Først $u'$.", { colours: [{ math: "u'", slot: "1d" }] });
-  const two = step(12, "Så $v'$.", { colours: [{ math: "v'", slot: "2d" }] });
+  const at = (sentence: string) => text.indexOf(sentence) - (text.indexOf(sentence) ? 2 : 0);
+  const sentences = [
+    { at: 0, version: null },
+    { at: at("Først"), version: 11 },
+    { at: at("Så"), version: 12 },
+    { at: at("Hva"), version: 12 },
+  ];
 
-  it("gives each sentence to its own step, in order, and a sentence after a step to that step", () => {
-    expect(chunksOf(text, [one, two])).toEqual([
+  it("cuts an answer where the server marked each sentence, with the step it goes with", () => {
+    expect(chunksOf(text, sentences)).toEqual([
       { text: "Se på tavla.", version: null },
       { text: "Først $u'$.", version: 11 },
       { text: "Så $v'$.\n\nHva blir summen?", version: 12 },
@@ -45,23 +51,23 @@ describe("the chat in step with the board", () => {
   });
 
   it("shows what comes before the first step not yet played", () => {
-    const shown = (played: number) => shownChunks(chunksOf(text, [one, two]), played).map((c) => c.text).join("\n\n");
+    const shown = (played: number) => shownChunks(chunksOf(text, sentences), played).map((c) => c.text).join("\n\n");
     expect(shown(12)).toBe(text);
     expect(shown(11)).toBe("Se på tavla.\n\nFørst $u'$.");
     expect(shown(10)).toBe("Se på tavla.");
   });
 
-  it("is not fooled by a sentence said twice: the step already shown keeps its own", () => {
-    const again = "Se på dette.\n\nSe på dette.\n\nFerdig.";
-    const first = step(1, "Se på dette.");
-    const second = step(2, "Se på dette.");
-    const chunks = chunksOf(again, [first, second]);
-    expect(chunks.map((c) => c.version)).toEqual([1, 2]);
-    expect(shownChunks(chunks, 1).map((c) => c.text)).toEqual(["Se på dette."]);
+  it("doesn't look at the words: an opening said again by a later step stays where it was said", () => {
+    const again = "Se på dette.\n\nMer tekst.\n\nSe på dette.";
+    const marks = [
+      { at: 0, version: null },
+      { at: again.indexOf("Mer") - 2, version: 1 },
+      { at: again.lastIndexOf("Se") - 2, version: 2 },
+    ];
+    expect(shownChunks(chunksOf(again, marks), 1).map((c) => c.text)).toEqual(["Se på dette.", "Mer tekst."]);
   });
 
-  it("holds nothing back for a step that says nothing, or a sentence that isn't in the text", () => {
-    expect(chunksOf(text, [step(1, "")])).toEqual([{ text, version: null }]);
-    expect(chunksOf("Se på tavla.", [one])).toEqual([{ text: "Se på tavla.", version: null }]);
+  it("shows an answer without marks (from before the board v2) whole", () => {
+    expect(chunksOf(text, [])).toEqual([{ text, version: null }]);
   });
 });

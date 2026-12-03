@@ -12,6 +12,7 @@
  * - the guard: no text may give away an open gap's answer, buttons and notes show no CAS syntax, and no sentence may
  *   call the student's work right where code found a line that doesn't hold.
  */
+import { randomUUID } from "node:crypto";
 import { casToLatex } from "@/lib/math/cas-latex";
 import type { Cas } from "../cas";
 import { checkHole, checkStep, definitions, type StepCheck } from "../check";
@@ -490,8 +491,10 @@ class StepRun {
       const check = await checkStep(prev, filled, this.cas, { defs: definitions(before, names), names, roles });
       if (check.status === "feil") return `med fasiten i luka holder ikke linja: ${check.detail}`;
     }
-    field.lines.push({ source: a.uttrykk, role: field.kind === "elevarbeid" ? "elev" : "steg", check: null, gap: a.id, dels: [] });
-    this.secrets.gaps[a.id] = { fasit, line: id, field: field.id };
+    // Each gap made is its own instance: an answer names it, so it can never fill a later gap with the same id.
+    const key = randomUUID();
+    field.lines.push({ source: a.uttrykk, role: field.kind === "elevarbeid" ? "elev" : "steg", check: null, gap: a.id, gapKey: key, dels: [] });
+    this.secrets.gaps[a.id] = { fasit, line: id, field: field.id, key };
     if (a.tekst) this.texts.push(a.tekst);
     this.enter(id, a.inn ?? "avdekk");
     this.effects.push({ op: "fokus", gap: a.id });

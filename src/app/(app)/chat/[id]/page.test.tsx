@@ -123,3 +123,34 @@ describe("deleting a conversation", () => {
     await waitFor(() => expect(readHeld(ID)).toBeNull());
   });
 });
+
+describe("the board v2", () => {
+  const fetched: string[] = [];
+  function serve(board: boolean) {
+    fetched.length = 0;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = String(input);
+      fetched.push(url);
+      if (url.includes("/messages")) {
+        return Response.json({ messages: [], hasMore: false, answering: false, title: "Samtale", ...(board ? { board: true, steps: [] } : {}) });
+      }
+      if (url.endsWith("/board")) return Response.json({ version: 0, view: { fields: [], marks: [], legend: [] }, steps: [] });
+      if (url === "/api/ai") return Response.json({ selected: "demo" });
+      return new Response(null, { status: 404 });
+    });
+  }
+
+  it("isn't asked for when it is off: the conversation opens as on main", async () => {
+    serve(false);
+    render(<ChatConversationPage />);
+    await waitFor(() => expect(input()).toBeInTheDocument());
+    expect(fetched.some((u) => u.endsWith("/board"))).toBe(false);
+  });
+
+  it("comes with the conversation when it is on", async () => {
+    serve(true);
+    render(<ChatConversationPage />);
+    await waitFor(() => expect(input()).toBeInTheDocument());
+    expect(fetched.filter((u) => u.endsWith("/board"))).toHaveLength(1);
+  });
+});

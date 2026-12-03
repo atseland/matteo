@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { curveFunctions, drawable } from "../curves";
+import { curveFunctions, drawable, sampleCurve } from "../curves";
 import { parseStep } from "../lang";
 import { executeStep } from "./executor";
 import { giacCas } from "./giac";
@@ -29,5 +29,14 @@ describe("curves the browser draws", () => {
     const f = curveFunctions(field.objects, {}).f;
     expect(f(1)).toBeCloseTo(Math.E);
     expect(drawable(f, field.x)).toBe(true);
+  });
+
+  it("takes a narrow curve the browser draws: the check samples as the drawing does", async () => {
+    const out = await graph("sqrt(0.0016-x^2)");
+    expect(out.ok).toBe(true);
+    const f = curveFunctions([{ kind: "kurve", id: "f", giac: "sqrt(0.0016-x^2)", label: "f" }], {}).f;
+    const drawn = sampleCurve(f, [-2, 2]).filter((p) => p !== null);
+    expect(drawn.length).toBeGreaterThanOrEqual(2);
+    expect(drawable(f, [-2, 2])).toBe(true);
   });
 });

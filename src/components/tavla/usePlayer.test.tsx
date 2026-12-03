@@ -146,4 +146,40 @@ describe("the board's player", () => {
     expect(result.current.snap.paused).toBe(true);
     expect(result.current.snap.announce).toMatch(/Neste.*Sett sammen/);
   });
+
+  it("keeps the newest board when two fetches come back out of order", async () => {
+    const board = (version: number) => ({ version, view: { fields: [task(`o${version}`, "x").field], marks: [], legend: [] }, steps: [] });
+    const delays = [300, 10];
+    let call = 0;
+    globalThis.fetch = vi.fn(async () => {
+      const i = call++;
+      await new Promise((r) => setTimeout(r, delays[i]));
+      return new Response(JSON.stringify(board(i === 0 ? 2 : 3)));
+    }) as never;
+    const { result } = renderHook(() => usePlayer("c", true, EMPTY));
+    await act(async () => {
+      const first = result.current.refresh();
+      const second = result.current.refresh();
+      await vi.advanceTimersByTimeAsync(400);
+      await Promise.all([first, second]);
+    });
+    expect(result.current.snap.played).toBe(3);
+    expect(result.current.snap.view.fields.map((f) => f.id)).toEqual(["o3"]);
+  });
+
+  it("never takes focus from an input on the board either (the student typing in another gap)", async () => {
+    window.matchMedia = ((query: string) => ({ matches: query.includes("fine"), addEventListener() {}, removeEventListener() {} })) as never;
+    const stage = document.createElement("div");
+    stage.innerHTML = '<input id="typing"><div data-gap="l"><input id="new"></div>';
+    document.body.append(stage);
+    const typing = stage.querySelector<HTMLInputElement>("#typing")!;
+    typing.focus();
+    const { result } = renderHook(() => usePlayer("c", true, EMPTY));
+    (result.current.stage as { current: HTMLDivElement | null }).current = stage;
+    act(() => result.current.receive(step(1, 1, { ops: [task("o", "Deriver"), { op: "fokus", gap: "l" }] })));
+    await settle(10);
+    expect(document.activeElement).toBe(typing);
+    expect(result.current.snap.announce).toMatch(/luke/i);
+    stage.remove();
+  });
 });

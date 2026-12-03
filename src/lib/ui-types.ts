@@ -103,10 +103,18 @@ export type Pointer =
 export type GapAnswerUi = { kind: "luke"; gap: string; answer: string; latex: string; verdict: "ok" | "feil" | "uavklart" };
 
 /**
+ * Where each sentence of an answer beside the board v2 starts in the answer's text (`at`, in UTF-16 units), and the
+ * version of the board step it goes with (null: before the first step): the chat shows each as the board shows its
+ * step, and colours its maths by that step's roles.
+ */
+export type SentencesUi = { kind: "setninger"; segments: Sentence[] };
+export type Sentence = { at: number; version: number | null };
+
+/**
  * Persisted with a message (messages.ui). Figures, videos and boards sit in the text as [[figur:id]], [[video:id]]
  * and [[tavle:id]].
  */
-export type MessageUi = Figure | Video | Board | Pointer | GapAnswerUi;
+export type MessageUi = Figure | Video | Board | Pointer | GapAnswerUi | SentencesUi;
 
 /** A highlight the tutor asks for: a formula already in the conversation, or a graph (and a point on it). Not stored. */
 export type Highlight = { target: "formula"; latex: string } | { target: "figure"; figure: string; point?: string };

@@ -236,6 +236,17 @@
   border-radius: var(--radius-sm);
 }
 .lerret-felt > .lerret-lapp { margin-top: 0.75rem; }
+/* The student's last answer in a gap that didn't hold: focus colour, the same frame as a note. */
+.lerret-forsok {
+  display: inline-block;
+  max-width: 100%;
+  margin: 0.25rem 0 0;
+  padding: 0.25rem 0.625rem;
+  border: 1.5px solid var(--fokus);
+  border-radius: var(--radius-sm);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
 .lerret-oppgave {
   margin: 0;
   font-size: 1.0625rem;

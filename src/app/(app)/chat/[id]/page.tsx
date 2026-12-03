@@ -49,12 +49,10 @@ const SETTLE_MS = 20_000;
 
 type Loaded = LoadedConversation<ChatUIMessage> & { boardHistory?: BoardHistory | null };
 
-/** How long opening a conversation waits for its board (fetched alongside the messages). */
-const BOARD_WAIT_MS = 2_500;
+/** How long opening a conversation waits for its board; after that the chat opens and the board comes when it comes. */
+const BOARD_WAIT_MS = 1_500;
 
 async function loadConversation(id: string, withBoard = false): Promise<Loaded | "not_found" | null> {
-  // Asked for at once, beside the messages; without the board v2 the server says 404 and nothing is shown.
-  const board = withBoard ? fetchBoard(id, BOARD_WAIT_MS) : null;
   const res = await fetch(`/api/conversations/${id}/messages`, {
     cache: "no-store",
     signal: AbortSignal.timeout(LOAD_TIMEOUT_MS),
@@ -62,9 +60,9 @@ async function loadConversation(id: string, withBoard = false): Promise<Loaded |
   if (!res) return null;
   if (!res.ok) return res.status === 404 ? "not_found" : null;
   const body: LoadedConversation<StoredMessage> = await res.json();
-  // With the board v2, the board usually comes with the conversation, so the page is laid out once, with the board in
-  // it; it never holds the conversation up (the player fetches it itself when it isn't there).
-  const boardHistory = body.board && board ? await board : null;
+  // With the board v2 (and only then), the board usually comes with the conversation, so the page is laid out once,
+  // with the board in it; it holds the conversation up for at most a moment (the player fetches it itself otherwise).
+  const boardHistory = withBoard && body.board ? await fetchBoard(id, BOARD_WAIT_MS) : null;
   return { ...body, messages: body.messages.map(toUIMessage), boardHistory };
 }
 
@@ -183,7 +181,8 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
   // The board v2 (TAVLE_V2=1, told by the server with the conversation): the player shows its steps in pace.
   const boardV2 = Boolean(initial.board);
   const [boardHistory] = useState(initial.boardHistory);
-  const player = usePlayer(conversationId, boardV2, boardHistory);
+  const [pageSteps] = useState(initial.steps);
+  const player = usePlayer(conversationId, boardV2, boardHistory, pageSteps);
   const [chosen, setChosen] = useState<{ version: number; option: string } | null>(null);
   const [gapNotice, setGapNotice] = useState<string | null>(null);
   const [returnedGap, setReturnedGap] = useState<ReturnedGap | null>(null);
@@ -340,8 +339,10 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
   });
 
   const refreshBoard = useRef(player.refresh);
+  const learnSteps = useRef(player.learn);
   useEffect(() => {
     refreshBoard.current = player.refresh;
+    learnSteps.current = player.learn;
   });
 
   /** Fetch the conversation and show what changed elsewhere: the other device, or an answer saved on the server. */
@@ -356,6 +357,8 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
     setServerAnswering(loaded.answering);
     if (!loaded.answering) setSettling(false);
     setTitle(loaded.title);
+    // What the board steps of these messages said: their sentences' colours, once their answers are saved.
+    if (loaded.board) learnSteps.current(loaded.steps);
     // A stopped answer is on screen before it is saved; keep it until the saved copy is there.
     // Polling fetches only the newest page; older pages the student has loaded stay, merged by message id.
     const merged = mergeNewest(messagesRef.current, loaded.messages);
@@ -383,6 +386,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
     if (!older) return setOlderError(true);
     setOlderError(false);
     setHasOlder(older.hasMore);
+    learnSteps.current(older.steps);
     // The list may have changed while loading; the page goes in front of whatever is first now.
     setMessages((current) => {
       const have = new Set(current.map((m) => m.id));
@@ -502,7 +506,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
     [clearError, player, resend, sendMessage, messages.length]
   );
   const handleGapAnswer = useCallback(
-    (gap: string, answer: string, version: number) => sendFromCanvas([{ type: "data-luke", data: { gap, answer, version } }], "", true),
+    (gap: string, answer: string, key: string) => sendFromCanvas([{ type: "data-luke", data: { gap, answer, key } }], "", true),
     [sendFromCanvas]
   );
   const handleChoose = useCallback(

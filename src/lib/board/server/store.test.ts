@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { query } from "@/lib/db";
 import { createConversation, insertMessage, releaseAnswer, reserveAnswer } from "@/lib/repo/conversations";
 import { createTestUser, hasDatabase } from "@/test/db";
@@ -28,6 +28,15 @@ describe.skipIf(!hasDatabase)("the board store (Postgres)", () => {
   beforeAll(async () => {
     alice = await createTestUser();
     bob = await createTestUser();
+  });
+
+  // The app allows few answers at once in the whole database (TUTOR_MAX_ACTIVE_ANSWERS), and other test files run
+  // meanwhile: what a test reserved is let go when it ends.
+  afterEach(async () => {
+    await query(
+      `UPDATE conversations SET answer_request_id = NULL, answer_expires_at = NULL WHERE user_id = ANY($1) AND answer_request_id IS NOT NULL`,
+      [[alice.id, bob.id]]
+    );
   });
 
   afterAll(async () => {
@@ -153,5 +162,6 @@ describe.skipIf(!hasDatabase)("the board store (Postgres)", () => {
       await insertMessage(bob.id, { conversationId: conversation, role: "user", content: "x", reservedBy: next, boardStep: { fromVersion: 1, state: state(2), secrets, step: step(2) } })
     ).toBeNull();
     expect((await loadBoard(alice.id, conversation)).board.version).toBe(1);
+    await releaseAnswer(alice.id, conversation, next);
   });
 });

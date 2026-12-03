@@ -69,6 +69,10 @@ export const lineViewSchema = z.strictObject({
   fordi: z.string().max(80).optional(),
   /** The gap's id when the line has one; its answer stays on the server. */
   gap: z.string().optional(),
+  /** The gap's instance: what an answer to it names, so it can't fill a later gap with the same id. */
+  gapKey: z.string().max(64).optional(),
+  /** The student's last answer in the gap that didn't hold (or couldn't be checked), typeset by code. */
+  attempt: z.strictObject({ latex, check: z.enum(["feil", "uavklart"]) }).optional(),
 });
 
 const xy = z.tuple([z.number(), z.number()]);
@@ -156,7 +160,7 @@ export type LegendEntry = z.infer<typeof legendEntrySchema>;
 export type BoardView = z.infer<typeof boardViewSchema>;
 
 /** What code knows about a line besides its maths: its role, the CAS check, and the tutor's margin note. */
-export type LineExtra = Pick<LineView, "role" | "check"> & Partial<Pick<LineView, "domain" | "rel" | "fordi" | "gap">>;
+export type LineExtra = Pick<LineView, "role" | "check"> & Partial<Pick<LineView, "domain" | "rel" | "fordi" | "gap" | "gapKey" | "attempt">>;
 
 /** An addressed line (terms.ts) as the client gets it. */
 export function lineView(line: AddressedLine, extra: LineExtra): LineView {

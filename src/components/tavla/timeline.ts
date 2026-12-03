@@ -4,6 +4,7 @@
  * the next. A new sub-goal (a step with `overskrift` after the first of an answer) waits for «Neste» or an answer.
  */
 import type { BoardStep } from "@/lib/board/stream";
+import type { Sentence } from "@/lib/ui-types";
 
 export const STEP_GAP_MS = 700;
 export const ENTER_MS = 700;
@@ -43,24 +44,20 @@ export const stopsBefore = (step: Pick<BoardStep, "n" | "overskrift">) => step.n
 export type Chunk = { text: string; version: number | null };
 
 /**
- * An answer's text by the steps of that answer: the server says each step's sentence as its own paragraph just
- * before it sends the step, so the sentences are matched in order, each to the next step that says it, and a
- * sentence after a step goes with that step. A step whose sentence isn't in the text holds nothing back.
+ * An answer's text by the steps it goes with, cut where the server marked each sentence as it said it (`at`, kept with
+ * the message); nothing is matched by its words. Text before the first mark, and an answer without marks, go with no
+ * step and are shown at once.
  */
-export function chunksOf(text: string, steps: readonly Pick<BoardStep, "version" | "si">[]): Chunk[] {
-  const said = [...steps].filter((s) => s.si.trim()).sort((a, b) => a.version - b.version);
+export function chunksOf(text: string, sentences: readonly Sentence[]): Chunk[] {
+  const marks = [...sentences].filter((s) => s.at >= 0 && s.at <= text.length).sort((a, b) => a.at - b.at);
+  const cuts: Sentence[] = marks[0]?.at === 0 ? marks : [{ at: 0, version: null }, ...marks];
   const chunks: Chunk[] = [];
-  let next = 0;
-  let owner: number | null = null;
-  for (const paragraph of text.split(/\n{2,}/)) {
-    const at = said.findIndex((s, i) => i >= next && s.si.trim() === paragraph.trim());
-    if (at >= 0) {
-      owner = said[at].version;
-      next = at + 1;
-    }
+  for (const [i, cut] of cuts.entries()) {
+    const piece = text.slice(cut.at, cuts[i + 1]?.at ?? text.length).replace(/^\n+|\n+$/g, "");
+    if (!piece) continue;
     const last = chunks.at(-1);
-    if (last && last.version === owner) last.text = `${last.text}\n\n${paragraph}`;
-    else chunks.push({ text: paragraph, version: owner });
+    if (last && last.version === cut.version) last.text = `${last.text}\n\n${piece}`;
+    else chunks.push({ text: piece, version: cut.version });
   }
   return chunks;
 }

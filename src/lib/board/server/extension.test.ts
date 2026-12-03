@@ -23,7 +23,11 @@ export const E1 = [
 
 const question: Message[] = [{ role: "user", content: "Jeg deriverte x^2*e^x og fikk 2x*e^x", timestamp: 0 }];
 
-function setup(responses: FauxResponseStep[], board?: BoardTurnState, options: { save?: BoardStore["saveStep"]; casCalls?: number } = {}) {
+function setup(
+  responses: FauxResponseStep[],
+  board?: BoardTurnState,
+  options: { save?: BoardStore["saveStep"]; casCalls?: number; mark?: (version: number | null) => void } = {}
+) {
   const faux = fauxProvider({ tokensPerSecond: 0 });
   const models = createModels();
   models.setProvider(faux.provider);
@@ -36,7 +40,7 @@ function setup(responses: FauxResponseStep[], board?: BoardTurnState, options: {
     conversationId: "c",
     board: board ?? { board: emptyBoard(), secrets: emptySecrets() },
     emit: (e) => steps.push(e.step),
-    deps: { cas: budgetedCas(giacCas(), budget), budget, store: options.save ? { saveStep: options.save } : store, answerId: "a" },
+    deps: { cas: budgetedCas(giacCas(), budget), budget, store: options.save ? { saveStep: options.save } : store, answerId: "a", mark: options.mark },
   });
   let text = "";
   const run = async () => {
@@ -63,6 +67,19 @@ const lastUser = (messages: readonly Message[]) => {
 describe.skipIf(!existsSync(giacPath()))("the board extension (faux model, real Giac)", () => {
   beforeAll(() => casEval("1+1"), 60_000);
   afterAll(() => getGiac().close());
+
+  it("marks where each sentence starts in the answer, with the step it goes with", async () => {
+    const marks: { at: number; version: number | null }[] = [];
+    let t: ReturnType<typeof setup> | null = null;
+    t = setup([fauxAssistantMessage(E1)], undefined, { mark: (version) => marks.push({ at: t!.text().length, version }) });
+    await t.run();
+    const text = t.text();
+    const piece = (i: number) => text.slice(marks[i].at, marks[i + 1]?.at ?? text.length).trim();
+    expect(marks.map((m) => m.version)).toEqual([null, 1, 2, 3, 4]);
+    expect(piece(0)).toBe("Du har derivert x² riktig, men ett ledd mangler.");
+    expect(piece(1)).toBe("Slik leste jeg arket ditt. Her er u og v.");
+    expect(piece(4)).toBe("Hva blir det andre leddet, $uv'$?");
+  });
 
   it("runs E1: code rings the line that doesn't hold, resolves the quoted terms and keeps the fasit", async () => {
     let seen = { user: "" };

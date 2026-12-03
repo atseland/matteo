@@ -143,7 +143,8 @@ function BoardAnswer({
 }) {
   const tutor = useTutorName();
   const steps = stepsOf(message, tavla);
-  const chunks = shownChunks(chunksOf(text, steps), tavla.played);
+  const sentences = message.parts.find((p) => p.type === "data-setninger")?.data ?? [];
+  const chunks = shownChunks(chunksOf(text, sentences), tavla.played);
   const colours = (version: number | null) =>
     new Map((steps.find((s) => s.version === version)?.colours ?? []).map((c) => [c.math.trim(), c.slot] as const));
   const count = message.id === tavla.latestId ? shortSources(sources).length : 0;

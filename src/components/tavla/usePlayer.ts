@@ -57,6 +57,9 @@ function changedObjects(before: BoardView, ops: readonly BoardOp[], graph: strin
   );
 }
 
+/** Whether an element takes typing: focus never leaves one for the board. */
+const editable = (el: Element) => el.matches("input, textarea, select, [contenteditable]:not([contenteditable='false'])");
+
 const summary = (s: BoardStep, messageId: string | null = null): StepSummary => ({
   version: s.version,
   n: s.n,
@@ -80,10 +83,13 @@ export async function fetchBoard(conversationId: string, timeoutMs = 15_000): Pr
 }
 
 /** The board as a reload finds it: drawn whole, with the last answer's sub-goal and buttons. */
-function restored(history: BoardHistory): Pick<PlayerSnapshot, "view" | "played" | "heading" | "valg"> {
-  const last = history.steps.at(-1);
+function restored(history: BoardHistory, known: Iterable<StepSummary> = []): Pick<PlayerSnapshot, "view" | "played" | "heading" | "valg"> {
+  const steps = [...new Map([...known, ...history.steps].map((s) => [s.version, s])).values()]
+    .filter((s) => s.version <= history.version)
+    .sort((a, b) => a.version - b.version);
+  const last = steps.at(-1);
   let heading: string | null = null;
-  for (const s of [...history.steps].reverse()) {
+  for (const s of [...steps].reverse()) {
     if (s.overskrift) heading = s.overskrift;
     if (heading || s.n === 1) break;
   }
@@ -97,10 +103,11 @@ function restored(history: BoardHistory): Pick<PlayerSnapshot, "view" | "played"
  * sub-goal until «Neste» (`next`) or an answer (`hurry`, which shows the rest at once). The board is restored from
  * the server on load (`refresh`). Reduced motion removes the motion, never the glows: they stay as long.
  */
-export function usePlayer(conversationId: string, enabled: boolean, initial?: BoardHistory | null) {
-  const [snap, setSnap] = useState<PlayerSnapshot>(() =>
-    initial ? { ...INITIAL, ...restored(initial), steps: new Map(initial.steps.map((s) => [s.version, s])), loaded: true } : INITIAL
-  );
+export function usePlayer(conversationId: string, enabled: boolean, initial?: BoardHistory | null, pageSteps: readonly StepSummary[] = []) {
+  const [snap, setSnap] = useState<PlayerSnapshot>(() => {
+    const steps = new Map([...pageSteps, ...(initial?.steps ?? [])].map((s) => [s.version, s]));
+    return initial ? { ...INITIAL, ...restored(initial, pageSteps), steps, loaded: true } : { ...INITIAL, steps };
+  });
   const current = useRef(snap);
   const update = useCallback((patch: Partial<PlayerSnapshot>) => {
     current.current = { ...current.current, ...patch };
@@ -116,6 +123,16 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
   const glowId = useRef(0);
   /** A stored board fetched while steps were being shown: taken once they are done. */
   const deferred = useRef<BoardHistory | null>(null);
+  /** Fetches of the stored board by the order they were asked for: one that comes back after a newer one is dropped. */
+  const asked = useRef(0);
+  const answered = useRef(0);
+  const fetchNewest = useCallback(async () => {
+    const n = ++asked.current;
+    const history = await fetchBoard(conversationId);
+    if (n < answered.current) return "superseded" as const;
+    answered.current = n;
+    return history;
+  }, [conversationId]);
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
 
   const pendingNow = () => queue.current.filter((s) => s.version > current.current.played);
@@ -178,12 +195,12 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
         } else if (op.op === "vent") {
           await sleep(op.seconds * 1000, signal);
         } else if (op.op === "fokus") {
-          // The gap gets focus only when nothing else has it (never the student's input, never on a phone, where the
-          // keyboard would cover the board); it is always said.
+          // The gap gets focus only when no input has it (never the student's message, never another gap, never on a
+          // phone, where the keyboard would cover the board); it is always said.
           update({ announce: "Det er en luke på tavla. Skriv svaret ditt der." });
           const input = stage.current?.querySelector<HTMLInputElement>(`[data-gap="${CSS.escape(op.gap)}"] input`);
           const active = document.activeElement;
-          const free = !active || active === document.body || Boolean(stage.current?.contains(active));
+          const free = !active || active === document.body || (Boolean(stage.current?.contains(active)) && !editable(active));
           if (input && free && window.matchMedia("(pointer: fine)").matches) input.focus({ preventScroll: true });
         }
       }
@@ -200,7 +217,7 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
       const known = new Map(current.current.steps);
       for (const s of history.steps) known.set(s.version, s);
       queue.current = queue.current.filter((s) => s.version > history.version);
-      update({ ...restored(history), steps: known, loaded: true });
+      update({ ...restored(history, known.values()), steps: known, loaded: true });
     },
     [update]
   );
@@ -217,7 +234,8 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
         }
         if (step.version !== current.current.played + 1) {
           // A step is missing (another device drew, or the board wasn't fetched yet): the stored board, not a guess.
-          const history = await fetchBoard(conversationId);
+          const history = await fetchNewest();
+          if (history === "superseded") continue;
           if (!history || history.version < step.version - 1) break;
           take(history);
           continue;
@@ -238,7 +256,7 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
       if (later && later.version !== current.current.played && !queue.current.length) take(later);
       update({ pending: pendingNow() });
     }
-  }, [conversationId, play, take, update]);
+  }, [fetchNewest, play, take, update]);
 
   /** A step from the stream: validated, queued in version order, and played when its turn comes. */
   const receive = useCallback(
@@ -253,6 +271,19 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
       void run();
     },
     [enabled, run, update]
+  );
+
+  /** What the steps of a page of messages said (with the messages they go with): their sentences' colours. */
+  const learn = useCallback(
+    (steps: readonly StepSummary[] | undefined) => {
+      const had = current.current.steps;
+      const fresh = (steps ?? []).filter((s) => JSON.stringify(had.get(s.version)) !== JSON.stringify(s));
+      if (!fresh.length) return;
+      const known = new Map(had);
+      for (const s of fresh) known.set(s.version, s);
+      update({ steps: known });
+    },
+    [update]
   );
 
   /** «Neste»: on to the next sub-goal. */
@@ -275,7 +306,8 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
    */
   const refresh = useCallback(async () => {
     if (!enabled) return;
-    const history = await fetchBoard(conversationId);
+    const history = await fetchNewest();
+    if (history === "superseded") return;
     if (!history) return update({ loaded: true });
     const known = new Map(current.current.steps);
     for (const s of history.steps) known.set(s.version, s);
@@ -286,7 +318,7 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
     if (history.version !== current.current.played || !current.current.loaded) take(history);
     else update({ steps: known, loaded: true });
     if (queue.current.length) void run();
-  }, [conversationId, enabled, run, take, update]);
+  }, [enabled, fetchNewest, run, take, update]);
 
   // Restored with the conversation when the page had it; otherwise fetched now.
   useEffect(() => {
@@ -303,7 +335,7 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
     };
   }, []);
 
-  return useMemo(() => ({ snap, stage, receive, next, hurry, refresh }), [snap, receive, next, hurry, refresh]);
+  return useMemo(() => ({ snap, stage, receive, next, hurry, refresh, learn }), [snap, receive, next, hurry, refresh, learn]);
 }
 
 export type Player = ReturnType<typeof usePlayer>;

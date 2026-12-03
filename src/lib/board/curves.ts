@@ -21,10 +21,23 @@ export function curveFunctions(objects: readonly GraphObjectView[], params: Read
   return fns;
 }
 
-/** Whether a curve has something to draw in the window: a few finite values among 61 samples. */
-export function drawable(f: ((v: number) => number) | undefined, [a, b]: readonly [number, number]): boolean {
+/** How many pieces a curve is sampled in, across the graph's x window: by the drawing and by the server's check. */
+export const CURVE_SAMPLES = 240;
+
+/** A curve's points across the window, null where it isn't a finite number (the drawing breaks the curve there). */
+export function sampleCurve(f: (v: number) => number, [a, b]: readonly [number, number], samples = CURVE_SAMPLES): ([number, number] | null)[] {
+  const out: ([number, number] | null)[] = [];
+  for (let i = 0; i <= samples; i++) {
+    const x = a + ((b - a) * i) / samples;
+    const y = f(x);
+    out.push(Number.isFinite(y) ? [x, y] : null);
+  }
+  return out;
+}
+
+/** Whether a curve has something to draw in the window: two neighbouring samples the drawing joins with a stroke. */
+export function drawable(f: ((v: number) => number) | undefined, x: readonly [number, number]): boolean {
   if (!f) return false;
-  let finite = 0;
-  for (let i = 0; i <= 60; i++) if (Number.isFinite(f(a + ((b - a) * i) / 60))) finite++;
-  return finite >= 3;
+  const points = sampleCurve(f, x);
+  return points.some((p, i) => p !== null && points[i + 1] != null);
 }

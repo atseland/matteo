@@ -4,28 +4,24 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { BoardTex } from "@/components/canvas/BoardTex";
 import type { GraphField } from "@/components/canvas";
 import type { GraphObjectView } from "@/lib/board/content";
-import { curveFunctions } from "@/lib/board/curves";
+import { curveFunctions, sampleCurve } from "@/lib/board/curves";
 import { fmtNumber } from "@/lib/graph-data";
 import { ticks } from "@/lib/plot";
 import { motionStore, type GraphMotion } from "./motion";
 
 const PAD = { left: 36, right: 16, top: 16, bottom: 26 };
-const SAMPLES = 240;
 
-/** A curve as SVG path data, broken where it is undefined or leaves the window far. */
+/** A curve as SVG path data, from the same samples the server checked, broken where it is undefined or far outside. */
 function curvePath(f: (v: number) => number, x: [number, number], y: [number, number], sx: (v: number) => number, sy: (v: number) => number): string {
-  const [x0, x1] = x;
   const span = y[1] - y[0];
   let d = "";
   let pen = false;
-  for (let i = 0; i <= SAMPLES; i++) {
-    const vx = x0 + ((x1 - x0) * i) / SAMPLES;
-    const vy = f(vx);
-    if (!Number.isFinite(vy) || vy < y[0] - span * 2 || vy > y[1] + span * 2) {
+  for (const p of sampleCurve(f, x)) {
+    if (!p || p[1] < y[0] - span * 2 || p[1] > y[1] + span * 2) {
       pen = false;
       continue;
     }
-    d += `${pen ? "L" : "M"}${sx(vx).toFixed(1)} ${sy(vy).toFixed(1)}`;
+    d += `${pen ? "L" : "M"}${sx(p[0]).toFixed(1)} ${sy(p[1]).toFixed(1)}`;
     pen = true;
   }
   return d;

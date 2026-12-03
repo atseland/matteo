@@ -2,7 +2,8 @@ import type { UIMessage } from "ai";
 import type { MessageSource } from "@/lib/repo/conversations";
 import type { WaitStatus } from "@/lib/wait-steps";
 import type { BoardStep } from "@/lib/board/stream";
-import type { Board, Figure, GapAnswerUi, Highlight, Pointer, Video } from "@/lib/ui-types";
+import type { StepSummary } from "@/lib/board/server/history";
+import type { Board, Figure, GapAnswerUi, Highlight, Pointer, Sentence, Video } from "@/lib/ui-types";
 
 /** Message type shared by the chat API stream and useChat on the client. */
 export type ChatUIMessage = UIMessage<
@@ -33,8 +34,10 @@ export type ChatUIMessage = UIMessage<
      * (src/lib/board/stream.ts). Stored in board_steps, not in the message.
      */
     tavle: BoardStep;
-    /** The student's answer in a gap on the board v2: sent as `{ gap, answer, version }`, stored and shown as GapAnswerUi. */
-    luke: GapAnswerUi | { gap: string; answer: string; version: number };
+    /** The student's answer in a gap on the board v2: sent as `{ gap, answer, key }`, stored and shown as GapAnswerUi. */
+    luke: GapAnswerUi | { gap: string; answer: string; key: string };
+    /** Where each sentence of an answer beside the board v2 starts, and the step it goes with (SentencesUi). */
+    setninger: Sentence[];
   }
 >;
 
@@ -56,6 +59,8 @@ export type LoadedConversation<M> = {
   hasMore: boolean;
   /** The board v2 is on (TAVLE_V2=1): the page lays out the canvas and plays its steps instead of the old board. */
   board?: boolean;
+  /** With the board v2: what the board steps of these messages said (their sentences' colours, by step version). */
+  steps?: StepSummary[];
   messages: M[];
 };
 

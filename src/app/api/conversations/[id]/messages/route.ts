@@ -1,4 +1,5 @@
 import { boardV2Enabled } from "@/lib/board/server/flag";
+import { stepsOfMessages } from "@/lib/board/server/history";
 import type { LoadedConversation } from "@/lib/chat-types";
 import { requireUser, isUuid, jsonError } from "@/lib/http";
 import { getConversation, listMessages, type StoredMessage } from "@/lib/repo/conversations";
@@ -30,7 +31,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/conversation
     answering: conversation.answering,
     hasMore,
     messages,
-    ...(boardV2Enabled() ? { board: true } : {}),
+    ...(boardV2Enabled() ? { board: true, steps: await stepsOfMessages(user.id, id, messages.map((m) => m.id)) } : {}),
   };
   // Polled while the chat is open, so it must never come from a cache.
   return Response.json(body, { headers: { "Cache-Control": "no-store" } });

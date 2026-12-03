@@ -31,8 +31,8 @@ export function TavlaBoard({
   player: Player;
   /** An answer is being written: gaps and buttons wait. */
   busy: boolean;
-  /** Null when nothing can be sent (no AI account, the demo used up). `version`: the board the student answered on. */
-  onGapAnswer: ((gap: string, answer: string, version: number) => void) | null;
+  /** Null when nothing can be sent (no AI account, the demo used up). `key`: the instance of the gap answered in. */
+  onGapAnswer: ((gap: string, answer: string, key: string) => void) | null;
   onChoose: ((choice: string, version: number) => void) | null;
   /** The button the student pressed, by the step it belongs to, until the answer comes. */
   chosen: { version: number; option: string } | null;
@@ -42,15 +42,15 @@ export function TavlaBoard({
 }) {
   const { snap, stage, next } = player;
   const names = snap.view.legend.map((l) => l.name);
-  // The newest board this page knows: what an answer in a gap is an answer to.
-  const known = snap.pending.at(-1)?.version ?? snap.played;
   const submit = useCallback(
     (gap: string, answer: string) => {
       // What can't be read isn't sent: the gap already says so, calmly.
       if (gapPreview(answer, names) === null) return;
-      onGapAnswer?.(gap, answer, known);
+      // The answer names the gap as drawn: the instance on its line, never whatever has that id later.
+      const line = snap.view.fields.flatMap((f) => ("lines" in f ? f.lines : [])).find((l) => l.gap === gap);
+      if (line?.gapKey) onGapAnswer?.(gap, answer, line.gapKey);
     },
-    [onGapAnswer, names, known]
+    [onGapAnswer, names, snap.view]
   );
   const upcoming = snap.paused ? snap.pending[0]?.overskrift : undefined;
   const picked = chosen && snap.valg && chosen.version === snap.valg.version ? chosen.option : null;

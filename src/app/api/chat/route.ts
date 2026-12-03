@@ -54,7 +54,7 @@ import {
 } from "@/lib/repo/conversations";
 import { getImage, type StoredImage } from "@/lib/repo/images";
 import { getTutorName } from "@/lib/repo/settings";
-import { marker, type Figure, type GapAnswerUi, type MessageUi, type Pointer } from "@/lib/ui-types";
+import { marker, type Figure, type GapAnswerUi, type MessageUi, type Pointer, type Sentence } from "@/lib/ui-types";
 import { sanitizeText, storable, validateMessageLength } from "@/lib/validation";
 import { createWaitTracker } from "@/lib/wait-steps";
 
@@ -169,8 +169,8 @@ const pointerSchema = z.union([
 const gapAnswerSchema = z.object({
   gap: z.string().min(1).max(64),
   answer: z.string().min(1).max(MAX_GAP_ANSWER),
-  /** The board's version the student saw: the gap is the one on that board, never a newer one with the same id. */
-  version: z.number().int().min(0),
+  /** The gap's instance, from the gap the student answered in: never a later gap with the same id. */
+  key: z.string().min(1).max(64),
 });
 
 /**
@@ -360,6 +360,23 @@ export async function POST(request: Request) {
       }
     }
 
+    if (gapSent) {
+      // A code step before the model (under 0.1 s plus the CAS): a right answer goes into its line with the ✓ and
+      // closes the gap; another stands beside the gap, which stays open. Checked while this answer holds the
+      // reservation, and before any of the demo's answers is spent, so a gap that isn't open costs nothing; the step
+      // is written with the student's message, on top of exactly this version, in one transaction (insertMessage).
+      const stored = await loadBoard(user.id, conversationId);
+      const result = await answerGap(stored.board, stored.secrets, gapSent.gap, gapSent.answer, gapSent.key, giacCas({ timeoutMs: 8000 }));
+      if (!result.ok) {
+        await release();
+        return jsonError(result.reason === "intern" ? 500 : result.reason === "endret" ? 409 : 400, result.message);
+      }
+      gapWrite = { fromVersion: stored.board.version, state: result.state, secrets: result.secrets, step: result.step };
+      gapStep = result.step;
+      gapUi = { kind: "luke", gap: gapSent.gap, answer: result.answer, latex: casToLatex(result.answer) ?? "", verdict: result.verdict };
+      userText = `Svaret mitt i luka: ${result.answer}`;
+    }
+
     if (demo) {
       const allowance = await takeDemoAnswer(user.id, guest ? { guestDailyLimit: guestAnswerLimit() } : undefined);
       if (!allowance.allowed) {
@@ -371,23 +388,6 @@ export async function POST(request: Request) {
         };
         return rateLimited(allowance.retryAfterSeconds, demoUsedUp(guest, allowance.scope), { code: DEMO_USED_UP, demo: used });
       }
-    }
-
-    if (gapSent) {
-      // A code step before the model (under 0.1 s plus the CAS): the answer goes into its line, ✓ or a ring, and the
-      // gap is closed, so the guard no longer watches its answer. Stored under this answer, like the tutor's steps.
-      // Read while this answer holds the reservation; the step is written with the student's message, on top of
-      // exactly this version, in one transaction (insertMessage below).
-      const stored = await loadBoard(user.id, conversationId);
-      const result = await answerGap(stored.board, stored.secrets, gapSent.gap, gapSent.answer, gapSent.version, giacCas({ timeoutMs: 8000 }));
-      if (!result.ok) {
-        await release();
-        return jsonError(result.reason === "intern" ? 500 : result.reason === "endret" ? 409 : 400, result.message);
-      }
-      gapWrite = { fromVersion: stored.board.version, state: result.state, secrets: result.secrets, step: result.step };
-      gapStep = result.step;
-      gapUi = { kind: "luke", gap: gapSent.gap, answer: result.answer, latex: casToLatex(result.answer) ?? "", verdict: result.verdict };
-      userText = `Svaret mitt i luka: ${result.answer}`;
     }
 
     if (!("retry" in parsed.data)) {
@@ -473,6 +473,8 @@ export async function POST(request: Request) {
       let board: ReturnType<typeof openBoardSession> | null = null;
       // With the board, one hard CAS budget for the answer: the board's checks and the CAS tool take from it.
       let budget: CasBudget | null = null;
+      // Where each of the board's sentences starts in the answer, and the step it goes with: kept with the message.
+      const sentences: Sentence[] = [];
 
       const emit = (raw: string) => {
         // NUL can't be stored; a half character split across deltas is mended when the answer is saved.
@@ -544,6 +546,10 @@ export async function POST(request: Request) {
               store: postgresBoardStore(user.id, conversationId),
               answerId: requestId,
               startedAt: reservedAt,
+              mark: (version) => {
+                sentences.push({ at: answer.length, version });
+                send({ type: "data-setninger", id: "setninger", data: [...sentences] });
+              },
             },
           });
         }
@@ -621,6 +627,7 @@ export async function POST(request: Request) {
           await board?.extension.settled().catch(() => undefined);
           if (started) {
             send({ type: "text-end", id: textId });
+            if (sentences.length) ui.push({ kind: "setninger", segments: sentences });
             const saved = await insertMessage(user.id, {
               conversationId,
               role: "assistant",

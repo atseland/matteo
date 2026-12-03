@@ -55,6 +55,17 @@ function Check({ line }: { line: LineView }) {
   );
 }
 
+/** The student's last answer in a gap that didn't hold: beside the gap, in the focus colour (never red), to try again. */
+function Attempt({ attempt }: { attempt: NonNullable<LineView["attempt"]> }) {
+  return (
+    <p className="lerret-forsok" data-block="">
+      <span>Svaret ditt: </span>
+      <BoardTex latex={attempt.latex} display={false} from="code" />
+      <span>{attempt.check === "feil" ? " – holder ikke" : " – kunne ikke sjekkes"}</span>
+    </p>
+  );
+}
+
 /** A line's two sides become one scroller when they don't fit beside each other; otherwise the wrapper isn't there. */
 const OVERWIDE = { tabIndex: 0, role: "group", "aria-label": "Bred likning, rull sidelengs" } as const;
 
@@ -102,6 +113,7 @@ function Line({ line, number, gutter }: { line: LineView; number: number; gutter
         )}
         {/* The notes first: what the tutor says about a gap stands by it, above the answer's preview. */}
         <Notes owner={line.id} />
+        {line.attempt && <Attempt attempt={line.attempt} />}
         {gapId && (
           <Gap
             line={number}

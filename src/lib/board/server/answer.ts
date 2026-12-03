@@ -1,8 +1,10 @@
 /**
  * The student's answer in a gap («luke»), as a code step before the model writes (no model round, a CAS call or two).
  * Code checks the answer with the CAS against the gap's fasit (or, without one, the filled-in line against the line
- * before it) and writes the student's answer into the line. Only an answer the CAS finds right marks the gap
- * answered, so the guard stops watching its fasit; after a wrong or undecided one the fasit stays guarded. A line that holds gets the ✓; one that doesn't gets a ring in the focus colour with «holder ikke», never red.
+ * before it). A right answer goes into the line with the ✓ and marks the gap answered, so the guard stops watching
+ * its fasit; a wrong or undecided one stands beside the gap («holder ikke» in the focus colour, never red), the gap
+ * stays open to answer again, and the fasit stays guarded. An answer names the gap's instance (`key`), so an answer
+ * to a gap that has since been replaced is turned away.
  * Code says no sentence of its own: the tutor's sentence comes after, with the result in the student's message.
  */
 import type { Cas } from "../cas";
@@ -44,15 +46,15 @@ export async function answerGap(
   secrets: BoardSecrets,
   gapId: string,
   typed: string,
-  /** The board's version the student answered on: a gap is one gap only on the board it was shown on. */
-  shown: number,
+  /** The gap's instance as the student's board showed it (the key on its line). */
+  key: string,
   cas: Cas
 ): Promise<({ ok: true } & GapAnswer) | GapRefusal> {
   const closed: GapRefusal = { ok: false, reason: "lukket", message: "Luka er ikke åpen lenger." };
-  // Another device moved the board on (and may have made a new gap with the same id): this answer was to the old one.
-  if (shown !== state.version) return { ok: false, reason: "endret", message: "Tavla er endret siden du svarte. Se på tavla og svar på nytt." };
   const gap = Object.hasOwn(secrets.gaps, gapId) ? secrets.gaps[gapId] : undefined;
   if (!gap || gap.answered) return closed;
+  // A gap made later with the same id (another device): this answer was to the one before it.
+  if (!gap.key || gap.key !== key) return { ok: false, reason: "endret", message: "Tavla er endret siden du svarte. Se på tavla og svar på nytt." };
   const field = state.fields.find((f) => f.id === gap.field);
   if (!field || !isLineField(field)) return closed;
   const index = field.lines.findIndex((l) => l.gap === gapId);
@@ -87,16 +89,14 @@ export async function answerGap(
   const nextSecrets: BoardSecrets = structuredClone(secrets);
   const nextField = next.fields.find((f) => f.id === field.id);
   if (!nextField || !isLineField(nextField)) return closed;
-  // The student's answer stands in the line, as the student's: ✓ when it holds, ringed when it doesn't.
-  nextField.lines[index] = { source: filled, role: "elev", check: verdict, dels: [], ...(line.rel ? { rel: line.rel } : {}) };
-  if (verdict === "feil") {
-    let id: string;
-    do id = `m${++next.counter}`;
-    while (next.marks.some((m) => m.id === id) || next.fields.some((f) => f.id === id));
-    next.marks.push({ kind: "ring", id, target: lineId, text: "holder ikke", byCode: true });
+  if (verdict === "ok") {
+    // The student's answer stands in the line, as the student's, with the ✓; the gap is solved.
+    nextField.lines[index] = { source: filled, role: "elev", check: "ok", dels: [], ...(line.rel ? { rel: line.rel } : {}) };
+    nextSecrets.gaps[gapId] = { ...gap, answered: true };
+  } else {
+    // Not right (or not decided): the gap stays open to answer again, the attempt beside it, and the fasit guarded.
+    nextField.lines[index] = { ...line, attempt: { source: answer, check: verdict } };
   }
-  // Solved only when the CAS says so: until then the guard keeps the fasit from the tutor's words.
-  nextSecrets.gaps[gapId] = verdict === "ok" ? { ...gap, answered: true } : gap;
   next.version = state.version + 1;
 
   const before = boardView(state);

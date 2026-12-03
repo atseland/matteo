@@ -342,6 +342,20 @@ describe("the gap", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
+  it("shows the last answer that didn't hold beside the gap, and keeps the gap open to answer again", () => {
+    const view = example("e1").view;
+    const tried = {
+      ...view,
+      fields: view.fields.map((f) =>
+        f.kind === "elevarbeid" ? { ...f, lines: f.lines.map((l) => (l.gap ? { ...l, attempt: { latex: "x^{2}", check: "feil" as const } } : l)) } : f
+      ),
+    };
+    const { container } = render(<Canvas view={tried} onGapSubmit={() => {}} />);
+    expect(container.querySelector(".lerret-forsok")).toHaveTextContent("Svaret ditt:");
+    expect(container.querySelector(".lerret-forsok")).toHaveTextContent("holder ikke");
+    expect(field()).toBeEnabled();
+  });
+
   it("is only a box on a board that can't be answered", () => {
     const { container } = render(<Canvas view={example("e1").view} />);
     expect(screen.queryByRole("textbox")).toBeNull();

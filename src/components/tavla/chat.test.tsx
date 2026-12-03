@@ -15,6 +15,15 @@ const answer = (id: string, text: string): ChatUIMessage => ({
   role: "assistant",
   parts: [
     { type: "text", text },
+    {
+      type: "data-setninger",
+      id: "setninger",
+      data: [
+        { at: 0, version: null },
+        { at: text.indexOf("Her") - 2, version: 1 },
+        { at: text.indexOf("Og her") - 2, version: 2 },
+      ],
+    },
     { type: "data-video", id: "v1", data: video },
     { type: "data-sources", data: sources },
     { type: "data-cas", data: 3 },

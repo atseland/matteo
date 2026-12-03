@@ -28,6 +28,7 @@ export function toUIMessage(message: StoredMessage): ChatUIMessage {
     if (item.kind === "figure") parts.push({ type: "data-figure", id: item.id, data: item });
     if (item.kind === "video") parts.push({ type: "data-video", id: item.id, data: item });
     if (item.kind === "board") parts.push({ type: "data-board", id: item.id, data: item });
+    if (item.kind === "setninger") parts.push({ type: "data-setninger", id: "setninger", data: item.segments });
   }
   if (message.sources.length > 0) parts.push({ type: "data-sources", data: message.sources });
   if (message.model) parts.push({ type: "data-model", data: message.model });
@@ -70,13 +71,13 @@ export function mergeNewest(
 export async function loadOlderMessages(
   conversationId: string,
   beforeId: string
-): Promise<{ messages: ChatUIMessage[]; hasMore: boolean } | null> {
+): Promise<{ messages: ChatUIMessage[]; hasMore: boolean; steps?: LoadedConversation<StoredMessage>["steps"] } | null> {
   const res = await fetch(`/api/conversations/${conversationId}/messages?before=${encodeURIComponent(beforeId)}`, {
     cache: "no-store",
   }).catch(() => null);
   if (!res?.ok) return null;
   const body: LoadedConversation<StoredMessage> = await res.json();
-  return { messages: body.messages.map(toUIMessage), hasMore: body.hasMore };
+  return { messages: body.messages.map(toUIMessage), hasMore: body.hasMore, steps: body.steps };
 }
 
 /** Parse an error from useChat. HTTP errors carry the JSON body as the message. */
