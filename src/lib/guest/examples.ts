@@ -1,8 +1,8 @@
 /**
  * The ready-made example conversations every new guest starts with (data/showcase/). They were written once by the
  * real tutor on this machine (the app's chat, through the developer's Codex login), the maths checked with the CAS,
- * reviewed, and stored here with everything the chat stored with them: boards, graphs with their tables, what the
- * student pointed at, the photo. Copying them in calls no model, and they show exactly as the live answers did.
+ * reviewed (and edited by hand where an answer gave the solution away), and stored here with everything the chat stored
+ * with them: boards, graphs with their tables, what the student pointed at, the photo. Copying them in calls no model, and they show exactly as the live answers did.
  */
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";

@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { afterAll, describe, expect, it } from "vitest";
+import { buildFigure } from "@/lib/ai/tools/graph";
 import { resolveBoardPointer } from "@/lib/board";
 import { casEval, getGiac, giacPath } from "@/lib/cas/giac";
 import { detectImageType } from "@/lib/images";
@@ -12,11 +13,21 @@ const isPointer = (u: MessageUi): u is Pointer => u.kind === "pointer";
 const boardsOf = (example: ExampleConversation) => example.messages.flatMap((m) => (m.ui ?? []).filter(isBoard));
 /** The board on screen when the conversation is opened: the newest one. */
 const newestBoard = (example: ExampleConversation) => boardsOf(example).at(-1)!;
-const assistantText = (example: ExampleConversation) =>
-  example.messages.filter((m) => m.role === "assistant").map((m) => m.content).join("\n");
-/** All the LaTeX the student sees: the answers and every board line. */
+/** All a board says: its title, each line with its note and the check shown under «Riktig», the marks, the graph's band. */
+const boardText = (board: Board) => [
+  board.title,
+  ...board.lines.flatMap((l) => [l.latex, l.note, l.check]),
+  ...board.marks.map((m) => m.label),
+  board.graph?.title,
+  board.graph?.band?.label,
+];
+/** All the tutor shows the student: the answers and everything on the boards. */
 const everything = (example: ExampleConversation) =>
-  [assistantText(example), ...boardsOf(example).flatMap((b) => b.lines.map((l) => l.latex))].join("\n");
+  [...example.messages.filter((m) => m.role === "assistant").map((m) => m.content), ...boardsOf(example).flatMap(boardText)]
+    .filter(Boolean)
+    .join("\n");
+/** Maths with the ways of writing it evened out: no spaces, multiplication signs or braces, exp(x) as e^x. */
+const compact = (text: string) => text.replace(/exp\(x\)/g, "e^x").replace(/\\cdot|[\s{}$*·]/g, "");
 
 describe("the guests' example conversations", () => {
   it("are three complete conversations, the student and the tutor taking turns", async () => {
@@ -87,7 +98,7 @@ describe("the guests' example conversations", () => {
     expect(limit.messages[2].ui).toContainEqual(expect.objectContaining({ target: "board-graph", x: 2, y: 4 }));
     // The student finds the limit: the board leaves it as a gap, and no answer writes it.
     expect(newestBoard(limit).lines.at(-1)).toMatchObject({ status: "din_tur", latex: expect.stringContaining("\\square") });
-    expect(assistantText(limit)).not.toMatch(/\\lim[^$]*=\s*4/);
+    expect(everything(limit)).not.toMatch(/\\lim[^$\n]*=\s*4/);
   });
 
   it("check the photo of a derivative: u′ and v′ right by the CAS, the missing term marked, the student completing it", async () => {
@@ -100,10 +111,17 @@ describe("the guests' example conversations", () => {
     ]);
     expect(first.marks.length).toBeGreaterThan(0);
     expect(first.lines.at(-1)).toMatchObject({ status: "din_tur", latex: expect.stringContaining("\\square") });
-    // The student's own term, x²·eˣ, is never written for them before they give it.
-    expect(derivative.messages[1].content).not.toMatch(/x\^2\s*(\\cdot)?\s*e\^x/);
+    // The student's own term, x²·eˣ, is never written for them before they give it (line 1 is the function itself).
+    const before = [derivative.messages[1].content, ...boardText({ ...first, lines: first.lines.slice(1) })];
+    expect(compact(before.join("\n"))).not.toContain("x^2e^x");
     expect(derivative.messages[2].ui).toContainEqual(expect.objectContaining({ target: "board", board: first.id }));
-    expect(last.lines.find((l) => l.check?.startsWith("diff(x^2*exp(x),x)"))?.status).toBe("riktig");
+    // Their term is confirmed on its own, and putting f′(x) together is left to them.
+    expect(last.lines).toContainEqual(expect.objectContaining({ check: "x^2*diff(exp(x),x) = x^2*exp(x)", status: "riktig" }));
+    expect(last.lines.at(-1)).toMatchObject({ status: "din_tur", latex: "f'(x)=\\square" });
+    // No answer and nothing on a board writes the finished derivative, in any order or factored.
+    expect(compact(everything(derivative))).not.toMatch(
+      /2xe\^x\+x\^2e\^x|x\^2e\^x\+2xe\^x|\((x\^2\+2x|2x\+x\^2)\)e\^x|e\^x\((x\^2\+2x|2x\+x\^2)\)|xe\^x\((x\+2|2\+x)\)|x\((x\+2|2\+x)\)e\^x/
+    );
   });
 
   it("solve e^(2x) = 5 a step at a time, never giving x", async () => {
@@ -119,6 +137,15 @@ describe("the guests' example conversations", () => {
 // Needs Giac (scripts/fetch-giac.sh).
 describe.skipIf(!existsSync(giacPath()))("the guests' example conversations, checked by the CAS", () => {
   afterAll(() => getGiac().close());
+
+  it("draw their graphs as the CAS gives them now, so a hole is not drawn over", async () => {
+    const graphs = (await loadExampleConversations()).flatMap(boardsOf).flatMap((b) => (b.graph ? [b.graph] : []));
+    expect(graphs.length).toBeGreaterThan(0);
+    for (const graph of graphs) {
+      const drawn = await buildFigure(graph.id, { functions: graph.curves, x: graph.x, y: graph.y, points: graph.points });
+      expect(typeof drawn === "string" ? drawn : drawn.curves.map((c) => c.segments)).toEqual(graph.curves.map((c) => c.segments));
+    }
+  }, 60_000);
 
   it("mark a line right only where the CAS confirms its check", async () => {
     const checks = (await loadExampleConversations())

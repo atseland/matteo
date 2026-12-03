@@ -73,7 +73,7 @@
   },
   {
    "role": "assistant",
-   "content": "\n\n[[tavle:t-01f0db06]]\n\nJa, det stemmer! I det andre leddet bruker du $u$ fra linje 3 og $v'$ fra linje 4. Da får du den fullstendige deriverte i linje 5. Godt jobbet!",
+   "content": "\n\n[[tavle:t-01f0db06]]\n\nJa, det stemmer! Det andre leddet i produktregelen er $u\\cdot v'$: $u$ fra linje 3 ganger $v'$ fra linje 4. Linje 5 er leddet du allerede hadde, og linje 6 er forslaget ditt. Godt jobbet!\n\n**Din tur:** Sett sammen de to leddene slik produktregelen i linje 2 sier, og skriv hele $f'(x)$ i linje 7.",
    "sources": [
     {
      "id": "ndla-26764#bevis-for-produktregelen",
@@ -112,9 +112,18 @@
        "status": "riktig"
       },
       {
-       "check": "diff(x^2*exp(x),x) = 2*x*exp(x)+x^2*exp(x)",
-       "latex": "f'(x)=2x\\cdot e^x+x^2\\cdot e^x",
+       "check": "diff(x^2,x)*exp(x) = 2*x*exp(x)",
+       "latex": "u'\\cdot v=2x\\cdot e^x",
        "status": "riktig"
+      },
+      {
+       "check": "x^2*diff(exp(x),x) = x^2*exp(x)",
+       "latex": "u\\cdot v'=x^2\\cdot e^x",
+       "status": "riktig"
+      },
+      {
+       "latex": "f'(x)=\\square",
+       "status": "din_tur"
       }
      ],
      "marks": [],
