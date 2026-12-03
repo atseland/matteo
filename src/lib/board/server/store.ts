@@ -114,8 +114,8 @@ export async function saveBoardStep(
     // Nothing was written: the board moved on, or the conversation isn't the user's.
     if (written.rowCount !== 1) return false;
     await client.query(
-      `INSERT INTO board_steps (conversation_id, answer_id, n, version, step, state, secrets)
-       SELECT c.id, $3, $4, $5, $6, $7, $8 FROM conversations c WHERE c.id = $1 AND c.user_id = $2`,
+      `INSERT INTO board_steps (id, conversation_id, answer_id, n, version, step, state, secrets)
+       SELECT coalesce($9::uuid, gen_random_uuid()), c.id, $3, $4, $5, $6, $7, $8 FROM conversations c WHERE c.id = $1 AND c.user_id = $2`,
       [
         conversationId,
         userId,
@@ -125,6 +125,7 @@ export async function saveBoardStep(
         JSON.stringify(input.step),
         JSON.stringify(input.state),
         JSON.stringify(input.secrets),
+        input.step.id ?? null,
       ]
     );
     return true;
@@ -133,15 +134,15 @@ export async function saveBoardStep(
 
 /** The steps of a conversation the user owns, oldest first (for replaying answers); limited to one message if given. */
 export async function boardSteps(userId: string, conversationId: string, messageId?: string): Promise<(BoardStep & { messageId: string | null })[]> {
-  const rows = await query<{ step: BoardStep; message_id: string | null }>(
-    `SELECT s.step, s.message_id
+  const rows = await query<{ id: string; step: BoardStep; message_id: string | null }>(
+    `SELECT s.id, s.step, s.message_id
      FROM board_steps s
      JOIN conversations c ON c.id = s.conversation_id
      WHERE s.conversation_id = $1 AND c.user_id = $2 AND ($3::uuid IS NULL OR s.message_id = $3)
      ORDER BY s.version`,
     [conversationId, userId, messageId ?? null]
   );
-  return rows.map((r) => ({ ...r.step, messageId: r.message_id }));
+  return rows.map((r) => ({ ...r.step, id: r.id, messageId: r.message_id }));
 }
 
 /** The store for one conversation of one user. */
