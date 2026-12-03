@@ -352,3 +352,14 @@ describe("the board beside the conversation", () => {
     expect(gap()).toHaveValue("rettet");
   });
 });
+
+describe("an old board read under the board v2", () => {
+  it("offers nothing to do: no gap to fill, no «Din tur», no line buttons", () => {
+    render(<BoardView board={board} zoom={1} pointer={null} flash={null} onPoint={null} onAsk={null} readOnly />);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByText("Din tur")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Pek på linje/ })).toBeNull();
+    // The lines are all there, the gap as a box.
+    expect(document.querySelectorAll(".katex").length).toBeGreaterThanOrEqual(board.lines.length);
+  });
+});

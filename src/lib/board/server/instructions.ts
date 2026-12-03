@@ -23,6 +23,7 @@ Første linje: én setning (høyst 12 ord) som svarer eleven direkte. Så 1–4 
 - Siste steg slutter med ett spørsmål eller én ting eleven skal gjøre: en luke, eller valg i nøkkelsteget (2–3 korte svar, gjerne ett galt og «Vet ikke», aldri fasit). Aldri luke og valg i samme svar.
 - I si og valg skrives matematikk som LaTeX i $…$, aldri i CAS-syntaks. Tekst i merker og notater er korte ord uten formler: pek på leddet med adressen i stedet.
 - Røp aldri svaret eleven skal finne, verken på tavla, i si eller i valg.
+- Nevn aldri CAS for eleven. Si at du har sjekket det, eller bare at det holder.
 - Uten matematikk (takk, hei): én eller to setninger, ingen steg.`;
 
 const MATH = `### Matematikk på tavla

@@ -20,7 +20,7 @@ import type { Cas } from "../cas";
 import { parseStep, type Step } from "../lang";
 import type { BoardStep } from "../stream";
 import type { CasBudget } from "./budget";
-import { claimProblem, claimsCorrect } from "./claims";
+import { casMention, claimProblem, claimsCorrect } from "./claims";
 import { describeBoard } from "./describe";
 import { executeStep, leakProblem, type RefusalCode } from "./executor";
 import { BOARD_INSTRUCTIONS } from "./instructions";
@@ -135,7 +135,7 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     const { board, secrets } = io!.state;
     const leak = await leakProblem([text], board, secrets, deps.cas);
     if (leak) return refuse(leak.code, `Setningen «${text.slice(0, 80)}»`, leak.message);
-    const claim = claimProblem([text], board);
+    const claim = claimProblem([text], board) ?? casMention([text]);
     if (claim) return refuse("påstand", `Setningen «${text.slice(0, 80)}»`, claim);
     seen.add(key);
     // «Riktig!» before the board has the student's work: it waits until a step shows what code found.
@@ -151,6 +151,9 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     const key = `s:${JSON.stringify(step)}`;
     if (seen.has(key)) return;
     const what = `Steget «${step.si.slice(0, 80)}»`;
+    // What the student reads: the CAS is never named to them.
+    const named = casMention([step.si, ...(step.valg ?? [])]);
+    if (named) return refuse("påstand", what, named);
     const { board, secrets } = io!.state;
     const outcome = await executeStep(board, secrets, step, deps.cas, { earlier: accepted, n: accepted.length + 1, budget: deps.budget });
     if (!outcome.ok) return refuse(outcome.code, what, outcome.message);

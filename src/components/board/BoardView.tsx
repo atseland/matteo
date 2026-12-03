@@ -65,7 +65,7 @@ function Check() {
  * «Riktig» stands only on a line with the check the CAS confirmed, and opens to show that check as it was run: what
  * was verified is that equation, not the drawn line, so a line that doesn't match its check can be seen.
  */
-function Status({ line }: { line: BoardLine }) {
+function Status({ line, readOnly = false }: { line: BoardLine; readOnly?: boolean }) {
   const status = line.status;
   if (status === "riktig") {
     if (!line.check) return null;
@@ -85,7 +85,8 @@ function Status({ line }: { line: BoardLine }) {
       </details>
     );
   }
-  if (status === "din_tur")
+  // Read only, there is nothing for the student to do on it.
+  if (status === "din_tur" && !readOnly)
     return <span className="rounded-lg bg-[var(--accent-light)] px-2.5 py-1 text-sm font-semibold text-[var(--accent-text)]">Din tur</span>;
   return null;
 }
@@ -139,6 +140,7 @@ export function BoardView({
   flash,
   onPoint,
   onAsk,
+  readOnly = false,
 }: {
   board: Board;
   zoom: number;
@@ -148,6 +150,8 @@ export function BoardView({
   /** Point at something on the board; null when pointing isn't possible (no AI account connected). */
   onPoint: ((pointer: Pointer) => void) | null;
   onAsk: Ask;
+  /** An old board read under the board v2: shown as it was, with nothing to answer or point at. */
+  readOnly?: boolean;
 }) {
   const tutor = useTutorName();
   const surface = useRef<HTMLDivElement>(null);
@@ -368,6 +372,9 @@ export function BoardView({
                   pointAt(whole, e.currentTarget);
                 }}
               >
+                {readOnly ? (
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center text-[15px] text-[var(--text-secondary)]">{n}</span>
+                ) : (
                 <button
                   type="button"
                   disabled={!onPoint}
@@ -382,10 +389,12 @@ export function BoardView({
                 >
                   {n}
                 </button>
+                )}
                 <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1.5">
                 <span className="tavle-uttrykk inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-1 gap-y-1">
                   {pieces.map((piece, j) => {
                     if (piece.kind === "gap") {
+                      if (readOnly) return <BoardMath key={j} latex="\\square" />;
                       return (
                         <Gap
                           key={j}
@@ -415,7 +424,7 @@ export function BoardView({
                     );
                   })}
                 </span>
-                <Status line={line} />
+                <Status line={line} readOnly={readOnly} />
                 {marks.map((m, k) => (
                   <span key={k} className="tavle-merkelapp text-sm font-medium">
                     <MathText text={m.label} />

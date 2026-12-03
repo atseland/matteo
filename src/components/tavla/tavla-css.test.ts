@@ -39,13 +39,18 @@ describe("the pointing bar's dock", () => {
   it("stands below the board and never over it, with room made for it while something is pointed at", () => {
     expect(css).toMatch(/\.tavla2-dokk \{[^}]*flex: none;/);
     expect(css).toMatch(/\.tavla2-tavle:has\(\.peking-linje\[data-open\]\) \{[^}]*max-height:/);
-    expect(css).toContain(".tavla2[data-folded] .tavla2-dokk { display: none; }");
+    // Folded, the dock keeps only the board's own controls («Neste», the answer buttons).
+    expect(css).toContain(".tavla2[data-folded] .tavla2-dokk > :not(.tavla2-styring) { display: none; }");
   });
 });
 
-describe("«Neste» on a folded board", () => {
-  it("stays in view on a phone while the board waits for it: the canvas folds away, the controls don't", () => {
-    expect(css).toContain(".tavla2[data-folded] .tavla2-innhold:has(.tavla2-neste) { display: block; }");
+describe("the board's controls («Neste», the answer buttons)", () => {
+  it("stand in the dock, under what scrolls, so they never lie over a line of the board", () => {
+    expect(css).not.toMatch(/\.tavla2-styring \{[^}]*position: sticky/);
+  });
+
+  it("stay in view on a phone while the board waits for them: the canvas folds away, the controls don't", () => {
+    expect(css).toContain(".tavla2[data-folded] .tavla2-dokk:not(:has(.tavla2-styring)) { display: none; }");
     expect(css).toContain(".tavla2[data-folded] .tavla2-scene { display: none; }");
   });
 });

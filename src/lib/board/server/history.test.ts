@@ -46,7 +46,7 @@ describe.skipIf(!hasDatabase)("the board history (Postgres)", () => {
 
     // Another user asking for the same conversation gets an empty board and no steps.
     const theirs = await boardHistory(bob.id, conversation);
-    expect(theirs).toEqual({ version: 0, view: { fields: [], marks: [], legend: [] }, steps: [], stepId: null });
+    expect(theirs).toEqual({ version: 0, view: { fields: [], marks: [], legend: [] }, steps: [], stepId: null, resume: null });
   });
 
   it("gives the sentences of the steps that go with a page of messages, to their owner only", async () => {
@@ -61,5 +61,29 @@ describe.skipIf(!hasDatabase)("the board history (Postgres)", () => {
     expect(await stepsOfMessages(bob.id, conversation, [message!])).toEqual([]);
     // The board itself carries only the steps of an answer still being written.
     expect((await boardHistory(alice.id, conversation)).steps).toEqual([]);
+  });
+
+  it("gives what a reload needs to stop again where the last answer waits for «Neste», until the student writes", async () => {
+    const conversation = (await createConversation(alice.id)).id;
+    const answer = randomUUID();
+    expect((await reserveAnswer(alice.id, conversation, answer, { ttlMs: 600_000, perUser: 100, everyone: 1000 })).ok).toBe(true);
+    const note = { kind: "notat", id: "n", column: "høyre", text: "Neste delmål." } as const;
+    const second: BoardState = { ...task, version: 2, fields: [...task.fields, { kind: "ferdig", id: "n", view: note }] };
+    const stop: BoardStep = { id: randomUUID(), version: 2, n: 2, overskrift: "Sett sammen", si: "Nå setter vi sammen.", colours: [], ops: [{ op: "felt", field: note }] };
+    const first = { ...step, id: randomUUID() };
+    expect(await saveBoardStep(alice.id, conversation, { fromVersion: 0, state: task, secrets, answerId: answer, step: first })).toBe(true);
+    expect(await saveBoardStep(alice.id, conversation, { fromVersion: 1, state: second, secrets, answerId: answer, step: stop })).toBe(true);
+    await insertMessage(alice.id, { conversationId: conversation, role: "assistant", content: "x", reservedBy: answer, boardAnswer: true });
+    await releaseAnswer(alice.id, conversation, answer);
+
+    const resume = (await boardHistory(alice.id, conversation)).resume;
+    expect(resume).toMatchObject({ from: 1, stepId: first.id, steps: [{ version: 2, id: stop.id, overskrift: "Sett sammen" }] });
+    expect(resume?.view.fields.map((f) => f.id)).toEqual(["o"]);
+    expect(JSON.stringify(resume)).not.toContain("x^2*e^x");
+    // Not for another user.
+    expect((await boardHistory(bob.id, conversation)).resume).toBeNull();
+    // Once the student has written, the stop is behind them.
+    await insertMessage(alice.id, { conversationId: conversation, role: "user", content: "Neste" });
+    expect((await boardHistory(alice.id, conversation)).resume).toBeNull();
   });
 });

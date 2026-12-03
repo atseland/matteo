@@ -30,6 +30,11 @@ type Props = {
   onRetry?: () => void;
   /** There are older messages than these: a button above the first one loads them. */
   older?: { loading: boolean; failed: boolean; onLoad: () => void };
+  /**
+   * The board v2's step shown (its version): the answer's newest sentence has just come with it, and is kept in view
+   * above the input while the student follows the conversation.
+   */
+  revealed?: number;
 };
 
 /** Room above the answer when it is scrolled to the top, so the end of the question still shows. */
@@ -42,7 +47,7 @@ const pointable = (m: ChatUIMessage) =>
   m.role === "assistant" &&
   m.parts.some((p) => p.type === "data-figure" || (p.type === "text" && p.text.replace(MARKER, "").includes("$$")));
 
-export function MessageList({ messages, waiting, onRetry, older, held, heldStored, writing }: Props) {
+export function MessageList({ messages, waiting, onRetry, older, held, heldStored, writing, revealed }: Props) {
   const tutor = useTutorName();
   // The tip about pointing stands above the newest finished answer that has something to point at.
   const tipAt = messages.findLast((m, i) => pointable(m) && !(writing && i === messages.length - 1))?.id;
@@ -106,6 +111,16 @@ export function MessageList({ messages, waiting, onRetry, older, held, heldStore
       position("instant");
     }
   }, [messages, position, waiting]);
+
+  // A sentence that came with a step on the board: the newest one stands above the input, not behind it.
+  useEffect(() => {
+    if (revealed === undefined || !follow.current) return;
+    const frame = requestAnimationFrame(() => {
+      const sentences = scrollRef.current?.querySelectorAll<HTMLElement>("[data-sentence]");
+      sentences?.[sentences.length - 1]?.scrollIntoView({ block: "nearest", behavior: prefersLessMotion() ? "instant" : "smooth" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [revealed]);
 
   // A question that wasn't sent is shown last, and the notice below takes room from the list: bring it into view.
   useEffect(() => {

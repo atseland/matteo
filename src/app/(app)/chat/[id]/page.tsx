@@ -631,6 +631,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
           writing={isBusy || serverAnswering}
           older={hasOlder ? { loading: loadingOlderState, failed: olderError, onLoad: () => void showOlder() } : undefined}
           onRetry={unanswered && (!chatError || chatError.code === DEMO_USED_UP) && !closed ? handleRetry : undefined}
+          revealed={boardV2 ? player.snap.played : undefined}
         />
       )}
     </Fragment>,

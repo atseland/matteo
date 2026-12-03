@@ -105,8 +105,18 @@ export function BoardGraph({ field }: { field: GraphField }) {
           </g>
         );
       }
-      case "hull":
-        return <circle key={key} {...common} className="tavla-hull" cx={sx(o.x)} cy={sy(o.y)} r={5} />;
+      case "hull": {
+        // Named as a point is: pointing calls it «hullet H», so the H is on the board.
+        const side = labelSide(o.id, sx(o.x), sy(o.y));
+        return (
+          <g key={key} {...common} className="tavla-hull">
+            <circle cx={sx(o.x)} cy={sy(o.y)} r={5} />
+            <text x={sx(o.x) + 8 * side} y={sy(o.y) - 8} textAnchor={side < 0 ? "end" : "start"}>
+              {o.id}
+            </text>
+          </g>
+        );
+      }
       case "linje":
       case "tangent": {
         const [a, b] = lineEnds(o.through, o.slope, field.x, field.y);
@@ -183,6 +193,14 @@ export function BoardGraph({ field }: { field: GraphField }) {
         <g className="tavla-akser" aria-hidden="true">
           <line x1={PAD.left} x2={W - PAD.right} y1={axisX} y2={axisX} />
           <line x1={axisY} x2={axisY} y1={PAD.top} y2={H - PAD.bottom} />
+          {/* The axes' names: x above the end of the first axis, y beside the top of the second (the numbers are below
+              and to the left of them). */}
+          <text className="tavla-aksenavn" x={W - PAD.right - 2} y={axisX - 7} textAnchor="end">
+            x
+          </text>
+          <text className="tavla-aksenavn" x={axisY + 7} y={PAD.top + 11} textAnchor="start">
+            y
+          </text>
           {xTicks.map((t) =>
             t === 0 ? null : (
               <text key={`tx${t}`} x={sx(t)} y={Math.min(axisX + 16, H - 6)} textAnchor="middle">

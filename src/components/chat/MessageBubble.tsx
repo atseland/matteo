@@ -160,9 +160,11 @@ function BoardAnswer({
     <article aria-label={`Svar fra ${tutor}`} className="flex min-w-0 max-w-full flex-col gap-3 animate-fade-in" data-model={model || undefined}>
       <div className="rollefarger flex min-w-0 flex-col gap-3" aria-live="polite">
         {chunks.map((chunk, i) => (
-          <RoleColoursContext.Provider key={i} value={colours(chunk.version)}>
-            <MarkdownRenderer content={chunk.text} figures={figures} videos={videos} />
-          </RoleColoursContext.Provider>
+          <div key={i} data-sentence="">
+            <RoleColoursContext.Provider value={colours(chunk.version)}>
+              <MarkdownRenderer content={chunk.text} figures={figures} videos={videos} />
+            </RoleColoursContext.Provider>
+          </div>
         ))}
       </div>
       {count > 0 && (

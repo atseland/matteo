@@ -1,12 +1,15 @@
 "use client";
 
 import { useCallback, useContext, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { Canvas, type GraphField } from "@/components/canvas";
 import { useReadingReview } from "./useReadingReview";
 import { gapPreview } from "@/components/canvas/gap-preview";
 import { Pointing, type PointSelection } from "@/components/canvas/pointing";
 import { BoardGraph } from "./BoardGraph";
 import { BoardDockContext } from "./dock";
+import { followScroller } from "./reveal";
+import { prefersLessMotion } from "@/lib/client/display";
 import type { Player } from "./usePlayer";
 
 const ignore = () => {};
@@ -77,6 +80,32 @@ export function TavlaBoard({
   const upcoming = snap.paused ? snap.pending[0]?.overskrift : undefined;
   const picked = chosen && snap.valg && chosen.version === snap.valg.version ? chosen.option : null;
 
+  // Each step comes into view as it is shown, while the student is where the board is being written; once they scroll
+  // away on purpose it leaves them be, until they scroll back to the end or ask something new.
+  const follow = useRef<ReturnType<typeof followScroller> | null>(null);
+  useEffect(() => {
+    const box = stage.current?.closest<HTMLElement>(".tavla2-innhold");
+    if (!box) return;
+    follow.current = followScroller(box);
+    return () => follow.current?.stop();
+  }, [stage]);
+  useEffect(() => {
+    if (busy) follow.current?.reset();
+  }, [busy]);
+  useEffect(() => {
+    const target = snap.reveal?.target;
+    const root = stage.current;
+    if (!target || !root || follow.current?.live() === false) return;
+    // After the entrances and the marks' measuring have had a frame.
+    const frame = requestAnimationFrame(() => {
+      const el = target.startsWith("gap:")
+        ? root.querySelector(`[data-gap="${CSS.escape(target.slice(4))}"]`)
+        : (root.querySelector(`[data-t="${CSS.escape(target)}"]`) ?? root.querySelector(`[data-obj="${CSS.escape(target)}"]`));
+      el?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: prefersLessMotion() ? "auto" : "smooth" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [snap.reveal, stage]);
+
   // After «Neste» the focus goes to the new sub-goal (the button it was on is gone).
   const heading = useRef<HTMLParagraphElement>(null);
   const toHeading = useRef(false);
@@ -85,39 +114,8 @@ export function TavlaBoard({
     toHeading.current = false;
     (heading.current ?? stage.current)?.focus({ preventScroll: false });
   }, [snap.played, snap.paused, stage]);
-  return (
-    <div className="tavla2-flate">
-      {/* Kept in the page, so what it says is read out when it changes. */}
-      <p className="sr-only" role="status" aria-live="polite">
-        {snap.announce}
-      </p>
-      {snap.heading && (
-        <p ref={heading} tabIndex={-1} className="tavla2-delmaal">
-          <span className="sr-only">Delmål: </span>
-          {snap.heading}
-        </p>
-      )}
-      <div ref={stage} tabIndex={-1} className="tavla2-scene" data-version={snap.played}>
-        {snap.stepId && snap.played > 0 ? (
-          // Free pointing over the whole canvas: what is pointed at names this board's step (its version and id), and
-          // the server finds it again in the student's own stored board.
-          <Pointing
-            key={conversationId}
-            view={snap.view}
-            version={snap.played}
-            stepId={snap.stepId}
-            onPoint={onPoint ?? ignore}
-            disabled={!onPoint}
-            resetKey={pointReset}
-            dock={dock}
-          >
-            {canvas}
-          </Pointing>
-        ) : (
-          canvas
-        )}
-      </div>
-      {(snap.paused || snap.valg || notice) && (
+  const controls = (snap.paused || snap.valg || notice) && (
+
         <div className="tavla2-styring">
           {notice && (
             <p className="tavla2-melding" role="status">
@@ -154,7 +152,41 @@ export function TavlaBoard({
             </button>
           )}
         </div>
+  );
+  return (
+    <div className="tavla2-flate">
+      {/* Kept in the page, so what it says is read out when it changes. */}
+      <p className="sr-only" role="status" aria-live="polite">
+        {snap.announce}
+      </p>
+      {snap.heading && (
+        <p ref={heading} tabIndex={-1} className="tavla2-delmaal">
+          <span className="sr-only">Delmål: </span>
+          {snap.heading}
+        </p>
       )}
+      <div ref={stage} tabIndex={-1} className="tavla2-scene" data-version={snap.played}>
+        {snap.stepId && snap.played > 0 ? (
+          // Free pointing over the whole canvas: what is pointed at names this board's step (its version and id), and
+          // the server finds it again in the student's own stored board.
+          <Pointing
+            key={conversationId}
+            view={snap.view}
+            version={snap.played}
+            stepId={snap.stepId}
+            onPoint={onPoint ?? ignore}
+            disabled={!onPoint}
+            resetKey={pointReset}
+            dock={dock}
+          >
+            {canvas}
+          </Pointing>
+        ) : (
+          canvas
+        )}
+      </div>
+      {/* Under what scrolls the board (the layout's dock), so the buttons never lie over a line of it. */}
+      {controls && (dock ? createPortal(controls, dock) : dock === undefined ? controls : null)}
     </div>
   );
 }

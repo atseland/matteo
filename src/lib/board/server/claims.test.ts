@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { claimProblem, claimsCorrect } from "./claims";
+import { casMention, claimProblem, claimsCorrect } from "./claims";
 import { emptyBoard, type BoardState } from "./state";
 
 const board = (checks: ("ok" | "feil" | null)[]): BoardState => ({
@@ -54,5 +54,15 @@ describe("the claim guard", () => {
     expect(claimsCorrect("Helt riktig!")).toBe(true);
     expect(claimsCorrect("Linje 2 stemmer.")).toBe(true);
     expect(claimsCorrect("La oss se på regelen.")).toBe(false);
+  });
+});
+
+describe("what the student is told about the checking", () => {
+  it("never names the CAS: the tutor has checked it", () => {
+    expect(casMention(["CAS viser at linje 2 holder."])).toMatch(/CAS/);
+    expect(casMention(["Ifølge cas er dette riktig."])).not.toBeNull();
+    expect(casMention(["Jeg har sjekket linje 2: den holder."])).toBeNull();
+    // A word that only has the letters in it is not the CAS.
+    expect(casMention(["Det er et casestudie.", "Vi bruker kjerneregelen."])).toBeNull();
   });
 });
