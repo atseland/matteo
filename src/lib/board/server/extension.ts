@@ -36,7 +36,7 @@ import type { Cas } from "../cas";
 import { LIMITS, parseStep, type Step } from "../lang";
 import { applyOps, boardStepSchema, diffViews, type BoardStep } from "../stream";
 import type { CasBudget } from "./budget";
-import { casMention, claimProblem, claimsCorrect, unsupportedClaim } from "./claims";
+import { casMention, claimProblem, claimsCorrect, claimsOnlyAnswer, unsupportedClaim } from "./claims";
 import { describeBoard } from "./describe";
 import { executeStep, exposedTexts, leakProblem, newGapIn, type RefusalCode } from "./executor";
 import { BOARD_INSTRUCTIONS } from "./instructions";
@@ -94,6 +94,8 @@ export type BoardExtensionDeps = {
   shownVersion?: number;
   /** Facts code adds to «[Tavla nå]» for this turn («[Koden] …»). */
   notes?: readonly string[];
+  /** The gap the student answered right with the message this answer replies to: «Riktig!» about it stands. */
+  rightGap?: string;
 };
 
 /** Lines and characters of the model's text one answer may have: past them, the board stops reading. */
@@ -230,12 +232,14 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     const { board, secrets } = io!.state;
     const leak = await leakProblem([text], board, secrets, deps.cas);
     if (leak) return refuse(leak.code, `Setningen «${text.slice(0, 80)}»`, leak.message);
-    const claim = claimProblem([text], board) ?? casMention([text]);
+    // A claim about the gap just answered right is backed by code's check of that answer.
+    const aboutAnswer = deps.rightGap !== undefined && claimsOnlyAnswer([text]);
+    const claim = (aboutAnswer ? null : claimProblem([text], board)) ?? casMention([text]);
     if (claim) return refuse("påstand", `Setningen «${text.slice(0, 80)}»`, claim);
     seen.add(key);
     // «Riktig!» before code has checked the student's work (not on the board, or there but not checked to hold): it
     // waits until a step shows what code found.
-    if (claimsCorrect(text) && (!hasStudentWork(board) || unsupportedClaim([text], board))) waiting.push({ text, claim: true });
+    if (!aboutAnswer && claimsCorrect(text) && (!hasStudentWork(board) || unsupportedClaim([text], board))) waiting.push({ text, claim: true });
     // Before the board shows anything, a sentence waits for it.
     else if (lastVersion === null) waiting.push({ text, claim: false });
     else say(text, lastVersion);
@@ -334,6 +338,7 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
       whole,
       offset: a,
       shownTexts,
+      ...(deps.rightGap !== undefined ? { rightGap: deps.rightGap } : {}),
     });
     // An action code can't carry out ends the step (and what it showed is taken away again).
     if (!outcome.ok) return (refuse(outcome.code, what, outcome.message), false);

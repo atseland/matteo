@@ -101,6 +101,18 @@ export function unsupportedClaim(texts: readonly string[], state: BoardState): s
     : `«${claim.slice(0, 80)}» sier at elevens arbeid er riktig, men koden har ikke vist at ${open.join(", ")} holder. Si bare det koden har vist`;
 }
 
+/** A claim about the work as a whole, not one answer: «alt er riktig», «ingen feil», «utregningen din stemmer». */
+const ALL_WORK = /\b(?:alt|alle\s+stegene|hvert\s+steg|ingen\s+feil|utregningen|regningen|løsningen|derivasjonen|arbeidet|det\s+du\s+har\s+gjort|det\s+du\s+skrev)\b/i;
+
+/**
+ * Whether what the texts call right can only be the answer the student just gave in a gap, which code checked to hold
+ * (that check backs it): «Riktig!», «Svaret ditt stemmer». Not the work as a whole («Alt er riktig») or a line of it
+ * («Linje 2 stemmer»): an earlier line that doesn't hold is not made right by the gap.
+ */
+export function claimsOnlyAnswer(texts: readonly string[]): boolean {
+  return texts.every((t) => statements(t).every((s) => !ALL_WORK.test(s) && !new RegExp(LINE.source, "i").test(s)));
+}
+
 /** Whether a text claims something is right at all: such a text waits until the board shows what code found. */
 export function claimsCorrect(text: string): boolean {
   return statements(text).some((s) => WHOLE.some((re) => re.test(s)) || new RegExp(LINE.source, "i").test(s));

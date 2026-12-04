@@ -8,6 +8,7 @@ import { boardViewSchema } from "../content";
 import { applyOps, boardStepSchema, EMPTY_VIEW, type BoardStep } from "../stream";
 import { budgetedCas, casBudget } from "./budget";
 import { openBoardSession, type BoardTurnState } from "./extension";
+import { answerGap } from "./answer";
 import { giacCas } from "./giac";
 import { messageWorkStep } from "./message-work";
 import { boardView, emptyBoard, emptySecrets } from "./state";
@@ -27,7 +28,14 @@ const question: Message[] = [{ role: "user", content: "Jeg deriverte x^2*e^x og 
 function setup(
   responses: FauxResponseStep[],
   board?: BoardTurnState,
-  options: { save?: BoardStore["saveStep"]; casCalls?: number; mark?: (version: number | null) => void; chunk?: number; maxCorrections?: number } = {}
+  options: {
+    save?: BoardStore["saveStep"];
+    casCalls?: number;
+    mark?: (version: number | null) => void;
+    chunk?: number;
+    maxCorrections?: number;
+    rightGap?: string;
+  } = {}
 ) {
   // One delta per message unless a test streams it in pieces (`chunk`, in faux tokens of 4 characters): only the
   // line still open when the message ends is read in parts.
@@ -44,7 +52,7 @@ function setup(
     conversationId: "c",
     board: board ?? { board: emptyBoard(), secrets: emptySecrets() },
     emit: (e) => steps.push(e.step),
-    deps: { cas: budgetedCas(giacCas(), budget), budget, store: options.save ? { saveStep: options.save } : store, answerId: "a", mark: options.mark, startedAt: performance.now(), maxCorrections: options.maxCorrections },
+    deps: { cas: budgetedCas(giacCas(), budget), budget, store: options.save ? { saveStep: options.save } : store, answerId: "a", mark: options.mark, startedAt: performance.now(), maxCorrections: options.maxCorrections, rightGap: options.rightGap },
   });
   let text = "";
   const run = async () => {
@@ -337,6 +345,26 @@ describe.skipIf(!existsSync(giacPath()))("the board extension (faux model, real 
     expect(later.extension.stats().reasons).toEqual([]);
     expect(later.steps[0]).toMatchObject({ version: 6, n: 1, ops: [{ op: "uthev", target: "m1" }] });
   }, 60_000);
+  it("lets «Riktig!» about a gap the student just answered right stand, though an earlier line is still ringed (E1, review 11)", async () => {
+    const first = setup([fauxAssistantMessage(E1)]);
+    await first.run();
+    const stored = first.store.current;
+    const gap = stored.secrets.gaps.l;
+    const answered = await answerGap(stored.board, stored.secrets, "l", "x^2*e^x", gap.key!, giacCas());
+    if (!answered.ok) throw new Error(answered.message);
+    expect(answered.verdict).toBe("ok");
+    const board = { board: answered.state, secrets: answered.secrets };
+    const reply = `Riktig! Det andre leddet er $uv'$.\n{"si":"Nå har du begge leddene.","gjør":[{"type":"uthev","mål":"e"}]}`;
+    const later = setup([fauxAssistantMessage(reply)], board, { save: memoryBoardStore(board).saveStep, rightGap: "l" });
+    await later.run();
+    expect(later.extension.stats().refused).toEqual([]);
+    expect(later.text()).toMatch(/^Riktig!/);
+    // The earlier line still doesn't hold: a claim about the whole work is refused as before.
+    const whole = setup([fauxAssistantMessage("Alt er riktig."), fauxAssistantMessage("Ok.")], board, { save: memoryBoardStore(board).saveStep, rightGap: "l" });
+    await whole.run();
+    expect(whole.extension.stats().refused).toEqual(["påstand"]);
+  }, 90_000);
+
   it("publishes a step only after it is stored, and stops the board when a write fails", async () => {
     const save = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
     const t = setup(

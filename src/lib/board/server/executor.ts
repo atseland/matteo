@@ -26,7 +26,7 @@ import { applyOps, diffViews, type BoardOp, type BoardStep } from "../stream";
 import { isPendingSheet } from "../sheet";
 import { addressLine, findDel, lineId, nodeAt, plainLatex } from "../terms";
 import { OVER_BUDGET, type CasBudget } from "./budget";
-import { claimProblem, unsupportedClaim } from "./claims";
+import { claimProblem, claimsOnlyAnswer, unsupportedClaim } from "./claims";
 import { heldNames, holdBackRoles } from "./held";
 import {
   analyseSigns,
@@ -91,6 +91,8 @@ export type ExecuteOptions = {
    * step makes must not give its answer away in any of them.
    */
   shownTexts?: readonly string[];
+  /** The gap the student answered right with the message this answer replies to: «Riktig!» about it stands. */
+  rightGap?: string;
 };
 
 const COLUMN: Record<string, Column> = { venstre: "venstre", høyre: "høyre", under: "venstre" };
@@ -143,7 +145,7 @@ export async function executeStep(state: BoardState, secrets: BoardSecrets, step
   // instance, so one made anew under the id of a gap it replaced is guarded too.
   const newGap = newGapIn(secrets, run.secrets);
   const shown = newGap ? diffViews({ fields: [], marks: [], legend: [] }, view) : ops;
-  const textProblem = await run.guardTexts(step, [...exposedTexts(shown, run.state), ...(newGap ? (options.shownTexts ?? []) : [])]);
+  const textProblem = await run.guardTexts(step, [...exposedTexts(shown, run.state), ...(newGap ? (options.shownTexts ?? []) : [])], options.rightGap !== undefined);
   if (textProblem) return { ok: false, ...textProblem };
   const roles = rolesOf(run.state).filter((r) => !held.has(r.name));
   const part: BoardStep = {
@@ -1433,7 +1435,7 @@ class StepRun {
    * notes, no open gap's answer, and no claim that the student's work is right where code found a line that doesn't
    * hold.
    */
-  async guardTexts(step: Step, shown: readonly string[]): Promise<{ code: RefusalCode; message: string } | null> {
+  async guardTexts(step: Step, shown: readonly string[], rightGap = false): Promise<{ code: RefusalCode; message: string } | null> {
     for (const t of [...(step.valg ?? []), ...this.texts]) {
       const problem = casSyntaxProblem(t);
       if (problem) return { code: "tekst", message: problem };
@@ -1441,7 +1443,10 @@ class StepRun {
     const all = [step.si, step.overskrift ?? "", ...(step.valg ?? []), ...this.texts, ...shown].filter(Boolean);
     const leak = await this.leak(all);
     if (leak) return leak;
-    const claim = claimProblem([step.si, step.overskrift ?? ""], this.state) ?? unsupportedClaim([step.si, step.overskrift ?? ""], this.state);
+    const said = [step.si, step.overskrift ?? ""];
+    // A claim about the gap the student just answered right is backed by code's check of that answer.
+    if (rightGap && claimsOnlyAnswer(said)) return null;
+    const claim = claimProblem(said, this.state) ?? unsupportedClaim(said, this.state);
     return claim ? { code: "påstand", message: claim } : null;
   }
 
