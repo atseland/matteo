@@ -14,7 +14,7 @@ import { openBoardSession } from "@/lib/board/server/extension";
 import { boardV2Enabled, onlyActiveTools, tutorTools } from "@/lib/board/server/flag";
 import { budgetedCas, casBudget, codeStepCas, type CasBudget } from "@/lib/board/server/budget";
 import { giacCas } from "@/lib/board/server/giac";
-import { BoardMovedError, loadBoard, postgresBoardStore, saveBoardStep, type MessageBoardStep } from "@/lib/board/server/store";
+import { BoardMovedError, loadBoard, postgresBoardStore, saveBoardStep, stepIdAt, type MessageBoardStep } from "@/lib/board/server/store";
 import { answerGap, gapProblem, MAX_GAP_ANSWER, type GapRefusal } from "@/lib/board/server/answer";
 import {
   offerFor,
@@ -206,6 +206,8 @@ const gapAnswerSchema = z.object({
   key: z.string().min(1).max(64),
   /** The board's version the student's page showed: on a board that has moved on, the answer isn't graded. */
   version: z.number().int().nonnegative(),
+  /** The id of the step that made the board the page showed (never used again, as a version can be), if known. */
+  step: z.uuid().nullable(),
   /** The message as the student wrote it, which the tutor reads when the answer isn't graded. */
   text: z.string().min(1).max(MAX_MESSAGE_LENGTH),
 });
@@ -493,9 +495,15 @@ export async function POST(request: Request) {
     // An answer in a gap is checked cheaply (no CAS) while this answer holds the reservation, and before any of the
     // demo's answers is spent, so a gap that isn't open costs nothing.
     const gapBoard = gapSent ? await loadBoard(user.id, conversationId) : null;
-    if (gapSent && gapBoard && gapBoard.board.version !== gapSent.version) {
-      // The board has moved on since the student's page showed it (another step, a role changed): the same answer could
-      // mean something else now. It isn't graded; the tutor reads it as the message the student wrote.
+    // The board the page showed: the same version, made by the same step (none, for a board without steps).
+    const shownBoard =
+      gapSent && gapBoard && gapBoard.board.version === gapSent.version
+        ? (await stepIdAt(user.id, conversationId, gapSent.version)) === gapSent.step
+        : false;
+    if (gapSent && gapBoard && !shownBoard) {
+      // The board has moved on since the student's page showed it (another step, a role changed, a lost answer rolled
+      // back to a version used again), or the page didn't know which step made it: the same answer could mean
+      // something else now. It isn't graded; the tutor reads it as the message the student wrote.
       userText = sanitizeText(gapSent.text).trim() || gapSent.answer;
       gapSent = undefined;
     }

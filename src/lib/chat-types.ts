@@ -37,10 +37,11 @@ export type ChatUIMessage = UIMessage<
      */
     tavle: BoardStep;
     /**
-     * The student's answer in a gap on the board v2: sent as `{ gap, answer, key, version, text }` (the board's version
-     * the page showed, and the message as written), stored and shown as GapAnswerUi.
+     * The student's answer in a gap on the board v2: sent as `{ gap, answer, key, version, step, text }` (the board's
+     * version the page showed and the id of the step that made it, and the message as written), stored and shown as
+     * GapAnswerUi.
      */
-    luke: GapAnswerUi | { gap: string; answer: string; key: string; version: number; text: string };
+    luke: GapAnswerUi | { gap: string; answer: string; key: string; version: number; step: string | null; text: string };
     /** Where each sentence of an answer beside the board v2 starts, and the step it goes with (SentencesUi). */
     setninger: Sentence[];
     /** What the student pointed at on the board v2: «Peker på …» in their message (sent: only `phrase` and `paths`). */
