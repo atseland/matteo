@@ -19,6 +19,7 @@ const TABLE: [string, string, string][] = [
   ["power", "x^2", "x^2"],
   ["power with a group", "x^{10}", "x^10"],
   ["fraction", "\\frac{1}{2}", "1/2"],
+  ["fraction of digits, as MathLive's keyboard writes it", "\\frac12\\cdot e^{x}", "1/2*e^x"],
   ["fraction of sums", "\\frac{x+1}{x-1}", "(x+1)/(x-1)"],
   ["fraction times x", "\\frac{3}{4}x", "3/4*x"],
   ["square root", "\\sqrt{x}", "sqrt(x)"],
