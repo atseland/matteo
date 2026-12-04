@@ -248,8 +248,9 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
   /**
    * The units a step is shown in, as ranges of its actions, in the order the model wrote them: each action alone, up to
    * the first `roller`, which goes with everything after it (roles colour what follows and can be a later gap's
-   * answer). A step that calls the student's work right is one unit: its claim is checked with all its actions. Before
-   * the line is whole (`whole` false), only the units that are surely whole: never the held ones.
+   * answer). A substitution always ends its unit, so a stop for «Neste» it asks for (0/0) comes before what follows it,
+   * held or not. A step that calls the student's work right is one unit: its claim is checked with all its actions.
+   * Before the line is whole (`whole` false), only the units that are surely whole: never the held ones.
    */
   function unitsOf(step: Step, whole: boolean): [number, number][] {
     const n = step.gjør.length;
@@ -258,7 +259,16 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     const hold = roles < 0 ? n : roles;
     const units: [number, number][] = [];
     for (let i = 0; i < hold; i++) units.push([i, i + 1]);
-    if (whole && (hold < n || n === 0)) units.push([hold, n]);
+    if (!whole || (hold === n && n > 0)) return units;
+    // The held actions, cut after each substitution.
+    let start = hold;
+    for (let i = hold; i < n; i++) {
+      if (step.gjør[i].type === "innsetting" && i + 1 < n) {
+        units.push([start, i + 1]);
+        start = i + 1;
+      }
+    }
+    units.push([start, n]);
     return units;
   }
 

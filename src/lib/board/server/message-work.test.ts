@@ -118,6 +118,25 @@ describe.skipIf(!existsSync(giacPath()))("the code step for the student's lines 
     expect(describeBoard(wrong!.state, wrong!.secrets)).not.toMatch(/holder ikke/);
   }, 60_000);
 
+  it("keeps labelled exercises apart: «Oppgave n», «a)», a blank line, and checks none against another's f (review 5)", async () => {
+    const fields = async (text: string) => {
+      const work = await messageWorkStep(emptyBoard(), emptySecrets(), text, giacCas());
+      expect(work, text).not.toBeNull();
+      const lines = Object.fromEntries(work!.state.fields.map((f) => [f.id, f.kind === "elevarbeid" ? f.lines.map((l) => l.source) : null]));
+      return { lines, board: describeBoard(work!.state, work!.secrets) };
+    };
+    // f′(2) = 12 is exercise 2's own: with exercise 1's f(x) = x² it would be refuted.
+    const labelled = await fields("Oppgave 1: Jeg fikk f(x) = x^2 og f'(x) = 2x.\nOppgave 2: Jeg fikk f'(2) = 12.");
+    expect(labelled.lines).toEqual({ e: ["f(x) = x^2", "f'(x) = 2x"], e2: ["f'(2) = 12"] });
+    expect(labelled.board).not.toMatch(/holder ikke/);
+    const parts = await fields("Jeg fikk a) f(x) = x^2, f'(x) = 2x b) f'(2) = 12");
+    expect(parts.lines).toEqual({ e: ["f(x) = x^2", "f'(x) = 2x"], e2: ["f'(2) = 12"] });
+    expect(parts.board).not.toMatch(/holder ikke/);
+    const blank = await fields("Jeg fikk f(x) = x^2 og f'(x) = 2x.\n\nf'(2) = 12");
+    expect(blank.lines).toEqual({ e: ["f(x) = x^2", "f'(x) = 2x"], e2: ["f'(2) = 12"] });
+    expect(blank.board).not.toMatch(/holder ikke/);
+  }, 60_000);
+
   it("uses a field id the board doesn't have yet, and does nothing without work", async () => {
     const first = await messageWorkStep(emptyBoard(), emptySecrets(), "Jeg fikk f(x) = x^2 og f'(x) = 2x.", giacCas());
     const second = await messageWorkStep(first!.state, first!.secrets, "Så fikk jeg g(x) = x^3 og g'(x) = 3x^2.", giacCas());

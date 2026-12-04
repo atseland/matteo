@@ -865,7 +865,10 @@ export async function missingPart(prev: string | null, next: string, cas: Cas, o
   } else if (N.t === "rel") {
     if (!isEquality(N)) return fail("en ulikhet: koden finner ikke hva som mangler i den");
     const lhs = N.xs[0];
-    if (isApplication(lhs) && P && isEquality(P) && keyOf(P.xs[0]) === keyOf(lhs)) right = lastSide(P);
+    // The step checker's reference: f′(x) from the defined f, never a line before it that may be wrong itself; the line
+    // before with the same left side only where nothing defines it.
+    if (isApplication(lhs) && toCas(lhs, ctx.env).ok) right = lhs;
+    else if (isApplication(lhs) && P && isEquality(P) && keyOf(P.xs[0]) === keyOf(lhs)) right = lastSide(P);
     else if (isApplication(lhs)) right = lhs;
     else if (N.xs.length > 2) right = N.xs[N.xs.length - 2];
     else return fail(equation);
@@ -888,7 +891,13 @@ export async function missingPart(prev: string | null, next: string, cas: Cas, o
    * The line with the box filled in must be right wherever the right answer is: the student's side and what is missing
    * may not be undefined where the right answer is defined (3x/(x − 1) times x² − x is not 3x² at x = 1).
    */
-  const fillsRight = async (part: CasNode): Promise<string | null> => {
+  const fillsRight = async (part: CasNode, kind: "faktor" | "ledd"): Promise<string | null> => {
+    // The filled-in line against the reference, by the CAS.
+    const P_ = toCas(part);
+    if (!P_.ok) return "koden kan ikke regne med det som mangler, så den tegner ingen boks";
+    const filled = kind === "faktor" ? giac`(${S.text})*(${P_.text})` : giac`(${S.text})+(${P_.text})`;
+    const [rest] = (await callList(ctx, [giac`simplify(${R.text}-(${filled}))`])) ?? [];
+    if (rest !== "0") return "koden kan ikke vise at linja med boksen fylt ut er riktig, så den tegner ingen boks";
     const [rr, rs, rq] = [domainOf(pr.p), domainOf(ps.p), restrictions(part)];
     if (!rr || !rs || !rq) return "koden vet ikke hvor linja er definert, så den tegner ingen boks";
     const vars = [...new Set([...freeNames(pr.p.node), ...freeNames(ps.p.node), ...freeNames(part)])];
@@ -904,7 +913,7 @@ export async function missingPart(prev: string | null, next: string, cas: Cas, o
   if (D_?.ok && texts.length) {
     const same = await callList(ctx, texts.map((t) => giac`simplify(${t.text}-(${D_.text}))`));
     if (same?.includes("0")) {
-      const wrong = await fillsRight(D!);
+      const wrong = await fillsRight(D!, "ledd");
       return wrong ? fail(wrong) : { ok: true, kind: "ledd", value: diff };
     }
   }
@@ -913,7 +922,7 @@ export async function missingPart(prev: string | null, next: string, cas: Cas, o
   if (q && ratio !== "1" && ratio !== "-1" && factorLike(q)) {
     const whole = /^-?\d+$/.test(ratio!);
     if (hasVariable(q) || whole) {
-      const wrong = await fillsRight(q);
+      const wrong = await fillsRight(q, "faktor");
       return wrong ? fail(wrong) : { ok: true, kind: "faktor", value: ratio! };
     }
   }
@@ -944,6 +953,26 @@ export async function oneSidedLimits(n: CasNode, at: CasNode, cas: Cas): Promise
   return out ? [out[0], out[1]] : null;
 }
 
+/** How near x comes to the point when a limit is checked numerically: ever nearer, on each side the limit needs. */
+const NEAR = ["1/100", "1/10000", "1/1000000"] as CasText[];
+
+/**
+ * Whether a tree in x is a real number at points ever nearer to x = at, on the sides a limit needs (1: from the right,
+ * −1: from the left, 0: both). Giac gives a limit «there» for sqrt(−x²) at 0, where nothing near 0 is real, so a limit
+ * is claimed only where this holds. Not checked at infinity (true). Null when the CAS can't tell.
+ */
+export async function realAround(n: CasNode, at: CasNode, cas: Cas, direction: 0 | 1 | -1 = 0): Promise<boolean | null> {
+  if (/inf/.test(toGiac(at))) return true;
+  const t = toCas(n);
+  const z = toCas(at);
+  if (!t.ok || !z.ok) return null;
+  const x = VARIABLE as CasText;
+  const signs = direction === 0 ? ["+", "-"] : [direction === 1 ? "+" : "-"];
+  const items = signs.flatMap((sign) => NEAR.map((h) => giac`evalf(subst(${t.text},${x}=(${z.text})${sign as CasText}${h}))`));
+  const out = await callList(context(cas, {}), items);
+  return out ? out.every((v) => toFloat(v) !== null) : null;
+}
+
 /** Whether two trees are equal by the CAS, simplify(a − b) = 0 (false when Giac can't tell). */
 export async function simplifiesEqual(a: CasNode, b: CasNode, cas: Cas): Promise<boolean> {
   const [ta, tb] = [toCas(a), toCas(b)];
@@ -960,6 +989,13 @@ export async function limitValue(n: CasNode, cas: Cas, options: StepOptions = {}
   if (!p.ok) return { ok: false, message: p.message };
   const text = toCas(p.p.node);
   if (!text.ok) return { ok: false, message: text.message };
+  const limit = p.p.node;
+  if (limit.t === "call") {
+    const [expr, , point, side] = limit.args;
+    const direction = side === undefined ? 0 : side.t === "num" ? (Number(side.text) > 0 ? 1 : -1) : side.t === "neg" ? -1 : null;
+    const real = direction === null ? null : await realAround(expr, point, cas, direction);
+    if (real !== true) return { ok: false, message: "uttrykket er ikke et reelt tall nær punktet på begge sider, så grenseverdien er ikke avgjort" };
+  }
   // Through a list: a lone fraction comes back as «5/2=2.5», which is no value to store.
   const [out] = (await callList(ctx, [giac`simplify(${text.text})`])) ?? [];
   if (out === undefined) return { ok: false, message: "Giac kunne ikke regne ut grenseverdien" };

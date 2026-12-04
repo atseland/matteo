@@ -6,21 +6,24 @@
 import { isPendingSheet } from "../sheet";
 import { addressLine, lineId } from "../terms";
 import type { MarkView } from "../content";
-import { drawnSource, isLineField, MISSING_LABEL, rolesOf, type BoardSecrets, type BoardState, type FieldState, type LineState, type Substitution } from "./state";
+import { activeSubstitution, drawnSource, isLineField, MISSING_LABEL, rolesOf, type BoardSecrets, type BoardState, type FieldState, type LineState, type Substitution } from "./state";
 
 export const BOARD_TAG = "[Tavla nå]";
 
 const CHECK: Record<string, string> = { ok: " ✓ (holder, CAS)", feil: " — holder ikke (CAS)", uavklart: " (CAS kunne ikke avgjøre)" };
 
-/** What code's substitution found, and the move it leads to. */
-function substitutionText(s: Substitution): string {
+/**
+ * What code's substitution found, and the move it leads to. Only the active one (made last) leads to a limit gap: a gap
+ * for an earlier one is refused.
+ */
+function substitutionText(s: Substitution, active: boolean): string {
   const into = `innsetting av x = ${s.at} i ${s.expr}, regnet av koden`;
-  const lim = `limit(${s.expr},x,${s.at})=□`;
+  const lim = active ? `, og spør til slutt etter limit(${s.expr},x,${s.at})=□ i en luke` : " (en eldre innsetting: en luke for grenseverdien gjelder den siste)";
   switch (s.case) {
     case "0/0":
-      return `${into}: 0/0 er ubestemt. Faktoriser og forkort i en ny utregning, og spør til slutt etter ${lim} i en luke`;
+      return `${into}: 0/0 er ubestemt. Faktoriser og forkort i en ny utregning${lim}`;
     case "∞/∞":
-      return `${into}: ∞/∞ er ubestemt. Del teller og nevner på høyeste potens av x i en ny utregning, og spør til slutt etter ${lim} i en luke`;
+      return `${into}: ∞/∞ er ubestemt. Del teller og nevner på høyeste potens av x i en ny utregning${lim}`;
     case "a/0":
       return `${into}: a/0 med a ≠ 0, ingen endelig grenseverdi; loddrett asymptote x = ${s.at}`;
     case "uendelig":
@@ -32,7 +35,7 @@ function substitutionText(s: Substitution): string {
   }
 }
 
-function lineText(field: string, l: LineState, n: number, secrets: BoardSecrets): string {
+function lineText(field: string, l: LineState, n: number, secrets: BoardSecrets, state: BoardState): string {
   const body = l.source ?? `tex: ${l.tex ?? ""}`;
   const tried = l.attempt ? `; elevens siste svar ${l.attempt.source} ${l.attempt.check === "feil" ? "holder ikke (CAS)" : "(CAS kunne ikke avgjøre)"}` : "";
   const final = l.gap && secrets.gaps[l.gap]?.final ? ", oppgavens svar" : "";
@@ -41,7 +44,11 @@ function lineText(field: string, l: LineState, n: number, secrets: BoardSecrets)
   // The student is shown no verdict on this line, but the CAS refutes it: the tutor is told the truth.
   const check = l.refuted ? " — holder ikke (CAS), men eleven ser ingen dom" : l.check ? (CHECK[l.check] ?? "") : "";
   const missing = l.missing ? ` [${MISSING_LABEL[l.missing.kind]} (boksen ${l.missing.path})]` : "";
-  if (l.subst) return `${lineId(field, n)}: ${body} (${substitutionText(l.subst)})`;
+  if (l.subst) {
+    const active = activeSubstitution(state);
+    const isActive = active?.field === field && active.expr === l.subst.expr && active.at === l.subst.at;
+    return `${lineId(field, n)}: ${body} (${substitutionText(l.subst, isActive)})`;
+  }
   return `${lineId(field, n)}: ${body}${role}${check}${gap}${missing}${l.fordi ? ` [fordi: ${l.fordi}]` : ""}`;
 }
 
@@ -66,7 +73,7 @@ function markText(m: MarkView, state: BoardState): string {
   return `${m.kind} ${m.id}: ${addressOf(m.target, state)}${text}${by}`;
 }
 
-function fieldText(f: FieldState, secrets: BoardSecrets): string[] {
+function fieldText(f: FieldState, secrets: BoardSecrets, state: BoardState): string[] {
   switch (f.kind) {
     case "utregning":
     case "elevarbeid": {
@@ -76,7 +83,7 @@ function fieldText(f: FieldState, secrets: BoardSecrets): string[] {
         f.kind === "elevarbeid"
           ? `${f.id}: elevarbeid (${f.column}, ${f.source === "bilde" ? `fra bildet, ${f.confirmed ? "eleven har bekreftet avlesningen" : "avlesningen er ikke bekreftet"}` : "fra teksten"})`
           : `${f.id}: utregning (${f.column})`;
-      return [head, ...f.lines.map((l, i) => `  ${lineText(f.id, l, i + 1, secrets)}`)];
+      return [head, ...f.lines.map((l, i) => `  ${lineText(f.id, l, i + 1, secrets, state)}`)];
     }
     case "graf": {
       const params = f.parameters.map((p) => `${p.id} = ${p.value}`).join(", ");
@@ -131,7 +138,7 @@ const fmt = (v: number) => String(Number(v.toPrecision(4))).replace(".", ",");
 export function describeBoard(state: BoardState, secrets: BoardSecrets): string {
   if (!state.fields.length) return `${BOARD_TAG} Tavla er tom.`;
   const lines = [`${BOARD_TAG} (versjon ${state.version})`];
-  for (const f of state.fields) lines.push(...fieldText(f, secrets).map((l) => (l.startsWith("  ") ? l : `- ${l}`)));
+  for (const f of state.fields) lines.push(...fieldText(f, secrets, state).map((l) => (l.startsWith("  ") ? l : `- ${l}`)));
   if (state.roles.length) {
     lines.push(`Roller: ${state.roles.map((r) => `${r.name} = ${r.expr}${r.added ? " (lagt til av koden)" : ""}${r.held ? " (skjult for eleven til luka er besvart)" : ""}`).join(", ")}`);
   }

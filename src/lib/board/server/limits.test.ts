@@ -144,6 +144,60 @@ describe.skipIf(!existsSync(giacPath()))("substitution judged by code, and the l
     expect(pole.ok && line(pole.state, "s")[0].fordi).toBe("ingen endelig grenseverdi");
   }, 60_000);
 
+  it("ties every limit gap to the substitution made last, whatever fasit it has and wherever that field stands (review 5)", async () => {
+    const start = await step(emptyBoard(), emptySecrets(), [
+      { type: "innsetting", id: "s", uttrykk: "(x^2-4)/(x-2)", mot: 2 },
+      { type: "utregning", id: "r", linjer: ["(x^2-4)/(x-2)", "=x+2"] },
+    ]);
+    if (!start.ok) throw new Error(start.message);
+    // A fasit the tutor gives doesn't take the gap past the check.
+    const given = await step(start.state, start.secrets, [{ type: "luke", id: "l", i: "r", uttrykk: "limit(x^2,x,3)=□", fasit: "9", svar: true }], 2);
+    expect(given).toMatchObject({ ok: false });
+    if (!given.ok) expect(given.message).toMatch(/innsettingen/);
+    // Nor does a side the substitution didn't take.
+    const side = await step(start.state, start.secrets, [{ type: "luke", id: "l", i: "r", uttrykk: "limit((x^2-4)/(x-2),x,2,1)=□", svar: true }], 2);
+    expect(side).toMatchObject({ ok: false });
+
+    // Two substitutions, then the first field is made again for a new limit: that one is the active one, though the
+    // other field stands after it.
+    const two = await step(emptyBoard(), emptySecrets(), [
+      { type: "innsetting", id: "s", uttrykk: "(x^2-4)/(x-2)", mot: 2 },
+      { type: "innsetting", id: "t", uttrykk: "(x^2-9)/(x-3)", mot: 3 },
+    ]);
+    if (!two.ok) throw new Error(two.message);
+    const again = await step(two.state, two.secrets, [
+      { type: "innsetting", id: "s", uttrykk: "(x^2-1)/(x-1)", mot: 1 },
+      { type: "utregning", id: "r", linjer: ["(x^2-1)/(x-1)", "=x+1"] },
+    ], 2);
+    if (!again.ok) throw new Error(again.message);
+    // The tutor is told to ask for the limit only of the active one.
+    const told = describeBoard(again.state, again.secrets);
+    expect(told).toContain("limit((x^2-1)/(x-1),x,1)=□");
+    expect(told).not.toContain("limit((x^2-9)/(x-3),x,3)=□");
+    const old = await step(again.state, again.secrets, [{ type: "luke", id: "l", i: "r", uttrykk: "limit((x^2-9)/(x-3),x,3)=□", svar: true }], 3);
+    expect(old).toMatchObject({ ok: false });
+    const now = await step(again.state, again.secrets, [{ type: "luke", id: "l", i: "r", uttrykk: "limit((x^2-1)/(x-1),x,1)=□", svar: true }], 3);
+    expect(now.ok, now.ok ? "" : now.message).toBe(true);
+  }, 90_000);
+
+  it("claims no limit where the expression isn't real on both sides of the point, though Giac gives one (review 5)", async () => {
+    // sqrt(−x²) is defined only at 0 itself: Giac's one-sided limits are both 0, but there is no limit in the reals.
+    const lone = await step(emptyBoard(), emptySecrets(), [{ type: "innsetting", id: "s", uttrykk: "sqrt(-x^2)", mot: 0 }]);
+    expect(lone.ok, lone.ok ? "" : lone.message).toBe(true);
+    if (!lone.ok) return;
+    expect(line(lone.state, "s")[0].fordi).toBe("ikke avgjort");
+    expect(describeBoard(lone.state, lone.secrets)).not.toMatch(/grenseverdien er 0/);
+    // Nor does code compute a fasit for it in a limit gap.
+    const gap = await step(emptyBoard(), emptySecrets(), [
+      { type: "utregning", id: "r", linjer: ["sqrt(-x^2)"] },
+      { type: "luke", id: "l", i: "r", uttrykk: "limit(sqrt(-x^2),x,0)=□" },
+    ]);
+    expect(gap).toMatchObject({ ok: false });
+    // A limit that exists keeps its value.
+    const fine = await step(emptyBoard(), emptySecrets(), [{ type: "innsetting", id: "s", uttrykk: "sqrt(x+4)", mot: 0 }]);
+    expect(fine.ok && line(fine.state, "s")[0].fordi).toBe("kan settes rett inn");
+  }, 60_000);
+
   it("ties a limit gap to the substitution on the board: same point, an expression the CAS shows is the same (review 4)", async () => {
     const start = await step(emptyBoard(), emptySecrets(), [
       { type: "innsetting", id: "s", uttrykk: "(x^2-4)/(x-2)", mot: 2 },

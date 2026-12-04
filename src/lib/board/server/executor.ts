@@ -15,7 +15,7 @@
 import { randomUUID } from "node:crypto";
 import { casToLatex } from "@/lib/math/cas-latex";
 import { casList, giac, parseList, type Cas, type CasText } from "../cas";
-import { checkHole, checkStep, definedAtPoint, definitions, isLimit, limitValue, missingPart, oneSidedLimits, simplifiesEqual, type StepCheck } from "../check";
+import { checkHole, checkStep, definedAtPoint, definitions, isLimit, limitValue, missingPart, oneSidedLimits, realAround, simplifiesEqual, type StepCheck } from "../check";
 import { curveFunctions, drawable } from "../curves";
 import { boardViewSchema, objectPath, TARGET_PATH, type BoardView, type FieldView, type GraphObjectView, type MarkView } from "../content";
 import { CONSTANTS, GAP, GAP_NAME, MATH_FUNCTIONS, NOTATION_COMMANDS, freeNames, numberNode, parseExpr, parseLine, replaceVariable, toCas, toGiac, VARIABLE, walk, type CasNode } from "../expr";
@@ -47,6 +47,7 @@ import {
   drawnSource,
   isLineField,
   isStepSource,
+  activeSubstitution,
   rolesOf,
   type BoardSecrets,
   type BoardState,
@@ -606,13 +607,18 @@ class StepRun {
     if (!addressed.ok) return addressed.message;
     let fasit: string | null = null;
     let given = a.fasit;
+    // lim f = □ belongs to the substitution on the board, whatever fasit the tutor gives.
+    const n = addressed.line.node;
+    const isGap = (m: CasNode) => m.t === "sym" && m.name === GAP_NAME;
+    const limitGap = n.t === "rel" && n.xs.length === 2 ? n.xs.find((x, i) => isLimit(x) && isGap(n.xs[1 - i])) : undefined;
+    if (limitGap) {
+      const off = await this.offSubstitution(limitGap);
+      if (off) return off;
+    }
     if (given === undefined) {
       // lim f = □: code computes the fasit with the CAS (the tutor writes no number).
-      const n = addressed.line.node;
-      if (n.t === "rel" && n.xs.length === 2 && isLimit(n.xs[0]) && n.xs[1].t === "sym" && n.xs[1].name === GAP_NAME) {
-        const off = await this.offSubstitution(n.xs[0]);
-        if (off) return off;
-        const limit = await limitValue(n.xs[0], this.cas, { names, roles });
+      if (limitGap) {
+        const limit = await limitValue(limitGap, this.cas, { names, roles });
         if (!limit.ok) return `${limit.message}: en grenseverdi som ikke er et endelig tall, kan ikke være svaret i en luke`;
         given = limit.value;
       }
@@ -640,14 +646,19 @@ class StepRun {
   }
 
   /**
-   * A limit gap belongs to the substitution on the board (the last one made): the same point, and an expression the
-   * CAS shows is the same, the one substituted into or what it was simplified to. Null when it does (or there is none).
+   * A limit gap belongs to the substitution made last, while its field holds it (activeSubstitution): the same point and
+   * side, and an expression the CAS shows is the same, the one substituted into or what it was simplified to. Null when
+   * it does (or there is none).
    */
   private async offSubstitution(limit: CasNode): Promise<string | null> {
     if (limit.t !== "call") return null;
-    const subst = this.state.fields.flatMap((f) => (isLineField(f) ? f.lines.flatMap((l) => (l.subst ? [l.subst] : [])) : [])).at(-1);
+    const subst = activeSubstitution(this.state);
     if (!subst) return null;
-    const [expr, , point] = limit.args;
+    const [expr, , point, side] = limit.args;
+    const direction = side === undefined ? 0 : side.t === "num" ? Math.sign(Number(side.text)) : side.t === "neg" ? -1 : null;
+    if (direction !== subst.direction) {
+      return `luka spør etter en ensidig grenseverdi, men innsettingen på tavla gjelder begge sider: skriv limit(${subst.expr},x,${subst.at})=□`;
+    }
     const at = parseExpr(subst.at);
     const was = parseExpr(subst.expr);
     if (!at.ok || !was.ok) return null;
@@ -747,9 +758,11 @@ class StepRun {
         const n = r === null ? null : parseExpr(r);
         return Boolean(n?.ok && target?.ok && (await simplifiesEqual(n.node, target.node, this.cas)));
       };
+      // Giac's limits alone aren't enough: the expression must be real near the point on both sides (sqrt(−x²) at 0).
+      const real = (await realAround(node, at, this.cas)) === true;
       let decided = false;
-      if (sides && sub === "a/0") decided = sides.every((v) => /^[+-]?infinity$/.test(v.trim()));
-      else if (sides) decided = (await equalsValue(sides[0])) && (await equalsValue(sides[1]));
+      if (real && sides && sub === "a/0") decided = sides.every((v) => /^[+-]?infinity$/.test(v.trim()));
+      else if (real && sides) decided = (await equalsValue(sides[0])) && (await equalsValue(sides[1]));
       if (!decided) sub = "uavgjort";
     }
     const left = infinite
@@ -777,6 +790,7 @@ class StepRun {
     };
     this.dropOn(a.id);
     this.place({ kind: "utregning", id: a.id, column: COLUMN[a.plass ?? ""] ?? "venstre", lines: [line] });
+    this.state.substitution = { field: a.id, expr: toGiac(node), at: atText, direction: 0 };
     this.enter(a.id, a.inn);
     if (sub === "0/0") this.stop = "Forkort først";
     if (sub === "∞/∞") this.stop = "Forenkle først";

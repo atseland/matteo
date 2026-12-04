@@ -363,6 +363,10 @@ describe.skipIf(!existsSync(giacPath()))("the board extension (faux model, real 
     const whole = setup([fauxAssistantMessage("Alt er riktig."), fauxAssistantMessage("Ok.")], board, { save: memoryBoardStore(board).saveStep, rightGap: "l" });
     await whole.run();
     expect(whole.extension.stats().refused).toEqual(["påstand"]);
+    // So is praise of the work that only sounds like the answer (review 5).
+    const derived = setup([fauxAssistantMessage("Du har derivert riktig!"), fauxAssistantMessage("Ok.")], board, { save: memoryBoardStore(board).saveStep, rightGap: "l" });
+    await derived.run();
+    expect(derived.extension.stats().refused).toEqual(["påstand"]);
   }, 90_000);
 
   it("publishes a step only after it is stored, and stops the board when a write fails", async () => {
@@ -873,6 +877,21 @@ describe.skipIf(!existsSync(giacPath()))("a step shown action by action as the m
         [2, "Forkort først", ""],
       ]);
       expect(t.text()).toBe("Vi setter inn x = 2.");
+    }
+  }, 60_000);
+
+  it("stops for «Neste» after 0/0 also when roles before the substitution hold the step's actions together (review 5)", async () => {
+    const grouped = `{"si":"Vi setter inn x = 2.","gjør":[{"type":"roller","sett":{"u":"x-2"}},{"type":"innsetting","id":"s","uttrykk":"(x^2-4)/(x-2)","mot":2},{"type":"utregning","id":"r","linjer":["(x^2-4)/(x-2)","=((x-2)*(x+2))/(x-2)"]}]}`;
+    for (const chunk of [1_000_000, 1]) {
+      const t = setup([fauxAssistantMessage(grouped)], undefined, { chunk });
+      await t.run();
+      expect(t.extension.stats().refused).toEqual([]);
+      // The roles and the substitution first; the factorisation behind the stop.
+      expect(logical(t.steps).map((s) => [s.n, s.overskrift ?? null, s.si])).toEqual([
+        [1, null, "Vi setter inn x = 2."],
+        [2, "Forkort først", ""],
+      ]);
+      expect(t.steps.find((s) => s.ops.some((o) => o.op === "felt" && "field" in o && (o.field as { id: string }).id === "r"))?.n).toBe(2);
     }
   }, 60_000);
 
