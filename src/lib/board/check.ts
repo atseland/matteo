@@ -884,19 +884,38 @@ export async function missingPart(prev: string | null, next: string, cas: Cas, o
   if (diff === "0") return fail("linja holder (CAS), så ingenting mangler");
   const D = fromGiac(diff);
   const D_ = D && toCas(D);
+  /**
+   * The line with the box filled in must be right wherever the right answer is: the student's side and what is missing
+   * may not be undefined where the right answer is defined (3x/(x − 1) times x² − x is not 3x² at x = 1).
+   */
+  const fillsRight = async (part: CasNode): Promise<string | null> => {
+    const [rr, rs, rq] = [domainOf(pr.p), domainOf(ps.p), restrictions(part)];
+    if (!rr || !rs || !rq) return "koden vet ikke hvor linja er definert, så den tegner ingen boks";
+    const vars = [...new Set([...freeNames(pr.p.node), ...freeNames(ps.p.node), ...freeNames(part)])];
+    const differ = await domainDifference([...rs, ...rq], rr, vars, ctx);
+    if (differ === null) return "koden kan ikke vise at linja med boksen fylt ut er riktig overalt, så den tegner ingen boks";
+    if (differ.length) return `med boksen fylt ut ville linja ikke vært definert for x = ${differ.join(", ")}, der svaret er det; pek på feilen med ring, lapp eller pil i stedet`;
+    return null;
+  };
   // A term: the difference is one of the right answer's terms.
   const expandedNode = expanded === undefined ? null : fromGiac(expanded);
   const candidates = [...termsOf(pr.p.node), ...(expandedNode && termsOf(expandedNode).length <= 6 ? termsOf(expandedNode) : [])];
   const texts = candidates.map((t) => toCas(t)).filter((t): t is { ok: true; text: CasText } => t.ok);
   if (D_?.ok && texts.length) {
     const same = await callList(ctx, texts.map((t) => giac`simplify(${t.text}-(${D_.text}))`));
-    if (same?.includes("0")) return { ok: true, kind: "ledd", value: diff };
+    if (same?.includes("0")) {
+      const wrong = await fillsRight(D!);
+      return wrong ? fail(wrong) : { ok: true, kind: "ledd", value: diff };
+    }
   }
   // A factor: the right answer over the student's.
   const q = ratio === undefined ? null : fromGiac(ratio);
   if (q && ratio !== "1" && ratio !== "-1" && factorLike(q)) {
     const whole = /^-?\d+$/.test(ratio!);
-    if (hasVariable(q) || whole) return { ok: true, kind: "faktor", value: ratio! };
+    if (hasVariable(q) || whole) {
+      const wrong = await fillsRight(q);
+      return wrong ? fail(wrong) : { ok: true, kind: "faktor", value: ratio! };
+    }
   }
   return fail("koden finner ikke at akkurat én faktor eller ett ledd mangler; pek på feilen med ring, lapp eller pil i stedet");
 }

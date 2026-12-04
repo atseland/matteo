@@ -795,6 +795,8 @@ class StepRun {
     const index = Number(number) - 1;
     const line = field.lines[index];
     if (!line || line.source === null || line.gap || line.subst || line.role === "regel") return `${target} er ikke en linje koden kan sammenligne med linja før`;
+    // The box is drawn already: applying it again changes nothing (marks stay where they are).
+    if (line.missing) return (this.enter(target, a.inn), null);
     const before = field.lines.slice(0, index).filter(isStepSource).map((l) => l.source);
     const names = this.names;
     const found = await missingPart(before.at(-1) ?? null, line.source, this.cas, { defs: definitions(before, names), names, roles: this.roles });

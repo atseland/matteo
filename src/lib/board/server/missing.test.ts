@@ -79,4 +79,23 @@ describe.skipIf(!existsSync(giacPath()))("the «mangler» box (real Giac)", () =
     expect(out.ok, out.ok ? "" : out.message).toBe(true);
     if (out.ok) expect(lineOf(out.state, "e.2")!.missing?.kind).toBe("faktor");
   }, 30_000);
+  it("refuses a box whose filled-in line would still be wrong somewhere: not defined where the right answer is (review 6)", async () => {
+    const work = { type: "elevarbeid", id: "e", linjer: ["f(x)=x^3", "f'(x)=3*x/(x-1)"] };
+    const out = await step(emptyBoard(), emptySecrets(), [work, { type: "mangler", mål: "e.2" }]);
+    expect(out).toMatchObject({ ok: false });
+    if (!out.ok) expect(out.message).toMatch(/x = 1/);
+  }, 30_000);
+
+  it("draws the same box once when mangler is applied again, and keeps the marks where they are (review 8)", async () => {
+    const work = { type: "elevarbeid", id: "e", linjer: ["f(x)=e^(3*x^2)", "f'(x)=e^(3*x^2)"] };
+    const once = await step(emptyBoard(), emptySecrets(), [work, { type: "understrek", mål: "e.2[3*x^2]" }, { type: "mangler", mål: "e.2" }]);
+    if (!once.ok) throw new Error(once.message);
+    const twice = await step(once.state, once.secrets, [{ type: "mangler", mål: "e.2" }]);
+    expect(twice.ok, twice.ok ? "" : twice.message).toBe(true);
+    if (!twice.ok) return;
+    const mark = twice.state.marks.find((m) => m.kind === "understrek")!;
+    expect("target" in mark && mark.target).toBe("e.2.h.f1.e");
+    expect(lineOf(twice.state, "e.2")!.missing?.path).toBe("e.2.h.f2");
+    expect(lineOf(twice.state, "e.2")!.terms.some((t) => t.path === "e.2.h.f1.e")).toBe(true);
+  }, 30_000);
 });
