@@ -144,6 +144,7 @@ describe.skipIf(!existsSync(giacPath()))("the instructions' examples on the engi
     flytt: points,
     fjern: points,
     tøm: e1,
+    mangler: e1,
   };
 
   async function run(state: BoardState, secrets: BoardSecrets, gjør: unknown[], n: number) {
