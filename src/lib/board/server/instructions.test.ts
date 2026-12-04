@@ -46,6 +46,11 @@ describe("the board instructions", () => {
     expect(done).toMatch(/ikke ferdig, heller ikke etter svar i chatten/);
   });
 
+  it("say how the student may answer a gap, and that a right gap answer doesn't make an earlier ringed line right (review 12)", () => {
+    expect(BOARD_INSTRUCTIONS).toMatch(/leddet, høyresiden eller hele likningen/);
+    expect(BOARD_INSTRUCTIONS).toMatch(/gjør ikke en innringet linje riktig/);
+  });
+
   it("have exactly one example for every action of the board language", () => {
     const examples = catalogue(BOARD_INSTRUCTIONS);
     const types = actionSchema.options.map((o) => o.shape.type.value as string);
