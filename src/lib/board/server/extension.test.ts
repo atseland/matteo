@@ -833,15 +833,19 @@ describe.skipIf(!existsSync(giacPath()))("a step shown action by action as the m
     ]);
   }, 60_000);
 
-  it("accepts a gap for a derivative code showed in the legend in an earlier step, and takes it out of the legend (E2)", async () => {
-    const first = `{"si":"Kjernen er $3x^2$.","gjør":[{"type":"elevarbeid","id":"e","linjer":["f(x)=e^(3*x^2)","f'(x)=e^(3*x^2)"]},{"type":"roller","sett":{"u":"3*x^2"}}]}`;
-    const second = `{"si":"Hva er $u'$?","gjør":[{"type":"luke","id":"l","i":"e","uttrykk":"u'=□","fasit":"6*x"}]}`;
-    const t = setup([fauxAssistantMessage(`${first}\n${second}`)]);
-    await t.run();
-    expect(t.extension.stats().reasons).toEqual([]);
-    const legend = t.steps.at(-1)!.ops.find((op) => op.op === "forklaring");
-    expect(legend && legend.op === "forklaring" && legend.legend.map((e) => e.name)).toEqual(["u"]);
-    expect(t.state.secrets.gaps.l).toMatchObject({ fasit: "6*x" });
+  it("refuses a gap for a derivative the legend showed in an earlier step, and holds it back from the first display when the gap comes in the same step (E2, review 5)", async () => {
+    const roles = `{"type":"roller","sett":{"u":"3*x^2"}}`;
+    const work = `{"type":"elevarbeid","id":"e","linjer":["f(x)=e^(3*x^2)","f'(x)=e^(3*x^2)"]}`;
+    const gap = `{"type":"luke","id":"l","i":"e","uttrykk":"u'=□","fasit":"6*x"}`;
+    const apart = setup([fauxAssistantMessage(`{"si":"Kjernen er $3x^2$.","gjør":[${work},${roles}]}\n{"si":"Hva er $u'$?","gjør":[${gap}]}`), fauxAssistantMessage("Ok.")]);
+    await apart.run();
+    expect(apart.extension.stats().refused).toEqual(["lekk"]);
+    const together = setup([fauxAssistantMessage(`{"si":"Hva er $u'$?","gjør":[${work},${roles},${gap}]}`)]);
+    await together.run();
+    expect(together.extension.stats().reasons).toEqual([]);
+    // u′ never reached the legend.
+    for (const s of together.steps) for (const op of s.ops) if (op.op === "forklaring") expect(op.legend.map((e) => e.name)).toEqual(["u"]);
+    expect(together.state.secrets.gaps.l).toMatchObject({ fasit: "6*x" });
   }, 60_000);
 
   it("says a sentence at once when code has already put something on the board, and at the end when no step comes", async () => {

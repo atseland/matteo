@@ -91,11 +91,6 @@ export type ExecuteOptions = {
    * step makes must not give its answer away in any of them.
    */
   shownTexts?: readonly string[];
-  /**
-   * What the answer has shown of each role in the legend (legendTexts): guarded like shownTexts, except a role held
-   * back now (a gap asks for it), which leaves the legend with this step.
-   */
-  shownRoles?: ReadonlyMap<string, readonly string[]>;
 };
 
 const COLUMN: Record<string, Column> = { venstre: "venstre", høyre: "høyre", under: "venstre" };
@@ -117,9 +112,15 @@ export async function executeStep(state: BoardState, secrets: BoardSecrets, step
     }
   }
 
-  // A derivative code added that is now a gap's answer leaves the legend (also one the legend showed before).
+  // A derivative code added that is now a gap's answer is held back from the legend: from its first display when the
+  // gap comes in the same step. One the student has already seen there can't be asked for.
   await holdBackRoles(run.state, run.secrets, cas);
   const held = heldNames(run.state);
+  const shownBefore = new Set(state.roles.filter((r) => !r.held).map((r) => r.name));
+  const seen = run.state.roles.find((r) => r.held && shownBefore.has(r.name));
+  if (seen) {
+    return { ok: false, code: "lekk", message: `luka spør etter ${seen.name}, som alt står i forklaringen under tavla; la luka spørre etter hele linja` };
+  }
 
   run.state.version = state.version + 1;
   const view = boardView(run.state);
@@ -142,8 +143,7 @@ export async function executeStep(state: BoardState, secrets: BoardSecrets, step
   // instance, so one made anew under the id of a gap it replaced is guarded too.
   const newGap = newGapIn(secrets, run.secrets);
   const shown = newGap ? diffViews({ fields: [], marks: [], legend: [] }, view) : ops;
-  const earlierTexts = newGap ? [...(options.shownTexts ?? []), ...[...(options.shownRoles ?? [])].filter(([name]) => !held.has(name)).flatMap(([, t]) => t)] : [];
-  const textProblem = await run.guardTexts(step, [...exposedTexts(shown, run.state), ...earlierTexts]);
+  const textProblem = await run.guardTexts(step, [...exposedTexts(shown, run.state), ...(newGap ? (options.shownTexts ?? []) : [])]);
   if (textProblem) return { ok: false, ...textProblem };
   const roles = rolesOf(run.state).filter((r) => !held.has(r.name));
   const part: BoardStep = {
@@ -231,7 +231,7 @@ function shownNumbers(v: number): string[] {
  * The texts a set of operations shows: notes, task text, mark texts, margin notes, the tutor's tex lines, computed
  * values, the teacher's derived lines (not the student's work, the given or the rules), and the roles' expressions.
  */
-export function exposedTexts(ops: readonly BoardOp[], state: Pick<BoardState, "roles">, options: { legend?: boolean } = {}): string[] {
+export function exposedTexts(ops: readonly BoardOp[], state: Pick<BoardState, "roles">): string[] {
   const out: string[] = [];
   const math = (latex: string) => `$${plainLatex(latex)}$`;
   const sides = (source: string) => {
@@ -277,7 +277,7 @@ export function exposedTexts(ops: readonly BoardOp[], state: Pick<BoardState, "r
       }
     } else if (op.op === "merke" && "text" in op.mark && op.mark.text) out.push(op.mark.text);
     else if (op.op === "forklaring") {
-      if (options.legend !== false) for (const texts of legendTexts([op], state).values()) out.push(...texts);
+      for (const texts of legendTexts([op], state).values()) out.push(...texts);
     }
     else if (op.op === "uthev" && op.text) out.push(op.text);
   }
@@ -292,7 +292,7 @@ function casOf(text: string): CasText | null {
 }
 
 /** What the legend shows of each role, by its name: its expression and the entry as drawn. */
-export function legendTexts(ops: readonly BoardOp[], state: Pick<BoardState, "roles">): Map<string, string[]> {
+function legendTexts(ops: readonly BoardOp[], state: Pick<BoardState, "roles">): Map<string, string[]> {
   const out = new Map<string, string[]>();
   for (const op of ops) {
     if (op.op !== "forklaring") continue;

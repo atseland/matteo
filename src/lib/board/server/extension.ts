@@ -38,7 +38,7 @@ import { applyOps, boardStepSchema, diffViews, type BoardStep } from "../stream"
 import type { CasBudget } from "./budget";
 import { casMention, claimProblem, claimsCorrect, unsupportedClaim } from "./claims";
 import { describeBoard } from "./describe";
-import { executeStep, exposedTexts, leakProblem, legendTexts, newGapIn, type RefusalCode } from "./executor";
+import { executeStep, exposedTexts, leakProblem, newGapIn, type RefusalCode } from "./executor";
 import { BOARD_INSTRUCTIONS } from "./instructions";
 import { LineReader, type ReadItem } from "./reader";
 import { boardView, type BoardSecrets, type BoardState } from "./state";
@@ -171,8 +171,6 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
 
   /** Every text this answer has shown, on the board (erased or not) and in the chat: no later gap may give it away. */
   const shownTexts: string[] = [];
-  /** What the legend has shown of each role: no later gap may ask for it, unless code holds the role back from then on. */
-  const shownRoles = new Map<string, string[]>();
   /** The steps begun in this answer (a step taken away keeps its number). */
   let started = 0;
   /** The heading of a «Neste» stop before the next step (after a substitution that gives 0/0 or ∞/∞). */
@@ -315,7 +313,6 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
       whole,
       offset: a,
       shownTexts,
-      shownRoles,
     });
     // An action code can't carry out ends the step (and what it showed is taken away again).
     if (!outcome.ok) return (refuse(outcome.code, what, outcome.message), false);
@@ -368,8 +365,7 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     const version = sent.version;
     // The heading is shown too: no later gap may give it away.
     if (first && step.overskrift) shownTexts.push(step.overskrift);
-    shownTexts.push(...exposedTexts(sent.ops, outcome.state, { legend: false }));
-    for (const [name, texts] of legendTexts(sent.ops, outcome.state)) shownRoles.set(name, [...(shownRoles.get(name) ?? []), ...texts]);
+    shownTexts.push(...exposedTexts(sent.ops, outcome.state));
     for (const w of waiting) if (!w.claim || (final && !heldProblem)) say(w.text, version);
     waiting = final ? [] : waiting.filter((w) => w.claim);
     if (first && !takenAway.delete(step.si)) say(step.si, version);
