@@ -150,6 +150,8 @@ export function ChatInput({
   const tutor = useTutorName();
   const [input, setInput] = useState("");
   const [latex, setLatex] = useState("");
+  // A maths answer the server turned down while the field held new work: offered beside it, never over it.
+  const [held, setHeld] = useState<{ latex: string; sent: boolean } | null>(null);
   const [focused, setFocused] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const mathRef = useRef<MathInputHandle>(null);
@@ -173,15 +175,23 @@ export function ChatInput({
     ref,
     () => ({
       restore: (text) => {
-        // An answer written in maths mode comes back as $…$: into the field, when the mode is on.
+        // An answer written in maths mode comes back as $…$: into the field, unless the field holds new work, which
+        // stays (the answer is offered beside it). The text input's draft is left as it is.
         const inMath = /^\$([\s\S]+)\$$/.exec(text);
-        if (math && inMath) return mathRef.current?.setValue(inMath[1]);
+        if (mathOffered && inMath) {
+          const back = inMath[1];
+          if (!math) setMathMode(true);
+          if (latex.trim() && latex.trim() !== back.trim()) setHeld({ latex: back, sent: true });
+          else setLatex(back);
+          return;
+        }
+        // Text comes back above what was written since; the field's draft is kept for when the student goes back.
         if (math) setMathMode(false);
         setInput((draft) => withRestored(draft, text));
       },
       focus: () => (math ? mathRef.current?.focus() : textareaRef.current?.focus()),
     }),
-    [math, setMathMode]
+    [math, mathOffered, latex, setMathMode]
   );
 
   // On a laptop, a new or opened conversation is ready to type in. Not on a phone, where it would pop up the keyboard.
@@ -265,6 +275,21 @@ export function ChatInput({
 
       {pointer && <PointerChip pointer={pointer} onClear={onPointerClear} />}
 
+      {math && held !== null && (
+        <button
+          type="button"
+          onClick={() => {
+            // Swapped with what the field holds, so nothing is lost.
+            const current = latex.trim();
+            setLatex(held.latex);
+            setHeld(current ? { latex: current, sent: !held.sent } : null);
+          }}
+          className="mb-2 flex min-h-11 items-center rounded-full border border-[var(--border-hover)] px-4 text-[0.9375rem] text-[var(--text-primary)] hover:bg-[var(--surface-secondary)]"
+        >
+          {held.sent ? "Hent tilbake svaret som ikke ble sendt" : "Hent tilbake det du skrev"}
+        </button>
+      )}
+
       {gap && !pointer && <GapChip gap={gap} typed={math ? Boolean(mathText) : Boolean(answer)} math={math} />}
 
       {uploading && (
@@ -339,9 +364,8 @@ export function ChatInput({
             type="button"
             aria-pressed={math}
             onClick={() => {
+              // Each editor keeps its own draft: switching never writes one over the other.
               setMathMode(!math);
-              // The draft goes along where it can: plain text into the field is left to the student.
-              if (math && answer) setInput(answer);
               requestAnimationFrame(() => (math ? textareaRef.current?.focus() : mathRef.current?.focus()));
             }}
             title={math ? "Skriv som vanlig tekst" : "Skriv matte med matte-tastatur"}
