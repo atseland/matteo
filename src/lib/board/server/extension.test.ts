@@ -290,7 +290,8 @@ describe.skipIf(!existsSync(giacPath()))("the board extension (faux model, real 
       await t.run();
       expect(t.extension.stats()).toMatchObject({ steps: 3, refused: [] });
       expect(t.state.board.fields.map((f) => f.id)).toEqual(["r", "n"]);
-      expect(t.text()).toBe("Et felt.\n\nVi begynner på nytt.\n\nEt felt.");
+      // The same sentence again in one turn is said once (smoke 2): the step is still shown again.
+      expect(t.text()).toBe("Et felt.\n\nVi begynner på nytt.");
     }
   }, 60_000);
 
@@ -366,6 +367,15 @@ describe.skipIf(!existsSync(giacPath()))("the board extension (faux model, real 
     expect(praise.extension.stats().refused).toEqual([]);
     expect(praise.text()).toBe("Du har derivert riktig!");
   }, 90_000);
+
+  it("says a sentence once in a turn, also when it comes again nearly the same (smoke 2)", async () => {
+    const step = `{"si":"Se på tavla.","gjør":[{"type":"utregning","id":"r","linjer":["x+2"]}]}`;
+    const t = setup([
+      fauxAssistantMessage(`${step}\nNår $x$ nærmer seg 2, hva nærmer uttrykket seg? Skriv svaret.\nNår $x$ nærmer seg 2, hva nærmer uttrykket seg? Skriv svaret i luka.\nRiktig!\nRiktig!`),
+    ]);
+    await t.run();
+    expect(t.text()).toBe("Se på tavla.\n\nNår $x$ nærmer seg 2, hva nærmer uttrykket seg? Skriv svaret.\n\nRiktig!");
+  }, 60_000);
 
   it("drops only a refused claim when no correction round is left, and says the rest (smoke 2)", async () => {
     const first = setup([fauxAssistantMessage(E1)]);
