@@ -450,6 +450,7 @@ describe("the gap", () => {
     expect(li.querySelector('.katex-html [data-t="e.2.h.f2"][data-r="luke"]')).not.toBeNull();
     expect(inside(li as HTMLElement).getByText("mangler en faktor")).toBeInTheDocument();
     expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Luka/ })).toBeNull();
   });
 
   it("lies over the room in the formula once it is measured", () => {

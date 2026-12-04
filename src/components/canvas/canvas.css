@@ -376,13 +376,8 @@
 }
 .lerret-linje[data-filled] .katex-html [data-r="luke"] > * { visibility: visible; }
 .lerret-linje[data-mangler] .katex-html [data-r="luke"] > * { visibility: hidden; }
-/* Code's box is a factor or a term of its own: on the baseline, the height of a letter, with room on both sides. */
-.lerret-linje[data-mangler]:not([data-gap]) .katex-html [data-r="luke"] {
-  width: 2.25em;
-  height: 1.25em;
-  vertical-align: -0.25em;
-  margin-inline: 0.2em;
-}
+/* Code's box is a factor or a term of its own: the gap's box, with room on both sides. */
+.lerret-linje[data-mangler]:not([data-gap]) .katex-html [data-r="luke"] { margin-inline: 0.2em; }
 /* Code's label for the box: the focus colour's dashed frame, never red. */
 .lerret-mangler {
   display: inline-block;

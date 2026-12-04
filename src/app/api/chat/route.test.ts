@@ -57,6 +57,19 @@ vi.mock("next/server", async (importOriginal) => ({
   },
 }));
 
+// What the board's session is opened with: whether code vouches for a gap answered right with this message.
+const boardSessions = vi.hoisted(() => ({ rightGap: [] as (string | undefined)[] }));
+vi.mock("@/lib/board/server/extension", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/board/server/extension")>();
+  return {
+    ...actual,
+    openBoardSession: (input: Parameters<typeof actual.openBoardSession>[0]) => {
+      boardSessions.rightGap.push(input.deps.rightGap);
+      return actual.openBoardSession(input);
+    },
+  };
+});
+
 // The tutor's own turn is not what these tests are about: it ends at once, without a model.
 vi.mock("@/lib/ai/tutor-turn", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/ai/tutor-turn")>()),
@@ -427,6 +440,7 @@ describe.skipIf(!hasDatabase)("POST /api/chat with an answer to a gap on a board
     ]);
     session.user = { id: user.id, email: "", name: "" };
     giacCalls.calls = 0;
+    boardSessions.rightGap = [];
     const data = { gap: "l", answer: "2*x", key: shown.secrets.gaps.l.key, version: version(shown.state.version), text: "2x" };
     const res = await POST(
       new Request("http://app.test/api/chat", {
@@ -446,6 +460,8 @@ describe.skipIf(!hasDatabase)("POST /api/chat with an answer to a gap on a board
     expect(res.status).toBe(200);
     expect(board).toBe(stored + 1);
     expect(message.ui).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "luke", verdict: "ok" })]));
+    // Code's check backs the tutor's «Riktig!» about this gap (and only this gap).
+    expect(boardSessions.rightGap).toEqual(["l"]);
   }, 30_000);
 
   it("sends it to the tutor as what the student wrote, ungraded, when the board has moved on", async () => {
@@ -455,5 +471,7 @@ describe.skipIf(!hasDatabase)("POST /api/chat with an answer to a gap on a board
     expect(board).toBe(stored);
     expect(message.content).toBe("2x");
     expect(message.ui.some((u: { kind: string }) => u.kind === "luke")).toBe(false);
+    // Ungraded, so nothing backs a claim that it is right: the tutor's sentences are checked as usual.
+    expect(boardSessions.rightGap).toEqual([undefined]);
   }, 30_000);
 });
