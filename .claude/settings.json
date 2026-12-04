@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [ { "type": "command", "command": "AGENT_MAX_WORKTREES=6 AGENT_FOCUS_GUARD=0 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/agent-guard.sh", "timeout": 20 } ] }
+    ],
+    "PreToolUse": [
+      { "matcher": "Bash|Agent|Task|.*delegate_task", "hooks": [ { "type": "command", "command": "AGENT_MAX_WORKTREES=6 AGENT_FOCUS_GUARD=0 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/agent-guard.sh", "timeout": 20 } ] }
+    ]
+  }
+}

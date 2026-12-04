@@ -27,6 +27,8 @@ yarn-error.log*
 # Claude Code: local settings stay out; project skills are part of the repo
 .claude/*
 !.claude/skills/
+!.claude/settings.json
+!.claude/hooks/
 *.swp
 *.swo
 

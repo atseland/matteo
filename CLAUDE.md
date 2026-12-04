@@ -43,6 +43,23 @@ Verdi for en elev som sitter alene, hjemme etter skolen er det som styrer avgjø
 
 Run `npm run typecheck`, `npm run lint`, `npm run test` and `npm run build`. The DB tests are skipped silently unless Postgres is running (`docker compose up -d`) and `DATABASE_URL` is set, so start it first.
 
+Before pushing to `main` (which deploys): run a smoke test with a real model through the Codex login, on laptop width and at 390 px, and run the tests with CI-like timeouts locally. Production is not the test environment.
+
+## Arbeidsmåte for orkestrator og agenter
+
+Fra review av agentenes arbeid 2026-12-04. `.claude/hooks/agent-guard.sh` håndhever disk, antall worktrees, `pkill` og globale installasjoner.
+
+- **Retningssjekk før parallell bygging.** Før UI-, tavle- eller pedagogikkarbeid som tar mer enn én agent: vis én skisse eller ett skjermbilde av én flyt, sammenlign med referansen (designfilene, Bjort/campus), og vent på ja. Tavla v1 og første runde av designet ble bygget, rullet ut og så bygget på nytt fordi dette manglet.
+- **Maks to review-runder per gren.** Deretter fletting og integrert røyktest. Kommer det nye funn i samme område i runde tre: forenkle designet så feilklassen ikke kan oppstå, i stedet for å lappe hvert tilfelle.
+- **Rydd i samme steg som flettingen.** Fjern worktreen og slett grenen når den er flettet inn (se global CLAUDE.md). Si fra med en gang ved diskfeil (`write error`, `ENOSPC`), ikke jobb rundt dem.
+- **Push samme dag.** Ikke la `main` ligge mange commits foran `origin/main`; røyktesten over er porten, ikke en grunn til å vente.
+- **All overvåking ender med en melding til brukeren**, også ved tidsavbrudd. Orkestratoren melder status uten å bli spurt, ved hver merge og minst hver halvtime.
+- **Forklar med et konkret eksempel.** Forslag og svakheter forklares med ett eksempel fra appen, ikke med sjargong.
+- **Hold deg innenfor oppdraget.** Ikke installer globalt, ikke commit i andre repoer og ikke endre ting utenfor repoet uten å spørre.
+- **Modellroller:** bruk subagenter og vær token-effektiv. Sonnet utfører, Haiku leser, GPT-6.2 sol (Codex) reviewer. Én tråd per tema (hosting, design, tavla); overlevering går via `~/ATSeland/Math-RAG-notater/`.
+- **Demo-stadiet:** dette er et portefølje- og konseptprosjekt. Ikke foreslå produksjonsherding (grenbeskyttelse o.l.) som brukeren ikke har bedt om.
+- **Kontekst:** les med `Read` og offset/limit, rediger med `Edit`, ikke med `python3 … s.replace`. `t3_background_wait` tar `taskIds`.
+
 ## Commits
 
 Use `type(scope): short description`, e.g. `feat(chat): ...` or `fix(auth): ...`.
