@@ -8,6 +8,7 @@ import { MobileDrawer } from "@/components/chat/MobileDrawer";
 import { GuestBanner } from "@/components/guest/GuestBanner";
 import { Sidebar } from "@/components/chat/Sidebar";
 import { createConversation } from "@/lib/client/conversations";
+import { useVisibleViewport } from "@/lib/client/visible-viewport";
 
 const headerButton =
   "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-secondary)]";
@@ -28,6 +29,7 @@ export function AppShell({
 }) {
   const tutor = useTutorName();
   const router = useRouter();
+  useVisibleViewport();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const closeSidebar = useCallback(() => setSidebarOpen(false), []);
@@ -43,8 +45,9 @@ export function AppShell({
   }
 
   return (
-    // dvh: on phones, 100vh is taller than what is visible, and would hide the input behind the browser's toolbar.
-    <div className="flex h-[calc(100dvh-var(--matte-tastatur,0px))] overflow-hidden bg-[var(--paper)]">
+    // The visible part of the page (visible-viewport.ts): above the phone's own keyboard, and less MathLive's keyboard,
+    // which lies over the page. Without it, dvh: 100vh is taller than what is visible on a phone.
+    <div className="fixed inset-x-0 top-[var(--synlig-topp,0px)] flex h-[calc(var(--synlig-hoyde,100dvh)-var(--matte-tastatur,0px))] overflow-hidden bg-[var(--paper)]">
       {/* Laptop: the sidebar is always there. */}
       <div className="hidden md:block">
         <Sidebar />
