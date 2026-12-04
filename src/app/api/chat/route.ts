@@ -15,7 +15,7 @@ import { boardV2Enabled, onlyActiveTools, tutorTools } from "@/lib/board/server/
 import { budgetedCas, casBudget, codeStepCas, type CasBudget } from "@/lib/board/server/budget";
 import { giacCas } from "@/lib/board/server/giac";
 import { BoardMovedError, loadBoard, postgresBoardStore, saveBoardStep, stepIdAt, type MessageBoardStep } from "@/lib/board/server/store";
-import { answerGap, gapProblem, MAX_GAP_ANSWER, type GapRefusal } from "@/lib/board/server/answer";
+import { answerGap, gapAsShown, gapProblem, MAX_GAP_ANSWER, type GapRefusal } from "@/lib/board/server/answer";
 import {
   offerFor,
   PRACTICE_LABELS,
@@ -208,6 +208,9 @@ const gapAnswerSchema = z.object({
   version: z.number().int().nonnegative(),
   /** The id of the step that made the board the page showed (never used again, as a version can be), if known. */
   step: z.uuid().nullable(),
+  /** The gap's line as the page read the answer into it (Giac with □), and the left side it goes on from. */
+  source: z.string().min(1).max(2000).optional(),
+  lhs: z.string().max(2000).nullable().optional(),
   /** The message as the student wrote it, which the tutor reads when the answer isn't graded. */
   text: z.string().min(1).max(MAX_MESSAGE_LENGTH),
 });
@@ -495,15 +498,25 @@ export async function POST(request: Request) {
     // An answer in a gap is checked cheaply (no CAS) while this answer holds the reservation, and before any of the
     // demo's answers is spent, so a gap that isn't open costs nothing.
     const gapBoard = gapSent ? await loadBoard(user.id, conversationId) : null;
-    // The board the page showed: the same version, made by the same step (none, for a board without steps).
-    const shownBoard =
-      gapSent && gapBoard && gapBoard.board.version === gapSent.version
-        ? (await stepIdAt(user.id, conversationId, gapSent.version)) === gapSent.step
+    // The board the page showed is in the stored history: the step that made its version is still the one stored
+    // there (a lost answer's steps are dropped, and the version used again by another step). Without steps, the board
+    // stored itself.
+    const inHistory =
+      gapSent && gapBoard
+        ? gapSent.step
+          ? gapSent.version <= gapBoard.board.version && (await stepIdAt(user.id, conversationId, gapSent.version)) === gapSent.step
+          : gapBoard.board.version === gapSent.version
         : false;
+    // The page may wait at «Neste» with the tutor's next steps already stored: the answer still means what it did as
+    // long as the gap is open as the page showed it (gapAsShown). On the board stored, the gap's own checks decide.
+    const shownBoard =
+      inHistory &&
+      (gapBoard!.board.version === gapSent!.version ||
+        (gapSent!.source !== undefined && gapAsShown(gapBoard!.board, gapSent!.gap, gapSent!.key, gapSent!.source, gapSent!.lhs ?? null)));
     if (gapSent && gapBoard && !shownBoard) {
-      // The board has moved on since the student's page showed it (another step, a role changed, a lost answer rolled
-      // back to a version used again), or the page didn't know which step made it: the same answer could mean
-      // something else now. It isn't graded; the tutor reads it as the message the student wrote.
+      // The board has moved on since the student's page showed it (the gap's line changed, or it closed), a lost
+      // answer rolled back to a version used again, or the page didn't know which step made it: the same answer could
+      // mean something else now. It isn't graded; the tutor reads it as the message the student wrote.
       userText = sanitizeText(gapSent.text).trim() || gapSent.answer;
       gapSent = undefined;
     }
@@ -575,6 +588,7 @@ export async function POST(request: Request) {
         latex: casToLatex(result.typed) ?? "",
         verdict: result.verdict,
         ...(closed ? { closed: true } : {}),
+        ...(result.part ? { part: true } : {}),
       };
       userText = `Svaret mitt i luka: ${result.typed}`;
     }

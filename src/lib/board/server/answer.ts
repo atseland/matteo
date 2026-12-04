@@ -10,10 +10,10 @@
  */
 import { randomUUID } from "node:crypto";
 import type { Cas } from "../cas";
-import { checkAnswer, checkStep, definitions } from "../check";
+import { checkAnswer, checkStep, definitions, partOfAnswer } from "../check";
 import { boardViewSchema } from "../content";
 import { GAP, parseLine, toGiac } from "../expr";
-import { boardVariables, leftSideBefore, readGapAnswer, type GapReading } from "../gap-reading";
+import { boardVariables, leftSideBefore, openGaps, readGapAnswer, type GapReading } from "../gap-reading";
 import { applyOps, diffViews, type BoardStep } from "../stream";
 import { addressLine } from "../terms";
 import { holdBackRoles } from "./held";
@@ -32,6 +32,8 @@ export type GapAnswer = {
   /** What the student wrote, as Giac text: what the tutor reads and the student's message shows. */
   typed: string;
   line: string;
+  /** Not the answer, but a part of it (a term, or some of a term's factors): the tutor is told, code says nothing. */
+  part: boolean;
 };
 
 export { MAX_GAP_ANSWER } from "../gap-reading";
@@ -45,8 +47,9 @@ const WORDS: Record<GapVerdict, string> = { ok: "lik fasit", feil: "ikke lik fas
  * The result as the tutor reads it after the student's message. `closed`: the answer closed the board's last open
  * gap, so the task is done (the tutor sums up the rule; code offers a task like it).
  */
-export function describeGapAnswer(gap: string, answer: string, verdict: GapVerdict, closed = false): string {
-  return `[Luka ${gap}: eleven skrev ${answer}; CAS: ${WORDS[verdict]}${closed ? "; alle lukene er løst, oppgaven er ferdig" : ""}]`;
+export function describeGapAnswer(gap: string, answer: string, verdict: GapVerdict, closed = false, part = false): string {
+  const said = part ? "; eleven svarte med en del av svaret (et ledd eller en faktor i fasiten), ikke det hele luka spør etter" : "";
+  return `[Luka ${gap}: eleven skrev ${answer}; CAS: ${WORDS[verdict]}${said}${closed ? "; alle lukene er løst, oppgaven er ferdig" : ""}]`;
 }
 
 /**
@@ -56,6 +59,16 @@ export function describeGapAnswer(gap: string, answer: string, verdict: GapVerdi
 export function gapProblem(state: BoardState, secrets: BoardSecrets, gapId: string, typed: string, key: string): GapRefusal | null {
   const read = readAnswer(state, secrets, gapId, typed, key);
   return "ok" in read ? read : null;
+}
+
+/**
+ * Whether a gap is open on the stored board as the student's page showed it: the same instance (its key, made by one
+ * step and never again), on a line that reads the same (its text, and the left side it goes on from). Steps stored
+ * after it that leave the gap and its line alone (a sub-goal behind «Neste», a note) don't change what the answer means.
+ */
+export function gapAsShown(state: BoardState, gapId: string, key: string, source: string, lhs: string | null): boolean {
+  const open = openGaps(boardView(state)).find((g) => g.gap === gapId && g.key === key);
+  return Boolean(open && open.source === source && open.lhs === lhs);
 }
 
 function readAnswer(state: BoardState, secrets: BoardSecrets, gapId: string, typed: string, key: string) {
@@ -136,6 +149,9 @@ export async function answerGap(
     }
   }
   const { answer, filled } = chosen;
+  // A fragment that isn't the fasit but a part of it (6x for 6x·e^{3x²}: the exponent's derivative, asked for in
+  // words while the gap wants all of f′(x)): one more CAS call, so the tutor can say what the gap asks for.
+  const part = verdict === "feil" && Boolean(gap.fasit) && chosen.kind === "luke" && (await partOfAnswer(answer, gap.fasit!, cas, { names, roles }));
 
   const next: BoardState = structuredClone(state);
   const nextSecrets: BoardSecrets = structuredClone(secrets);
@@ -160,5 +176,5 @@ export async function answerGap(
   if (JSON.stringify(applyOps(before, ops)) !== JSON.stringify(after)) return { ok: false, reason: "intern", message: "Svaret kunne ikke vises på tavla." };
   // Its own id, which a pointing names, like every step stored.
   const step: BoardStep = { id: randomUUID(), version: next.version, n: 1, si: "", colours: [], ops: [...ops, { op: "uthev", target: lineId }] };
-  return { ok: true, state: next, secrets: nextSecrets, step, verdict, answer, typed: written, line: lineId };
+  return { ok: true, state: next, secrets: nextSecrets, step, verdict, answer, typed: written, line: lineId, part };
 }

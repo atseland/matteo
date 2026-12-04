@@ -26,9 +26,10 @@ import { TavlaCaption } from "@/components/tavla/TavlaCaption";
 import type { PointSelection } from "@/components/canvas/pointing";
 import { TavlaLayout } from "@/components/tavla/TavlaLayout";
 import { awaitsApproval } from "@/components/tavla/useReadingReview";
-import { openGaps, readGapAnswer } from "@/lib/board/gap-reading";
-import { answerPreview } from "@/components/canvas/gap-preview";
+import { openGaps, readGapAnswer, type OpenGap } from "@/lib/board/gap-reading";
+import { answerPreview, gapPrompt } from "@/components/canvas/gap-preview";
 import { boardIsEmpty, fetchBoard, usePlayer } from "@/components/tavla/usePlayer";
+import { bringGapIntoView } from "@/components/tavla/gap-in-view";
 import type { BoardHistory } from "@/lib/board/server/history";
 import { AI_NOT_CONNECTED, ALREADY_SENT, DEMO_USED_UP, type ChatUIMessage, type LoadedConversation } from "@/lib/chat-types";
 import {
@@ -554,10 +555,27 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
   );
   // An answer to a gap from the chat input: shown as «Svar i luka: …»; turned down, it goes back into the input.
   const sendGapAnswer = useCallback(
-    (gap: string, answer: string, key: string, text: string) =>
-      // The board as this page shows it: on one that has moved on, the server doesn't grade the answer.
-      sendFromCanvas([{ type: "data-luke", data: { gap, answer, key, version: player.snap.played, step: player.snap.stepId, text } }], text, true),
+    (gap: OpenGap, answer: string, text: string) =>
+      // The board as this page shows it, and the gap's line as the answer was read into it: graded while the gap is
+      // open as shown (also with the tutor's next steps stored behind «Neste»), otherwise a message to the tutor.
+      sendFromCanvas(
+        [
+          {
+            type: "data-luke",
+            data: { gap: gap.gap, answer, key: gap.key, version: player.snap.played, step: player.snap.stepId, source: gap.source, lhs: gap.lhs, text },
+          },
+        ],
+        text,
+        true
+      ),
     [sendFromCanvas, player.snap.played, player.snap.stepId]
+  );
+  // The maths keyboard opened on a phone: what is left of the board shows the gap the input answers.
+  const keepGapInView = useCallback(
+    (open: boolean) => {
+      if (open && inputGap) requestAnimationFrame(() => bringGapIntoView(inputGap.gap));
+    },
+    [inputGap]
   );
   const handleSend = useCallback(
     (text: string, answer: string | null) => {
@@ -565,7 +583,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
       if (image?.restoring) return;
       // With the gap's chip, what reads as an answer to it is checked there by code; anything else is a message.
       if (inputGap && answer && !image && !boardPoint && !pointer && readsAsAnswer(answer)) {
-        sendGapAnswer(inputGap.gap, answer, inputGap.key, text);
+        sendGapAnswer(inputGap, answer, text);
         return;
       }
       clearError();
@@ -806,10 +824,12 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
             onPointerClear={() => setPointer(null)}
             mathMode={boardV2}
             onDraftChange={setDraft}
+            onMathKeyboard={keepGapInView}
             gap={
               inputGap && !closed
                 ? {
                     number: inputGap.number,
+                    prompt: gapPrompt(inputGap, gapNames),
                     preview: draft && readsAsAnswer(draft) ? answerPreview(draft, gapNames) : null,
                     onClear: () => dismissGap(inputGap.key),
                   }

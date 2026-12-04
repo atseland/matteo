@@ -105,6 +105,14 @@ describe("the board v2's code steps in the history", () => {
     expect(text).toBe("Svaret mitt i luka: x^2*e^x\n\n[Luka l: eleven skrev x^2*e^x; CAS: lik fasit; alle lukene er løst, oppgaven er ferdig]");
   });
 
+  it("tells the tutor that the student answered a part of what the gap asks for", () => {
+    const text = historyContent({
+      content: "Svaret mitt i luka: 6*x",
+      ui: [{ kind: "luke", gap: "l", answer: "6*x", latex: "6x", verdict: "feil", part: true }],
+    });
+    expect(text).toContain("CAS: ikke lik fasit; eleven svarte med en del av svaret");
+  });
+
   it("tells the tutor what practice task code put on the board", () => {
     const block = "[Ny oppgave: koden har tømt tavla og satt opp en lignende oppgave om produktregelen: «Deriver $f(x)=x^{3}e^{x}$.» Eleven svarer i luka l.]";
     const text = historyContent({

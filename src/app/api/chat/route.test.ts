@@ -6,7 +6,8 @@ import { createConversation, hasImageMessage, insertMessage, listMessages, reser
 import { insertImage } from "@/lib/repo/images";
 import { windowStart } from "@/lib/rate-limit";
 import { createTestUser, hasDatabase } from "@/test/db";
-import { emptyBoard } from "@/lib/board/server/state";
+import { boardView, emptyBoard } from "@/lib/board/server/state";
+import { openGaps } from "@/lib/board/gap-reading";
 import { readingStep } from "@/lib/board/server/student-work";
 import { executeStep } from "@/lib/board/server/executor";
 import { emptySecrets } from "@/lib/board/server/state";
@@ -416,9 +417,14 @@ describe.skipIf(!hasDatabase)("POST /api/chat with an answer to a gap on a board
 
   /**
    * A board with the gap f'(x) = □ open, made by a saved step, and the student's answer to it as their page showed it:
-   * at `version`, made by the step `step` (the stored step's id, or another).
+   * at `version`, made by the step `step` (the stored step's id, or another). `later`: a step the tutor saved after it
+   * (behind a «Neste» stop the page waits at). `line`: the gap's line as the page read it, if not as stored.
    */
-  async function answer(version: (stored: number) => number, madeBy: (stored: string) => string = (id) => id) {
+  async function answer(
+    version: (stored: number) => number,
+    madeBy: (stored: string) => string = (id) => id,
+    { later, line }: { later?: unknown; line?: string } = {}
+  ) {
     vi.stubEnv("TAVLE_V2", "1");
     vi.stubEnv("TUTOR_MAX_ACTIVE_ANSWERS", "1000");
     vi.stubEnv("TUTOR_DEMO", "1");
@@ -448,10 +454,39 @@ describe.skipIf(!hasDatabase)("POST /api/chat with an answer to a gap on a board
        VALUES ($1, $2, gen_random_uuid(), 1, $3, $4, $5, $6) RETURNING id`,
       [conversation.id, said, shown.state.version, JSON.stringify(step.step), JSON.stringify(shown.state), JSON.stringify(shown.secrets)]
     );
+    const [gapShown] = openGaps(boardView(shown.state));
+    if (later) {
+      // The tutor's next sub-goal, saved behind the stop: the board stored is a version ahead of the page.
+      const next = parseStep(later);
+      if (!next.ok) throw new Error(next.message);
+      const after = await executeStep(shown.state, shown.secrets, next.step, cas, { earlier: [step.step], n: 2 });
+      if (!after.ok) throw new Error(after.message);
+      const said2 = await insertMessage(user.id, { conversationId: conversation.id, role: "assistant", content: "Neste delmål." });
+      await query(
+        `INSERT INTO board_steps (conversation_id, message_id, answer_id, n, version, step, state, secrets)
+         VALUES ($1, $2, gen_random_uuid(), 1, $3, $4, $5, $6)`,
+        [conversation.id, said2, after.state.version, JSON.stringify(next.step), JSON.stringify(after.state), JSON.stringify(after.secrets)]
+      );
+      await query(`UPDATE board_states SET version = $2, state = $3, secrets = $4 WHERE conversation_id = $1`, [
+        conversation.id,
+        after.state.version,
+        JSON.stringify(after.state),
+        JSON.stringify(after.secrets),
+      ]);
+    }
     session.user = { id: user.id, email: "", name: "" };
     giacCalls.calls = 0;
     boardSessions.rightGap = [];
-    const data = { gap: "l", answer: "2*x", key: shown.secrets.gaps.l.key, version: version(shown.state.version), step: madeBy(made.id), text: "2x" };
+    const data = {
+      gap: "l",
+      answer: "2*x",
+      key: shown.secrets.gaps.l.key,
+      version: version(shown.state.version),
+      step: madeBy(made.id),
+      source: line ?? gapShown.source,
+      lhs: gapShown.lhs,
+      text: "2x",
+    };
     const res = await POST(
       new Request("http://app.test/api/chat", {
         method: "POST",
@@ -472,6 +507,26 @@ describe.skipIf(!hasDatabase)("POST /api/chat with an answer to a gap on a board
     expect(message.ui).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "luke", verdict: "ok" })]));
     // Code's check backs the tutor's «Riktig!» about this gap (and only this gap).
     expect(boardSessions.rightGap).toEqual(["l"]);
+  }, 30_000);
+
+  // The page waits at «Neste» (v), while the steps behind the stop are stored (v + 1): the gap is the same.
+  const behindStop = { si: "Så ser vi på regelen.", gjør: [{ type: "utregning", id: "s", linjer: ["g(x)=x^3"] }] };
+
+  it("grades the answer at a «Neste» stop, with the tutor's later steps stored behind it", async () => {
+    const { res, stored, board, message } = await answer((v) => v, undefined, { later: behindStop });
+    expect(res.status).toBe(200);
+    expect(board).toBe(stored + 2);
+    expect(message.ui).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "luke", verdict: "ok" })]));
+    expect(boardSessions.rightGap).toEqual(["l"]);
+  }, 30_000);
+
+  it("sends it to the tutor ungraded when a later step changed the gap's line", async () => {
+    const { res, stored, board, message } = await answer((v) => v, undefined, { later: behindStop, line: "g'(x)=□" });
+    expect(res.status).toBe(200);
+    expect(giacCalls.calls).toBe(0);
+    expect(board).toBe(stored + 1);
+    expect(message.content).toBe("2x");
+    expect(message.ui.some((u: { kind: string }) => u.kind === "luke")).toBe(false);
   }, 30_000);
 
   it("sends it to the tutor ungraded when the board has the same version but another step made it (a rollback)", async () => {

@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { createRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { MathInputHandle } from "./MathInput";
 
 /** MathLive's keyboard: shown and hidden, and telling when it is. */
 class FakeKeyboard extends EventTarget {
@@ -49,10 +51,10 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-async function field() {
+async function field(props: { ref?: React.Ref<MathInputHandle>; onKeyboard?: (open: boolean) => void } = {}) {
   const { MathInput } = await import("./MathInput");
-  render(<MathInput value="" onChange={() => {}} onEnter={() => {}} onFocusChange={() => {}} label="Matte til Matteo" />);
-  return screen.findByRole("button", { name: "Vis mattetastaturet" });
+  render(<MathInput value="" onChange={() => {}} onEnter={() => {}} onFocusChange={() => {}} label="Matte til Matteo" {...props} />);
+  return screen.findByRole("button", { name: /^(Vis|Skjul) mattetastaturet$/ });
 }
 
 describe("the maths field's keyboard", () => {
@@ -123,5 +125,24 @@ describe("the maths field's keyboard", () => {
     const said = mf.getAttribute("aria-description") ?? "";
     expect(said).toMatch(/tastatur/);
     for (const key of ["/", "^", "sqrt"]) expect(said).toContain(key);
+  });
+
+  it("closes after an answer is sent, and on a phone lets go of the focus, so a tap opens it again", async () => {
+    window.matchMedia = ((query: string) => ({ matches: query === "(pointer: coarse)", media: query, addEventListener() {}, removeEventListener() {} })) as never;
+    const ref = createRef<MathInputHandle>();
+    await field({ ref });
+    const mf = document.querySelector("math-field") as HTMLElement;
+    act(() => mf.focus());
+    expect(keyboard.show).toHaveBeenCalled();
+    act(() => ref.current!.sent());
+    expect(keyboard.hide).toHaveBeenCalled();
+    expect(document.activeElement).not.toBe(mf);
+  });
+
+  it("says when it opens, so the page can bring the gap into view above it", async () => {
+    const onKeyboard = vi.fn();
+    const open = await field({ onKeyboard });
+    await act(async () => fireEvent.click(open));
+    expect(onKeyboard).toHaveBeenLastCalledWith(true);
   });
 });

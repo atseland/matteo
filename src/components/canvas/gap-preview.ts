@@ -36,6 +36,23 @@ export function answerPreview(typed: string, names: readonly string[] = []): str
   return left === null ? null : `${left} = ${right}`;
 }
 
+/**
+ * What the gap asks for, as the chat input's chip says it: the gap's own line with the box where the answer goes
+ * («f′(x) = □», «f′(x) = e^{3x²}·□»), starting with the left side a line goes on from. Null if it can't be read.
+ */
+export function gapPrompt(gap: Pick<OpenGap, "source" | "lhs">, names: readonly string[] = []): string | null {
+  const set = nameSet(names);
+  const parsed = parseLine(gap.source, { names: set, gap: true });
+  if (!parsed.ok) return null;
+  const line = printDecorated(parsed.line.node, (n, latex) => (n.t === "sym" && n.name === GAP_NAME ? GAP_TEX : latex));
+  const { lead } = parsed.line;
+  if (!lead) return line;
+  const rel = REL_TEX[lead] ?? "=";
+  if (gap.lhs === null) return `${rel} ${line}`;
+  const left = parseExpr(gap.lhs, { names: set });
+  return left.ok ? `${latexOf(left.node)} ${rel} ${line}` : `${rel} ${line}`;
+}
+
 const box = (latex: string) => `\\htmlData{r=luke}{${latex}}`;
 
 /**
