@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { leftSideBefore, readGapAnswer } from "./gap-reading";
+import { boardVariables, leftSideBefore, openGaps, readGapAnswer } from "./gap-reading";
+import { EXAMPLES } from "@/components/canvas/examples";
 
 const E1 = "f'(x)=2*x*e^x+□";
 
@@ -65,5 +66,36 @@ describe("an answer to a gap", () => {
     expect(read(E1, "x".repeat(201))).toBeNull();
     // An equation for a gap in a line with no «=» before it.
     expect(read("2*x+□", "y=3")).toBeNull();
+  });
+
+  it("keeps every operator the student wrote: a factorial, a prime, an absolute value", () => {
+    expect(fills("x=□", "3!")).toEqual([["luke", "3!"]]);
+    expect(fills("x=□", "3 !")).toEqual([["luke", "3!"]]);
+    expect(fills("f(x)=□", "x!")).toEqual([["luke", "x!"]]);
+    expect(fills("f(x)=□", "|x-1|")).toEqual([["luke", "abs(x-1)"]]);
+    expect(fills("f(x)=□", "x'")).toEqual([["luke", "x'"]]);
+    // Read as nothing rather than as 50.
+    expect(read("x=□", "50%")).toBeNull();
+    expect(read("x=□", "5%3")).toBeNull();
+    // A sentence's full stop is not maths.
+    expect(fills("f(x)=□", "2x+1.")).toEqual([["luke", "2*x+1"]]);
+  });
+
+  it("is no answer when it names a variable the board doesn't have: a word read as letters goes to the tutor", () => {
+    expect(read(E1, "j*a")).toBeNull();
+    expect(read(E1, "2a")).toBeNull();
+    expect(read(E1, "x^2*e^x")).not.toBeNull();
+    expect(read("x=□", "5")).not.toBeNull();
+    // The board's own variables and role names count, not only the line's.
+    expect(readGapAnswer("y=□", "2a+u", { names: new Set(["u"]), variables: new Set(["a"]) })).not.toBeNull();
+    expect(readGapAnswer("y=□", "2a+v", { names: new Set(["u"]), variables: new Set(["a"]) })).toBeNull();
+  });
+});
+
+describe("the open gaps", () => {
+  it("carry the board's variables, from every line it has", () => {
+    expect(boardVariables(["f(x)=x^2*e^x", "f'(x)=2*x*e^x+□", null, "a*t=□"])).toEqual(new Set(["x", "a", "t"]));
+    const [gap] = openGaps(EXAMPLES.find((e) => openGaps(e.view).length > 0)!.view);
+    expect(gap.variables).toContain("x");
   });
 });

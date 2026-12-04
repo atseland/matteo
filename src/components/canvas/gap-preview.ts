@@ -45,7 +45,7 @@ const box = (latex: string) => `\\htmlData{r=luke}{${latex}}`;
  */
 export function filledAlign(line: LineView, gap: OpenGap, typed: string, names: readonly string[]): LineView["align"] | null {
   const set = nameSet(names);
-  const reading = readGapAnswer(gap.source, typed, { names: set, lhs: gap.lhs })?.readings[0];
+  const reading = readGapAnswer(gap.source, typed, { names: set, lhs: gap.lhs, variables: new Set(gap.variables) })?.readings[0];
   if (!reading) return null;
   const answer = parseExpr(reading.answer, { names: set });
   const latex = answer.ok ? latexOf(answer.node) : null;

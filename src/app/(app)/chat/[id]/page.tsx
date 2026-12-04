@@ -241,7 +241,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
   const gapNames = useMemo(() => player.snap.view.legend.map((l) => l.name), [player.snap.view]);
   const gapNameSet = useMemo(() => new Set(gapNames.map((n) => n.replace(/'$/, ""))), [gapNames]);
   const readsAsAnswer = useCallback(
-    (typed: string) => (inputGap ? readGapAnswer(inputGap.source, typed, { names: gapNameSet, lhs: inputGap.lhs }) !== null : false),
+    (typed: string) => (inputGap ? readGapAnswer(inputGap.source, typed, { names: gapNameSet, lhs: inputGap.lhs, variables: new Set(inputGap.variables) }) !== null : false),
     [inputGap, gapNameSet]
   );
   // Free pointing on the board v2: what the student points at, sent with the next question.

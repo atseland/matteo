@@ -9,7 +9,7 @@
  * as the whole side.
  */
 import type { BoardView } from "./content";
-import { GAP, GAP_NAME, keyOf, parseExpr, parseLine, toGiac, walk, type CasNode } from "./expr";
+import { CONSTANTS, GAP, GAP_NAME, keyOf, parseExpr, parseLine, toGiac, walk, type CasNode } from "./expr";
 import { gapExpression } from "./gap-input";
 
 /** The longest answer a gap takes. */
@@ -36,6 +36,11 @@ export type ReadOptions = {
   names?: ReadonlySet<string>;
   /** For a line that goes on from the one before («= 2xeˣ + □»): the left side it goes on from, as Giac text. */
   lhs?: string | null;
+  /**
+   * The board's variables (boardVariables), which an answer may use besides the line's own: an answer that names
+   * another (j·a from «ja») is not an answer but a message to the tutor.
+   */
+  variables?: ReadonlySet<string>;
 };
 
 const RELATIONS = /<|>|≤|≥|≠|!=|==/;
@@ -43,13 +48,29 @@ const RELATIONS = /<|>|≤|≥|≠|!=|==/;
 const hasGap = (n: CasNode) => [...walk(n)].some((c) => c.t === "sym" && c.name === GAP_NAME);
 const isGap = (n: CasNode) => n.t === "sym" && n.name === GAP_NAME;
 
+/** The names in an expression that stand for a variable: not a constant, not the gap. */
+function variablesOf(n: CasNode): string[] {
+  return [...walk(n)].flatMap((c) => (c.t === "sym" && c.name !== GAP_NAME && !CONSTANTS.has(c.name) ? [c.name] : []));
+}
+
+/** The variables a board's lines use (their Giac sources), which an answer to one of its gaps may use. */
+export function boardVariables(sources: readonly (string | null)[], names?: ReadonlySet<string>): Set<string> {
+  const found = new Set<string>();
+  for (const source of sources) {
+    const parsed = source ? parseLine(source, { names, gap: true }) : null;
+    if (parsed?.ok) for (const name of variablesOf(parsed.line.node)) found.add(name);
+  }
+  return found;
+}
+
 /**
  * Reads what the student wrote as an answer to the gap in `source` (a line's Giac text with □). Null when it isn't an
  * answer: not maths, a relation other than «=», more than one «=», or an equation with another left side.
  */
 export function readGapAnswer(source: string, typed: string, options: ReadOptions = {}): GapAnswerReading | null {
   const names = options.names ?? new Set<string>();
-  const text = typed.trim().replace(/[.!]+$/, "").trim();
+  // A sentence's full stop goes; every operator stays (3! is not 3).
+  const text = typed.trim().replace(/\.+$/, "").trim();
   if (!text || text.length > MAX_GAP_ANSWER || text.includes(GAP) || RELATIONS.test(text)) return null;
   const line = parseLine(source, { names, gap: true });
   if (!line.ok) return null;
@@ -94,6 +115,9 @@ export function readGapAnswer(source: string, typed: string, options: ReadOption
   const expression = parseExpr(gapExpression(equation ? sides[1] : text, names), { names });
   if (!expression.ok) return null;
   const e = expression.node;
+  // Only the variables the line, the line it goes on from, the board and its roles have: anything else is a message.
+  const known = new Set([...variablesOf(node), ...(left ? variablesOf(left) : []), ...(options.variables ?? []), ...names]);
+  if (variablesOf(e).some((name) => !known.has(name))) return null;
 
   const readings: GapReading[] = [];
   const add = (reading: GapReading) => {
@@ -140,16 +164,19 @@ export type OpenGap = {
   source: string;
   /** For a line that goes on from the one before: the left side it goes on from. */
   lhs: string | null;
+  /** The board's variables, which an answer may use. */
+  variables: string[];
 };
 
 /** The open gaps drawn on the board, in reading order. */
 export function openGaps(view: BoardView): OpenGap[] {
   const names = new Set(view.legend.map((l) => l.name.replace(/'$/, "")));
+  const variables = [...boardVariables(view.fields.flatMap((f) => ("lines" in f ? f.lines.map((l) => l.source) : [])), names)];
   return view.fields.flatMap((f) => {
     if (!("lines" in f)) return [];
     const sources = f.lines.map((l) => l.source);
     return f.lines.flatMap((l, i) =>
-      l.gap && l.gapKey ? [{ gap: l.gap, key: l.gapKey, number: i + 1, source: l.source, lhs: leftSideBefore(sources, i, names) }] : []
+      l.gap && l.gapKey ? [{ gap: l.gap, key: l.gapKey, number: i + 1, source: l.source, lhs: leftSideBefore(sources, i, names), variables }] : []
     );
   });
 }

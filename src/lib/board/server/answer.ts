@@ -13,7 +13,7 @@ import type { Cas } from "../cas";
 import { checkAnswer, checkStep, definitions } from "../check";
 import { boardViewSchema } from "../content";
 import { GAP, parseLine, toGiac } from "../expr";
-import { leftSideBefore, readGapAnswer, type GapReading } from "../gap-reading";
+import { boardVariables, leftSideBefore, readGapAnswer, type GapReading } from "../gap-reading";
 import { applyOps, diffViews, type BoardStep } from "../stream";
 import { addressLine } from "../terms";
 import { holdBackRoles } from "./held";
@@ -79,7 +79,11 @@ function readAnswer(state: BoardState, secrets: BoardSecrets, gapId: string, typ
     index,
     names
   );
-  const read = readGapAnswer(line.source, typed, { names, lhs });
+  const variables = boardVariables(
+    state.fields.flatMap((f) => (isLineField(f) ? f.lines.map((l) => l.source) : [])),
+    names
+  );
+  const read = readGapAnswer(line.source, typed, { names, lhs, variables });
   // Only the readings code can write into the line.
   const readings = read?.readings.filter((r) => addressLine(gap.line, r.filled, { roles }).ok) ?? [];
   if (!read || readings.length === 0) return unreadable;

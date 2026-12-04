@@ -134,6 +134,18 @@ describe("an answer to a gap in any sensible form", () => {
     expect(gapLine(result.state)).toMatchObject({ source: "f'(x)=e^x*(2*x+x^2)", check: "ok" });
   }, 30_000);
 
+  it.each([["a word the maths mode read as letters", "j*a"], ["a factorial written as a number", "3!"]])(
+    "doesn't grade %s as something else",
+    async (_, typed) => {
+      const board = await e1();
+      const result = await answerGap(board.state, board.secrets, "l", typed, keyOf(board), cas);
+      if (typed === "j*a") expect(result).toMatchObject({ ok: false, reason: "uleselig" });
+      else if (result.ok) expect(result.typed).toBe("3!");
+      expect(board.secrets.gaps.l.answered).toBeFalsy();
+    },
+    30_000
+  );
+
   it("gives the verdict on the fragment when no reading holds", async () => {
     const board = await e1();
     const result = await answerGap(board.state, board.secrets, "l", "2xe^x+xe^x", keyOf(board), cas);
