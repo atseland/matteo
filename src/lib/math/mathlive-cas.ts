@@ -29,7 +29,8 @@ const FUNCTION_LETTERS = /^[fghFGH]$/;
 
 class NotMaths extends Error {}
 
-type Atom = { text: string; kind: "value" | "op" | "function" | "open" | "close" };
+/** `fraction`: a \\frac, one value (2½ beside a number is not read). */
+type Atom = { text: string; kind: "value" | "op" | "function" | "open" | "close"; fraction?: boolean };
 
 /** Reads a LaTeX string from MathLive into CAS syntax, or null. */
 export function mathliveToCas(latex: string): string | null {
@@ -123,7 +124,7 @@ class Reader {
         if (c === "|") this.i++;
         else this.i += 5;
         const last = atoms.at(-1);
-        if (bars && last && (last.kind === "value" || last.kind === "close")) {
+        if (bars && last && (last.kind === "value" || last.kind === "close" || isPostfix(last))) {
           bars--;
           push({ text: ")", kind: "close" });
         } else {
@@ -148,7 +149,8 @@ class Reader {
         if (name === "frac" || name === "dfrac" || name === "tfrac") {
           const n = this.argument();
           const d = this.argument();
-          push({ text: `(${n})/(${d})`, kind: "value" });
+          // Bracketed whole: \\frac{2}{3}^{2} is (2/3)², not 2/3².
+          push({ text: `((${n})/(${d}))`, kind: "value", fraction: true });
         } else if (name === "sqrt") {
           const index = this.optional();
           const radicand = this.argument();
@@ -207,35 +209,122 @@ class Reader {
         throw new NotMaths();
       }
     }
-    return join(atoms);
+    return assemble(atoms);
   }
 }
 
-/** The atoms as text: * between two values side by side, none inside a number, a name's index or a call. */
-function join(atoms: Atom[]): string {
-  let out = "";
-  for (const [k, atom] of atoms.entries()) {
-    const prev = atoms[k - 1];
-    if (prev && needsTimes(prev, atom)) out += "*";
-    // A function written without a bracket (\ln x): its argument is the next value.
-    if (prev?.kind === "function" && atom.text !== "(" && !atom.text.startsWith("^")) out += "(";
-    out += atom.text;
-    if (prev?.kind === "function" && atom.text !== "(" && !atom.text.startsWith("^")) out += ")";
-  }
-  return out;
-}
+const isPostfix = (a: Atom) =>
+  a.kind === "op" && (a.text.startsWith("^") || a.text.startsWith("_") || a.text === "'" || a.text === "''" || a.text === "!");
+const isDigit = (a: Atom | undefined) => Boolean(a && a.kind === "value" && /^[0-9.]$/.test(a.text));
+const isBracket = (a: Atom | undefined) => a?.kind === "open" && a.text === "(";
 
-function needsTimes(prev: Atom, atom: Atom): boolean {
-  const digit = (a: Atom) => /^[0-9.]$/.test(a.text);
-  if (prev.kind === "function" || prev.kind === "open" || prev.kind === "op") {
-    // x^2 y and f'(x) y: after an exponent or a prime, a value is a new factor.
-    const after = prev.kind === "op" && (prev.text.startsWith("^") || prev.text.startsWith("_") || prev.text === "'");
-    return after && atom.kind !== "op" && atom.kind !== "close" && !(atom.text === "(" && prev.text === "'");
-  }
-  if (atom.kind === "op" || atom.kind === "close") return false;
-  // Digits of one number.
-  if (digit(prev) && digit(atom)) return false;
-  // f(x): a function letter (and f'(x)) takes its bracket.
-  if (atom.text === "(" && FUNCTION_LETTERS.test(prev.text)) return false;
-  return true;
+/**
+ * The atoms as CAS text, read as the expression MathLive shows: a number's digits together, values side by side are a
+ * product, a power or index or prime belongs to the value before it, a function letter (f, g, h) takes its bracket. A
+ * function without a bracket takes the factors written after it up to the next operator (\\cos 2x is cos 2x, \\ln x²
+ * is ln x²), and \\sin^2 x is (sin x)². What can be read two ways is not read: \\sin^{-1}, \\sin x(x+1), 2\\frac12.
+ */
+function assemble(atoms: Atom[]): string {
+  // ^{\\prime}: an exponent that is only primes.
+  if (atoms.length > 0 && atoms.every((a) => a.text === "'" || a.text === "''")) return atoms.map((a) => a.text).join("");
+  let i = 0;
+
+  const postfixes = () => {
+    let text = "";
+    while (i < atoms.length && isPostfix(atoms[i])) text += atoms[i++].text;
+    return text;
+  };
+
+  /** A bracket's inside, from after its opening to its close (taken). */
+  const inside = () => {
+    const text = sequence(true);
+    i++;
+    return text;
+  };
+
+  /** A number, a name, a bracket or a call, with what is written after it (x², x₁, f′, 3!). */
+  const unit = (): string => {
+    const a = atoms[i];
+    if (a.kind === "function") return call();
+    if (a.kind === "open") {
+      i++;
+      return `${a.text}${inside()})${postfixes()}`;
+    }
+    if (a.kind !== "value") throw new NotMaths();
+    if (isDigit(a)) {
+      let number = "";
+      while (isDigit(atoms[i]) || (atoms[i]?.text === "." && isDigit(atoms[i + 1]))) number += atoms[i++].text;
+      return number + postfixes();
+    }
+    i++;
+    if (FUNCTION_LETTERS.test(a.text)) {
+      // f(x), f′(x): a function letter takes its bracket.
+      let primes = "";
+      while (atoms[i]?.text === "'" || atoms[i]?.text === "''") primes += atoms[i++].text;
+      if (isBracket(atoms[i])) {
+        i++;
+        return `${a.text}${primes}(${inside()})${postfixes()}`;
+      }
+      return a.text + primes + postfixes();
+    }
+    return a.text + postfixes();
+  };
+
+  const call = (): string => {
+    const name = atoms[i++].text;
+    let power = "";
+    if (atoms[i]?.kind === "op" && atoms[i].text.startsWith("^")) {
+      power = atoms[i++].text;
+      // sin⁻¹: the inverse function, or 1/sin?
+      if (power === "^(-1)") throw new NotMaths();
+    }
+    if (isBracket(atoms[i])) {
+      i++;
+      const args = inside();
+      const after = postfixes();
+      if (power && after) throw new NotMaths();
+      return `${name}(${args})${after}${power}`;
+    }
+    const factors: string[] = [];
+    while (i < atoms.length && (atoms[i].kind === "value" || (atoms[i].kind === "open" && !isBracket(atoms[i])))) {
+      const next = atoms[i];
+      if (factors.length && isDigit(next)) throw new NotMaths();
+      factors.push(unit());
+    }
+    if (factors.length === 0) throw new NotMaths();
+    // sin x(x + 1): is the bracket in the argument or a factor after it?
+    if (isBracket(atoms[i])) throw new NotMaths();
+    return `${name}(${factors.join("*")})${power}`;
+  };
+
+  /** Values and operators up to a close (when `closed`) or the end. */
+  const sequence = (closed: boolean): string => {
+    let text = "";
+    // The value before, as written: a bare number before a fraction is a mixed number.
+    let previous: string | null = null;
+    while (i < atoms.length) {
+      const a = atoms[i];
+      if (a.kind === "close") {
+        if (!closed) throw new NotMaths();
+        return text;
+      }
+      if (a.kind === "op") {
+        if (isPostfix(a)) throw new NotMaths();
+        text += a.text;
+        i++;
+        previous = null;
+        continue;
+      }
+      // 2½: a mixed number, or 2 · ½?
+      if (previous !== null && /^[0-9.]+$/.test(previous) && a.fraction) throw new NotMaths();
+      const value = unit();
+      if (previous !== null) text += "*";
+      text += value;
+      previous = value;
+    }
+    if (closed) throw new NotMaths();
+    return text;
+  };
+
+  return sequence(false);
 }

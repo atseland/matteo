@@ -2,6 +2,7 @@ import { convertLatexToAsciiMath } from "mathlive/ssr";
 import { describe, expect, it } from "vitest";
 import { parseExpr, toGiac } from "@/lib/board/expr";
 import { gapExpression } from "@/lib/board/gap-input";
+import { gapPreview } from "@/components/canvas/gap-preview";
 import { mathliveToCas } from "./mathlive-cas";
 
 /** What the board reads from CAS text, as the plain input reads it: the Giac a reading is compared by, or null. */
@@ -57,12 +58,48 @@ const TABLE: [string, string, string][] = [
   ["index", "x_1+x_2", "x_1+x_2"],
   ["limit", "\\lim_{x\\to2}\\frac{x^2-4}{x-2}", "limit((x^2-4)/(x-2),x,2)"],
   ["limit at infinity", "\\lim_{x\\to\\infty}\\frac{1}{x}", "limit(1/x,x,inf)"],
+  // A fraction is one value, also under a power; a function without a bracket takes the factors written after it.
+  ["fraction squared", "\\frac{2}{3}^{2}", "(2/3)^2"],
+  ["fraction of x squared", "\\frac{x}{2}^{2}", "(x/2)^2"],
+  ["cosine of 2x without bracket", "\\cos 2x", "cos(2*x)"],
+  ["ln of 2x without bracket", "\\ln 2x", "ln(2*x)"],
+  ["sine squared before x", "\\sin^2 x", "sin(x)^2"],
+  ["sine squared before a bracket", "\\sin^{2}\\left(x\\right)", "sin(x)^2"],
+  ["ln of x squared", "\\ln x^2", "ln(x^2)"],
+  ["ln of an absolute value", "\\ln\\left|x\\right|", "ln(abs(x))"],
+  ["sine times cosine", "\\sin x\\cos x", "sin(x)*cos(x)"],
+  ["sine plus one", "\\sin x+1", "sin(x)+1"],
+  ["two to minus one", "2^{-1}", "2^(-1)"],
+  ["half x", "\\frac{1}{2}x", "(1/2)*x"],
+  ["minus x squared", "-x^2", "-x^2"],
+  ["minus x, squared", "(-x)^2", "(-x)^2"],
+  ["absolute value of a power", "\\left|x^2-1\\right|", "abs(x^2-1)"],
+  ["factorial", "3!", "3!"],
+  ["factorial of n", "n!+1", "n!+1"],
+  ["a power times a half", "2^3\\frac{1}{2}", "2^3*(1/2)"],
 ];
 
 describe("the chat's maths mode as CAS syntax", () => {
   it.each(TABLE)("reads %s back to the same expression", (_, latex, giac) => {
     expect(reads(mathliveToCas(latex))).toBe(reads(giac));
     expect(reads(giac)).not.toBeNull();
+  });
+
+  it.each(TABLE)("shows %s as MathLive showed it", (_, latex, giac) => {
+    const sent = mathliveToCas(latex);
+    expect(sent && gapPreview(sent)).toBe(gapPreview(giac));
+  });
+
+  it("is nothing for notation that can be read two ways", () => {
+    // sin⁻¹ x: the inverse or 1/sin x.
+    expect(mathliveToCas("\\sin^{-1}x")).toBeNull();
+    // sin x(x+1): is the bracket part of the argument?
+    expect(mathliveToCas("\\sin x\\left(x+1\\right)")).toBeNull();
+    // 2½: a mixed number or 2 · ½.
+    expect(mathliveToCas("2\\frac{1}{2}")).toBeNull();
+    // A function with nothing to take.
+    expect(mathliveToCas("\\ln")).toBeNull();
+    expect(mathliveToCas("\\sin+1")).toBeNull();
   });
 
   it("is nothing for what isn't maths: text, an empty box, a command it doesn't know", () => {
