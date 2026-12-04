@@ -105,7 +105,21 @@ export type BoardState = {
   marks: MarkView[];
   /** For mark ids code gives. */
   counter: number;
+  /**
+   * The substitution made last (`innsetting`): its field, expression, point and side (0: both). Every limit gap is tied
+   * to it while that field still holds it (activeSubstitution).
+   */
+  substitution?: { field: string; expr: string; at: string; direction: 0 | 1 | -1 };
 };
+
+/** The substitution a limit gap belongs to: the one made last, while its field still holds it. */
+export function activeSubstitution(state: BoardState): NonNullable<BoardState["substitution"]> | null {
+  const s = state.substitution;
+  if (!s) return null;
+  const field = state.fields.find((f) => f.id === s.field);
+  const held = field && isLineField(field) && field.lines.some((l) => l.subst && l.subst.expr === s.expr && l.subst.at === s.at);
+  return held ? s : null;
+}
 
 export type BoardSecrets = {
   /** `final`: the gap is the task's answer (the tutor's `svar`), so answering it right can finish the task. */
