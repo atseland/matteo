@@ -646,6 +646,9 @@ class StepRun {
         given = limit.value;
       }
     }
+    // Without a fasit code grades an answer against the line before it, and in the student's work that line may be the
+    // wrong one: such a gap could never be answered right.
+    if (given === undefined && field.kind === "elevarbeid") return "en luke i elevarbeidet trenger fasit (uttrykket som hører i luka), ellers kan koden ikke sjekke svaret";
     if (given !== undefined) {
       const parsed = parseExpr(given, { names });
       if (!parsed.ok) return `fasit: ${parsed.message}`;

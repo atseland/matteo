@@ -48,3 +48,23 @@ describe.skipIf(!existsSync(giacPath()))("binding roles in a step (real Giac)", 
     expect(product.ok, product.ok ? "" : product.message).toBe(true);
   }, 30_000);
 });
+
+/** A gap in the student's work that code could never grade. */
+describe.skipIf(!existsSync(giacPath()))("a gap in the student's work (real Giac)", () => {
+  afterAll(() => getGiac().close());
+  const cas = giacCas();
+
+  it("needs a fasit, so an answer can be graded at all (smoke 3)", async () => {
+    const work = { type: "elevarbeid", id: "e", linjer: ["f(x)=e^(3*x^2)", "f'(x)=e^(3*x^2)"] };
+    const run = (gap: Record<string, unknown>) => {
+      const parsed = parseStep({ si: "Skriv svaret.", gjør: [work, { type: "luke", id: "l", i: "e", uttrykk: "f'(x)=□", svar: true, ...gap }] });
+      if (!parsed.ok) throw new Error(parsed.message);
+      return executeStep(emptyBoard(), emptySecrets(), parsed.step, cas, { earlier: [], n: 1 });
+    };
+    const bare = await run({});
+    expect(bare).toMatchObject({ ok: false, code: "handling" });
+    if (!bare.ok) expect(bare.message).toContain("fasit");
+    const given = await run({ fasit: "6*x*e^(3*x^2)" });
+    expect(given.ok, given.ok ? "" : given.message).toBe(true);
+  }, 30_000);
+});
