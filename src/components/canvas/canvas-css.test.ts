@@ -70,6 +70,17 @@ describe("the canvas's styles", () => {
     expect(css).toMatch(/\.lerret-rad\[data-sjekk-under\] > \.lerret-sjekk \{[^}]*justify-self: end;/);
   });
 
+  it("never lets a ✓ under its line overlap it: the formula in the first row, the ✓ in a row of its own (smoke 3)", () => {
+    const of = (selector: string) => {
+      const at = css.indexOf(`${selector} {`);
+      expect(at, selector).toBeGreaterThan(-1);
+      return css.slice(at, css.indexOf("}", at));
+    };
+    // .lerret-sjekk alone sits in row 1 of the line's grid; in the row's own grid it must not.
+    expect(of(".lerret-rad[data-sjekk-under] > .lerret-hoyre")).toMatch(/grid-area: 1 \/ 1;/);
+    expect(of(".lerret-rad[data-sjekk-under] > .lerret-sjekk")).toMatch(/grid-area: 2 \/ 1;/);
+  });
+
   it("writes no red", () => {
     expect(css).not.toContain("--error");
     for (const [colour] of css.matchAll(/#[0-9a-f]{6}\b/gi)) {
