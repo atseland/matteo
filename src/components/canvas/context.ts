@@ -20,6 +20,8 @@ export type CanvasState = {
   wide: boolean;
   /** Lines whose sides don't fit beside each other (measured). */
   overwide: ReadonlySet<string>;
+  /** Lines whose ✓ goes under the formula's right end (measured). */
+  checkUnder: ReadonlySet<string>;
   gap: {
     boxes: Readonly<Record<string, Rect & { of: string }>>;
     /** What the chat input holds for the gap it answers (by the gap's instance): it fills that gap's box. */

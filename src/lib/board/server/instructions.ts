@@ -32,7 +32,7 @@ const MATH = `### Matematikk på tavla
 - Tall som er gitt eller du velger (vindu, x for et punkt, tabellverdier), skrives som tall. Et tall som følger av noe annet, skrives som uttrykk i en streng: "til":["2+1","1+3"].
 - Adresse: felt.linje[del]: e.2 er linje 2 i e, r.1[u'*v] er deluttrykket u'*v slik det står.
 - Id: felt har små bokstaver (e, r, g, t), grafobjekter en bokstav (f, P, T). Samme id erstatter: for å legge til en linje skriver du utregningen på nytt med alle linjene.
-- Roller farger ledd på tavla og i chatten. Koden viser u′, v′ og indre′ selv, og skjuler den en åpen luke spør etter.
+- Roller farger ledd på tavla og i chatten. Koden viser u′, v′ og indre′ selv, men ikke mens en luke er åpen.
 - diff og int står ikke på tavla. lim står bare i luka til slutt, uten fasit (koden regner den ut): limit((x^2-4)/(x-2),x,2)=□.`;
 
 const WHEN = `### Når hva hjelper

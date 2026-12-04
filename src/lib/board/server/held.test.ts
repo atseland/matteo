@@ -68,9 +68,22 @@ describe.skipIf(!existsSync(giacPath()))("a derived role that is a gap's answer 
     expect(second).toMatchObject({ ok: false, code: "lekk" });
   }, 30_000);
 
-  it("leaves a role the gap doesn't ask for in the legend", async () => {
-    const other = await step(emptyBoard(), emptySecrets(), [work, roles, { ...gap, uttrykk: "f'(x)=□", fasit: "6*x*e^(3*x^2)" }]);
+  it("holds every derived role back while any gap is open, also one the gap doesn't ask for (smoke 2)", async () => {
+    // indre′ = 6x is the core of f′(x) = 6x·e^(3x²): it stays out of the legend until the gap is answered.
+    const whole = { ...gap, uttrykk: "f'(x)=□", fasit: "6*x*e^(3*x^2)" };
+    const other = await step(emptyBoard(), emptySecrets(), [work, roles, whole]);
     expect(other.ok, other.ok ? "" : other.message).toBe(true);
-    if (other.ok) expect(legend(other.state)).toMatch(/6/);
+    if (!other.ok) return;
+    expect(legend(other.state)).toContain("indre");
+    expect(legend(other.state)).not.toMatch(/6/);
+    const right = await answerGap(other.state, other.secrets, "l", "6*x*e^(3*x^2)", other.secrets.gaps.l.key!, cas);
+    expect(right.ok && right.verdict).toBe("ok");
+    if (right.ok) expect(legend(right.state)).toMatch(/6/);
+    // A role the student saw before any gap opened doesn't make a gap that asks for something else a leak.
+    const first = await step(emptyBoard(), emptySecrets(), [work, roles], "Her er kjernen.");
+    if (!first.ok) throw new Error(first.message);
+    const later = await step(first.state, first.secrets, [whole]);
+    expect(later.ok, later.ok ? "" : later.message).toBe(true);
+    if (later.ok) expect(legend(later.state)).not.toMatch(/6/);
   }, 30_000);
 });

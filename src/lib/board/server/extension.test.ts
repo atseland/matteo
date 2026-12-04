@@ -290,7 +290,8 @@ describe.skipIf(!existsSync(giacPath()))("the board extension (faux model, real 
       await t.run();
       expect(t.extension.stats()).toMatchObject({ steps: 3, refused: [] });
       expect(t.state.board.fields.map((f) => f.id)).toEqual(["r", "n"]);
-      expect(t.text()).toBe("Et felt.\n\nVi begynner på nytt.\n\nEt felt.");
+      // The same sentence again in one turn is said once (smoke 2): the step is still shown again.
+      expect(t.text()).toBe("Et felt.\n\nVi begynner på nytt.");
     }
   }, 60_000);
 
@@ -359,15 +360,61 @@ describe.skipIf(!existsSync(giacPath()))("the board extension (faux model, real 
     await later.run();
     expect(later.extension.stats().refused).toEqual([]);
     expect(later.text()).toMatch(/^Riktig!/);
-    // The earlier line still doesn't hold: a claim about the whole work is refused as before.
-    const whole = setup([fauxAssistantMessage("Alt er riktig."), fauxAssistantMessage("Ok.")], board, { save: memoryBoardStore(board).saveStep, rightGap: "l" });
-    await whole.run();
-    expect(whole.extension.stats().refused).toEqual(["påstand"]);
-    // So is praise of the work that only sounds like the answer (review 5).
-    const derived = setup([fauxAssistantMessage("Du har derivert riktig!"), fauxAssistantMessage("Ok.")], board, { save: memoryBoardStore(board).saveStep, rightGap: "l" });
-    await derived.run();
-    expect(derived.extension.stats().refused).toEqual(["påstand"]);
+    // The student has just done the work right: a claim in this turn isn't checked against the older ringed line
+    // (smoke 2: two refusals left the turn empty).
+    const praise = setup([fauxAssistantMessage("Du har derivert riktig!")], board, { save: memoryBoardStore(board).saveStep, rightGap: "l" });
+    await praise.run();
+    expect(praise.extension.stats().refused).toEqual([]);
+    expect(praise.text()).toBe("Du har derivert riktig!");
   }, 90_000);
+
+  it("says a sentence once in a turn, also when it comes again nearly the same (smoke 2)", async () => {
+    const step = `{"si":"Se på tavla.","gjør":[{"type":"utregning","id":"r","linjer":["x+2"]}]}`;
+    const t = setup([
+      fauxAssistantMessage(`${step}\nNår $x$ nærmer seg 2, hva nærmer uttrykket seg? Skriv svaret.\nNår $x$ nærmer seg 2, hva nærmer uttrykket seg? Skriv svaret i luka.\nRiktig!\nRiktig!`),
+    ]);
+    await t.run();
+    expect(t.text()).toBe("Se på tavla.\n\nNår $x$ nærmer seg 2, hva nærmer uttrykket seg? Skriv svaret.\n\nRiktig!");
+  }, 60_000);
+
+  it("drops a long sentence that says the same with a few words changed, but keeps sentences about other things (smoke 2)", async () => {
+    const step = `{"si":"Se på tavla.","gjør":[{"type":"utregning","id":"r","linjer":["x+2"]}]}`;
+    const lines = [
+      "Bruk kjerneregelen og gang eksponentialfunksjonen med den deriverte av eksponenten; skriv hele svaret.",
+      "Gang eksponentialfunksjonen med den deriverte av eksponenten; skriv hele svaret i den åpne luka.",
+      "Bruk regelen for å derivere.",
+      "Bruk regelen for å integrere.",
+      "Legg merke til at den deriverte av eksponenten blir en faktor foran.",
+    ];
+    const t = setup([fauxAssistantMessage(`${step}\n${lines.join("\n")}`)]);
+    await t.run();
+    expect(t.text().split("\n\n")).toEqual(["Se på tavla.", lines[0], lines[2], lines[3], lines[4]]);
+  }, 60_000);
+
+  it("drops only a refused claim when no correction round is left, and says the rest (smoke 2)", async () => {
+    const first = setup([fauxAssistantMessage(E1)]);
+    await first.run();
+    const board = first.store.current;
+    const t = setup(
+      [fauxAssistantMessage("Alt er riktig."), fauxAssistantMessage("Alt er riktig. Se på den innringede linja.")],
+      board,
+      { save: memoryBoardStore(board).saveStep }
+    );
+    await t.run();
+    // The first round's claim is refused (a correction round is left); the last round's is dropped, not the answer.
+    expect(t.extension.stats().refused).toEqual(["påstand"]);
+    expect(t.text()).toBe("Se på den innringede linja.");
+    // A step whose sentence is the claim keeps its actions, without the sentence.
+    const step = setup(
+      [fauxAssistantMessage("Alt er riktig."), fauxAssistantMessage(`{"si":"Alt er riktig.","gjør":[{"type":"uthev","mål":"e"}]}`)],
+      board,
+      { save: memoryBoardStore(board).saveStep }
+    );
+    await step.run();
+    expect(step.extension.stats().refused).toEqual(["påstand"]);
+    expect(step.steps.at(-1)).toMatchObject({ si: "", ops: [{ op: "uthev", target: "e" }] });
+    expect(step.text()).toBe("");
+  }, 60_000);
 
   it("publishes a step only after it is stored, and stops the board when a write fails", async () => {
     const save = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
@@ -1022,11 +1069,11 @@ describe.skipIf(!existsSync(giacPath()))("claims and gaps when a step is shown i
     await b.run();
     expect(b.text()).toBe("Se på linje 2.");
     expect(b.extension.stats()).toMatchObject({ refused: ["påstand"], corrections: 1 });
-    // With no round left, nothing is released (the chat route says its sentence for an empty answer).
+    // With no round left, the claim is dropped (only it): nothing else was said here.
     const c = setup([fauxAssistantMessage("Riktig!")], structuredClone(board), { save: async () => true, maxCorrections: 0 });
     await c.run();
     expect(c.text()).toBe("");
-    expect(c.extension.stats()).toMatchObject({ refused: ["påstand"], corrections: 0 });
+    expect(c.extension.stats()).toMatchObject({ refused: [], corrections: 0 });
   }, 60_000);
 
   it("refuses a gap whose answer an earlier step of the answer showed and erased", async () => {

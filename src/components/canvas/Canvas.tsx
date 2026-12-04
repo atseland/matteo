@@ -56,7 +56,7 @@ export function Canvas({ view, highlights = NO_HIGHLIGHTS, onGapActivate, gapDra
   const content = useMemo(() => JSON.stringify([view, highlights, wide, reviewShape, draftText]), [view, highlights, wide, reviewShape, draftText]);
   const two = wide === true && columnsOf(placement.fields) !== null;
   const rowsOf = (m: Measurement | null) => (two && m ? columnRows(placement.fields, m.heights) : null);
-  const { value: measured, fresh } = useBoardMeasurement(root, paths, content, wide !== null, (m) => JSON.stringify([[...(rowsOf(m) ?? [])], m?.overwide]));
+  const { value: measured, fresh } = useBoardMeasurement(root, paths, content, wide !== null, (m) => JSON.stringify([[...(rowsOf(m) ?? [])], m?.overwide, m?.checkUnder]));
   const rows = rowsOf(measured);
   const drawing = useMemo(() => (measured ? drawMarks(view.marks, highlights, measured, wide === true) : null), [view, highlights, measured, wide]);
 
@@ -66,6 +66,7 @@ export function Canvas({ view, highlights = NO_HIGHLIGHTS, onGapActivate, gapDra
     highlights,
     wide: wide === true,
     overwide: new Set(measured?.overwide),
+    checkUnder: new Set(measured?.checkUnder),
     gap: {
       boxes: measured?.gaps ?? {},
       draft: onGapActivate ? gapDraft : null,

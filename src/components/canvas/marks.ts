@@ -50,6 +50,8 @@ export type Measurement = {
   heights: Record<string, number>;
   /** Lines whose two sides don't fit beside each other: each scrolls as one equation. */
   overwide: string[];
+  /** Lines whose ✓ doesn't fit after the formula: it goes under the formula's right end. */
+  checkUnder: string[];
 };
 
 /** A short glow on a target (the tutor's «uthev»); the caller removes it when its time is up. */

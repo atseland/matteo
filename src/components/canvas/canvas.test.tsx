@@ -240,6 +240,24 @@ describe("the canvas", () => {
     expect(narrow.container.querySelector('[data-t="s.2"]')).toHaveAttribute("data-overwide");
   });
 
+  it("puts a ✓ that doesn't fit after its line just under the line's right end, not at the start of a row (smoke 2)", () => {
+    let room = 200;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.classList.contains("lerret-rad")) return new DOMRect(0, 0, room, 20);
+      if (this.classList.contains("katex-base")) return new DOMRect(0, 0, 60, 20);
+      return new DOMRect(0, 0, this.hasAttribute("data-line") ? 300 : 40, 20);
+    });
+    const { container } = render(<Canvas view={example("e5").view} />);
+    paint();
+    // «= 2x» (120) and its ✓ (40) fit in 200: the ✓ stands after it.
+    expect(container.querySelector('[data-t="s.2"] .lerret-rad')).not.toHaveAttribute("data-sjekk-under");
+    cleanup();
+    room = 150;
+    const narrow = render(<Canvas view={example("e5").view} />);
+    paint();
+    expect(narrow.container.querySelector('[data-t="s.2"] .lerret-rad')).toHaveAttribute("data-sjekk-under");
+  });
+
   it("draws the marks after measuring, as arrows between columns and as pairs of numbers on one", () => {
     layout();
     width = 1000;
@@ -451,6 +469,33 @@ describe("the gap", () => {
     expect(inside(li as HTMLElement).getByText("mangler en faktor")).toBeInTheDocument();
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.queryByRole("button", { name: /^Luka/ })).toBeNull();
+  });
+
+  it("shows what was missing in code's box once the work is solved, with a ✓ by its label (smoke 2)", () => {
+    const line = addressLine("e.2", "f'(x)=e^(3*x^2)*□", { gap: true });
+    if (!line.ok) throw new Error(line.message);
+    const missing = { kind: "faktor" as const, label: "faktoren som manglet", path: "e.2.h.f2", filled: true as const };
+    const drawn = lineView(line.line, { role: "elev", check: "feil", missing });
+    const view: BoardView = {
+      fields: [
+        {
+          kind: "elevarbeid",
+          id: "e",
+          column: "venstre",
+          source: "tekst",
+          confirmed: true,
+          lines: [{ ...drawn, align: { ...drawn.align, rest: drawn.align.rest.replace("\\boxed{\\hphantom{xxxx}}", "{6x}") }, source: "f'(x)=e^(3*x^2)" }],
+        },
+      ],
+      marks: [],
+      legend: [],
+    };
+    expect(boardViewSchema.safeParse(view).success).toBe(true);
+    const { container } = render(<Canvas view={view} />);
+    const li = container.querySelector('[data-t="e.2"]')!;
+    expect(li.hasAttribute("data-mangler-fylt")).toBe(true);
+    const label = inside(li as HTMLElement).getByText("faktoren som manglet").closest(".lerret-mangler")!;
+    expect(label.textContent).toContain("✓");
   });
 
   it("lies over the room in the formula once it is measured", () => {

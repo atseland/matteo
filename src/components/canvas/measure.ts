@@ -100,6 +100,21 @@ function continuationTooWide(line: Element, rest: number): boolean {
   return rest > line.getBoundingClientRect().width - gutter - lhs + 1;
 }
 
+/**
+ * Whether a line's ✓ (and «for x ≠ 2») doesn't fit after its formula in the room the formula has: it then stands under
+ * the formula's right end. Read from the formula's own pieces and the row's room, which don't depend on where the ✓
+ * stands, so it settles.
+ */
+function checkUnder(line: Element): boolean {
+  const rad = line.querySelector(".lerret-rad");
+  const check = rad?.querySelector(".lerret-sjekk");
+  if (!rad || !check) return false;
+  const width = Math.max(0, ...[...check.children].map((c) => c.getBoundingClientRect().width));
+  if (!width) return false;
+  const formula = [...rad.querySelectorAll(".lerret-hoyre .katex-html > .katex-base")].reduce((sum, b) => sum + b.getBoundingClientRect().width, 0);
+  return formula > 0 && formula + CHECK_GAP + width > rad.getBoundingClientRect().width + 0.5;
+}
+
 function tooWide(line: Element): boolean {
   const pieces = (side: string) => [...line.querySelectorAll(`${side} .katex-html > .katex-base`)].map((b) => b.getBoundingClientRect().width);
   const left = pieces(".lerret-venstre").reduce((a, b) => a + b, 0);
@@ -143,11 +158,13 @@ export function measureBoard(root: HTMLElement, paths: readonly string[]): Measu
   const lines: Measurement["lines"] = Object.create(null);
   const gaps: Measurement["gaps"] = Object.create(null);
   const overwide: string[] = [];
+  const under: string[] = [];
   for (const el of root.querySelectorAll("[data-line]")) {
     const id = el.getAttribute("data-t")!;
     const rect = inkRect(el, origin);
     if (rect) lines[id] = rect;
     if (tooWide(el)) overwide.push(id);
+    else if (checkUnder(el)) under.push(id);
     const box = el.querySelector('.katex-html [data-r="luke"]');
     if (box && inView(box)) {
       const r = box.getBoundingClientRect();
@@ -173,5 +190,5 @@ export function measureBoard(root: HTMLElement, paths: readonly string[]): Measu
     if (h > 0) heights[el.getAttribute("data-obj")!] = Math.ceil(h);
   }
 
-  return { width: root.clientWidth, height: root.clientHeight, targets, lines, blocks, notes, signs, gaps, heights, overwide };
+  return { width: root.clientWidth, height: root.clientHeight, targets, lines, blocks, notes, signs, gaps, heights, overwide, checkUnder: under };
 }

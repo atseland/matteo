@@ -972,6 +972,9 @@ export async function POST(request: Request) {
           if (result.truncated && hasText) emit("\n\n*(Svaret ble avkortet fordi det ble for langt.)*");
           else if (result.costLimited && hasText) {
             emit("\n\n*(Svaret ble stoppet fordi dagens demogrense for kostnad ble nådd.)*");
+          } else if (!hasText && gapUi && !result.costLimited && !result.truncated) {
+            // A graded gap answer never ends in an empty turn: code says what it found itself.
+            emit(gapUi.verdict === "ok" ? "Det stemmer." : "Ikke helt ennå.");
           } else if (!hasText) {
             emit(
               result.costLimited

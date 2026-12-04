@@ -71,10 +71,13 @@ vi.mock("@/lib/board/server/extension", async (importOriginal) => {
   };
 });
 
-// The tutor's own turn is not what these tests are about: it ends at once, without a model.
+// The tutor's own turn is not what these tests are about: it ends at once, without a model (or, with `empty`, ends
+// without a word, as when every sentence was refused).
+const tutorTurn = vi.hoisted(() => ({ empty: false }));
 vi.mock("@/lib/ai/tutor-turn", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/ai/tutor-turn")>()),
   runTutorTurn: async () => {
+    if (tutorTurn.empty) return { casCalls: 0, usage: { input: 0, output: 0, cacheRead: 0, reasoning: 0, cost: 0, turns: 1 } };
     throw new Error("no model in this test");
   },
 }));
@@ -423,7 +426,7 @@ describe.skipIf(!hasDatabase)("POST /api/chat with an answer to a gap on a board
   async function answer(
     version: (stored: number) => number,
     madeBy: (stored: string) => string = (id) => id,
-    { later, line }: { later?: unknown; line?: string } = {}
+    { later, line, given = "2*x" }: { later?: unknown; line?: string; given?: string } = {}
   ) {
     vi.stubEnv("TAVLE_V2", "1");
     vi.stubEnv("TUTOR_MAX_ACTIVE_ANSWERS", "1000");
@@ -479,13 +482,13 @@ describe.skipIf(!hasDatabase)("POST /api/chat with an answer to a gap on a board
     boardSessions.rightGap = [];
     const data = {
       gap: "l",
-      answer: "2*x",
+      answer: given,
       key: shown.secrets.gaps.l.key,
       version: version(shown.state.version),
       step: madeBy(made.id),
       source: line ?? gapShown.source,
       lhs: gapShown.lhs,
-      text: "2x",
+      text: given.replace("*", ""),
     };
     const res = await POST(
       new Request("http://app.test/api/chat", {
@@ -496,8 +499,10 @@ describe.skipIf(!hasDatabase)("POST /api/chat with an answer to a gap on a board
     // The answer runs to its end (the tutor's turn fails at once here).
     await res.text();
     const [board] = await query<{ version: number }>(`SELECT version FROM board_states WHERE conversation_id = $1`, [conversation.id]);
-    const message = (await listMessages(user.id, conversation.id)).messages.find((m) => m.role === "user")!;
-    return { res, stored: shown.state.version, board: board.version, message };
+    const messages = (await listMessages(user.id, conversation.id)).messages;
+    const message = messages.find((m) => m.role === "user")!;
+    const reply = messages.filter((m) => m.role === "assistant").at(-1)!;
+    return { res, stored: shown.state.version, board: board.version, message, reply };
   }
 
   it("grades the answer on the board the student saw", async () => {
@@ -528,6 +533,21 @@ describe.skipIf(!hasDatabase)("POST /api/chat with an answer to a gap on a board
     expect(message.content).toBe("2x");
     expect(message.ui.some((u: { kind: string }) => u.kind === "luke")).toBe(false);
   }, 30_000);
+
+  it("never ends a graded answer in an empty turn: code says its own verdict when the tutor says nothing (smoke 2)", async () => {
+    tutorTurn.empty = true;
+    try {
+      const right = await answer((v) => v);
+      expect(right.reply.content).toBe("Det stemmer.");
+      await query("DELETE FROM rate_limits WHERE key = ANY($1)", [[`chat:${user.id}`, `demo:${user.id}`]]);
+      await user.cleanup();
+      const wrong = await answer((v) => v, undefined, { given: "3*x" });
+      expect(wrong.message.ui).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "luke", verdict: "feil" })]));
+      expect(wrong.reply.content).toBe("Ikke helt ennå.");
+    } finally {
+      tutorTurn.empty = false;
+    }
+  }, 60_000);
 
   it("sends it to the tutor ungraded when the board has the same version but another step made it (a rollback)", async () => {
     const { res, stored, board, message } = await answer((v) => v, () => crypto.randomUUID());

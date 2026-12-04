@@ -74,7 +74,7 @@ export const lineViewSchema = z.strictObject({
   /** The student's last answer in the gap that didn't hold (or couldn't be checked), typeset by code. */
   attempt: z.strictObject({ latex, check: z.enum(["feil", "uavklart"]) }).optional(),
   /** «Her mangler noe»: the empty box code drew in the line (a term, as a gap's box is) and code's label for it. */
-  missing: z.strictObject({ kind: z.enum(["faktor", "ledd"]), label: z.string().max(40), path }).optional(),
+  missing: z.strictObject({ kind: z.enum(["faktor", "ledd"]), label: z.string().max(40), path, filled: z.literal(true).optional() }).optional(),
 });
 
 const xy = z.tuple([z.number(), z.number()]);

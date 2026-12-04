@@ -55,6 +55,21 @@ describe("the canvas's styles", () => {
     }
   });
 
+  it("shows what was missing in a filled box, in the focus colour (smoke 2)", () => {
+    expect(css).toMatch(/\.lerret-linje\[data-mangler-fylt\] \.katex-html \[data-r="luke"\] > \* \{ visibility: visible; \}/);
+    const at = css.indexOf('.lerret-linje[data-mangler-fylt] .katex-html [data-r="luke"] {');
+    expect(at).toBeGreaterThan(-1);
+    expect(css.slice(at, css.indexOf("}", at))).toMatch(/color: var\(--fokus\)/);
+  });
+
+  it("puts a ✓ under its line's right end when it doesn't fit after it (smoke 2)", () => {
+    const at = css.indexOf(".lerret-rad[data-sjekk-under] {");
+    expect(at).toBeGreaterThan(-1);
+    const rule = css.slice(at, css.indexOf("}", at));
+    expect(rule).toMatch(/grid-template-columns: minmax\(0, max-content\);/);
+    expect(css).toMatch(/\.lerret-rad\[data-sjekk-under\] > \.lerret-sjekk \{[^}]*justify-self: end;/);
+  });
+
   it("writes no red", () => {
     expect(css).not.toContain("--error");
     for (const [colour] of css.matchAll(/#[0-9a-f]{6}\b/gi)) {

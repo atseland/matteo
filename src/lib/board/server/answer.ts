@@ -15,7 +15,7 @@ import { boardViewSchema } from "../content";
 import { GAP, parseLine, toGiac } from "../expr";
 import { boardVariables, leftSideBefore, openGaps, readGapAnswer, type GapReading } from "../gap-reading";
 import { applyOps, diffViews, type BoardStep } from "../stream";
-import { addressLine } from "../terms";
+import { addressLine, lineId as lineIdOf } from "../terms";
 import { holdBackRoles } from "./held";
 import { boardView, isLineField, isStepSource, rolesOf, type BoardSecrets, type BoardState } from "./state";
 
@@ -161,12 +161,17 @@ export async function answerGap(
     // The student's answer stands in the line, as the student's, with the ✓; the gap is solved.
     nextField.lines[index] = { source: filled, role: "elev", check: "ok", dels: [], ...(line.rel ? { rel: line.rel } : {}) };
     nextSecrets.gaps[gapId] = { ...gap, answered: true };
+    // The work in this field is solved: a box code drew where something was missing shows what was.
+    nextField.lines.forEach((l, i) => {
+      const value = nextSecrets.missing?.[lineIdOf(nextField.id, i + 1)];
+      if (l.missing && !l.missing.filled && value) l.missing = { ...l.missing, filled: value };
+    });
   } else {
     // Not right (or not decided): the gap stays open to answer again, the attempt beside it, and the fasit guarded.
     nextField.lines[index] = { ...line, attempt: { source: answer, check: verdict } };
   }
-  // A role held back for this gap shows once the gap is answered.
-  await holdBackRoles(next, nextSecrets, cas);
+  // The roles held back show once no gap is open.
+  holdBackRoles(next, nextSecrets);
   next.version = state.version + 1;
 
   const before = boardView(state);

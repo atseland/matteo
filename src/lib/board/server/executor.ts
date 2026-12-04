@@ -26,8 +26,8 @@ import { applyOps, diffViews, type BoardOp, type BoardStep } from "../stream";
 import { isPendingSheet } from "../sheet";
 import { addressLine, findDel, lineId, nodeAt, plainLatex } from "../terms";
 import { OVER_BUDGET, type CasBudget } from "./budget";
-import { claimProblem, claimsOnlyAnswer, unsupportedClaim } from "./claims";
-import { heldNames, holdBackRoles } from "./held";
+import { claimProblem, unsupportedClaim } from "./claims";
+import { answeringRoles, heldNames, holdBackRoles } from "./held";
 import {
   analyseSigns,
   cellValue,
@@ -115,12 +115,13 @@ export async function executeStep(state: BoardState, secrets: BoardSecrets, step
     }
   }
 
-  // A derivative code added that is now a gap's answer is held back from the legend: from its first display when the
-  // gap comes in the same step. One the student has already seen there can't be asked for.
-  await holdBackRoles(run.state, run.secrets, cas);
+  // While a gap is open, the derivatives code added are held back from the legend: from its first display when the
+  // gap comes in the same step. One the student has already seen there can't be a gap's answer.
+  holdBackRoles(run.state, run.secrets);
   const held = heldNames(run.state);
   const shownBefore = new Set(state.roles.filter((r) => !r.held).map((r) => r.name));
-  const seen = run.state.roles.find((r) => r.held && shownBefore.has(r.name));
+  const answering = shownBefore.size ? await answeringRoles(run.state, run.secrets, cas) : new Set<string>();
+  const seen = run.state.roles.find((r) => answering.has(r.name) && shownBefore.has(r.name));
   if (seen) {
     return { ok: false, code: "lekk", message: `luka spør etter ${seen.name}, som alt står i forklaringen under tavla; la luka spørre etter hele linja` };
   }
@@ -848,6 +849,8 @@ class StepRun {
       this.state.marks = this.state.marks.map((m) => (m.kind === "pil" ? { ...m, from: move(m.from), to: move(m.to) } : { ...m, target: move(m.target) }));
     }
     line.missing = { kind: found.kind, shown, path };
+    // What is missing stays code's until the work is solved: then the box shows it.
+    this.secrets.missing = { ...this.secrets.missing, [target]: found.value };
     this.enter(target, a.inn);
     return null;
   }
@@ -1458,8 +1461,8 @@ class StepRun {
     const leak = await this.leak(all);
     if (leak) return leak;
     const said = [step.si, step.overskrift ?? ""];
-    // A claim about the gap the student just answered right is backed by code's check of that answer.
-    if (rightGap && claimsOnlyAnswer(said)) return null;
+    // After a gap code graded right, claims are backed by that check, not held against older ringed lines.
+    if (rightGap) return null;
     const claim = claimProblem(said, this.state) ?? unsupportedClaim(said, this.state);
     return claim ? { code: "påstand", message: claim } : null;
   }

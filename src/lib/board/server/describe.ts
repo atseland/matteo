@@ -43,7 +43,11 @@ function lineText(field: string, l: LineState, n: number, secrets: BoardSecrets,
   const role = l.role === "regel" ? " (regel)" : l.role === "gitt" ? " (gitt)" : "";
   // The student is shown no verdict on this line, but the CAS refutes it: the tutor is told the truth.
   const check = l.refuted ? " — holder ikke (CAS), men eleven ser ingen dom" : l.check ? (CHECK[l.check] ?? "") : "";
-  const missing = l.missing ? ` [${MISSING_LABEL[l.missing.kind]} (boksen ${l.missing.path})]` : "";
+  const missing = !l.missing
+    ? ""
+    : l.missing.filled
+      ? ` [boksen ${l.missing.path} er fylt ut med det som manglet: ${l.missing.filled}]`
+      : ` [${MISSING_LABEL[l.missing.kind]} (boksen ${l.missing.path})]`;
   if (l.subst) {
     const active = activeSubstitution(state);
     const isActive = active?.field === field && active.expr === l.subst.expr && active.at === l.subst.at;
