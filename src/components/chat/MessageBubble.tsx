@@ -4,7 +4,7 @@ import { useTutorName } from "@/lib/client/tutor-name";
 import { useContext, useId, useMemo, useState } from "react";
 import { BoardSentence, BoardTex } from "@/components/canvas/BoardTex";
 import { PhraseText } from "@/components/canvas/pointing";
-import { gapPreview } from "@/components/canvas/gap-preview";
+import { answerPreview } from "@/components/canvas/gap-preview";
 import { stepsOf, TavlaChatContext, type TavlaChat } from "@/components/tavla/chat";
 import { chunksOf, shownChunks, type Chunk } from "@/components/tavla/timeline";
 import type { ChatUIMessage } from "@/lib/chat-types";
@@ -132,9 +132,12 @@ function Answer({
   );
 }
 
-/** The student's answer in a gap, as maths: the board shows where it went and what the CAS found. */
+/**
+ * The student's answer to a gap, as maths (the fragment, the side or the equation they wrote): the board shows where it
+ * went and what the CAS found.
+ */
 function GapAnswer({ answer }: { answer: { answer: string; latex?: string } }) {
-  const latex = useMemo(() => ("latex" in answer && answer.latex ? answer.latex : gapPreview(answer.answer)), [answer]);
+  const latex = useMemo(() => ("latex" in answer && answer.latex ? answer.latex : answerPreview(answer.answer)), [answer]);
   return (
     <p className="text-[var(--text-primary)]">
       <span className="sr-only">Du: </span>

@@ -332,7 +332,8 @@
 .lerret-knapp-ramme:disabled { color: var(--text-secondary); background: var(--surface-secondary); border-color: var(--border); cursor: default; }
 
 /* ── The gap ─────────────────────────────────────────────── */
-/* The formula keeps the room; the input lies over it (Gap.tsx), outside KaTeX's hidden-from-readers tree. */
+/* The formula keeps the room, drawn as a dashed box; the student answers from the chat input, and what is typed there
+   stands in the box as it is typed (data-filled). The button over it (Gap.tsx) hands the chat input the gap. */
 .lerret-linje[data-gap] .katex-html [data-r="luke"] {
   display: inline-block;
   width: var(--luke-bredde);
@@ -343,16 +344,46 @@
   border-radius: var(--radius-sm);
 }
 .lerret-linje[data-gap] .katex-html [data-r="luke"] > * { visibility: hidden; }
-/* Where the input can't lie over the room (a formula too wide for the screen), it stands under the line instead. */
-.lerret-linje[data-placed] .katex-html [data-r="luke"] { visibility: hidden; }
-.lerret-luke {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.5rem;
-  align-self: stretch;
-  min-width: 0;
+/* The answer being typed: the box grows with it (never narrower than the empty box), and reads in the text's colour. */
+.lerret-linje[data-filled] .katex-html [data-r="luke"] {
+  width: auto;
+  min-width: var(--luke-bredde);
+  height: auto;
+  min-height: 2.75rem;
+  padding: 0.25rem 0.35rem;
+  overflow: visible;
+  color: var(--text-primary);
+  text-align: center;
 }
+.lerret-linje[data-filled] .katex-html [data-r="luke"] > * { visibility: visible; }
+/* The gap the chat input answers now: a solid box. */
+.lerret-linje[data-active] .katex-html [data-r="luke"] { border-style: solid; background: var(--surface-secondary); }
+.lerret-luke-knapp {
+  justify-self: start;
+  min-height: 44px;
+  padding: 0 1rem;
+  font: inherit;
+  font-size: 0.9375rem;
+  color: var(--text-primary);
+  background: var(--surface);
+  border: 2px dashed var(--fokus);
+  border-radius: var(--radius-full);
+  cursor: pointer;
+}
+.lerret-luke-knapp[data-placed] {
+  position: absolute;
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: text;
+}
+.lerret-luke-knapp:focus-visible {
+  outline: 3px solid var(--fokus);
+  outline-offset: 2px;
+}
+/* The photo's reading uses the same field and preview (ReadingReview.tsx). */
 .lerret-luke-felt {
   width: min(14rem, 100%);
   height: 2.75rem;
@@ -364,17 +395,6 @@
   background: var(--surface);
   border: 2px solid var(--fokus);
   border-radius: var(--radius-sm);
-}
-.lerret-luke-felt[data-placed] {
-  position: absolute;
-  transform: translateY(-50%);
-}
-.lerret-luke-under {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 1rem;
-  align-self: stretch;
 }
 .lerret-luke-lest {
   display: flex;

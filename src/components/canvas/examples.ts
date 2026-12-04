@@ -29,7 +29,8 @@ function lines(field: string, sources: Source[], roles: readonly Role[], role: L
     const res = addressLine(`${field}.${i + 1}`, source, { roles, dels, gap: source.includes("□") });
     if (!res.ok) throw new Error(res.message);
     addressed.push(res.line);
-    return lineView(res.line, { role, check: null, ...extra });
+    // A gap's instance, as code gives each gap it makes.
+    return lineView(res.line, { role, check: null, ...(extra.gap ? { gapKey: `${field}-${extra.gap}` } : {}), ...extra });
   });
   const at = (n: number, del: string) => {
     const found = findDel(addressed[n - 1], del);

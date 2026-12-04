@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseStep } from "../../lang";
-import { answerGap, chatGapAnswer } from "../answer";
+import { answerGap } from "../answer";
 import { executeStep } from "../executor";
 import { giacCas } from "../giac";
 import { boardView, emptyBoard, emptySecrets, type BoardSecrets, type BoardState } from "../state";
@@ -230,7 +230,7 @@ describe("a finished task", () => {
   });
 });
 
-describe("a final answer typed in the chat", () => {
+describe("a final answer written in the chat input", () => {
   /** x = □ as the task's answer, after the step 2x = ln 5. */
   const finalGap = () =>
     board({
@@ -241,39 +241,41 @@ describe("a final answer typed in the chat", () => {
       ],
     });
 
-  it("goes to the task's open answer gap when it reads as maths: a bare expression or «x = …»", async () => {
-    const { board: state, secrets } = await finalGap();
-    const key = gapKey(state, "m");
-    expect(chatGapAnswer(state, secrets, "ln(5)/2", key)).toEqual({ gap: "m", answer: "ln(5)/2", key });
-    expect(chatGapAnswer(state, secrets, "x = ln(5)/2.", key)).toEqual({ gap: "m", answer: "ln(5)/2", key });
+  it("closes the task from the chat input in any sensible form: a bare expression or «x = …»", async () => {
+    for (const typed of ["ln(5)/2", "x = ln(5)/2.", "= ln(5)/2"]) {
+      const { board: state, secrets } = await finalGap();
+      const result = await answerGap(state, secrets, "m", typed, gapKey(state, "m"), cas);
+      if (!result.ok) throw new Error(result.message);
+      expect(result.verdict).toBe("ok");
+      expect(taskClosed(result.secrets, "m")).toBe(true);
+    }
   });
 
-  it("reads what the gap's own input reads: a decimal comma and x²", async () => {
+  it("reads a decimal comma and x², as the plain input does", async () => {
     const half = await board({ si: "Del på 2.", gjør: [{ type: "utregning", id: "r", linjer: ["2*x=1"] }, { type: "luke", id: "m", i: "r", uttrykk: "x=□", fasit: "1/2", svar: true }] });
-    const key = gapKey(half.board, "m");
-    expect(chatGapAnswer(half.board, half.secrets, "0,5", key)).toEqual({ gap: "m", answer: "0.5", key });
-    expect(chatGapAnswer(half.board, half.secrets, "x = 0,5", key)).toEqual({ gap: "m", answer: "0.5", key });
+    for (const typed of ["0,5", "x = 0,5"]) {
+      const result = await answerGap(half.board, half.secrets, "m", typed, gapKey(half.board, "m"), cas);
+      expect(result.ok && result.verdict).toBe("ok");
+    }
     const square = await board({ si: "Deriver.", gjør: [{ type: "utregning", id: "r", linjer: ["f(x)=x^3/3"] }, { type: "luke", id: "m", i: "r", uttrykk: "f'(x)=□", fasit: "x^2", svar: true }] });
-    expect(chatGapAnswer(square.board, square.secrets, "x²", gapKey(square.board, "m"))?.answer).toBe("x^2");
+    const result = await answerGap(square.board, square.secrets, "m", "x²", gapKey(square.board, "m"), cas);
+    expect(result.ok && result.verdict).toBe("ok");
   });
 
-  it("is only for the gap the student's page showed: with another gap's key (the board moved on elsewhere), or none, it is an ordinary message", async () => {
-    const { board: state, secrets } = await finalGap();
-    expect(chatGapAnswer(state, secrets, "ln(5)/2", "0d6f7a1b-2c3d-4e5f-8a9b-0c1d2e3f4a5b")).toBeNull();
-    expect(chatGapAnswer(state, secrets, "ln(5)/2", undefined)).toBeNull();
-  });
-
-  it("is an ordinary message otherwise: words, another left side, a gap for a step on the way, or a gap in part of a line", async () => {
-    const { board: state, secrets } = await finalGap();
-    const key = gapKey(state, "m");
-    expect(chatGapAnswer(state, secrets, "Jeg tror det blir ln 5 delt på 2", key)).toBeNull();
-    expect(chatGapAnswer(state, secrets, "y = ln(5)/2", key)).toBeNull();
-    expect(chatGapAnswer(state, secrets, "vet ikke", key)).toBeNull();
-    const step = await board({ si: "Ta ln.", gjør: [{ type: "utregning", id: "r", linjer: ["e^(2*x)=5"] }, { type: "luke", id: "l", i: "r", uttrykk: "2*x=□", fasit: "ln(5)" }] });
-    expect(chatGapAnswer(step.board, step.secrets, "ln(5)", gapKey(step.board))).toBeNull();
-    // E1's gap is one term of the line: a whole derivative typed in the chat isn't that term.
+  it("closes E1 from the whole derivative typed in the chat, and offers a task like it", async () => {
     const e = await e1();
-    expect(chatGapAnswer(e.board, e.secrets, "x^2*e^x", gapKey(e.board))).toBeNull();
+    const result = await answerGap(e.board, e.secrets, "l", "f'(x)=2xe^x+x^2e^x", gapKey(e.board), cas);
+    if (!result.ok) throw new Error(result.message);
+    expect(result.verdict).toBe("ok");
+    expect(taskClosed(result.secrets, "l")).toBe(true);
+    const answered = { board: result.state, secrets: result.secrets };
+    expect((await practiceOffer(answered, none, cas))?.offer).toMatchObject({ kind: "ovelse", template: "produkt-exp" });
+  });
+
+  it("is refused for another gap's key, or an equation with another left side", async () => {
+    const { board: state, secrets } = await finalGap();
+    expect(await answerGap(state, secrets, "m", "ln(5)/2", "0d6f7a1b-2c3d-4e5f-8a9b-0c1d2e3f4a5b", cas)).toMatchObject({ ok: false, reason: "endret" });
+    expect(await answerGap(state, secrets, "m", "y = ln(5)/2", gapKey(state, "m"), cas)).toMatchObject({ ok: false, reason: "uleselig" });
   });
 });
 

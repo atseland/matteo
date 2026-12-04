@@ -36,8 +36,11 @@ export type ChatUIMessage = UIMessage<
      * (src/lib/board/stream.ts). Stored in board_steps, not in the message.
      */
     tavle: BoardStep;
-    /** The student's answer in a gap on the board v2: sent as `{ gap, answer, key }`, stored and shown as GapAnswerUi. */
-    luke: GapAnswerUi | { gap: string; answer: string; key: string };
+    /**
+     * The student's answer in a gap on the board v2: sent as `{ gap, answer, key, version, text }` (the board's version
+     * the page showed, and the message as written), stored and shown as GapAnswerUi.
+     */
+    luke: GapAnswerUi | { gap: string; answer: string; key: string; version: number; text: string };
     /** Where each sentence of an answer beside the board v2 starts, and the step it goes with (SentencesUi). */
     setninger: Sentence[];
     /** What the student pointed at on the board v2: «Peker på …» in their message (sent: only `phrase` and `paths`). */
@@ -48,11 +51,6 @@ export type ChatUIMessage = UIMessage<
     avlesning: { field: string; reading: string; lines: string[] };
     /** After a finished task on the board v2: «Prøv en lignende» (and «Litt vanskeligere»), with the tutor's answer. */
     ovelse: PracticeOfferUi;
-    /**
-     * The key of the open answer gap the page showed when the student typed a message in the chat: the server takes the
-     * message as the answer there only if that gap is still the open one. Sent, never stored.
-     */
-    lukenokkel: string;
     /** The student takes the offer named by `offer`: sent, never stored as a part (the message keeps PracticeTaskUi). */
     oving: { choice: PracticeChoice; offer: string };
   }

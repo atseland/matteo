@@ -12,11 +12,15 @@ import {
   type KeyboardEvent,
   type Ref,
 } from "react";
+import { BoardTex } from "@/components/canvas/BoardTex";
 import { MAX_MESSAGE_LENGTH } from "@/lib/chat-types";
 import { withRestored } from "@/lib/client/held-question";
+import { mathliveToCas } from "@/lib/math/mathlive-cas";
 import type { Pointer } from "@/lib/ui-types";
 import { ImageUpload } from "./ImageUpload";
+import { MathInput, type MathInputHandle } from "./MathInput";
 import { PointerChip } from "./PointerChip";
+import { Ring } from "./Ring";
 
 /** Show the character count from here on. */
 const COUNTER_FROM = MAX_MESSAGE_LENGTH - 1000;
@@ -36,13 +40,68 @@ function useCoarsePointer(): boolean {
   );
 }
 
+/** The student's choice of maths mode, kept in this browser. */
+const MATH_MODE_KEY = "matteo:mattemodus";
+const MATH_MODE_EVENT = "matteo-mattemodus";
+
+function readMathMode(): boolean {
+  try {
+    return window.localStorage.getItem(MATH_MODE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function useMathMode(): [boolean, (on: boolean) => void] {
+  const on = useSyncExternalStore(
+    (onChange) => {
+      window.addEventListener("storage", onChange);
+      window.addEventListener(MATH_MODE_EVENT, onChange);
+      return () => {
+        window.removeEventListener("storage", onChange);
+        window.removeEventListener(MATH_MODE_EVENT, onChange);
+      };
+    },
+    readMathMode,
+    () => false
+  );
+  const set = (value: boolean) => {
+    try {
+      window.localStorage.setItem(MATH_MODE_KEY, value ? "1" : "0");
+    } catch {
+      // Without storage the choice lasts as long as the page.
+    }
+    window.dispatchEvent(new Event(MATH_MODE_EVENT));
+  };
+  return [on, set];
+}
+
 export type ChatInputHandle = {
   /** Put text back in the input, e.g. a message the server turned down. */
   restore: (text: string) => void;
+  /** Take the focus, e.g. when the student activates a gap's box on the board. */
+  focus: () => void;
+};
+
+/** The gap the input answers now (board v2): its chip, and how what is typed reads as an answer. */
+export type InputGap = {
+  /** The line's number, as the box's name says it. */
+  number: number;
+  /** What is typed, typeset as it reads as an answer; null when it doesn't read as one (it goes as a message). */
+  preview: string | null;
+  /** ✕: what is typed goes to the tutor as an ordinary message. */
+  onClear: () => void;
 };
 
 type Props = {
-  onSend: (message: string) => void;
+  /** `answer`: what is typed as CAS syntax (the maths mode's field read as the plain input reads), for a gap. */
+  onSend: (message: string, answer: string | null) => void;
+  /** What is typed, as CAS syntax, as it is typed: it fills the open gap's box on the board. */
+  onDraftChange?: (answer: string) => void;
+  /** The gap the input answers, with its chip (board v2). */
+  gap?: InputGap | null;
+  /** Offer the maths mode (a MathLive field) beside the plain input (board v2). */
+  mathMode?: boolean;
   /** Stop the answer being written. */
   onStop: () => void;
   onImageSelect: (file: File) => void;
@@ -69,6 +128,9 @@ type Props = {
 
 export function ChatInput({
   onSend,
+  onDraftChange,
+  gap = null,
+  mathMode: mathOffered = false,
   onStop,
   onImageSelect,
   onImageClear,
@@ -87,11 +149,50 @@ export function ChatInput({
 }: Props) {
   const tutor = useTutorName();
   const [input, setInput] = useState("");
+  const [latex, setLatex] = useState("");
+  // A maths answer the server turned down while the field held new work: offered beside it, never over it.
+  const [held, setHeld] = useState<{ latex: string; sent: boolean } | null>(null);
   const [focused, setFocused] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const mathRef = useRef<MathInputHandle>(null);
   const coarse = useCoarsePointer();
+  const [mathChosen, setMathMode] = useMathMode();
+  const math = mathOffered && mathChosen;
+  const mathText = math ? latex.trim() : "";
+  // What is typed as CAS syntax: the plain input as it is, the maths field read into it.
+  const answer = math ? (mathText ? mathliveToCas(mathText) : null) : input.trim() || null;
 
-  useImperativeHandle(ref, () => ({ restore: (text) => setInput((draft) => withRestored(draft, text)) }), []);
+  // The board's gap box follows what is typed.
+  const draftOut = useRef(onDraftChange);
+  useEffect(() => {
+    draftOut.current = onDraftChange;
+  });
+  useEffect(() => {
+    draftOut.current?.(answer ?? "");
+  }, [answer]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      restore: (text) => {
+        // An answer written in maths mode comes back as $…$: into the field, unless the field holds new work, which
+        // stays (the answer is offered beside it). The text input's draft is left as it is.
+        const inMath = /^\$([\s\S]+)\$$/.exec(text);
+        if (mathOffered && inMath) {
+          const back = inMath[1];
+          if (!math) setMathMode(true);
+          if (latex.trim() && latex.trim() !== back.trim()) setHeld({ latex: back, sent: true });
+          else setLatex(back);
+          return;
+        }
+        // Text comes back above what was written since; the field's draft is kept for when the student goes back.
+        if (math) setMathMode(false);
+        setInput((draft) => withRestored(draft, text));
+      },
+      focus: () => (math ? mathRef.current?.focus() : textareaRef.current?.focus()),
+    }),
+    [math, mathOffered, latex, setMathMode]
+  );
 
   // On a laptop, a new or opened conversation is ready to type in. Not on a phone, where it would pop up the keyboard.
   useEffect(() => {
@@ -113,7 +214,8 @@ export function ChatInput({
     el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
   }, [input]);
 
-  const trimmed = input.trim();
+  // In maths mode the message is the maths, as $…$ the chat typesets with KaTeX.
+  const trimmed = math ? (mathText ? `$${mathText}$` : "") : input.trim();
   const tooLong = trimmed.length > MAX_MESSAGE_LENGTH;
   const empty = !trimmed && !imagePreviewUrl;
   const canSend = !empty && !tooLong && !disabled && !uploading && !sendBlocked && !answering;
@@ -127,8 +229,9 @@ export function ChatInput({
 
   function handleSubmit() {
     if (!canSend) return;
-    onSend(trimmed);
-    setInput("");
+    onSend(trimmed, answer);
+    if (math) setLatex("");
+    else setInput("");
   }
 
   function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
@@ -172,6 +275,23 @@ export function ChatInput({
 
       {pointer && <PointerChip pointer={pointer} onClear={onPointerClear} />}
 
+      {math && held !== null && (
+        <button
+          type="button"
+          onClick={() => {
+            // Swapped with what the field holds, so nothing is lost.
+            const current = latex.trim();
+            setLatex(held.latex);
+            setHeld(current ? { latex: current, sent: !held.sent } : null);
+          }}
+          className="mb-2 flex min-h-11 items-center rounded-full border border-[var(--border-hover)] px-4 text-[0.9375rem] text-[var(--text-primary)] hover:bg-[var(--surface-secondary)]"
+        >
+          {held.sent ? "Hent tilbake svaret som ikke ble sendt" : "Hent tilbake det du skrev"}
+        </button>
+      )}
+
+      {gap && !pointer && <GapChip gap={gap} typed={math ? Boolean(mathText) : Boolean(answer)} math={math} />}
+
       {uploading && (
         <p className="mb-2 text-sm text-[var(--text-secondary)]">
           {uploadingText ?? "Laster opp bilde …"}
@@ -199,7 +319,18 @@ export function ChatInput({
           prepare={prepareImages}
         />
 
-        {/* Textarea. 16px or more: iOS zooms in on inputs with smaller text. */}
+        {math ? (
+          <MathInput
+            ref={mathRef}
+            value={latex}
+            onChange={setLatex}
+            onEnter={handleSubmit}
+            onFocusChange={setFocused}
+            label={gap ? `Svar på luka i linje ${gap.number}, med matte-tastatur` : `Matte til ${tutor}`}
+            disabled={disabled}
+          />
+        ) : (
+        /* Textarea. 16px or more: iOS zooms in on inputs with smaller text. */
         <textarea
           ref={textareaRef}
           value={input}
@@ -212,7 +343,12 @@ export function ChatInput({
               ? "Hva lurer du på her?"
               : imagePreviewUrl
                 ? "Hva vil du ha hjelp med?"
-                : "Skriv et mattespørsmål…"
+                : gap
+                  ? "Skriv svaret ditt…"
+                  : // Beside «Matte» the input is narrower: a short text, on one line.
+                    mathOffered
+                    ? "Spør om matte…"
+                    : "Skriv et mattespørsmål…"
           }
           disabled={disabled}
           aria-label={`Melding til ${tutor}`}
@@ -221,6 +357,31 @@ export function ChatInput({
           rows={1}
           className="textarea-clean min-h-11 min-w-0 flex-1 px-1 py-2.5 text-[max(16px,1rem)] leading-normal text-[var(--text-primary)]"
         />
+        )}
+
+        {mathOffered && (
+          <button
+            type="button"
+            aria-pressed={math}
+            onClick={() => {
+              // Each editor keeps its own draft: switching never writes one over the other.
+              setMathMode(!math);
+              requestAnimationFrame(() => (math ? textareaRef.current?.focus() : mathRef.current?.focus()));
+            }}
+            title={math ? "Skriv som vanlig tekst" : "Skriv matte med matte-tastatur"}
+            className={`flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-3 text-[0.9375rem] max-sm:w-11 max-sm:px-0 font-medium transition-colors ${
+              math
+                ? "bg-[var(--accent-light)] text-[var(--text-primary)] ring-2 ring-[var(--accent)]"
+                : "text-[var(--text-secondary)] hover:bg-[var(--surface-secondary)]"
+            }`}
+          >
+            <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M4 5h7M7.5 5v14M4 19h7M14 8l6 8M20 8l-6 8" />
+            </svg>
+            {/* On a phone the field needs the room: the button is the icon, and its name stays «Matte». */}
+            <span className="max-sm:sr-only">Matte</span>
+          </button>
+        )}
 
         {answering ? (
           <button
@@ -268,6 +429,45 @@ export function ChatInput({
       <p className="mt-2 text-center text-sm text-[var(--text-secondary)]">
         {tutor} kan gjøre feil. Dobbeltsjekk viktige svar.
       </p>
+    </div>
+  );
+}
+
+/** «Svar på luka i linje N» above the input, with ✕, and how what is typed reads as the answer. */
+function GapChip({ gap, typed, math }: { gap: InputGap; typed: boolean; math: boolean }) {
+  return (
+    <div className="mb-2 flex min-w-0 flex-col gap-1">
+      <div className="flex w-fit max-w-full items-center gap-2 rounded-[22px] border-2 border-[var(--accent)] bg-[var(--accent-light)] py-1 pr-0.5 pl-3 text-[0.9375rem] font-medium text-[var(--text-primary)]">
+        <Ring className="shrink-0" />
+        <span>Svar på luka i linje {gap.number}</span>
+        <button
+          type="button"
+          onClick={gap.onClear}
+          aria-label="Ikke svar på luka: send som vanlig melding"
+          className="flex h-10 w-11 shrink-0 items-center justify-center rounded-full hit-44 hover:bg-[var(--surface)]"
+        >
+          <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+      </div>
+      {/* How it reads, also where the board's box is out of sight (a phone's keyboard). The field shows it in maths mode. */}
+      {typed && (
+        <p className="m-0 flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm text-[var(--text-secondary)]" aria-live="polite">
+          {gap.preview !== null ? (
+            !math && (
+              <>
+                <span>Slik leses svaret:</span>
+                <span className="text-base text-[var(--text-primary)]">
+                  <BoardTex latex={gap.preview} display={false} from="code" />
+                </span>
+              </>
+            )
+          ) : (
+            <span>Dette leses ikke som matte, så det går som en vanlig melding.</span>
+          )}
+        </p>
+      )}
     </div>
   );
 }

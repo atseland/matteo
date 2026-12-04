@@ -575,6 +575,79 @@
   box-shadow: none;
 }
 
+/* The chat input's maths mode (MathInput.tsx): a MathLive field in the composer, as large as the plain input. Its
+   focus shows on the composer's border, as the textarea's does. */
+.chat-matte {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: center;
+}
+.chat-matte-felt {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.25rem;
+  font-size: max(18px, 1.125rem);
+  color: var(--text-primary);
+  background: transparent;
+  border: none;
+  outline: none;
+  --caret-color: var(--text-primary);
+  --selection-background-color: var(--accent-light);
+  --contains-highlight-background-color: transparent;
+  --primary: var(--accent);
+}
+.chat-matte-felt:focus-within { outline: none; }
+.chat-matte-felt::part(menu-toggle) { display: none; }
+/* MathLive's own opener takes only a pointer: a button beside the field opens and closes the keyboard. */
+.chat-matte-felt::part(virtual-keyboard-toggle) { display: none; }
+
+/* MathLive's virtual keyboard in the app's colours, so its text has the contrast the app's has (4.5:1 or better: the
+   selected tab is the primary ink, the others the secondary), and keys of 44 px or more: eight in a row on a phone. */
+.ML__keyboard {
+  --keyboard-background: var(--surface-secondary);
+  --keyboard-border: var(--border);
+  --keyboard-horizontal-rule: var(--border);
+  --keyboard-accent-color: var(--accent);
+  --keyboard-toolbar-text: var(--text-secondary);
+  --keyboard-toolbar-text-active: var(--text-primary);
+  --keyboard-toolbar-background: transparent;
+  --keyboard-toolbar-background-hover: var(--surface-tertiary);
+  --keyboard-toolbar-background-selected: var(--surface);
+  --keycap-background: var(--surface);
+  --keycap-background-hover: var(--surface-tertiary);
+  --keycap-background-active: var(--accent-light);
+  --keycap-background-pressed: var(--accent-light);
+  --keycap-border: var(--border-hover);
+  --keycap-border-bottom: var(--border-hover);
+  --keycap-text: var(--text-primary);
+  --keycap-text-active: var(--text-primary);
+  --keycap-text-hover: var(--text-primary);
+  --keycap-text-pressed: var(--text-primary);
+  --keycap-secondary-background: var(--surface-tertiary);
+  --keycap-secondary-background-hover: var(--surface-secondary);
+  --keycap-secondary-text: var(--text-primary);
+  --keycap-secondary-border: var(--border-hover);
+  --keycap-secondary-border-bottom: var(--border-hover);
+  --keycap-primary-background: var(--accent);
+  --keycap-primary-background-hover: var(--accent-hover);
+  --keycap-primary-text: var(--on-accent);
+  --keycap-shift-color: var(--text-secondary);
+  --keycap-height: 48px;
+  --keycap-gap: 4px;
+  --keycap-width: min(64px, 12.5cqw);
+}
+/* Its tabs (R1, Mer, abc) and its undo, redo and paste: 44 px targets too. */
+.ML__keyboard .MLK__toolbar .left > div,
+.ML__keyboard .MLK__toolbar .ML__edit-toolbar > div {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+}
+
 /* Lines the board lights up («Vis på tavla», src/components/board/). */
 .pek-glow {
   animation: pek-glow 2.6s ease-out;

@@ -1,10 +1,10 @@
 "use client";
 
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, type ReactNode } from "react";
 import type { BoardView, LegendEntry } from "@/lib/board/content";
 import { ROLE_STYLES } from "@/lib/board/palette";
 import { BoardTex } from "./BoardTex";
-import { CanvasContext, type CanvasState } from "./context";
+import { CanvasContext, type CanvasState, type GapDraft } from "./context";
 import { Field } from "./Fields";
 import { columnRows, columnsOf, describeHighlight, markDescriptions, placeNotes, type GraphField } from "./layout";
 import { MarkLayer } from "./MarkLayer";
@@ -22,10 +22,13 @@ export type CanvasProps = {
   view: BoardView;
   /** The tutor's short glows («uthev»), for as long as they are passed. */
   highlights?: readonly Highlight[];
-  /** Sends the student's answer to a gap. Without it the board is only looked at, and a gap is an empty box. */
-  onGapSubmit?: (gap: string, answer: string) => void;
-  /** An answer is on its way: «Svar» waits. */
-  gapBusy?: boolean;
+  /**
+   * The student activates a gap's box: the chat input answers that gap. Without it the board is only looked at, and a
+   * gap is an empty box.
+   */
+  onGapActivate?: (gap: string, key: string) => void;
+  /** What the chat input holds for the gap it answers: it fills that gap's box as the student types. */
+  gapDraft?: GapDraft | null;
   /** Draws a graph field; without it the field says what the graph will show. */
   renderGraph?: (field: GraphField) => ReactNode;
   /** The approval of a photo's reading (board v2): shown under the sheet while it is unconfirmed. */
@@ -39,9 +42,8 @@ export type CanvasProps = {
  * scroll stay). Over (and behind) them lies the mark layer, anchored to the terms' ids and measured again whenever the
  * board changes or reflows, so a mark follows its term onto a phone.
  */
-export function Canvas({ view, highlights = NO_HIGHLIGHTS, onGapSubmit, gapBusy = false, renderGraph, reading = null, label = "Tavla" }: CanvasProps) {
+export function Canvas({ view, highlights = NO_HIGHLIGHTS, onGapActivate, gapDraft = null, renderGraph, reading = null, label = "Tavla" }: CanvasProps) {
   const root = useRef<HTMLDivElement>(null);
-  const [drafts, setDrafts] = useState<ReadonlyMap<string, string>>(() => new Map());
   const wide = useWide(root);
 
   const placement = useMemo(() => placeNotes(view), [view]);
@@ -49,7 +51,9 @@ export function Canvas({ view, highlights = NO_HIGHLIGHTS, onGapSubmit, gapBusy 
   const paths = useMemo(() => targetPaths(view.marks, highlights, [...placement.notes.values()].flat()), [view, highlights, placement]);
   // The approval under a photo's sheet changes the board's height (editing, a line added): measured again then.
   const reviewShape = reading ? `${reading.editing}:${reading.lines.length}` : "";
-  const content = useMemo(() => JSON.stringify([view, highlights, wide, reviewShape]), [view, highlights, wide, reviewShape]);
+  // A gap's box grows with what the student types: the boxes are measured again as it does.
+  const draftText = gapDraft?.text ?? "";
+  const content = useMemo(() => JSON.stringify([view, highlights, wide, reviewShape, draftText]), [view, highlights, wide, reviewShape, draftText]);
   const two = wide === true && columnsOf(placement.fields) !== null;
   const rowsOf = (m: Measurement | null) => (two && m ? columnRows(placement.fields, m.heights) : null);
   const { value: measured, fresh } = useBoardMeasurement(root, paths, content, wide !== null, (m) => JSON.stringify([[...(rowsOf(m) ?? [])], m?.overwide]));
@@ -64,10 +68,8 @@ export function Canvas({ view, highlights = NO_HIGHLIGHTS, onGapSubmit, gapBusy 
     overwide: new Set(measured?.overwide),
     gap: {
       boxes: measured?.gaps ?? {},
-      drafts,
-      setDraft: (gap, value) => setDrafts((d) => new Map(d).set(gap, value)),
-      submit: onGapSubmit ?? null,
-      busy: gapBusy,
+      draft: onGapActivate ? gapDraft : null,
+      activate: onGapActivate ?? null,
       names: view.legend.map((l) => l.name),
     },
     reading,

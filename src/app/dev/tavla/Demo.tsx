@@ -36,7 +36,7 @@ export function Demo({ id }: { id: string }) {
         <Canvas
           view={example.view}
           highlights={lit && example.highlight ? [example.highlight] : undefined}
-          onGapSubmit={(gap, answer) => setSent(`${gap}: ${answer}`)}
+          onGapActivate={(gap) => setSent(`svar på luka ${gap} i chatten`)}
           renderGraph={(field) => <DemoGraph field={field} />}
         />
       </Pointing>
