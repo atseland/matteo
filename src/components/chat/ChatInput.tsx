@@ -150,8 +150,9 @@ export function ChatInput({
   const tutor = useTutorName();
   const [input, setInput] = useState("");
   const [latex, setLatex] = useState("");
-  // A maths answer the server turned down while the field held new work: offered beside it, never over it.
-  const [held, setHeld] = useState<{ latex: string; sent: boolean } | null>(null);
+  // Maths answers the server turned down while the field held new work, and what the field held when one of them was
+  // put back: kept beside it, never over it, until the student puts one in or throws it away.
+  const [held, setHeld] = useState<HeldDraft[]>([]);
   const [focused, setFocused] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const mathRef = useRef<MathInputHandle>(null);
@@ -181,7 +182,7 @@ export function ChatInput({
         if (mathOffered && inMath) {
           const back = inMath[1];
           if (!math) setMathMode(true);
-          if (latex.trim() && latex.trim() !== back.trim()) setHeld({ latex: back, sent: true });
+          if (latex.trim() && latex.trim() !== back.trim()) setHeld((list) => [...list, { id: nextHeldId(), latex: back, sent: true }]);
           else setLatex(back);
           return;
         }
@@ -275,19 +276,20 @@ export function ChatInput({
 
       {pointer && <PointerChip pointer={pointer} onClear={onPointerClear} />}
 
-      {math && held !== null && (
-        <button
-          type="button"
-          onClick={() => {
+      {math && held.length > 0 && (
+        <HeldDrafts
+          held={held}
+          onPut={(draft) => {
             // Swapped with what the field holds, so nothing is lost.
             const current = latex.trim();
-            setLatex(held.latex);
-            setHeld(current ? { latex: current, sent: !held.sent } : null);
+            setLatex(draft.latex);
+            setHeld((list) => [
+              ...list.filter((d) => d.id !== draft.id),
+              ...(current ? [{ id: nextHeldId(), latex: current, sent: false }] : []),
+            ]);
           }}
-          className="mb-2 flex min-h-11 items-center rounded-full border border-[var(--border-hover)] px-4 text-[0.9375rem] text-[var(--text-primary)] hover:bg-[var(--surface-secondary)]"
-        >
-          {held.sent ? "Hent tilbake svaret som ikke ble sendt" : "Hent tilbake det du skrev"}
-        </button>
+          onDiscard={(draft) => setHeld((list) => list.filter((d) => d.id !== draft.id))}
+        />
       )}
 
       {gap && !pointer && <GapChip gap={gap} typed={math ? Boolean(mathText) : Boolean(answer)} math={math} />}
@@ -429,6 +431,62 @@ export function ChatInput({
       <p className="mt-2 text-center text-sm text-[var(--text-secondary)]">
         {tutor} kan gjøre feil. Dobbeltsjekk viktige svar.
       </p>
+    </div>
+  );
+}
+
+let heldIds = 0;
+const nextHeldId = () => `kept-${++heldIds}`;
+
+/** A maths draft kept beside the field: one the server turned down (`sent`), or what the field held before. */
+type HeldDraft = { id: string; latex: string; sent: boolean };
+
+/** «Hent tilbake (N)»: the drafts kept beside the field, each to put in (swapped with the field's) or throw away. */
+function HeldDrafts({ held, onPut, onDiscard }: { held: HeldDraft[]; onPut: (d: HeldDraft) => void; onDiscard: (d: HeldDraft) => void }) {
+  const [open, setOpen] = useState(false);
+  const what = (d: HeldDraft) => (d.sent ? "svaret som ikke ble sendt" : "det du skrev");
+  return (
+    <div className="mb-2">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="flex min-h-11 items-center rounded-full border border-[var(--border-hover)] px-4 text-[0.9375rem] text-[var(--text-primary)] hover:bg-[var(--surface-secondary)]"
+      >
+        Hent tilbake ({held.length})
+      </button>
+      {open && (
+        <ul className="m-0 mt-1 flex list-none flex-col gap-1 p-0">
+          {held.map((d) => (
+            <li key={d.id} className="flex min-w-0 items-center gap-1">
+              <button
+                type="button"
+                aria-label={`Sett inn ${what(d)}: ${d.latex}`}
+                onClick={() => {
+                  setOpen(false);
+                  onPut(d);
+                }}
+                className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-xl px-3 text-left text-[0.9375rem] text-[var(--text-primary)] hover:bg-[var(--surface-secondary)]"
+              >
+                <span className="shrink-0 text-[var(--text-secondary)]">{d.sent ? "Ikke sendt:" : "Du skrev:"}</span>
+                <span className="min-w-0 truncate">
+                  <BoardTex latex={d.latex} display={false} from="code" />
+                </span>
+              </button>
+              <button
+                type="button"
+                aria-label={`Forkast ${what(d)}: ${d.latex}`}
+                onClick={() => onDiscard(d)}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--surface-secondary)]"
+              >
+                <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+                  <path d="M18 6 6 18M6 6l12 12" />
+                </svg>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

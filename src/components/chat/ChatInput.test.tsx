@@ -63,17 +63,24 @@ describe("the chat input's two editors", () => {
     expect(field()!.value).toBe("2x");
   });
 
-  it("keep what was written while waiting, and offer the turned-down answer beside it", () => {
+  it("keep what was written while waiting, and every turned-down answer beside it until it is used or thrown away", () => {
     const { ref, toggle, field } = setup();
     toggle();
     fireEvent.change(field()!, { target: { value: "x^3" } });
     act(() => ref.current!.restore("$2x$"));
+    act(() => ref.current!.restore("$3x^2$"));
     expect(field()!.value).toBe("x^3");
-    fireEvent.click(screen.getByRole("button", { name: /Hent tilbake svaret som ikke ble sendt/ }));
-    // Swapped: nothing is lost.
+    const list = () => screen.getByRole("button", { name: /Hent tilbake \(\d\)/ });
+    expect(list()).toHaveAccessibleName("Hent tilbake (2)");
+    fireEvent.click(list());
+    // Swapped: the answer goes in, what the field held is kept in its place.
+    fireEvent.click(screen.getByRole("button", { name: "Sett inn svaret som ikke ble sendt: 2x" }));
     expect(field()!.value).toBe("2x");
-    fireEvent.click(screen.getByRole("button", { name: "Hent tilbake det du skrev" }));
-    expect(field()!.value).toBe("x^3");
+    expect(list()).toHaveAccessibleName("Hent tilbake (2)");
+    fireEvent.click(list());
+    expect(screen.getByRole("button", { name: "Sett inn det du skrev: x^3" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Forkast svaret som ikke ble sendt: 3x^2" }));
+    expect(list()).toHaveAccessibleName("Hent tilbake (1)");
   });
 
   it("put a turned-down maths answer back in maths mode, keeping the text the student wrote meanwhile", () => {
