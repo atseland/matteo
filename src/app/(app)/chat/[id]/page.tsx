@@ -38,6 +38,7 @@ import {
   parseChatError,
   toUIMessage,
 } from "@/lib/client/conversations";
+import { useAnsweredGap } from "@/lib/client/answered-gap";
 import { clearHeld, followResend, saveHeld, type HeldQuestion } from "@/lib/client/held-question";
 import { createSerial } from "@/lib/client/serial";
 import { useDemoLimit } from "@/lib/client/use-demo-limit";
@@ -228,16 +229,11 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
   const player = usePlayer(conversationId, boardV2, boardHistory, pageSteps);
   const [chosen, setChosen] = useState<{ version: number; option: string } | null>(null);
   const [gapNotice, setGapNotice] = useState<string | null>(null);
-  // One place to answer: an open gap on the board v2 is answered from the chat input, which carries a chip for it.
-  // The gap is the one the student activated on the board, or else the last open one; ✕ on the chip lets it be (until
-  // the student activates it again, or a new gap comes).
+  // One place to answer: an open gap on the board v2 is answered from the chat input, which carries a chip for it
+  // (answered-gap.ts: the gap a draft was started for, never the next one on its own). What the input holds, as CAS
+  // syntax, fills the gap's box as the student types.
   const gaps = useMemo(() => (boardV2 ? openGaps(player.snap.view) : []), [boardV2, player.snap.view]);
-  const [chosenGap, setChosenGap] = useState<string | null>(null);
-  const [dismissedGap, setDismissedGap] = useState<string | null>(null);
-  const answeredGap = gaps.find((g) => g.key === chosenGap) ?? gaps.at(-1) ?? null;
-  const inputGap = answeredGap && answeredGap.key !== dismissedGap ? answeredGap : null;
-  // What the chat input holds, as CAS syntax: it fills the gap's box as the student types.
-  const [draft, setDraft] = useState("");
+  const { inputGap, draft, setDraft, choose: chooseGap, dismiss: dismissGap } = useAnsweredGap(gaps);
   const gapNames = useMemo(() => player.snap.view.legend.map((l) => l.name), [player.snap.view]);
   const gapNameSet = useMemo(() => new Set(gapNames.map((n) => n.replace(/'$/, ""))), [gapNames]);
   const readsAsAnswer = useCallback(
@@ -560,8 +556,8 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
   const sendGapAnswer = useCallback(
     (gap: string, answer: string, key: string, text: string) =>
       // The board as this page shows it: on one that has moved on, the server doesn't grade the answer.
-      sendFromCanvas([{ type: "data-luke", data: { gap, answer, key, version: player.snap.played, text } }], text, true),
-    [sendFromCanvas, player.snap.played]
+      sendFromCanvas([{ type: "data-luke", data: { gap, answer, key, version: player.snap.played, step: player.snap.stepId, text } }], text, true),
+    [sendFromCanvas, player.snap.played, player.snap.stepId]
   );
   const handleSend = useCallback(
     (text: string, answer: string | null) => {
@@ -601,11 +597,13 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
   );
 
   // A gap's box activated on the board: the chat input answers that gap, and takes the focus.
-  const handleGapActivate = useCallback((_gap: string, key: string) => {
-    setChosenGap(key);
-    setDismissedGap(null);
-    inputRef.current?.focus();
-  }, []);
+  const handleGapActivate = useCallback(
+    (_gap: string, key: string) => {
+      chooseGap(key);
+      inputRef.current?.focus();
+    },
+    [chooseGap]
+  );
   // The reading of a photo, approved as it stands or as corrected: code checks it before the tutor explains.
   const handleReadingConfirm = useCallback(
     (field: string, reading: string, lines: string[], changed: boolean) =>
@@ -813,7 +811,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
                 ? {
                     number: inputGap.number,
                     preview: draft && readsAsAnswer(draft) ? answerPreview(draft, gapNames) : null,
-                    onClear: () => setDismissedGap(inputGap.key),
+                    onClear: () => dismissGap(inputGap.key),
                   }
                 : null
             }

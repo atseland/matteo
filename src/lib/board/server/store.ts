@@ -68,6 +68,19 @@ export async function loadBoard(userId: string, conversationId: string): Promise
 }
 
 /**
+ * The id of the step that made the board of a conversation the user owns at `version`, null when there is none. A
+ * version can be used again (the steps of a lost answer are dropped), a step's id never is.
+ */
+export async function stepIdAt(userId: string, conversationId: string, version: number): Promise<string | null> {
+  const rows = await query<{ id: string }>(
+    `SELECT s.id FROM board_steps s JOIN conversations c ON c.id = s.conversation_id
+     WHERE s.conversation_id = $1 AND c.user_id = $2 AND s.version = $3`,
+    [conversationId, userId, version]
+  );
+  return rows[0]?.id ?? null;
+}
+
+/**
  * Ties an answer's steps to its message, inside the transaction that saves the message (insertMessage): only steps
  * in a conversation the session user owns, and only to a message in that conversation. Returns how many.
  */

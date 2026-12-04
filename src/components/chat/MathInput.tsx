@@ -26,46 +26,70 @@ type Props = {
   ref?: Ref<MathInputHandle>;
 };
 
+type Key = string | { latex: string; label: string };
+
+// The keys, by what they are, so the narrow and the wide layouts hold the same ones.
+const K = {
+  x: "x",
+  ex: { latex: "e^{#0}", label: "eˣ" },
+  pow: { latex: "#@^{#0}", label: "xⁿ" },
+  sq: "#@^2",
+  frac: { latex: "\\frac{#@}{#0}", label: "a/b" },
+  sqrt: "\\sqrt{#0}",
+  dot: { latex: "\\cdot", label: "·" },
+  prime: { latex: "f^{\\prime}(x)", label: "f′(x)" },
+  comma: { latex: "{,}", label: "," },
+  ln: { latex: "\\ln(#0)", label: "ln" },
+  abs: { latex: "\\left|#0\\right|", label: "|x|" },
+  root: { latex: "\\sqrt[#0]{#?}", label: "ⁿ√" },
+  fact: { latex: "#@!", label: "n!" },
+  lim: { latex: "\\lim_{x\\to#0}", label: "lim" },
+  sub: { latex: "#@_{#0}", label: "x₁" },
+} satisfies Record<string, Key>;
+const fn = (f: string): Key => ({ latex: `\\${f}(#0)`, label: f });
+const NAV = ["[left]", "[right]", "[backspace]", "[hide-keyboard]"];
+const letters = (rows: string[]) => rows.map((row) => row.split(""));
+
 /**
- * The virtual keyboard: at most eight keys in a row, so a key is 44 px or more wide on a 390 px phone (globals.css
- * sizes them). «R1» has what an R1 answer needs most; «Mer» the rest. No «return»: the field sends with Enter on a
- * keyboard, and with Send by the input on a phone.
+ * The virtual keyboard: «R1» has what an R1 answer needs most, «Mer» the rest, «abc» the letters. A key is 44 px or
+ * more wide (globals.css sizes them): eight in a row from 390 px, seven on a narrower phone (at 320 px a key is about
+ * 41 px). No «return»: the field sends with Enter on a keyboard, and with Send by the input on a phone.
  */
-export const KEYBOARD_LAYOUTS: VirtualKeyboardLayout[] = [
-  {
-    label: "R1",
-    tooltip: "Matte",
-    rows: [
-      ["x", { latex: "e^{#0}", label: "eˣ" }, { latex: "#@^{#0}", label: "xⁿ" }, "#@^2", "[7]", "[8]", "[9]", { latex: "\\frac{#@}{#0}", label: "a/b" }],
-      ["\\sqrt{#0}", "[(]", "[)]", { latex: "\\cdot", label: "·" }, "[4]", "[5]", "[6]", "[-]"],
-      [{ latex: "f^{\\prime}(x)", label: "f′(x)" }, "=", "\\pi", { latex: "{,}", label: "," }, "[1]", "[2]", "[3]", "[+]"],
-      [{ latex: "\\ln(#0)", label: "ln" }, { latex: "\\left|#0\\right|", label: "|x|" }, "[left]", "[right]", "[0]", "[backspace]", "[hide-keyboard]"],
-    ],
-  },
-  {
-    label: "Mer",
-    tooltip: "Flere tegn",
-    rows: [
-      [
-        ...["sin", "cos", "tan", "lg"].map((f) => ({ latex: `\\${f}(#0)`, label: f })),
-        { latex: "\\sqrt[#0]{#?}", label: "ⁿ√" },
-        { latex: "#@!", label: "n!" },
-        "\\infty",
-        { latex: "\\lim_{x\\to#0}", label: "lim" },
-      ],
-      ["<", ">", "\\le", "\\ge", "\\ne", { latex: "#@_{#0}", label: "x₁" }, "[left]", "[right]"],
-      ["[backspace]", "[hide-keyboard]"],
-    ],
-  },
-  {
-    label: "abc",
-    tooltip: "Bokstaver",
-    rows: [
-      ..."abcdefgh ijklmnop qrstuvwx".split(" ").map((row) => row.split("")),
-      ["y", "z", "[left]", "[right]", "[backspace]", "[hide-keyboard]"],
-    ],
-  },
-];
+export function keyboardLayouts(width: number): VirtualKeyboardLayout[] {
+  const narrow = width < 390;
+  const layout = (label: string, tooltip: string, rows: Key[][]): VirtualKeyboardLayout => ({ label, tooltip, rows });
+  if (!narrow) {
+    return [
+      layout("R1", "Matte", [
+        [K.x, K.ex, K.pow, K.sq, "[7]", "[8]", "[9]", K.frac],
+        [K.sqrt, "[(]", "[)]", K.dot, "[4]", "[5]", "[6]", "[-]"],
+        [K.prime, "=", "\\pi", K.comma, "[1]", "[2]", "[3]", "[+]"],
+        [K.ln, K.abs, "[left]", "[right]", "[0]", "[backspace]", "[hide-keyboard]"],
+      ]),
+      layout("Mer", "Flere tegn", [
+        [fn("sin"), fn("cos"), fn("tan"), fn("lg"), K.root, K.fact, "\\infty", K.lim],
+        ["<", ">", "\\le", "\\ge", "\\ne", K.sub, "[left]", "[right]"],
+        ["[backspace]", "[hide-keyboard]"],
+      ]),
+      layout("abc", "Bokstaver", [...letters(["abcdefgh", "ijklmnop", "qrstuvwx"]), ["y", "z", ...NAV]]),
+    ];
+  }
+  return [
+    layout("R1", "Matte", [
+      [K.x, K.ex, K.pow, K.sq, "[7]", "[8]", "[9]"],
+      [K.sqrt, "[(]", "[)]", K.frac, "[4]", "[5]", "[6]"],
+      [K.prime, "=", "\\pi", K.dot, "[1]", "[2]", "[3]"],
+      [K.ln, K.abs, K.comma, "[-]", "[0]", "[+]", "[backspace]"],
+      ["[left]", "[right]", "[hide-keyboard]"],
+    ]),
+    layout("Mer", "Flere tegn", [
+      [fn("sin"), fn("cos"), fn("tan"), fn("lg"), K.root, K.fact, "\\infty"],
+      [K.lim, "<", ">", "\\le", "\\ge", "\\ne", K.sub],
+      NAV,
+    ]),
+    layout("abc", "Bokstaver", [...letters(["abcdefg", "hijklmn", "opqrstu", "vwxyz"]), NAV]),
+  ];
+}
 
 /** The field's own words in Norwegian (MathLive has no Norwegian of its own); its menu is off. */
 const NORWEGIAN = {
@@ -82,6 +106,13 @@ const NORWEGIAN = {
   "tooltip.menu": "Meny",
 };
 
+/**
+ * What a screen reader says about the field besides its name: maths can be typed on any keyboard, the virtual keyboard
+ * is only an aid for a pointer.
+ */
+export const TYPING_HINT =
+  "Du kan skrive matte rett fra tastaturet: / gir brøk, ^ gir eksponent, sqrt gir kvadratrot, og piltastene flytter deg ut av en brøk eller eksponent.";
+
 let loading: Promise<typeof import("mathlive")> | null = null;
 
 /** MathLive, set up once for this page: fonts, sounds, language, the decimal comma and the keyboard. */
@@ -97,11 +128,21 @@ function loadMathLive() {
     Field.locale = "nb";
     Field.decimalSeparator = ",";
     const keyboard = window.mathVirtualKeyboard;
-    keyboard.layouts = KEYBOARD_LAYOUTS;
+    // Seven or eight keys in a row by the width, set again when the phone turns.
+    let narrow: boolean | null = null;
+    const fit = () => {
+      if (narrow === window.innerWidth < 390) return;
+      narrow = window.innerWidth < 390;
+      keyboard.layouts = keyboardLayouts(window.innerWidth);
+    };
+    fit();
+    window.addEventListener("resize", fit);
     // The keyboard lies over the page; the app shrinks by its height so the board and the input stay above it.
     keyboard.addEventListener("geometrychange", () => {
       const height = keyboard.visible ? Math.round(keyboard.boundingRect.height) : 0;
       document.documentElement.style.setProperty("--matte-tastatur", `${height}px`);
+      // While it is open, a short screen gives the input the room (globals.css).
+      document.documentElement.toggleAttribute("data-matte-tastatur", height > 0);
     });
     return ml;
   });
@@ -191,6 +232,7 @@ export function MathInput({ value, onChange, onEnter, onFocusChange, label, disa
       unfollow();
       window.mathVirtualKeyboard?.hide();
       document.documentElement.style.removeProperty("--matte-tastatur");
+      document.documentElement.removeAttribute("data-matte-tastatur");
       field.current?.remove();
       field.current = null;
     };
@@ -201,6 +243,9 @@ export function MathInput({ value, onChange, onEnter, onFocusChange, label, disa
     const mf = field.current;
     if (!mf) return;
     mf.setAttribute("aria-label", label);
+    // On the field, and on the box inside it that takes the focus (MathLive passes on only the name).
+    mf.setAttribute("aria-description", TYPING_HINT);
+    mf.shadowRoot?.querySelector('[role="textbox"]')?.setAttribute("aria-description", TYPING_HINT);
     mf.disabled = Boolean(disabled);
   }, [label, disabled, ready]);
 

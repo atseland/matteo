@@ -76,6 +76,10 @@ const TABLE: [string, string, string][] = [
   ["absolute value of a power", "\\left|x^2-1\\right|", "abs(x^2-1)"],
   ["factorial", "3!", "3!"],
   ["factorial of n", "n!+1", "n!+1"],
+  ["a power, then its factorial", "2^{3}!", "(2^3)!"],
+  ["a power, then its factorial, of x", "x^2!", "(x^2)!"],
+  ["a limit in an equation", "\\lim_{x\\to2}f(x)=4", "limit(f(x),x,2)=4"],
+  ["a limit less than a number", "\\lim_{x\\to\\infty}\\frac{1}{x}<1", "limit(1/x,x,inf)<1"],
   ["a power times a half", "2^3\\frac{1}{2}", "2^3*(1/2)"],
 ];
 

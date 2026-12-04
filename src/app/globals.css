@@ -638,6 +638,48 @@
   --keycap-gap: 4px;
   --keycap-width: min(64px, 12.5cqw);
 }
+/* Below 390 px the keyboard has seven keys in a row (MathInput.tsx), each a seventh of the width. */
+@media (max-width: 389px) {
+  .ML__keyboard {
+    --keycap-width: min(64px, 14.28cqw);
+  }
+}
+
+/* A short screen, while the maths keyboard is open: the input keeps its room above it. Up to 600 px high (a small
+   phone) the keys are lower (36 px, above the 24 px of WCAG 2.5.8), and the app's header, the line under the input
+   and the board's dock («Marker», «Neste») give way. Up to 450 px (a phone on its side) the tutor's caption gives way
+   too, and the keyboard takes at most half the screen, leaving the input at least 170 px: it scrolls if it doesn't fit. */
+@media (max-height: 600px) {
+  .ML__keyboard {
+    --keycap-height: 36px;
+  }
+  .ML__keyboard .MLK__toolbar .left > div,
+  .ML__keyboard .MLK__toolbar .ML__edit-toolbar > div {
+    min-height: 36px !important;
+  }
+  :root[data-matte-tastatur] .app-topp,
+  :root[data-matte-tastatur] .chat-ansvar,
+  :root[data-matte-tastatur] .tavla2-tavle > .tavla2-dokk:not(:empty) {
+    display: none;
+  }
+  /* What is left of the board stays within it, never under the input, and the caption keeps two lines (it scrolls). */
+  :root[data-matte-tastatur] .tavla2-tavle {
+    overflow: hidden;
+  }
+  :root[data-matte-tastatur] .tavla2-tekst {
+    max-height: 3.5rem;
+  }
+}
+@media (max-height: 450px) {
+  .ML__keyboard .MLK__plate {
+    max-height: max(120px, min(calc(var(--synlig-hoyde, 100dvh) * 0.5), calc(var(--synlig-hoyde, 100dvh) - 170px)));
+    overflow-y: auto;
+  }
+  :root[data-matte-tastatur] .tavla2-tekst {
+    display: none;
+  }
+}
+
 /* Its tabs (R1, Mer, abc) and its undo, redo and paste: 44 px targets too. */
 .ML__keyboard .MLK__toolbar .left > div,
 .ML__keyboard .MLK__toolbar .ML__edit-toolbar > div {

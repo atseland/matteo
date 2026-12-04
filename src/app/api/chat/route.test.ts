@@ -231,7 +231,7 @@ describe.skipIf(!hasDatabase)("POST /api/chat without the board v2", () => {
     user = await createTestUser();
     const conversation = await createConversation(user.id);
     session.user = { id: user.id, email: "", name: "" };
-    const message = { role: "user", parts: [{ type: "data-luke", data: { gap: "l", answer: "2*x", key: "k", version: 1, text: "2x" } }, { type: "text", text: "Hva gjør jeg nå?" }] };
+    const message = { role: "user", parts: [{ type: "data-luke", data: { gap: "l", answer: "2*x", key: "k", version: 1, step: null, text: "2x" } }, { type: "text", text: "Hva gjør jeg nå?" }] };
     const res = await POST(
       new Request("http://app.test/api/chat", { method: "POST", body: JSON.stringify({ conversationId: conversation.id, message }) })
     );
@@ -264,7 +264,7 @@ describe.skipIf(!hasDatabase)("POST /api/chat with an answer in a gap that isn't
     // count is also moved by other tests running meanwhile, so the student's is the one read.
     const spent = async () => (await query<{ n: number }>("SELECT coalesce(sum(count), 0)::int AS n FROM rate_limits WHERE key = $1", [`demo:${user.id}`]))[0].n;
     const before = await spent();
-    const message = { role: "user", parts: [{ type: "data-luke", data: { gap: "l", answer: "2*x", key: "old", version: 0, text: "2x" } }] };
+    const message = { role: "user", parts: [{ type: "data-luke", data: { gap: "l", answer: "2*x", key: "old", version: 0, step: null, text: "2x" } }] };
     const res = await POST(
       new Request("http://app.test/api/chat", { method: "POST", body: JSON.stringify({ conversationId: conversation.id, message }) })
     );
@@ -396,7 +396,7 @@ describe.skipIf(!hasDatabase)("POST /api/chat with an answer in an open gap when
     ]);
     session.user = { id: user.id, email: "", name: "" };
     giacCalls.calls = 0;
-    const message = { role: "user", parts: [{ type: "data-luke", data: { gap: "l", answer: "2*x", key: shown.secrets.gaps.l.key, version: shown.state.version, text: "2x" } }] };
+    const message = { role: "user", parts: [{ type: "data-luke", data: { gap: "l", answer: "2*x", key: shown.secrets.gaps.l.key, version: shown.state.version, step: null, text: "2x" } }] };
     const res = await POST(
       new Request("http://app.test/api/chat", { method: "POST", body: JSON.stringify({ conversationId: conversation.id, message }) })
     );
@@ -414,8 +414,11 @@ describe.skipIf(!hasDatabase)("POST /api/chat with an answer to a gap on a board
     await user.cleanup();
   });
 
-  /** A board with the gap f'(x) = □ open, and the student's answer to it as their page showed it at `version`. */
-  async function answer(version: (stored: number) => number) {
+  /**
+   * A board with the gap f'(x) = □ open, made by a saved step, and the student's answer to it as their page showed it:
+   * at `version`, made by the step `step` (the stored step's id, or another).
+   */
+  async function answer(version: (stored: number) => number, madeBy: (stored: string) => string = (id) => id) {
     vi.stubEnv("TAVLE_V2", "1");
     vi.stubEnv("TUTOR_MAX_ACTIVE_ANSWERS", "1000");
     vi.stubEnv("TUTOR_DEMO", "1");
@@ -438,10 +441,17 @@ describe.skipIf(!hasDatabase)("POST /api/chat with an answer to a gap on a board
       JSON.stringify(shown.state),
       JSON.stringify(shown.secrets),
     ]);
+    const said = await insertMessage(user.id, { conversationId: conversation.id, role: "assistant", content: "Hva blir den deriverte?" });
+    if (!said) throw new Error("the tutor's message was not saved");
+    const [made] = await query<{ id: string }>(
+      `INSERT INTO board_steps (conversation_id, message_id, answer_id, n, version, step, state, secrets)
+       VALUES ($1, $2, gen_random_uuid(), 1, $3, $4, $5, $6) RETURNING id`,
+      [conversation.id, said, shown.state.version, JSON.stringify(step.step), JSON.stringify(shown.state), JSON.stringify(shown.secrets)]
+    );
     session.user = { id: user.id, email: "", name: "" };
     giacCalls.calls = 0;
     boardSessions.rightGap = [];
-    const data = { gap: "l", answer: "2*x", key: shown.secrets.gaps.l.key, version: version(shown.state.version), text: "2x" };
+    const data = { gap: "l", answer: "2*x", key: shown.secrets.gaps.l.key, version: version(shown.state.version), step: madeBy(made.id), text: "2x" };
     const res = await POST(
       new Request("http://app.test/api/chat", {
         method: "POST",
@@ -451,7 +461,7 @@ describe.skipIf(!hasDatabase)("POST /api/chat with an answer to a gap on a board
     // The answer runs to its end (the tutor's turn fails at once here).
     await res.text();
     const [board] = await query<{ version: number }>(`SELECT version FROM board_states WHERE conversation_id = $1`, [conversation.id]);
-    const [message] = (await listMessages(user.id, conversation.id)).messages;
+    const message = (await listMessages(user.id, conversation.id)).messages.find((m) => m.role === "user")!;
     return { res, stored: shown.state.version, board: board.version, message };
   }
 
@@ -462,6 +472,15 @@ describe.skipIf(!hasDatabase)("POST /api/chat with an answer to a gap on a board
     expect(message.ui).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "luke", verdict: "ok" })]));
     // Code's check backs the tutor's «Riktig!» about this gap (and only this gap).
     expect(boardSessions.rightGap).toEqual(["l"]);
+  }, 30_000);
+
+  it("sends it to the tutor ungraded when the board has the same version but another step made it (a rollback)", async () => {
+    const { res, stored, board, message } = await answer((v) => v, () => crypto.randomUUID());
+    expect(res.status).toBe(200);
+    expect(giacCalls.calls).toBe(0);
+    expect(board).toBe(stored);
+    expect(message.content).toBe("2x");
+    expect(message.ui.some((u: { kind: string }) => u.kind === "luke")).toBe(false);
   }, 30_000);
 
   it("sends it to the tutor as what the student wrote, ungraded, when the board has moved on", async () => {

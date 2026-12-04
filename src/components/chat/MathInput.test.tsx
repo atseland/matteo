@@ -99,11 +99,29 @@ describe("the maths field's keyboard", () => {
     expect(mf.mathVirtualKeyboardPolicy).toBe("manual");
   });
 
-  it("has keys a finger can hit on a phone: at most eight in a row", async () => {
-    const { KEYBOARD_LAYOUTS } = await import("./MathInput");
-    for (const layout of KEYBOARD_LAYOUTS) {
-      if (!("rows" in layout) || !layout.rows) throw new Error("a layout without rows");
-      for (const row of layout.rows) expect(row.length).toBeLessThanOrEqual(8);
-    }
+  it("has keys a finger can hit on a phone: at most eight in a row, seven below 390 px, so a key is 44 px or more", async () => {
+    const { keyboardLayouts } = await import("./MathInput");
+    const widest = (width: number) =>
+      Math.max(
+        ...keyboardLayouts(width).flatMap((layout) => {
+          if (!("rows" in layout) || !layout.rows) throw new Error("a layout without rows");
+          return layout.rows.map((row) => row.length);
+        })
+      );
+    expect(widest(390)).toBeLessThanOrEqual(8);
+    expect(widest(360)).toBeLessThanOrEqual(7);
+    expect(widest(320)).toBeLessThanOrEqual(7);
+    // Every key of the wide layouts is in the narrow ones too.
+    const keys = (width: number) =>
+      keyboardLayouts(width).map((layout) => ("rows" in layout && layout.rows ? layout.rows.flat().map((k) => JSON.stringify(k)).sort() : []));
+    expect(keys(360)).toEqual(keys(390));
+  });
+
+  it("tells, in Norwegian, that maths can be typed on the keyboard as well", async () => {
+    await field();
+    const mf = document.querySelector("math-field")!;
+    const said = mf.getAttribute("aria-description") ?? "";
+    expect(said).toMatch(/tastatur/);
+    for (const key of ["/", "^", "sqrt"]) expect(said).toContain(key);
   });
 });

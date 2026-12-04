@@ -94,6 +94,15 @@ class Reader {
     return c;
   }
 
+  /** Whether a relation starts here: =, <, >, or a command for one (\\le, \\ne …). */
+  private relationHere(): boolean {
+    const c = this.peek();
+    if (c === "=" || c === "<" || c === ">") return true;
+    if (c !== "\\") return false;
+    const name = /^[A-Za-z]+/.exec(this.s.slice(this.i + 1))?.[0] ?? "";
+    return Object.hasOwn(OPERATORS, name) && /[<>=]/.test(OPERATORS[name]);
+  }
+
   /** An optional [argument]. */
   private optional(): string | null {
     if (this.peek() !== "[") return null;
@@ -107,7 +116,7 @@ class Reader {
    * A sequence of atoms up to `end` (not taken): juxtaposed values are joined with *, as the plain input reads 2x;
    * a function or a function letter takes its bracket.
    */
-  sequence(end: string | null): string {
+  sequence(end: string | null, toRelation = false): string {
     const atoms: Atom[] = [];
     const push = (atom: Atom) => atoms.push(atom);
     // |x|: an absolute value, opened where a value can start and closed after one.
@@ -119,6 +128,7 @@ class Reader {
         break;
       }
       if (c === end) break;
+      if (toRelation && !bars && this.relationHere()) break;
       if (c === "}" || c === "]") throw new NotMaths();
       if (c === "|" || (c === "\\" && this.s.startsWith("\\vert", this.i))) {
         if (c === "|") this.i++;
@@ -161,8 +171,8 @@ class Reader {
           const under = this.argument();
           const m = /^([A-Za-z])(?:->|→)(.+)$/.exec(under);
           if (!m) throw new NotMaths();
-          // The limit takes the rest of its group.
-          const body = this.sequence(end);
+          // The limit takes the rest of its group, up to a relation: lim f(x) = 4 is an equation.
+          const body = this.sequence(end, true);
           push({ text: `limit(${body},${m[1]},${m[2]})`, kind: "value" });
         } else if (name === "to" || name === "rightarrow") {
           push({ text: "->", kind: "op" });
@@ -229,9 +239,19 @@ function assemble(atoms: Atom[]): string {
   if (atoms.length > 0 && atoms.every((a) => a.text === "'" || a.text === "''")) return atoms.map((a) => a.text).join("");
   let i = 0;
 
-  const postfixes = () => {
-    let text = "";
-    while (i < atoms.length && isPostfix(atoms[i])) text += atoms[i++].text;
+  /**
+   * A value with what is written after it. A finished power is one value: 2³! is (2³)!, as MathLive shows it (the
+   * factorial outside the exponent), never 2^(3!).
+   */
+  const withPostfixes = (base: string) => {
+    let text = base;
+    let powered = false;
+    while (i < atoms.length && isPostfix(atoms[i])) {
+      const p = atoms[i++].text;
+      if (powered && (p === "!" || p === "'" || p === "''" || p.startsWith("^"))) text = `(${text})`;
+      text += p;
+      powered = p.startsWith("^");
+    }
     return text;
   };
 
@@ -248,13 +268,13 @@ function assemble(atoms: Atom[]): string {
     if (a.kind === "function") return call();
     if (a.kind === "open") {
       i++;
-      return `${a.text}${inside()})${postfixes()}`;
+      return withPostfixes(`${a.text}${inside()})`);
     }
     if (a.kind !== "value") throw new NotMaths();
     if (isDigit(a)) {
       let number = "";
       while (isDigit(atoms[i]) || (atoms[i]?.text === "." && isDigit(atoms[i + 1]))) number += atoms[i++].text;
-      return number + postfixes();
+      return withPostfixes(number);
     }
     i++;
     if (FUNCTION_LETTERS.test(a.text)) {
@@ -263,11 +283,11 @@ function assemble(atoms: Atom[]): string {
       while (atoms[i]?.text === "'" || atoms[i]?.text === "''") primes += atoms[i++].text;
       if (isBracket(atoms[i])) {
         i++;
-        return `${a.text}${primes}(${inside()})${postfixes()}`;
+        return withPostfixes(`${a.text}${primes}(${inside()})`);
       }
-      return a.text + primes + postfixes();
+      return withPostfixes(a.text + primes);
     }
-    return a.text + postfixes();
+    return withPostfixes(a.text);
   };
 
   const call = (): string => {
@@ -281,9 +301,9 @@ function assemble(atoms: Atom[]): string {
     if (isBracket(atoms[i])) {
       i++;
       const args = inside();
-      const after = postfixes();
-      if (power && after) throw new NotMaths();
-      return `${name}(${args})${after}${power}`;
+      // sin²(x)³: not read.
+      if (power && isPostfix(atoms[i] ?? { text: "", kind: "value" })) throw new NotMaths();
+      return power ? `${name}(${args})${power}` : withPostfixes(`${name}(${args})`);
     }
     const factors: string[] = [];
     while (i < atoms.length && (atoms[i].kind === "value" || (atoms[i].kind === "open" && !isBracket(atoms[i])))) {
