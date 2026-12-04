@@ -149,8 +149,8 @@ export async function answerGap(
     // Not right (or not decided): the gap stays open to answer again, the attempt beside it, and the fasit guarded.
     nextField.lines[index] = { ...line, attempt: { source: answer, check: verdict } };
   }
-  // A role held back for this gap shows once the gap is answered.
-  await holdBackRoles(next, nextSecrets, cas);
+  // The roles held back show once no gap is open.
+  holdBackRoles(next, nextSecrets);
   next.version = state.version + 1;
 
   const before = boardView(state);

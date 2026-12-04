@@ -27,7 +27,7 @@ import { isPendingSheet } from "../sheet";
 import { addressLine, findDel, lineId, nodeAt, plainLatex } from "../terms";
 import { OVER_BUDGET, type CasBudget } from "./budget";
 import { claimProblem, unsupportedClaim } from "./claims";
-import { heldNames, holdBackRoles } from "./held";
+import { answeringRoles, heldNames, holdBackRoles } from "./held";
 import {
   analyseSigns,
   cellValue,
@@ -115,12 +115,13 @@ export async function executeStep(state: BoardState, secrets: BoardSecrets, step
     }
   }
 
-  // A derivative code added that is now a gap's answer is held back from the legend: from its first display when the
-  // gap comes in the same step. One the student has already seen there can't be asked for.
-  await holdBackRoles(run.state, run.secrets, cas);
+  // While a gap is open, the derivatives code added are held back from the legend: from its first display when the
+  // gap comes in the same step. One the student has already seen there can't be a gap's answer.
+  holdBackRoles(run.state, run.secrets);
   const held = heldNames(run.state);
   const shownBefore = new Set(state.roles.filter((r) => !r.held).map((r) => r.name));
-  const seen = run.state.roles.find((r) => r.held && shownBefore.has(r.name));
+  const answering = shownBefore.size ? await answeringRoles(run.state, run.secrets, cas) : new Set<string>();
+  const seen = run.state.roles.find((r) => answering.has(r.name) && shownBefore.has(r.name));
   if (seen) {
     return { ok: false, code: "lekk", message: `luka spør etter ${seen.name}, som alt står i forklaringen under tavla; la luka spørre etter hele linja` };
   }
