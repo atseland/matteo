@@ -26,7 +26,8 @@ import { TavlaCaption } from "@/components/tavla/TavlaCaption";
 import type { PointSelection } from "@/components/canvas/pointing";
 import { TavlaLayout } from "@/components/tavla/TavlaLayout";
 import { awaitsApproval } from "@/components/tavla/useReadingReview";
-import { shownGapKey } from "@/lib/board/gap-input";
+import { openGaps, readGapAnswer } from "@/lib/board/gap-reading";
+import { answerPreview } from "@/components/canvas/gap-preview";
 import { boardIsEmpty, fetchBoard, usePlayer } from "@/components/tavla/usePlayer";
 import type { BoardHistory } from "@/lib/board/server/history";
 import { AI_NOT_CONNECTED, ALREADY_SENT, DEMO_USED_UP, type ChatUIMessage, type LoadedConversation } from "@/lib/chat-types";
@@ -227,6 +228,22 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
   const player = usePlayer(conversationId, boardV2, boardHistory, pageSteps);
   const [chosen, setChosen] = useState<{ version: number; option: string } | null>(null);
   const [gapNotice, setGapNotice] = useState<string | null>(null);
+  // One place to answer: an open gap on the board v2 is answered from the chat input, which carries a chip for it.
+  // The gap is the one the student activated on the board, or else the last open one; ✕ on the chip lets it be (until
+  // the student activates it again, or a new gap comes).
+  const gaps = useMemo(() => (boardV2 ? openGaps(player.snap.view) : []), [boardV2, player.snap.view]);
+  const [chosenGap, setChosenGap] = useState<string | null>(null);
+  const [dismissedGap, setDismissedGap] = useState<string | null>(null);
+  const answeredGap = gaps.find((g) => g.key === chosenGap) ?? gaps.at(-1) ?? null;
+  const inputGap = answeredGap && answeredGap.key !== dismissedGap ? answeredGap : null;
+  // What the chat input holds, as CAS syntax: it fills the gap's box as the student types.
+  const [draft, setDraft] = useState("");
+  const gapNames = useMemo(() => player.snap.view.legend.map((l) => l.name), [player.snap.view]);
+  const gapNameSet = useMemo(() => new Set(gapNames.map((n) => n.replace(/'$/, ""))), [gapNames]);
+  const readsAsAnswer = useCallback(
+    (typed: string) => (inputGap ? readGapAnswer(inputGap.source, typed, { names: gapNameSet, lhs: inputGap.lhs }) !== null : false),
+    [inputGap, gapNameSet]
+  );
   // Free pointing on the board v2: what the student points at, sent with the next question.
   const [boardPoint, setBoardPoint] = useState<PointSelection | null>(null);
   const [pointReset, setPointReset] = useState(0);
@@ -302,9 +319,10 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
       // A pressed answer button that wasn't taken can be pressed again.
       setChosen(null);
       if (sent.canvasGap) {
-        // The answer stays typed in its gap; why it wasn't taken is said there, calmly.
+        // The answer goes back into the chat input; why it wasn't taken is said on the board, calmly.
         setMessages((current) => (current.at(-1)?.role === "user" ? current.slice(0, -1) : current));
         setGapNotice(parseChatError(err).message);
+        if (sent.text) inputRef.current?.restore(sent.text);
         return;
       }
       // Not saved: take the message out of the conversation and put it back in the input, to shorten or send later.
@@ -518,44 +536,9 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
     );
   }, [attach, setUploadError]);
 
-  const handleSend = useCallback(
-    (text: string) => {
-      // A kept question's photo is still being fetched back.
-      if (image?.restoring) return;
-      clearError();
-      resend.send({ text, imageId: image?.imageId ?? undefined, pointer: pointer ?? undefined });
-      demoLimit.clear();
-      setProgress(null);
-      player.hurry();
-      setChosen(null);
-      answerMark.sending(player.snap.played);
-      setGapNotice(null);
-      const parts: ChatUIMessage["parts"] = [];
-      if (image?.imageId) parts.push({ type: "data-image", data: image.imageId });
-      // What is pointed at on the board v2 goes as ids (the server finds it again); «Peker på …» shows in the message.
-      if (boardPoint) {
-        parts.push({ type: "data-pointer", data: boardPoint.pointing });
-        parts.push({ type: "data-peking", data: { phrase: boardPoint.phrase, paths: boardPoint.paths } });
-        setBoardPoint(null);
-        setPointReset((n) => n + 1);
-      } else if (pointer) parts.push({ type: "data-pointer", data: pointer });
-      // The answer gap the student sees: a final answer typed here is checked in it, if it is still the open one.
-      const shownGap = boardV2 && !image?.imageId && !boardPoint && !pointer ? shownGapKey(player.snap.view) : undefined;
-      if (shownGap) parts.push({ type: "data-lukenokkel", data: shownGap });
-      parts.push({ type: "text", text });
-      lastSend.current = { text, imageId: image?.imageId ?? null, pointer };
-      busyRef.current = true;
-      void sendMessage({ parts });
-      if (messages.length === 0) notifyConversationsChanged();
-      clearImage();
-      setPointer(null);
-    },
-    [image, pointer, boardPoint, boardV2, messages.length, sendMessage, clearError, clearImage, resend, demoLimit, player, answerMark]
-  );
-
   /**
-   * The board v2: an answer typed in a gap (code checks it with the CAS before the tutor answers), or a pressed
-   * answer button (sent as the student's answer). The input's draft, photo and pointer are left as they are.
+   * The board v2: an answer to a gap written in the chat input (code checks it with the CAS before the tutor answers),
+   * or a pressed answer button (sent as the student's answer). The input's photo and pointer are left as they are.
    */
   const sendFromCanvas = useCallback(
     (parts: ChatUIMessage["parts"], text: string, gap: boolean, practice?: HeldQuestion["practice"]) => {
@@ -573,10 +556,54 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
     },
     [clearError, player, resend, sendMessage, messages.length, answerMark]
   );
-  const handleGapAnswer = useCallback(
-    (gap: string, answer: string, key: string) => sendFromCanvas([{ type: "data-luke", data: { gap, answer, key } }], "", true),
+  // An answer to a gap from the chat input: shown as «Svar i luka: …»; turned down, it goes back into the input.
+  const sendGapAnswer = useCallback(
+    (gap: string, answer: string, key: string, text: string) => sendFromCanvas([{ type: "data-luke", data: { gap, answer, key } }], text, true),
     [sendFromCanvas]
   );
+  const handleSend = useCallback(
+    (text: string, answer: string | null) => {
+      // A kept question's photo is still being fetched back.
+      if (image?.restoring) return;
+      // With the gap's chip, what reads as an answer to it is checked there by code; anything else is a message.
+      if (inputGap && answer && !image && !boardPoint && !pointer && readsAsAnswer(answer)) {
+        sendGapAnswer(inputGap.gap, answer, inputGap.key, text);
+        return;
+      }
+      clearError();
+      resend.send({ text, imageId: image?.imageId ?? undefined, pointer: pointer ?? undefined });
+      demoLimit.clear();
+      setProgress(null);
+      player.hurry();
+      setChosen(null);
+      answerMark.sending(player.snap.played);
+      setGapNotice(null);
+      const parts: ChatUIMessage["parts"] = [];
+      if (image?.imageId) parts.push({ type: "data-image", data: image.imageId });
+      // What is pointed at on the board v2 goes as ids (the server finds it again); «Peker på …» shows in the message.
+      if (boardPoint) {
+        parts.push({ type: "data-pointer", data: boardPoint.pointing });
+        parts.push({ type: "data-peking", data: { phrase: boardPoint.phrase, paths: boardPoint.paths } });
+        setBoardPoint(null);
+        setPointReset((n) => n + 1);
+      } else if (pointer) parts.push({ type: "data-pointer", data: pointer });
+      parts.push({ type: "text", text });
+      lastSend.current = { text, imageId: image?.imageId ?? null, pointer };
+      busyRef.current = true;
+      void sendMessage({ parts });
+      if (messages.length === 0) notifyConversationsChanged();
+      clearImage();
+      setPointer(null);
+    },
+    [image, pointer, boardPoint, messages.length, sendMessage, clearError, clearImage, resend, demoLimit, player, answerMark, inputGap, readsAsAnswer, sendGapAnswer]
+  );
+
+  // A gap's box activated on the board: the chat input answers that gap, and takes the focus.
+  const handleGapActivate = useCallback((_gap: string, key: string) => {
+    setChosenGap(key);
+    setDismissedGap(null);
+    inputRef.current?.focus();
+  }, []);
   // The reading of a photo, approved as it stands or as corrected: code checks it before the tutor explains.
   const handleReadingConfirm = useCallback(
     (field: string, reading: string, lines: string[], changed: boolean) =>
@@ -726,7 +753,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
   const column = [
     <Fragment key="conversation">
       {messages.length === 0 && !held ? (
-        <EmptyState onPromptClick={handleSend} needsConnection={needsConnection} onSendFromPhone={openPhone} />
+        <EmptyState onPromptClick={(text) => handleSend(text, null)} needsConnection={needsConnection} onSendFromPhone={openPhone} />
       ) : (
         <MessageList
           messages={messages}
@@ -777,6 +804,17 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
             sendBlocked={settling}
             pointer={pointer}
             onPointerClear={() => setPointer(null)}
+            mathMode={boardV2}
+            onDraftChange={setDraft}
+            gap={
+              inputGap && !closed
+                ? {
+                    number: inputGap.number,
+                    preview: draft && readsAsAnswer(draft) ? answerPreview(draft, gapNames) : null,
+                    onClear: () => setDismissedGap(inputGap.key),
+                  }
+                : null
+            }
           />
         </div>
       </div>,
@@ -808,7 +846,8 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
               <TavlaBoard
                 player={player}
                 busy={isBusy || serverAnswering || settling}
-                onGapAnswer={closed ? null : handleGapAnswer}
+                onGapActivate={closed ? null : handleGapActivate}
+                gapDraft={inputGap && !closed ? { key: inputGap.key, text: draft, gap: inputGap } : null}
                 onChoose={closed ? null : handleChoose}
                 valgOpen={valgOpen}
                 chosen={chosen}

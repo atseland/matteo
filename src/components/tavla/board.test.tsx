@@ -46,7 +46,7 @@ describe("the board's «Neste»", () => {
             <TavlaBoard
               player={p}
               busy={false}
-              onGapAnswer={null}
+              onGapActivate={null}
               onChoose={null}
               chosen={null}
               notice={null}

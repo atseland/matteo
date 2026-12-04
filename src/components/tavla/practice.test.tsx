@@ -32,7 +32,7 @@ function show(practice: PracticeControls | null, patch: Partial<PlayerSnapshot> 
     <TavlaBoard
       player={player(patch)}
       busy={busy}
-      onGapAnswer={null}
+      onGapActivate={null}
       onChoose={null}
       chosen={null}
       notice={null}
@@ -81,12 +81,12 @@ describe("the answer buttons", () => {
   it("are hidden once something answered them (valgOpen false), and shown while they wait", () => {
     const valg = { version: 3, options: ["Ja", "Nei"] };
     render(
-      <TavlaBoard player={player({ valg, played: 3 })} busy={false} onGapAnswer={null} onChoose={noop} chosen={null} notice={null} conversationId="c" onPoint={null} pointReset={0} onReadingConfirm={null} valgOpen={false} />
+      <TavlaBoard player={player({ valg, played: 3 })} busy={false} onGapActivate={null} onChoose={noop} chosen={null} notice={null} conversationId="c" onPoint={null} pointReset={0} onReadingConfirm={null} valgOpen={false} />
     );
     expect(screen.queryByRole("group", { name: "Svarvalg" })).toBeNull();
     cleanup();
     render(
-      <TavlaBoard player={player({ valg, played: 3 })} busy={false} onGapAnswer={null} onChoose={noop} chosen={null} notice={null} conversationId="c" onPoint={null} pointReset={0} onReadingConfirm={null} />
+      <TavlaBoard player={player({ valg, played: 3 })} busy={false} onGapActivate={null} onChoose={noop} chosen={null} notice={null} conversationId="c" onPoint={null} pointReset={0} onReadingConfirm={null} />
     );
     expect(screen.getByRole("group", { name: "Svarvalg" })).toBeInTheDocument();
   });
@@ -100,7 +100,7 @@ describe("«Ferdig» on a phone", () => {
       <TavlaBoard
         player={player({ played: 2, stepId: "s" })}
         busy={false}
-        onGapAnswer={null}
+        onGapActivate={null}
         onChoose={null}
         chosen={null}
         notice={null}

@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within as inside } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { boardViewSchema, type BoardView } from "@/lib/board/content";
+import { openGaps } from "@/lib/board/gap-reading";
 import { boardHtml } from "./BoardTex";
 import { Canvas } from "./Canvas";
 import { EXAMPLES } from "./examples";
@@ -51,6 +52,8 @@ function layout() {
     if (this.classList.contains("lerret")) return new DOMRect(0, 0, width, 600);
     if (this.classList.contains("formel-scroll")) return new DOMRect(0, 0, 0, 0);
     let box = boxes.get(this);
+    // A line is as wide as the board: its equation fits.
+    if (!box && this.classList.contains("lerret-linje")) boxes.set(this, (box = new DOMRect(0, 20 + boxes.size * 4, width, 20)));
     if (!box) boxes.set(this, (box = new DOMRect(20 + (boxes.size % 5) * 30, 20 + boxes.size * 4, 40, 20)));
     return box;
   });
@@ -72,12 +75,14 @@ function paint() {
   }
 }
 
+const gapBox = () => screen.getByRole("button", { name: /^Luka i linje 3/ });
+
 const marksIn = (container: HTMLElement) => [...container.querySelectorAll(".lerret-merker [data-mark]")].map((el) => el.getAttribute("data-mark"));
 
 describe("the example boards", () => {
   it.each(EXAMPLES.map((e) => [e.id, e] as const))("%s is a board code could have built, with every target on it", (_, e) => {
     expect(boardViewSchema.safeParse(JSON.parse(JSON.stringify(e.view))).error).toBeUndefined();
-    const { container } = render(<Canvas view={e.view} onGapSubmit={() => {}} />);
+    const { container } = render(<Canvas view={e.view} onGapActivate={() => {}} />);
     const root = container.querySelector<HTMLElement>(".lerret")!;
     const targets = e.view.marks.flatMap((m) => (m.kind === "pil" ? [m.from, m.to] : [m.target]));
     if (e.highlight) targets.push(e.highlight.target);
@@ -103,18 +108,19 @@ describe("the canvas", () => {
     expect(places.map((p) => p.style.gridRow)).toEqual(["1 / span 20", "1 / span 52", "53 / span 20"]);
   });
 
-  it("keeps the gap's focus, its text and its element when the columns change", () => {
+  it("keeps the gap's box, its focus and what fills it when the columns change", () => {
     layout();
-    render(<Canvas view={example("e1").view} onGapSubmit={() => {}} />);
+    const view = example("e1").view;
+    const draft = { key: openGaps(view)[0].key, text: "x^2*e^x", gap: openGaps(view)[0] };
+    render(<Canvas view={view} onGapActivate={() => {}} gapDraft={draft} />);
     paint();
-    const input = screen.getByRole("textbox");
-    input.focus();
-    fireEvent.change(input, { target: { value: "x^2" } });
+    const box = gapBox();
+    box.focus();
     for (const to of [1000, 390]) {
       resize(to);
-      expect(screen.getByRole("textbox")).toBe(input);
-      expect(input).toHaveFocus();
-      expect(input).toHaveValue("x^2");
+      expect(gapBox()).toBe(box);
+      expect(box).toHaveFocus();
+      expect(box.closest("[data-line]")).toHaveAttribute("data-filled");
     }
   });
 
@@ -146,13 +152,11 @@ describe("the canvas", () => {
         fields: e1.fields.map((f) => (f.kind === "elevarbeid" ? { ...f, lines: f.lines.map((l) => (l.gap ? { ...l, gap: id } : l)) } : f)),
         marks: [...e1.marks, { kind: "ring", id: "x", target: "constructor", byCode: false }],
       };
-      const send = vi.fn();
-      render(<Canvas view={view} onGapSubmit={send} />);
+      const activate = vi.fn();
+      render(<Canvas view={view} onGapActivate={activate} />);
       paint();
-      expect(screen.getByRole("textbox")).toHaveValue("");
-      fireEvent.change(screen.getByRole("textbox"), { target: { value: "x" } });
-      fireEvent.click(screen.getByRole("button", { name: "Svar" }));
-      expect(send).toHaveBeenCalledWith(id, "x");
+      fireEvent.click(gapBox());
+      expect(activate).toHaveBeenCalledWith(id, openGaps(view)[0].key);
       expect(document.body.innerHTML).not.toContain("NaN");
       cleanup();
     }
@@ -307,79 +311,81 @@ describe("the canvas", () => {
 });
 
 describe("the gap", () => {
-  const field = () => screen.getByRole("textbox", { name: "Luka i linje 3: skriv det som mangler" });
+  const view = () => example("e1").view;
+  const draft = (text: string, v = view()) => ({ key: openGaps(v)[0].key, text, gap: openGaps(v)[0] });
+  /** The LaTeX the gap's line is typeset from. */
+  const lineTex = (container: HTMLElement) => container.querySelector('[data-t="e.3"] .lerret-hoyre annotation')?.textContent ?? "";
 
-  it("previews what is typed as typeset maths and sends it, without a fasit anywhere", () => {
-    const send = vi.fn();
-    const { container } = render(<Canvas view={example("e1").view} onGapSubmit={send} />);
-    const answer = screen.getByRole("button", { name: "Svar" });
-    expect(answer).toBeDisabled();
-    fireEvent.change(field(), { target: { value: "x² · e^x" } });
-    const preview = container.querySelector(".lerret-luke-lest")!;
-    expect(preview).toHaveTextContent("Slik leses det:");
-    expect(preview.querySelector("annotation")).toHaveTextContent("x^{2} e^{x}");
-    fireEvent.click(answer);
-    expect(send).toHaveBeenCalledWith("l", "x^2 · e^x");
-    expect(field()).toHaveAttribute("autocomplete", "off");
+  it("is a box that hands the chat input the gap: one stop, no input of its own, no fasit anywhere", () => {
+    const activate = vi.fn();
+    const v = view();
+    render(<Canvas view={v} onGapActivate={activate} />);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(gapBox()).toHaveAccessibleName("Luka i linje 3: svar i chatfeltet");
+    expect(gapBox()).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(gapBox());
+    expect(activate).toHaveBeenCalledWith("l", openGaps(v)[0].key);
   });
 
-  it("is calm about what it can't read yet, and keeps what was typed when the board changes", () => {
-    const send = vi.fn();
-    const view = example("e1").view;
-    const { container, rerender } = render(<Canvas view={view} onGapSubmit={send} />);
-    fireEvent.change(field(), { target: { value: "x^2*(" } });
-    expect(container.querySelector(".lerret-luke-lest")).toHaveTextContent("Jeg klarer ikke å lese det ennå.");
+  it("fills with what the chat input holds, typeset, as the student types", () => {
+    const { container, rerender } = render(<Canvas view={view()} onGapActivate={() => {}} gapDraft={draft("")} />);
+    expect(gapBox()).toHaveAttribute("aria-pressed", "true");
+    expect(container.querySelector('[data-t="e.3"]')).not.toHaveAttribute("data-filled");
+    rerender(<Canvas view={view()} onGapActivate={() => {}} gapDraft={draft("x² · e^x")} />);
+    expect(container.querySelector('[data-t="e.3"]')).toHaveAttribute("data-filled");
+    expect(lineTex(container)).toContain("{x^{2} e^{x}}");
+    expect(lineTex(container)).not.toContain("hphantom");
+  });
+
+  it("fills only the box from a whole right side or equation in the line's own form", () => {
+    const { container, rerender } = render(<Canvas view={view()} onGapActivate={() => {}} gapDraft={draft("f'(x) = 2xe^x + x^2e^x")} />);
+    expect(lineTex(container)).toContain("{x^{2} e^{x}}");
+    rerender(<Canvas view={view()} onGapActivate={() => {}} gapDraft={draft("2xe^x+x^2e^x")} />);
+    expect(lineTex(container)).toContain("{x^{2} e^{x}}");
+    // In another form, the box holds the whole side.
+    rerender(<Canvas view={view()} onGapActivate={() => {}} gapDraft={draft("f'(x)=e^x(2x+x^2)")} />);
+    expect(lineTex(container)).toContain("{}= \\htmlData{r=luke}{e^{x}");
+  });
+
+  it("stays as it is for words, what can't be read yet, and another gap's instance", () => {
+    const { container, rerender } = render(<Canvas view={view()} onGapActivate={() => {}} gapDraft={draft("vet ikke")} />);
+    const line = () => container.querySelector('[data-t="e.3"]');
+    expect(line()).not.toHaveAttribute("data-filled");
+    rerender(<Canvas view={view()} onGapActivate={() => {}} gapDraft={draft("x^2*(")} />);
+    expect(line()).not.toHaveAttribute("data-filled");
     expect(container.querySelector(".katex-error, [role=alert]")).toBeNull();
-    rerender(<Canvas view={{ ...view, marks: [] }} onGapSubmit={send} />);
-    expect(field()).toHaveValue("x^2*(");
-  });
-
-  it("starts empty in a new gap with the same id (a new task): what was typed belongs to the gap it was typed in", () => {
-    const view = example("e1").view;
-    const { rerender } = render(<Canvas view={view} onGapSubmit={vi.fn()} />);
-    fireEvent.change(field(), { target: { value: "x^2*e^x" } });
-    const renewed: BoardView = {
-      ...view,
-      fields: view.fields.map((f) => (f.kind === "elevarbeid" ? { ...f, lines: f.lines.map((l) => (l.gap ? { ...l, gapKey: "ny-luke" } : l)) } : f)),
-    };
-    rerender(<Canvas view={renewed} onGapSubmit={vi.fn()} />);
-    expect(field()).toHaveValue("");
-  });
-
-  it("waits while an answer is on its way", () => {
-    const send = vi.fn();
-    render(<Canvas view={example("e1").view} onGapSubmit={send} gapBusy />);
-    fireEvent.change(field(), { target: { value: "x" } });
-    fireEvent.submit(field().closest("form")!);
-    expect(send).not.toHaveBeenCalled();
+    rerender(<Canvas view={view()} onGapActivate={() => {}} gapDraft={{ ...draft("x"), key: "en-annen-luke" }} />);
+    expect(line()).not.toHaveAttribute("data-filled");
+    expect(gapBox()).toHaveAttribute("aria-pressed", "false");
   });
 
   it("shows the last answer that didn't hold beside the gap, and keeps the gap open to answer again", () => {
-    const view = example("e1").view;
+    const v = view();
     const tried = {
-      ...view,
-      fields: view.fields.map((f) =>
+      ...v,
+      fields: v.fields.map((f) =>
         f.kind === "elevarbeid" ? { ...f, lines: f.lines.map((l) => (l.gap ? { ...l, attempt: { latex: "x^{2}", check: "feil" as const } } : l)) } : f
       ),
     };
-    const { container } = render(<Canvas view={tried} onGapSubmit={() => {}} />);
+    const { container } = render(<Canvas view={tried} onGapActivate={() => {}} />);
     expect(container.querySelector(".lerret-forsok")).toHaveTextContent("Svaret ditt:");
     expect(container.querySelector(".lerret-forsok")).toHaveTextContent("holder ikke");
-    expect(field()).toBeEnabled();
+    expect(gapBox()).toBeEnabled();
   });
 
   it("is only a box on a board that can't be answered", () => {
-    const { container } = render(<Canvas view={example("e1").view} />);
-    expect(screen.queryByRole("textbox")).toBeNull();
+    const { container } = render(<Canvas view={view()} gapDraft={draft("x")} />);
+    expect(screen.queryByRole("button", { name: /^Luka/ })).toBeNull();
     expect(container.querySelector('.katex-html [data-r="luke"]')).not.toBeNull();
+    expect(container.querySelector("[data-filled]")).toBeNull();
   });
 
   it("lies over the room in the formula once it is measured", () => {
     layout();
-    const { container } = render(<Canvas view={example("e1").view} onGapSubmit={() => {}} />);
-    expect(field()).not.toHaveAttribute("data-placed");
+    const { container } = render(<Canvas view={view()} onGapActivate={() => {}} />);
+    expect(gapBox()).not.toHaveAttribute("data-placed");
     paint();
-    expect(field()).toHaveAttribute("data-placed");
+    expect(gapBox()).toHaveAttribute("data-placed");
     expect(container.querySelector('[data-t="e.3"]')).toHaveAttribute("data-placed");
   });
 });

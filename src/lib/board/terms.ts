@@ -66,10 +66,10 @@ export type AddressedLine = {
   options: AddressOptions;
 };
 
-const REL_TEX: Record<string, string> = { "=": "=", "==": "=", "!=": "\\neq", "<": "<", "<=": "\\le", ">": ">", ">=": "\\ge" };
+export const REL_TEX: Record<string, string> = { "=": "=", "==": "=", "!=": "\\neq", "<": "<", "<=": "\\le", ">": ">", ">=": "\\ge" };
 
-/** The empty box for a gap, drawn in the gap's slot colour. */
-const GAP_TEX = "\\boxed{\\hphantom{xxxx}}";
+/** The empty box for a gap, drawn in the gap's slot colour (the student's answer takes its place as they type). */
+export const GAP_TEX = "\\boxed{\\hphantom{xxxx}}";
 
 /** A board line's id: the field id and the line's number from 1, as the model addresses it (`e.2`). */
 export function lineId(field: string, n: number): string {

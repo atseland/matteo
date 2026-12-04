@@ -6,6 +6,7 @@ import { casToLatex } from "@/lib/math/cas-latex";
 import { BoardSentence, BoardTex } from "./BoardTex";
 import { useCanvas } from "./context";
 import { Gap } from "./Gap";
+import { filledAlign } from "./gap-preview";
 import type { LinesField } from "./layout";
 import { Notes } from "./Notes";
 
@@ -72,11 +73,17 @@ const OVERWIDE = { tabIndex: 0, role: "group", "aria-label": "Bred likning, rull
 function Line({ line, number, gutter }: { line: LineView; number: number; gutter: boolean }) {
   const { gap, wide, overwide } = useCanvas();
   const sign = leadingSign(line);
-  const { lhs, rest } = line.align;
+  const gapId = line.gap && line.gapKey && gap.activate ? line.gap : null;
+  // What the student types in the chat input for this gap fills its box as they type.
+  const draft = gapId && gap.draft?.key === line.gapKey ? gap.draft : null;
+  const filled = useMemo(
+    () => (draft?.text.trim() ? filledAlign(line, draft.gap, draft.text, gap.names) : null),
+    [draft, line, gap.names]
+  );
+  const { lhs, rest } = filled ?? line.align;
   const continues = STARTS_WITH_SIGN.test(rest);
   // Without a left side or a leading sign, a line starts where the left sides start.
   const full = lhs === null && !continues;
-  const gapId = line.gap && gap.submit ? line.gap : null;
   const from = line.kind === "tex" ? "tutor" : "board";
   const scrolls = overwide.has(line.id);
   // What a gap's box depends on within its line: only a box measured from this is used.
@@ -91,6 +98,8 @@ function Line({ line, number, gutter }: { line: LineView; number: number; gutter
       data-role={line.role}
       data-gap={gapId ?? undefined}
       data-placed={gapId && box ? "" : undefined}
+      data-filled={filled ? "" : undefined}
+      data-active={draft ? "" : undefined}
       data-overwide={scrolls || undefined}
       data-measure={measure}
     >
@@ -111,20 +120,11 @@ function Line({ line, number, gutter }: { line: LineView; number: number; gutter
             <BoardSentence text={line.fordi} />
           </p>
         )}
-        {/* The notes first: what the tutor says about a gap stands by it, above the answer's preview. */}
+        {/* The notes first: what the tutor says about a gap stands by it, above the last answer. */}
         <Notes owner={line.id} />
         {line.attempt && <Attempt attempt={line.attempt} />}
         {gapId && (
-          <Gap
-            line={number}
-            box={box}
-            // By the gap's instance: a new gap with the same id (a new task) starts empty.
-            value={gap.drafts.get(line.gapKey ?? gapId) ?? ""}
-            onChange={(value) => gap.setDraft(line.gapKey ?? gapId, value)}
-            onSubmit={(value) => gap.submit?.(gapId, value)}
-            busy={gap.busy}
-            names={gap.names}
-          />
+          <Gap line={number} box={box} active={Boolean(draft)} filled={Boolean(filled)} onActivate={() => gap.activate?.(gapId, line.gapKey!)} />
         )}
       </div>
     </li>

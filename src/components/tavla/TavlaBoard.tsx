@@ -1,11 +1,10 @@
 "use client";
 
-import { useCallback, useContext, useEffect, useRef } from "react";
+import { useContext, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { Canvas, type GraphField } from "@/components/canvas";
+import { Canvas, type GapDraft, type GraphField } from "@/components/canvas";
 import { BoardSentence } from "@/components/canvas/BoardTex";
 import { useReadingReview } from "./useReadingReview";
-import { gapPreview } from "@/components/canvas/gap-preview";
 import { Pointing, type PointSelection } from "@/components/canvas/pointing";
 import { BoardGraph } from "./BoardGraph";
 import { BoardDockContext } from "./dock";
@@ -23,13 +22,14 @@ const renderGraph = (field: GraphField) => <BoardGraph field={field} />;
 
 /**
  * The board v2 as the student uses it: the canvas the player draws on, the sub-goal it works on, «Neste» when it
- * stops before the next one, and the answer buttons of the last step. An answer in a gap goes to the server (code
- * checks it with the CAS); a pressed button is sent as the student's answer.
+ * stops before the next one, and the answer buttons of the last step. A gap is answered from the chat input, which
+ * fills its box as the student types (`gapDraft`); a pressed button is sent as the student's answer.
  */
 export function TavlaBoard({
   player,
   busy,
-  onGapAnswer,
+  onGapActivate,
+  gapDraft = null,
   onChoose,
   chosen,
   notice,
@@ -41,14 +41,19 @@ export function TavlaBoard({
   valgOpen = true,
 }: {
   player: Player;
-  /** An answer is being written: gaps and buttons wait. */
+  /** An answer is being written: buttons wait. */
   busy: boolean;
-  /** Null when nothing can be sent (no AI account, the demo used up). `key`: the instance of the gap answered in. */
-  onGapAnswer: ((gap: string, answer: string, key: string) => void) | null;
+  /**
+   * A gap's box activated: the chat input answers that gap (`key`: its instance). Null when nothing can be sent (no AI
+   * account, the demo used up).
+   */
+  onGapActivate: ((gap: string, key: string) => void) | null;
+  /** What the chat input holds for the gap it answers. */
+  gapDraft?: GapDraft | null;
   onChoose: ((choice: string, version: number) => void) | null;
   /** The button the student pressed, by the step it belongs to, until the answer comes. */
   chosen: { version: number; option: string } | null;
-  /** Why the last answer in a gap wasn't taken, in calm words. */
+  /** Why the last answer to a gap wasn't taken, in calm words. */
   notice: string | null;
   /** Free pointing: what the student points at (null: let go), for their next question; null when nothing can be asked. */
   conversationId: string;
@@ -64,25 +69,14 @@ export function TavlaBoard({
 }) {
   const { snap, stage, next } = player;
   const dock = useContext(BoardDockContext);
-  const names = snap.view.legend.map((l) => l.name);
-  const submit = useCallback(
-    (gap: string, answer: string) => {
-      // What can't be read isn't sent: the gap already says so, calmly.
-      if (gapPreview(answer, names) === null) return;
-      // The answer names the gap as drawn: the instance on its line, never whatever has that id later.
-      const line = snap.view.fields.flatMap((f) => ("lines" in f ? f.lines : [])).find((l) => l.gap === gap);
-      if (line?.gapKey) onGapAnswer?.(gap, answer, line.gapKey);
-    },
-    [onGapAnswer, names, snap.view]
-  );
   // The reading of a photo waits for the student: the lines as the student has them stand on the board, unchecked.
   const reading = useReadingReview(snap.view, busy, onReadingConfirm);
   const canvas = (
     <Canvas
       view={reading.view}
       highlights={snap.highlights}
-      onGapSubmit={onGapAnswer ? submit : undefined}
-      gapBusy={busy}
+      onGapActivate={onGapActivate ?? undefined}
+      gapDraft={gapDraft}
       renderGraph={renderGraph}
       reading={reading.review}
       label="Tavla"

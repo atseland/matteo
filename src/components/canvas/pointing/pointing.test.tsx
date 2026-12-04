@@ -132,13 +132,13 @@ function paint() {
 
 const STEP = "00000000-0000-4000-8000-000000000004";
 
-function board(id = "e1", extra: { onGapSubmit?: () => void; graph?: boolean; area?: Rect } = {}) {
+function board(id = "e1", extra: { onGapActivate?: () => void; graph?: boolean; area?: Rect } = {}) {
   const points: (PointSelection | null)[] = [];
   const element = (v: BoardView) => (
     <Pointing view={v} version={4} stepId={STEP} onPoint={(s) => points.push(s)}>
       <Canvas
         view={v}
-        onGapSubmit={extra.onGapSubmit}
+        onGapActivate={extra.onGapActivate}
         renderGraph={extra.graph ? (f) => <svg viewBox="0 0 400 240" {...plotAttributes(f.id, extra.area ?? box(0, 0, 400, 240))} /> : undefined}
       />
     </Pointing>
@@ -223,10 +223,14 @@ describe("pointing at the board", () => {
     expect(b.points).toEqual([]);
   });
 
-  it("leaves the gap's input and buttons alone", () => {
-    const b = board("e1", { onGapSubmit: () => {} });
-    b.tap(85, 115, "mouse", screen.getByRole("textbox"));
+  it("leaves the gap's box alone: it hands the chat input the gap", () => {
+    const activate = vi.fn();
+    const b = board("e1", { onGapActivate: activate });
+    const gap = screen.getByRole("button", { name: /^Luka i linje 3/ });
+    b.tap(85, 115, "mouse", gap);
     expect(b.points).toEqual([]);
+    fireEvent.click(gap);
+    expect(activate).toHaveBeenCalled();
   });
 
   it("takes a lasso from a mouse drag; a finger's drag scrolls until «Marker» is on", () => {
