@@ -101,25 +101,6 @@ export function unsupportedClaim(texts: readonly string[], state: BoardState): s
     : `«${claim.slice(0, 80)}» sier at elevens arbeid er riktig, men koden har ikke vist at ${open.join(", ")} holder. Si bare det koden har vist`;
 }
 
-/** A short acknowledgement on its own: «Riktig!», «Bra!», «Stemmer.», «Ja, helt riktig.». */
-const ACKNOWLEDGEMENT = /^\s*(?:ja[,!.]?\s+)?(?:det\s+)?(?:helt\s+)?(?:riktig|rett|korrekt|stemmer|bra|flott|fint|supert?|perfekt|nettopp|akkurat)\s*[!.]*\s*$/i;
-
-/** A claim about the answer in the gap itself: «Svaret ditt (i luka) er riktig», «Det du skrev i luka stemmer». */
-const ABOUT_ANSWER = new RegExp(
-  String.raw`^\s*(?:ja[,!.]?\s+)?(?:svaret(?:\s+(?:ditt|i\s+luka|ditt\s+i\s+luka))?|det\s+du\s+skrev\s+i\s+luka|luka)\s+(?:er\s+${CORRECT}|stemmer|holder)\s*[!.]*\s*$`,
-  "i"
-);
-
-/**
- * Whether what the texts call right can only be the answer the student just gave in a gap, which code checked to hold
- * (that check backs it): a short acknowledgement on its own («Riktig!») or a claim about the answer itself («Svaret ditt
- * er riktig»). Anything that claims more («Du har derivert riktig!», «Alt er riktig», «Linje 2 stemmer») is checked as
- * before: an earlier line that doesn't hold is not made right by the gap.
- */
-export function claimsOnlyAnswer(texts: readonly string[]): boolean {
-  return texts.every((t) => statements(t).every((s) => !claimsCorrect(s) || ACKNOWLEDGEMENT.test(s) || ABOUT_ANSWER.test(s)));
-}
-
 /** Whether a text claims something is right at all: such a text waits until the board shows what code found. */
 export function claimsCorrect(text: string): boolean {
   return statements(text).some((s) => WHOLE.some((re) => re.test(s)) || new RegExp(LINE.source, "i").test(s));

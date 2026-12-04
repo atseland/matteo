@@ -36,7 +36,7 @@ import type { Cas } from "../cas";
 import { LIMITS, parseStep, type Step } from "../lang";
 import { applyOps, boardStepSchema, diffViews, type BoardStep } from "../stream";
 import type { CasBudget } from "./budget";
-import { casMention, claimProblem, claimsCorrect, claimsOnlyAnswer, unsupportedClaim } from "./claims";
+import { casMention, claimProblem, claimsCorrect, unsupportedClaim } from "./claims";
 import { describeBoard } from "./describe";
 import { executeStep, exposedTexts, leakProblem, newGapIn, type RefusalCode } from "./executor";
 import { BOARD_INSTRUCTIONS } from "./instructions";
@@ -94,7 +94,7 @@ export type BoardExtensionDeps = {
   shownVersion?: number;
   /** Facts code adds to «[Tavla nå]» for this turn («[Koden] …»). */
   notes?: readonly string[];
-  /** The gap the student answered right with the message this answer replies to: «Riktig!» about it stands. */
+  /** The gap the student answered right with the message this answer replies to: claims in this turn are backed by that check, not held against older ringed lines. */
   rightGap?: string;
 };
 
@@ -225,21 +225,34 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
   };
 
   const hasStudentWork = (s: BoardState) => s.fields.some((f) => f.kind === "elevarbeid");
+  /** Whether this model message is the answer's last chance: no correction round is left after it. */
+  const lastRound = () => stats.corrections >= maxCorrections;
 
-  async function handleText(text: string) {
+  async function handleText(text: string): Promise<void> {
     const key = `t:${text}`;
     if (seen.has(key)) return;
     const { board, secrets } = io!.state;
     const leak = await leakProblem([text], board, secrets, deps.cas);
     if (leak) return refuse(leak.code, `Setningen «${text.slice(0, 80)}»`, leak.message);
-    // A claim about the gap just answered right is backed by code's check of that answer.
-    const aboutAnswer = deps.rightGap !== undefined && claimsOnlyAnswer([text]);
-    const claim = (aboutAnswer ? null : claimProblem([text], board)) ?? casMention([text]);
-    if (claim) return refuse("påstand", `Setningen «${text.slice(0, 80)}»`, claim);
+    // After a gap code graded right the student has just done the work right: claims in this turn are backed by that
+    // check, not held against older ringed lines.
+    const backed = deps.rightGap !== undefined;
+    const claim = (backed ? null : claimProblem([text], board)) ?? casMention([text]);
+    if (claim) {
+      if (!lastRound()) return refuse("påstand", `Setningen «${text.slice(0, 80)}»`, claim);
+      // With no correction round left, only the sentences that claim go: the rest of the answer stands.
+      seen.add(key);
+      stats.reasons.push(`dropped: ${claim}`);
+      const rest = text
+        .split(/(?<=[.!?])\s+/)
+        .filter((sentence) => !((backed ? null : claimProblem([sentence], board)) ?? casMention([sentence])))
+        .join(" ");
+      return rest && rest !== text ? handleText(rest) : undefined;
+    }
     seen.add(key);
     // «Riktig!» before code has checked the student's work (not on the board, or there but not checked to hold): it
     // waits until a step shows what code found.
-    if (!aboutAnswer && claimsCorrect(text) && (!hasStudentWork(board) || unsupportedClaim([text], board))) waiting.push({ text, claim: true });
+    if (!backed && claimsCorrect(text) && (!hasStudentWork(board) || unsupportedClaim([text], board))) waiting.push({ text, claim: true });
     // Before the board shows anything, a sentence waits for it.
     else if (lastVersion === null) waiting.push({ text, claim: false });
     else say(text, lastVersion);
@@ -341,15 +354,23 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     const n = prior?.n ?? started + 1;
     const part = prior ? prior.parts + 1 : split || cut ? 1 : undefined;
     const { board, secrets } = io!.state;
-    const outcome = await executeStep(board, secrets, piece, deps.cas, {
-      earlier: accepted.filter((_, i) => i !== prior?.index),
-      n,
-      budget: deps.budget,
-      whole,
-      offset: a,
-      shownTexts,
-      ...(deps.rightGap !== undefined ? { rightGap: deps.rightGap } : {}),
-    });
+    const run = () =>
+      executeStep(board, secrets, piece, deps.cas, {
+        earlier: accepted.filter((_, i) => i !== prior?.index),
+        n,
+        budget: deps.budget,
+        whole,
+        offset: a,
+        shownTexts,
+        ...(deps.rightGap !== undefined ? { rightGap: deps.rightGap } : {}),
+      });
+    let outcome = await run();
+    // With no correction round left, a claim in the step's sentence takes only the sentence: the step is shown without it.
+    if (!outcome.ok && outcome.code === "påstand" && lastRound() && step.si) {
+      stats.reasons.push(`dropped: ${outcome.message}`);
+      step.si = piece.si = whole.si = "";
+      outcome = await run();
+    }
     // An action code can't carry out ends the step (and what it showed is taken away again).
     if (!outcome.ok) return (refuse(outcome.code, what, outcome.message), false);
     if (io!.signal.aborted) return false;
@@ -382,7 +403,7 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     if (!saved) return (refuse("lagring", what, "steget kunne ikke lagres"), false);
     // A claim waits until the step it goes with is checked whole: a later part can still show work that doesn't hold.
     const claims = final ? waiting.filter((w) => w.claim).map((w) => w.text) : [];
-    const heldProblem = claims.map((t) => claimProblem([t], outcome.state) ?? unsupportedClaim([t], outcome.state)).find(Boolean) ?? null;
+    const heldProblem = deps.rightGap !== undefined ? null : (claims.map((t) => claimProblem([t], outcome.state) ?? unsupportedClaim([t], outcome.state)).find(Boolean) ?? null);
     io!.state.board = outcome.state;
     io!.state.secrets = outcome.secrets;
     if (prior) {
@@ -569,12 +590,12 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
       // an answer left empty gets the chat route's own sentence for one.
       if (!refusal && !stopped && !host.signal.aborted) {
         const { board } = host.state;
-        for (const w of waiting.filter((x) => x.claim)) {
-          const problem = claimProblem([w.text], board) ?? unsupportedClaim([w.text], board);
-          if (problem) {
-            refuse("påstand", `Setningen «${w.text.slice(0, 80)}»`, problem);
-            break;
-          }
+        const unbacked = waiting.filter((w) => w.claim && (claimProblem([w.text], board) ?? unsupportedClaim([w.text], board)));
+        // With no correction round left, only those sentences go: the rest of the answer stands.
+        if (unbacked.length && lastRound()) waiting = waiting.filter((w) => !unbacked.includes(w));
+        else if (unbacked.length) {
+          const w = unbacked[0];
+          refuse("påstand", `Setningen «${w.text.slice(0, 80)}»`, (claimProblem([w.text], board) ?? unsupportedClaim([w.text], board))!);
         }
       }
       const r = refusal as Refusal | null;

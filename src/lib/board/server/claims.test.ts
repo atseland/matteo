@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { casMention, claimProblem, claimsCorrect, claimsOnlyAnswer } from "./claims";
+import { casMention, claimProblem, claimsCorrect } from "./claims";
 import { emptyBoard, type BoardState } from "./state";
 
 const board = (checks: ("ok" | "feil" | null)[]): BoardState => ({
@@ -54,17 +54,6 @@ describe("the claim guard", () => {
     expect(claimsCorrect("Helt riktig!")).toBe(true);
     expect(claimsCorrect("Linje 2 stemmer.")).toBe(true);
     expect(claimsCorrect("La oss se på regelen.")).toBe(false);
-  });
-});
-
-describe("what a gap answered right backs (review 5)", () => {
-  it("a short acknowledgement on its own, or a claim about the answer itself, and nothing more", () => {
-    for (const ok of ["Riktig!", "Bra!", "Stemmer.", "Helt riktig!", "Ja, riktig.", "Svaret ditt er riktig.", "Svaret ditt i luka stemmer.", "Det du skrev i luka er riktig.", "Riktig! Kjerneregelen sier at du ganger med den indre deriverte."]) {
-      expect(claimsOnlyAnswer([ok]), ok).toBe(true);
-    }
-    for (const more of ["Du har derivert riktig!", "Riktig, du har gjort det riktig.", "Alt er riktig.", "Linje 2 stemmer.", "Det er riktig, og resten av utregningen din stemmer også.", "Du har helt rett.", "Riktig! Utregningen din stemmer."]) {
-      expect(claimsOnlyAnswer([more]), more).toBe(false);
-    }
   });
 });
 

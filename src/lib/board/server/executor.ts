@@ -26,7 +26,7 @@ import { applyOps, diffViews, type BoardOp, type BoardStep } from "../stream";
 import { isPendingSheet } from "../sheet";
 import { addressLine, findDel, lineId, nodeAt, plainLatex } from "../terms";
 import { OVER_BUDGET, type CasBudget } from "./budget";
-import { claimProblem, claimsOnlyAnswer, unsupportedClaim } from "./claims";
+import { claimProblem, unsupportedClaim } from "./claims";
 import { heldNames, holdBackRoles } from "./held";
 import {
   analyseSigns,
@@ -1458,8 +1458,8 @@ class StepRun {
     const leak = await this.leak(all);
     if (leak) return leak;
     const said = [step.si, step.overskrift ?? ""];
-    // A claim about the gap the student just answered right is backed by code's check of that answer.
-    if (rightGap && claimsOnlyAnswer(said)) return null;
+    // After a gap code graded right, claims are backed by that check, not held against older ringed lines.
+    if (rightGap) return null;
     const claim = claimProblem(said, this.state) ?? unsupportedClaim(said, this.state);
     return claim ? { code: "påstand", message: claim } : null;
   }
