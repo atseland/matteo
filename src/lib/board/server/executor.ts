@@ -15,7 +15,7 @@
 import { randomUUID } from "node:crypto";
 import { casToLatex } from "@/lib/math/cas-latex";
 import { casList, giac, parseList, type Cas, type CasText } from "../cas";
-import { checkHole, checkStep, definedAtPoint, definitions, isLimit, limitValue, missingPart, oneSidedLimits, simplifiesEqual, type StepCheck } from "../check";
+import { checkHole, checkStep, definedAtPoint, definitions, isLimit, limitValue, missingPart, oneSidedLimits, realAround, simplifiesEqual, type StepCheck } from "../check";
 import { curveFunctions, drawable } from "../curves";
 import { boardViewSchema, objectPath, TARGET_PATH, type BoardView, type FieldView, type GraphObjectView, type MarkView } from "../content";
 import { CONSTANTS, GAP, GAP_NAME, MATH_FUNCTIONS, NOTATION_COMMANDS, freeNames, numberNode, parseExpr, parseLine, replaceVariable, toCas, toGiac, VARIABLE, walk, type CasNode } from "../expr";
@@ -747,9 +747,11 @@ class StepRun {
         const n = r === null ? null : parseExpr(r);
         return Boolean(n?.ok && target?.ok && (await simplifiesEqual(n.node, target.node, this.cas)));
       };
+      // Giac's limits alone aren't enough: the expression must be real near the point on both sides (sqrt(−x²) at 0).
+      const real = (await realAround(node, at, this.cas)) === true;
       let decided = false;
-      if (sides && sub === "a/0") decided = sides.every((v) => /^[+-]?infinity$/.test(v.trim()));
-      else if (sides) decided = (await equalsValue(sides[0])) && (await equalsValue(sides[1]));
+      if (real && sides && sub === "a/0") decided = sides.every((v) => /^[+-]?infinity$/.test(v.trim()));
+      else if (real && sides) decided = (await equalsValue(sides[0])) && (await equalsValue(sides[1]));
       if (!decided) sub = "uavgjort";
     }
     const left = infinite

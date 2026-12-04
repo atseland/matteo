@@ -144,6 +144,24 @@ describe.skipIf(!existsSync(giacPath()))("substitution judged by code, and the l
     expect(pole.ok && line(pole.state, "s")[0].fordi).toBe("ingen endelig grenseverdi");
   }, 60_000);
 
+  it("claims no limit where the expression isn't real on both sides of the point, though Giac gives one (review 5)", async () => {
+    // sqrt(−x²) is defined only at 0 itself: Giac's one-sided limits are both 0, but there is no limit in the reals.
+    const lone = await step(emptyBoard(), emptySecrets(), [{ type: "innsetting", id: "s", uttrykk: "sqrt(-x^2)", mot: 0 }]);
+    expect(lone.ok, lone.ok ? "" : lone.message).toBe(true);
+    if (!lone.ok) return;
+    expect(line(lone.state, "s")[0].fordi).toBe("ikke avgjort");
+    expect(describeBoard(lone.state, lone.secrets)).not.toMatch(/grenseverdien er 0/);
+    // Nor does code compute a fasit for it in a limit gap.
+    const gap = await step(emptyBoard(), emptySecrets(), [
+      { type: "utregning", id: "r", linjer: ["sqrt(-x^2)"] },
+      { type: "luke", id: "l", i: "r", uttrykk: "limit(sqrt(-x^2),x,0)=□" },
+    ]);
+    expect(gap).toMatchObject({ ok: false });
+    // A limit that exists keeps its value.
+    const fine = await step(emptyBoard(), emptySecrets(), [{ type: "innsetting", id: "s", uttrykk: "sqrt(x+4)", mot: 0 }]);
+    expect(fine.ok && line(fine.state, "s")[0].fordi).toBe("kan settes rett inn");
+  }, 60_000);
+
   it("ties a limit gap to the substitution on the board: same point, an expression the CAS shows is the same (review 4)", async () => {
     const start = await step(emptyBoard(), emptySecrets(), [
       { type: "innsetting", id: "s", uttrykk: "(x^2-4)/(x-2)", mot: 2 },
