@@ -47,7 +47,7 @@ describe("what the student types", () => {
 describe("the open gaps the page shows", () => {
   it("lists each open gap with its line's number, source and the left side it goes on from", () => {
     const view = board(line("u.1", { source: "f'(x)=2*x" }), line("u.2", { source: "=2*□", gap: "a", gapKey: "k1" }), line("u.3", { gap: "b" }));
-    expect(openGaps(view)).toEqual([{ gap: "a", key: "k1", number: 2, source: "=2*□", lhs: "f'(x)" }]);
+    expect(openGaps(view)).toEqual([{ gap: "a", key: "k1", number: 2, source: "=2*□", lhs: "f'(x)", variables: ["x"] }]);
   });
 
   it("lists none when no gap is open", () => {
