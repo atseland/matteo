@@ -428,7 +428,7 @@ export function ChatInput({
       )}
 
       {/* Disclaimer */}
-      <p className="mt-2 text-center text-sm text-[var(--text-secondary)]">
+      <p className="chat-ansvar mt-2 text-center text-sm text-[var(--text-secondary)]">
         {tutor} kan gjøre feil. Dobbeltsjekk viktige svar.
       </p>
     </div>

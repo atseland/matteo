@@ -62,7 +62,7 @@ export function AppShell({
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header
-          className={`flex items-center gap-1 border-b border-[var(--border)] bg-[var(--header-bg)] p-1 md:gap-4 md:px-6 md:py-2.5 ${
+          className={`app-topp flex items-center gap-1 border-b border-[var(--border)] bg-[var(--header-bg)] p-1 md:gap-4 md:px-6 md:py-2.5 ${
             desktopHeader ? "" : "md:hidden"
           }`}
         >
