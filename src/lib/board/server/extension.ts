@@ -177,6 +177,8 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
   let started = 0;
   /** The heading of a «Neste» stop before the next step (after a substitution that gives 0/0 or ∞/∞). */
   let pendingStop: string | null = null;
+  /** The sentences of steps taken away: the correction round's step that says the same is not said twice. */
+  const takenAway = new Set<string>();
 
   const say = (text: string, version: number | null) => {
     shownTexts.push(text);
@@ -370,7 +372,7 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     for (const [name, texts] of legendTexts(sent.ops, outcome.state)) shownRoles.set(name, [...(shownRoles.get(name) ?? []), ...texts]);
     for (const w of waiting) if (!w.claim || (final && !heldProblem)) say(w.text, version);
     waiting = final ? [] : waiting.filter((w) => w.claim);
-    if (first) say(step.si, version);
+    if (first && !takenAway.delete(step.si)) say(step.si, version);
     lastVersion = version;
     io!.emit({ type: "step", step: sent, complete: final });
     stats.firstStepMs ??= elapsed();
@@ -473,6 +475,7 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     host.state.board = back.board;
     host.state.secrets = back.secrets;
     accepted.splice(shown.index, 1);
+    takenAway.add(shown.step.si);
     lastVersion = step.version;
     host.emit({ type: "step", step, complete: true });
     return true;

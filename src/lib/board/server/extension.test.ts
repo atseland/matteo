@@ -648,6 +648,8 @@ describe.skipIf(!existsSync(giacPath()))("a step shown action by action as the m
       expect(t.steps.filter((s) => s.n === 1).map((s) => s.part)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
       expect(t.steps.filter((s) => s.n === 2).map((s) => s.part)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
       expect(t.extension.shown().map((s) => s.gjør.length)).toEqual([10]);
+      // The step taken away was rewritten with the same sentence: the chat says it once.
+      expect(t.text()).toBe("Vent litt.");
     }
   }, 60_000);
 
