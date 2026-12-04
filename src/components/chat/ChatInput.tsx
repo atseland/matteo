@@ -318,7 +318,12 @@ export function ChatInput({
               ? "Hva lurer du på her?"
               : imagePreviewUrl
                 ? "Hva vil du ha hjelp med?"
-                : "Skriv et mattespørsmål…"
+                : gap
+                  ? "Skriv svaret ditt…"
+                  : // Beside «Matte» the input is narrower: a short text, on one line.
+                    mathOffered
+                    ? "Spør om matte…"
+                    : "Skriv et mattespørsmål…"
           }
           disabled={disabled}
           aria-label={`Melding til ${tutor}`}
@@ -340,7 +345,7 @@ export function ChatInput({
               requestAnimationFrame(() => (math ? textareaRef.current?.focus() : mathRef.current?.focus()));
             }}
             title={math ? "Skriv som vanlig tekst" : "Skriv matte med matte-tastatur"}
-            className={`flex h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-[0.9375rem] font-medium transition-colors ${
+            className={`flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-3 text-[0.9375rem] max-sm:w-11 max-sm:px-0 font-medium transition-colors ${
               math
                 ? "bg-[var(--accent-light)] text-[var(--text-primary)] ring-2 ring-[var(--accent)]"
                 : "text-[var(--text-secondary)] hover:bg-[var(--surface-secondary)]"
@@ -349,7 +354,8 @@ export function ChatInput({
             <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M4 5h7M7.5 5v14M4 19h7M14 8l6 8M20 8l-6 8" />
             </svg>
-            Matte
+            {/* On a phone the field needs the room: the button is the icon, and its name stays «Matte». */}
+            <span className="max-sm:sr-only">Matte</span>
           </button>
         )}
 

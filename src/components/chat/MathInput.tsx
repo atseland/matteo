@@ -32,7 +32,9 @@ const R1_LAYOUT: VirtualKeyboardLayout = {
   tooltip: "Matte",
   rows: [
     ["x", { latex: "e^{#0}", label: "eˣ" }, { latex: "#@^{#0}", label: "xⁿ" }, "#@^2", "\\sqrt{#0}", "[separator-5]", "[7]", "[8]", "[9]", { latex: "\\frac{#@}{#0}", label: "a/b" }],
-    ["\\ln(#0)", "\\sin(#0)", "\\cos(#0)", "\\tan(#0)", "[(]", "[)]", "[4]", "[5]", "[6]", { latex: "\\cdot", label: "·" }],
+    [
+      ...["ln", "sin", "cos", "tan"].map((f) => ({ latex: `\\${f}(#0)`, label: f })),
+      "[(]", "[)]", "[4]", "[5]", "[6]", { latex: "\\cdot", label: "·" }],
     [{ latex: "f^{\\prime}(x)", label: "f′(x)" }, "=", "\\pi", { latex: "\\left|#0\\right|", label: "|x|" }, { latex: "{,}", label: "," }, "[separator-5]", "[1]", "[2]", "[3]", "[-]"],
     // No «return»: the field sends with Enter on a keyboard, and with Send by the input on a phone.
     ["[left]", "[right]", "[backspace]", "[separator-5]", "[0]", "[+]", "[hide-keyboard]"],
@@ -68,7 +70,13 @@ function loadMathLive() {
     Field.strings = { nb: NORWEGIAN };
     Field.locale = "nb";
     Field.decimalSeparator = ",";
-    window.mathVirtualKeyboard.layouts = [R1_LAYOUT, "alphabetic"];
+    const keyboard = window.mathVirtualKeyboard;
+    keyboard.layouts = [R1_LAYOUT, "alphabetic"];
+    // The keyboard lies over the page; the app shrinks by its height so the board and the input stay above it.
+    keyboard.addEventListener("geometrychange", () => {
+      const height = keyboard.visible ? Math.round(keyboard.boundingRect.height) : 0;
+      document.documentElement.style.setProperty("--matte-tastatur", `${height}px`);
+    });
     return ml;
   });
   return loading;
@@ -101,6 +109,8 @@ export function MathInput({ value, onChange, onEnter, onFocusChange, label, disa
         if (gone || !host.current) return;
         const mf = new Field();
         mf.className = "chat-matte-felt";
+        // Its options take once it is in the page.
+        host.current.replaceChildren(mf);
         mf.mathVirtualKeyboardPolicy = "auto";
         mf.smartFence = true;
         mf.popoverPolicy = "off";
@@ -120,7 +130,6 @@ export function MathInput({ value, onChange, onEnter, onFocusChange, label, disa
           },
           { capture: true }
         );
-        host.current.replaceChildren(mf);
         field.current = mf;
         setReady(true);
         mf.focus();
@@ -131,6 +140,7 @@ export function MathInput({ value, onChange, onEnter, onFocusChange, label, disa
     return () => {
       gone = true;
       window.mathVirtualKeyboard?.hide();
+      document.documentElement.style.removeProperty("--matte-tastatur");
       field.current?.remove();
       field.current = null;
     };

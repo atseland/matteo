@@ -347,6 +347,25 @@ describe("the gap", () => {
     expect(lineTex(container)).toContain("{}= \\htmlData{r=luke}{e^{x}");
   });
 
+  it("comes into view when the chat input takes it and as the student types, so a phone's keyboard doesn't hide it", () => {
+    const scrolled = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element, arg?: boolean | ScrollIntoViewOptions) {
+      scrolled(this.getAttribute("data-t"), arg);
+    };
+    try {
+      const { rerender } = render(<Canvas view={view()} onGapActivate={() => {}} />);
+      expect(scrolled).not.toHaveBeenCalled();
+      rerender(<Canvas view={view()} onGapActivate={() => {}} gapDraft={draft("")} />);
+      expect(scrolled).toHaveBeenLastCalledWith("e.3", expect.objectContaining({ block: "nearest" }));
+      scrolled.mockClear();
+      rerender(<Canvas view={view()} onGapActivate={() => {}} gapDraft={draft("x")} />);
+      expect(scrolled).toHaveBeenCalledWith("e.3", expect.objectContaining({ block: "nearest" }));
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
   it("stays as it is for words, what can't be read yet, and another gap's instance", () => {
     const { container, rerender } = render(<Canvas view={view()} onGapActivate={() => {}} gapDraft={draft("vet ikke")} />);
     const line = () => container.querySelector('[data-t="e.3"]');

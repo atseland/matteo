@@ -44,7 +44,7 @@ export function AppShell({
 
   return (
     // dvh: on phones, 100vh is taller than what is visible, and would hide the input behind the browser's toolbar.
-    <div className="flex h-dvh overflow-hidden bg-[var(--paper)]">
+    <div className="flex h-[calc(100dvh-var(--matte-tastatur,0px))] overflow-hidden bg-[var(--paper)]">
       {/* Laptop: the sidebar is always there. */}
       <div className="hidden md:block">
         <Sidebar />

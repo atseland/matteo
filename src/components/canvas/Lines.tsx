@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type { LineView } from "@/lib/board/content";
 import { casToLatex } from "@/lib/math/cas-latex";
 import { BoardSentence, BoardTex } from "./BoardTex";
@@ -81,6 +81,15 @@ function Line({ line, number, gutter }: { line: LineView; number: number; gutter
     [draft, line, gap.names]
   );
   const { lhs, rest } = filled ?? line.align;
+  // The gap comes into view when the chat input takes it and as the student types: on a phone the keyboard leaves
+  // little of the board, and the box is what they are filling.
+  const item = useRef<HTMLLIElement>(null);
+  const typing = draft ? draft.text : null;
+  useEffect(() => {
+    if (typing === null) return;
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    item.current?.scrollIntoView?.({ block: "nearest", behavior: still ? "auto" : "smooth" });
+  }, [typing]);
   const continues = STARTS_WITH_SIGN.test(rest);
   // Without a left side or a leading sign, a line starts where the left sides start.
   const full = lhs === null && !continues;
@@ -92,6 +101,7 @@ function Line({ line, number, gutter }: { line: LineView; number: number; gutter
   const box = measured?.of === measure ? measured : null;
   return (
     <li
+      ref={item}
       className="lerret-linje"
       data-t={line.id}
       data-line=""
