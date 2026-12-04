@@ -580,6 +580,8 @@ class StepRun {
     for (const [name, expr] of Object.entries(sett)) merged[name.replace(/[′’]/g, "'").trim()] = expr;
     const parsed = parseRoles(merged);
     if (parsed.problems.length) return parsed.problems.join("; ");
+    const twice = await this.namedTwice(parsed.roles, new Set(Object.keys(sett).map((n) => n.replace(/[′’]/g, "'").trim())));
+    if (twice) return twice;
     const done = await completeRoles(parsed.roles, this.cas);
     if (done.problems.length) return done.problems.join("; ");
     this.state.roles = done.roles.map((r) => ({ name: r.name, expr: r.expr, added: r.added }));
@@ -589,6 +591,26 @@ class StepRun {
         if (l.source === null) continue;
         const again = addressLine(lineId(f.id, i + 1), drawnSource(l)!, { roles: done.roles, dels: l.dels, gap: Boolean(l.gap || l.missing) });
         if (!again.ok) return `${lineId(f.id, i + 1)} kan ikke leses med disse rollene: ${again.message}`;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * One expression has one role: a name given now (`given`) for an expression another role already has, by the CAS, is
+   * refused (the board would call the core both «indre» and u). Only the tutor's own roles in x are compared, not
+   * derivatives (v′ = v for eˣ) or roles written with other roles' names.
+   */
+  private async namedTwice(roles: readonly Role[], given: ReadonlySet<string>): Promise<string | null> {
+    const plain = roles.filter((r) => !r.derived && [...freeNames(r.node)].every((n) => n === VARIABLE));
+    for (const [j, r] of plain.entries()) {
+      if (!given.has(r.name)) continue;
+      // The roles bound before first, then the ones given before it in this action.
+      const others = [...plain.filter((o) => !given.has(o.name)), ...plain.slice(0, j).filter((o) => given.has(o.name))];
+      for (const other of others) {
+        if (await simplifiesEqual(other.node, r.node, this.cas)) {
+          return `${r.name} = ${r.expr} har alt rollen ${other.name}: bruk ${other.name}, ikke et nytt navn for det samme uttrykket`;
+        }
       }
     }
     return null;
