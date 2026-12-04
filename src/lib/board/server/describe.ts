@@ -25,6 +25,8 @@ function substitutionText(s: Substitution): string {
       return `${into}: a/0 med a ≠ 0, ingen endelig grenseverdi; loddrett asymptote x = ${s.at}`;
     case "uendelig":
       return `${into}: ingen endelig grenseverdi`;
+    case "uavgjort":
+      return `${into}: innsetting gir ${s.value ?? "en verdi"}, men koden har ikke avgjort at grenseverdien er det (grensene fra hver side er ulike eller ukjente). Vis grenseverdien fra hver side med graf eller tabell`;
     case "tall":
       return `${into}: grenseverdien er ${s.value}, og den står alt på tavla`;
   }

@@ -110,4 +110,52 @@ describe.skipIf(!existsSync(giacPath()))("substitution judged by code, and the l
     expect((await checkStep("=x+2", "limit((x^2-4)/(x-2),x,2)=4", cas)).status).toBe("ok");
     expect((await checkStep(null, "limit((x^2-4)/(x-2),x,2)=5", cas)).status).toBe("feil");
   }, 30_000);
+  it("stores and shows a fractional limit exactly, so the gap can be answered (review 1)", async () => {
+    const gap = await step(emptyBoard(), emptySecrets(), [
+      { type: "utregning", id: "r", linjer: ["x+1/2"] },
+      { type: "luke", id: "l", i: "r", uttrykk: "limit(x+1/2,x,2)=□", svar: true },
+    ]);
+    expect(gap.ok, gap.ok ? "" : gap.message).toBe(true);
+    if (!gap.ok) return;
+    expect(gap.secrets.gaps.l.fasit).toBe("5/2");
+    const key = gap.secrets.gaps.l.key!;
+    for (const answer of ["5/2", "2.5"]) expect(await answerGap(gap.state, gap.secrets, "l", answer, key, cas)).toMatchObject({ ok: true, verdict: "ok" });
+    const direct = await step(emptyBoard(), emptySecrets(), [{ type: "innsetting", id: "s", uttrykk: "x/(x+1)", mot: 1 }]);
+    expect(direct.ok, direct.ok ? "" : direct.message).toBe(true);
+    if (!direct.ok) return;
+    expect(line(direct.state, "s")[0].source).toBe("1/(1+1)=1/2");
+    expect(describeBoard(direct.state, direct.secrets)).toMatch(/grenseverdien er 1\/2,/);
+  }, 60_000);
+
+  it("never claims a limit from a value where the one-sided limits differ, nor shows a value at a hole (review 2)", async () => {
+    const jump = await step(emptyBoard(), emptySecrets(), [{ type: "innsetting", id: "s", uttrykk: "floor(x)", mot: 0 }]);
+    expect(jump.ok, jump.ok ? "" : jump.message).toBe(true);
+    if (!jump.ok) return;
+    const told = describeBoard(jump.state, jump.secrets);
+    expect(told).not.toMatch(/grenseverdien er 0/);
+    expect(told).toMatch(/ikke avgjort/);
+    expect(line(jump.state, "s")[0].fordi).toBe("ikke avgjort");
+    // (x−2)/(x−2) is undefined at 2 even though Giac would cancel it to 1 first.
+    const hole = await step(emptyBoard(), emptySecrets(), [{ type: "innsetting", id: "s", uttrykk: "((x-2)/(x-2))^2", mot: 2 }]);
+    expect(hole).toMatchObject({ ok: false });
+    if (!hole.ok) expect(hole.message).toMatch(/ikke definert/);
+    // A pole is still a pole: both one-sided limits are infinite.
+    const pole = await step(emptyBoard(), emptySecrets(), [{ type: "innsetting", id: "s", uttrykk: "(x+1)/(x-2)", mot: 2 }]);
+    expect(pole.ok && line(pole.state, "s")[0].fordi).toBe("ingen endelig grenseverdi");
+  }, 60_000);
+
+  it("ties a limit gap to the substitution on the board: same point, an expression the CAS shows is the same (review 4)", async () => {
+    const start = await step(emptyBoard(), emptySecrets(), [
+      { type: "innsetting", id: "s", uttrykk: "(x^2-4)/(x-2)", mot: 2 },
+      { type: "utregning", id: "r", linjer: ["(x^2-4)/(x-2)", "=x+2"] },
+    ]);
+    if (!start.ok) throw new Error(start.message);
+    const other = await step(start.state, start.secrets, [{ type: "luke", id: "l", i: "r", uttrykk: "limit(x^2,x,3)=□", svar: true }], 2);
+    expect(other).toMatchObject({ ok: false });
+    if (!other.ok) expect(other.message).toMatch(/innsettingen/);
+    const point = await step(start.state, start.secrets, [{ type: "luke", id: "l", i: "r", uttrykk: "limit((x^2-4)/(x-2),x,3)=□", svar: true }], 2);
+    expect(point).toMatchObject({ ok: false });
+    const same = await step(start.state, start.secrets, [{ type: "luke", id: "l", i: "r", uttrykk: "limit(x+2,x,2)=□", svar: true }], 2);
+    expect(same.ok, same.ok ? "" : same.message).toBe(true);
+  }, 60_000);
 });

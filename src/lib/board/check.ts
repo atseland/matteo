@@ -901,6 +901,38 @@ export async function missingPart(prev: string | null, next: string, cas: Cas, o
   return fail("koden finner ikke at akkurat én faktor eller ett ledd mangler; pek på feilen med ring, lapp eller pil i stedet");
 }
 
+/**
+ * Whether a tree as written is defined at x = at (a constant tree): its restrictions are substituted one by one, so a
+ * zero denominator Giac would cancel first, (x − 2)/(x − 2) at 2, counts. Null when the domain isn't known.
+ */
+export async function definedAtPoint(n: CasNode, at: CasNode, cas: Cas): Promise<boolean | null> {
+  const rs = restrictions(n);
+  const z = toCas(at);
+  if (!rs || !z.ok) return null;
+  return definedAt(rs, VARIABLE, z.text, context(cas, {}));
+}
+
+/**
+ * The limits of a tree in x from the right and from the left at x = at (each as Giac gives it), so a value from
+ * substituting is claimed as the limit only when both agree with it. Null when Giac can't give both.
+ */
+export async function oneSidedLimits(n: CasNode, at: CasNode, cas: Cas): Promise<[string, string] | null> {
+  const t = toCas(n);
+  const z = toCas(at);
+  if (!t.ok || !z.ok) return null;
+  const x = VARIABLE as CasText;
+  const out = await callList(context(cas, {}), [giac`limit(${t.text},${x},${z.text},1)`, giac`limit(${t.text},${x},${z.text},-1)`]);
+  return out ? [out[0], out[1]] : null;
+}
+
+/** Whether two trees are equal by the CAS, simplify(a − b) = 0 (false when Giac can't tell). */
+export async function simplifiesEqual(a: CasNode, b: CasNode, cas: Cas): Promise<boolean> {
+  const [ta, tb] = [toCas(a), toCas(b)];
+  if (!ta.ok || !tb.ok) return false;
+  const [d] = (await callList(context(cas, {}), [giac`simplify(${ta.text}-(${tb.text}))`])) ?? [];
+  return d === "0";
+}
+
 /** The value of a limit as the CAS finds it (Giac text), when it is a finite real number. */
 export async function limitValue(n: CasNode, cas: Cas, options: StepOptions = {}): Promise<{ ok: true; value: string } | { ok: false; message: string }> {
   if (!isLimit(n)) return { ok: false, message: "ikke en grenseverdi" };
@@ -909,9 +941,10 @@ export async function limitValue(n: CasNode, cas: Cas, options: StepOptions = {}
   if (!p.ok) return { ok: false, message: p.message };
   const text = toCas(p.p.node);
   if (!text.ok) return { ok: false, message: text.message };
-  const out = await call(ctx, giac`simplify(${text.text})`);
-  if (out === null) return { ok: false, message: "Giac kunne ikke regne ut grenseverdien" };
-  const value = exactConstant(out) ?? (/infinity|undef/.test(out) ? null : fromGiac(out));
-  if (!value || freeNames(value).size) return { ok: false, message: `grenseverdien er ikke et endelig tall (${out})` };
+  // Through a list: a lone fraction comes back as «5/2=2.5», which is no value to store.
+  const [out] = (await callList(ctx, [giac`simplify(${text.text})`])) ?? [];
+  if (out === undefined) return { ok: false, message: "Giac kunne ikke regne ut grenseverdien" };
+  const value = exactConstant(out);
+  if (!value || !toCas(value).ok) return { ok: false, message: `grenseverdien er ikke et endelig tall (${out})` };
   return { ok: true, value: toGiac(value) };
 }

@@ -50,7 +50,11 @@ export type MissingKind = "faktor" | "ledd";
 export const MISSING_LABEL: Record<MissingKind, string> = { faktor: "mangler en faktor", ledd: "mangler et ledd" };
 
 /** What substituting gave: the limit (`tall`), 0/0 or ∞/∞ (indeterminate), or a/0 with a ≠ 0 (no finite limit). */
-export type Substitution = { expr: string; at: string; case: "tall" | "0/0" | "a/0" | "∞/∞" | "uendelig"; value?: string };
+/**
+ * Code's substitution: the case it found, and the value substituting gave (`tall`, and `uavgjort` where the value is
+ * not shown to be the limit: the one-sided limits differ from it or are unknown).
+ */
+export type Substitution = { expr: string; at: string; case: "tall" | "0/0" | "a/0" | "∞/∞" | "uendelig" | "uavgjort"; value?: string };
 
 /** The line as code draws and addresses it: with the box of a «mangler», else as written. */
 export const drawnSource = (l: LineState): string | null => l.missing?.shown ?? l.source;

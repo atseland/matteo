@@ -15,7 +15,7 @@
 import { randomUUID } from "node:crypto";
 import { casToLatex } from "@/lib/math/cas-latex";
 import { casList, giac, parseList, type Cas, type CasText } from "../cas";
-import { checkHole, checkStep, definitions, isLimit, limitValue, missingPart, type StepCheck } from "../check";
+import { checkHole, checkStep, definedAtPoint, definitions, isLimit, limitValue, missingPart, oneSidedLimits, simplifiesEqual, type StepCheck } from "../check";
 import { curveFunctions, drawable } from "../curves";
 import { boardViewSchema, objectPath, TARGET_PATH, type BoardView, type FieldView, type GraphObjectView, type MarkView } from "../content";
 import { CONSTANTS, GAP, GAP_NAME, MATH_FUNCTIONS, NOTATION_COMMANDS, freeNames, numberNode, parseExpr, parseLine, replaceVariable, toCas, toGiac, VARIABLE, walk, type CasNode } from "../expr";
@@ -608,6 +608,8 @@ class StepRun {
       // lim f = □: code computes the fasit with the CAS (the tutor writes no number).
       const n = addressed.line.node;
       if (n.t === "rel" && n.xs.length === 2 && isLimit(n.xs[0]) && n.xs[1].t === "sym" && n.xs[1].name === GAP_NAME) {
+        const off = await this.offSubstitution(n.xs[0]);
+        if (off) return off;
         const limit = await limitValue(n.xs[0], this.cas, { names, roles });
         if (!limit.ok) return `${limit.message}: en grenseverdi som ikke er et endelig tall, kan ikke være svaret i en luke`;
         given = limit.value;
@@ -635,6 +637,25 @@ class StepRun {
     return null;
   }
 
+  /**
+   * A limit gap belongs to the substitution on the board (the last one made): the same point, and an expression the
+   * CAS shows is the same, the one substituted into or what it was simplified to. Null when it does (or there is none).
+   */
+  private async offSubstitution(limit: CasNode): Promise<string | null> {
+    if (limit.t !== "call") return null;
+    const subst = this.state.fields.flatMap((f) => (isLineField(f) ? f.lines.flatMap((l) => (l.subst ? [l.subst] : [])) : [])).at(-1);
+    if (!subst) return null;
+    const [expr, , point] = limit.args;
+    const at = parseExpr(subst.at);
+    const was = parseExpr(subst.expr);
+    if (!at.ok || !was.ok) return null;
+    const infinite = (n: CasNode) => toGiac(n).replace(/infinity/g, "inf");
+    const samePoint = /inf/.test(subst.at) || /inf/.test(toGiac(point)) ? infinite(point) === infinite(at.node) : await simplifiesEqual(point, at.node, this.cas);
+    const sameExpr = samePoint && (await simplifiesEqual(expr, was.node, this.cas));
+    if (sameExpr) return null;
+    return `luka spør etter en annen grenseverdi enn innsettingen på tavla (${subst.expr} når x går mot ${subst.at}): skriv limit(${subst.expr},x,${subst.at})=□`;
+  }
+
   // --- substitution and «mangler» ---------------------------------------------------------------------------------
 
   /**
@@ -659,6 +680,14 @@ class StepRun {
     const texts = parts.map((p) => casOf(toGiac(p)));
     const atCas = casOf(atText);
     if (texts.some((t) => t === null) || atCas === null) return "koden kan ikke sette inn i dette uttrykket";
+    if (!infinite) {
+      // Each part must be defined at the point as written: Giac would cancel (x − 2)/(x − 2) to 1 before substituting.
+      for (const p of parts) {
+        const defined = await definedAtPoint(p, at, this.cas);
+        if (defined === false) return `${toGiac(p)} er ikke definert i x = ${atText} (en nevner blir 0, eller et uttrykk under en rot eller i ln er utenfor); forkort først, eller vis grenseverdien med graf eller tabell`;
+        if (defined === null) return `koden vet ikke om ${toGiac(p)} er definert i x = ${atText}; vis grenseverdien med graf eller tabell`;
+      }
+    }
     const items = texts.map((t) => (infinite ? giac`limit(${t!},x,${atCas})` : giac`simplify(subst(${t!},x=${atCas}))`));
     const out = await this.cas(casList(items));
     const values = out.ok ? parseList(out.output.trim()) : null;
@@ -668,7 +697,7 @@ class StepRun {
       const t = v.trim();
       if (/^\+?infinity$/.test(t)) return "inf";
       if (t === "-infinity") return "-inf";
-      if (/undef|infinity|i\b|\./.test(t)) return null;
+      if (/undef|infinity|i\b|\.|=/.test(t)) return null;
       const n = parseExpr(t);
       return n.ok && !freeNames(n.node).size ? toGiac(n.node) : null;
     };
@@ -698,11 +727,28 @@ class StepRun {
       if (isInf(den)) value = "0";
       else {
         const [n, d] = [casOf(num), casOf(den!)];
-        const q = n && d ? await this.cas(giac`simplify((${n})/(${d}))`) : null;
-        value = q?.ok ? (read(q.output) ?? undefined) : undefined;
+        // Through a list: a lone fraction comes back as «1/2=0.5».
+        const q = n && d ? await this.cas(casList([giac`simplify((${n})/(${d}))`])) : null;
+        const [v] = (q?.ok ? parseList(q.output.trim()) : null) ?? [];
+        value = v === undefined ? undefined : (read(v) ?? undefined);
       }
       if (value === undefined) return "Giac kunne ikke regne ut verdien";
       rhs = isInf(den) ? `${num}/${den}` : value;
+    }
+    if (!infinite && (sub === "tall" || sub === "a/0")) {
+      // A value is the limit only where both one-sided limits agree with it (floor(x) at 0 gives 0, but its limits from
+      // each side are 0 and −1), and a/0 is a pole only where both are infinite. Otherwise code says it isn't decided.
+      const sides = await oneSidedLimits(node, at, this.cas);
+      const target = value === undefined ? null : parseExpr(value);
+      const equalsValue = async (side: string) => {
+        const r = read(side);
+        const n = r === null ? null : parseExpr(r);
+        return Boolean(n?.ok && target?.ok && (await simplifiesEqual(n.node, target.node, this.cas)));
+      };
+      let decided = false;
+      if (sides && sub === "a/0") decided = sides.every((v) => /^[+-]?infinity$/.test(v.trim()));
+      else if (sides) decided = (await equalsValue(sides[0])) && (await equalsValue(sides[1]));
+      if (!decided) sub = "uavgjort";
     }
     const left = infinite
       ? parts.map((p) => `limit(${toGiac(p)},x,${atText})`).join("/")
@@ -717,6 +763,7 @@ class StepRun {
       "a/0": "ingen endelig grenseverdi",
       uendelig: "ingen endelig grenseverdi",
       tall: "kan settes rett inn",
+      uavgjort: "ikke avgjort",
     };
     const line: LineState = {
       source,
