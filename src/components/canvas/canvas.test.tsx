@@ -217,6 +217,29 @@ describe("the canvas", () => {
     expect(container.querySelector(".lerret-merker[data-stale]")).toBeNull();
   });
 
+  it("moves a line that goes on from «=» to the left margin when its right side doesn't fit under the signs, never breaking it", () => {
+    let lhsColumn = 100;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.classList.contains("katex-base")) return new DOMRect(0, 0, 60, 20);
+      return new DOMRect(0, 0, this.hasAttribute("data-line") ? 300 : 40, 20);
+    });
+    const original = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
+      const style = original(el, pseudo);
+      if (!el.classList.contains("lerret-linjer")) return style;
+      return Object.create(style, { gridTemplateColumns: { value: `${lhsColumn}px 120px 0px 80px` } });
+    });
+    const { container } = render(<Canvas view={example("e5").view} />);
+    paint();
+    // «=» and «2x» (60 each) under the signs: 300 − 100 leaves room for them, 300 − 220 doesn't.
+    expect(container.querySelector('[data-t="s.2"]')).not.toHaveAttribute("data-overwide");
+    cleanup();
+    lhsColumn = 220;
+    const narrow = render(<Canvas view={example("e5").view} />);
+    paint();
+    expect(narrow.container.querySelector('[data-t="s.2"]')).toHaveAttribute("data-overwide");
+  });
+
   it("draws the marks after measuring, as arrows between columns and as pairs of numbers on one", () => {
     layout();
     width = 1000;

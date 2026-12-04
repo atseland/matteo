@@ -35,6 +35,16 @@ describe("the canvas's styles", () => {
     }
   });
 
+  it("never breaks a line at its «=»: the right side keeps to one row and scrolls when it must, the ✓ goes after it or under it", () => {
+    const rule = (selector: string) => {
+      const at = css.indexOf(`${selector} {`);
+      expect(at, selector).toBeGreaterThan(-1);
+      return css.slice(at, css.indexOf("}", at));
+    };
+    expect(rule(".lerret-hoyre")).toMatch(/white-space: nowrap;/);
+    expect(rule(".lerret-rad")).toMatch(/flex-wrap: wrap;/);
+  });
+
   it("writes no red", () => {
     expect(css).not.toContain("--error");
     for (const [colour] of css.matchAll(/#[0-9a-f]{6}\b/gi)) {

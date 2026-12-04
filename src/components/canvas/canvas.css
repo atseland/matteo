@@ -161,10 +161,13 @@
   padding-block: 4px;
   white-space: nowrap;
 }
+/* A right side keeps to one row: KaTeX may break after a relation, but «=» never stands apart from what follows it. A
+   side too wide for its room scrolls on its own (.formel-scroll). */
 .lerret-hoyre {
   grid-column: rhs-start;
   grid-row: 1;
   min-width: 0;
+  white-space: nowrap;
 }
 .lerret-hoyre[data-full] { grid-column: full-start / check-start; }
 /* The right side and its ✓ together: the ✓ (and «for x ≠ 2») right after the line's own formula, and the formula keeps
