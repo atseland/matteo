@@ -363,6 +363,10 @@ describe.skipIf(!existsSync(giacPath()))("the board extension (faux model, real 
     const whole = setup([fauxAssistantMessage("Alt er riktig."), fauxAssistantMessage("Ok.")], board, { save: memoryBoardStore(board).saveStep, rightGap: "l" });
     await whole.run();
     expect(whole.extension.stats().refused).toEqual(["påstand"]);
+    // So is praise of the work that only sounds like the answer (review 5).
+    const derived = setup([fauxAssistantMessage("Du har derivert riktig!"), fauxAssistantMessage("Ok.")], board, { save: memoryBoardStore(board).saveStep, rightGap: "l" });
+    await derived.run();
+    expect(derived.extension.stats().refused).toEqual(["påstand"]);
   }, 90_000);
 
   it("publishes a step only after it is stored, and stops the board when a write fails", async () => {
