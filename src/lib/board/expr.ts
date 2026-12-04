@@ -494,27 +494,54 @@ export function factorKeys(n: CasNode): string[] {
   return m.t === "mul" ? m.factors.map(keyOf) : [keyOf(m)];
 }
 
-/** An exponent as a reduced fraction of whole numbers (2, 0.5, 2/3, -1/3, -(4/6) is -2/3), or null. */
+/** An exponent as a reduced fraction of whole numbers (2, 0.5, 2/3, -1/3, -(4/6) is -2/3, 2-1 is 1), or null. */
 export function rationalExponent(n: CasNode): { p: number; q: number } | null {
-  if (n.t === "neg") {
-    const r = rationalExponent(n.x);
-    return r && { p: -r.p, q: r.q };
-  }
-  let p: number;
-  let q: number;
-  if (n.t === "num" && /^\d+(\.\d+)?$/.test(n.text)) {
-    const [a, b = ""] = n.text.split(".");
-    if (b.length > 9) return null;
-    p = Number(a + b);
-    q = 10 ** b.length;
-  } else if (n.t === "div" && n.n.t === "num" && n.d.t === "num" && /^\d+$/.test(n.n.text) && /^\d+$/.test(n.d.text)) {
-    p = Number(n.n.text);
-    q = Number(n.d.text);
-  } else return null;
-  if (!q || !Number.isSafeInteger(p) || !Number.isSafeInteger(q)) return null;
   const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
-  const g = gcd(p, q) || 1;
-  return { p: p / g, q: q / g };
+  const make = (p: number, q: number): { p: number; q: number } | null => {
+    if (!q || !Number.isSafeInteger(p) || !Number.isSafeInteger(q)) return null;
+    const g = Math.abs(gcd(p, q)) || 1;
+    const sign = q < 0 ? -1 : 1;
+    return { p: (sign * p) / g, q: (sign * q) / g };
+  };
+  // Constant arithmetic of rationals (2 − 1, 1/2 + 1, 3·(1/2)) is the number it makes.
+  const sum = (a: { p: number; q: number }, b: { p: number; q: number }) => make(a.p * b.q + b.p * a.q, a.q * b.q);
+  const product = (a: { p: number; q: number }, b: { p: number; q: number }) => make(a.p * b.p, a.q * b.q);
+  switch (n.t) {
+    case "neg": {
+      const r = rationalExponent(n.x);
+      return r && { p: -r.p, q: r.q };
+    }
+    case "num": {
+      if (!/^\d+(\.\d+)?$/.test(n.text)) return null;
+      const [a, b = ""] = n.text.split(".");
+      if (b.length > 9) return null;
+      return make(Number(a + b), 10 ** b.length);
+    }
+    case "div": {
+      const [a, b] = [rationalExponent(n.n), rationalExponent(n.d)];
+      return a && b && b.p ? product(a, { p: b.q, q: b.p }) : null;
+    }
+    case "add": {
+      let total: { p: number; q: number } | null = { p: 0, q: 1 };
+      for (const term of n.terms) {
+        const r = rationalExponent(term.x);
+        if (!r || !total) return null;
+        total = sum(total, term.minus ? { p: -r.p, q: r.q } : r);
+      }
+      return total;
+    }
+    case "mul": {
+      let total: { p: number; q: number } | null = { p: 1, q: 1 };
+      for (const factor of n.factors) {
+        const r = rationalExponent(factor);
+        if (!r || !total) return null;
+        total = product(total, r);
+      }
+      return total;
+    }
+    default:
+      return null;
+  }
 }
 
 const UNARY: Record<string, (v: number) => number> = {

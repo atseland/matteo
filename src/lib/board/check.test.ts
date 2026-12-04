@@ -108,6 +108,10 @@ describe.skipIf(!existsSync(giacPath()))("step checks with Giac", () => {
   it("checks a gap's answer and a graph's hole", async () => {
     expect((await checkAnswer("x^2*e^x", "e^x*x^2", cas)).status).toBe("ok");
     expect((await checkAnswer("2*x*e^x", "x^2*e^x", cas)).status).toBe("feil");
+    // A fasit the tutor wrote unsimplified: an exponent like 2 − 1 is a number, not a domain code can't read (smoke 3).
+    expect((await checkAnswer("6*x", "3*2*x^(2-1)", cas)).status).toBe("ok");
+    expect((await checkAnswer("x", "x^(1/2+1/2)", cas)).status).toBe("ok");
+    expect((await checkAnswer("sqrt(x)", "x^(3/2-1)", cas)).status).toBe("ok");
     const curve = parseExpr("(x^2-4)/(x-2)");
     if (!curve.ok) throw new Error(curve.message);
     expect(await checkHole(curve.node, "2", cas)).toMatchObject({ ok: true, y: "4" });
