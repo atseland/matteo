@@ -36,8 +36,9 @@ describe("the board eval's cases", () => {
     expect(cases.map((c) => c.eksempel)).toEqual(["E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8", "kontroll", "E1 + øving"]);
     expect(cases.filter((c) => c.øving).map((c) => c.id)).toEqual(["e1-lignende"]);
     expect(cases.find((c) => c.id === "e0-takk")).toMatchObject({ faglig: false, forventer: { tavle: false } });
-    // E3: a graph with the hole, or a table, as the rubric says; E2: the gap asks for indre' or the whole f'(x).
-    expect(cases.find((c) => c.id === "e3-grenseverdi")?.forventer).toMatchObject({ handlinger: ["hull", "tabell"] });
+    // E3: a graph with the hole, a table or code's substitution, as the rubric says; E2: the gap asks for indre' or the
+    // whole f'(x).
+    expect(cases.find((c) => c.id === "e3-grenseverdi")?.forventer).toMatchObject({ handlinger: ["hull", "tabell", "innsetting"] });
     expect(cases.find((c) => c.id === "e3-grenseverdi")?.forventer.felt).toBeUndefined();
     expect(cases.find((c) => c.id === "e2-kjerneregel")?.forventer.luke_fasit).toEqual(["6*x", "6*x*e^(3*x^2)"]);
   });

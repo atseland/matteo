@@ -15,9 +15,14 @@
  * by one). Pointing out an error is the tutor's, with its own steps the CAS checks: it is told it can write the lines
  * as its own `elevarbeid` under the same id (one task per field), which code checks and rings as any other. Roots
  * written one by one («x = 2 og x = 3») are read as one solution set (`x = 2 or x = 3`), so the set can get its ✓.
+ *
+ * The tutor is told the truth, though: where the reading is plain (one equation in its own sentence, a value derived
+ * from the line before: f′(x) = …, f′(2) = …, «= …») and the CAS refutes the line, «[Tavla nå]» says it doesn't hold.
+ * A guess (roots, several equations in one sentence, an equation to solve) stays undecided for the tutor too.
  */
 import { randomUUID } from "node:crypto";
 import type { Cas } from "../cas";
+import { definitions } from "../check";
 import { boardViewSchema } from "../content";
 import { freeNames, parseLine, type CasNode } from "../expr";
 import { LIMITS, parseStep } from "../lang";
@@ -45,11 +50,21 @@ const normalise = (text: string) => normaliseLine(text.replace(/[·×]/g, "*").r
  * two such lines.
  */
 export function workInMessage(text: string): string[] | null {
+  return readWork(text)?.map((w) => w.line) ?? null;
+}
+
+/** A line of the student's work, and whether reading it was a guess (cut from a sentence, or roots joined). */
+type WorkLine = { line: string; guessed: boolean };
+
+function readWork(text: string): WorkLine[] | null {
   if (!OWN_WORK.test(text)) return null;
-  const runs: string[][] = [];
+  const runs: { words: string[]; guessed: boolean }[] = [];
   let run: string[] = [];
   const close = () => {
-    if (run.length) runs.push(...oneEquationEach(run));
+    if (run.length) {
+      const pieces = oneEquationEach(run);
+      runs.push(...pieces.map((words) => ({ words, guessed: pieces.length > 1 })));
+    }
     run = [];
   };
   // Each line of the message on its own: a line break always ends a line of maths.
@@ -62,7 +77,11 @@ export function workInMessage(text: string): string[] | null {
     }
     close();
   }
-  const lines = groupRoots(runs.map((r) => trimToLine(r)).filter((l): l is string => l !== null)).slice(0, LIMITS.linesPerField);
+  const read = runs.flatMap((r) => {
+    const line = trimToLine(r.words);
+    return line === null ? [] : [{ line, guessed: r.guessed }];
+  });
+  const lines = groupRoots(read).slice(0, LIMITS.linesPerField);
   return lines.length >= 2 ? lines : null;
 }
 
@@ -105,26 +124,38 @@ function solvedForm(line: string): { variable: string; values: CasNode[] } | nul
 }
 
 /** Lines in solved form for the same variable, one after the other, as one solution set: x = 2, x = 3 → x = 2 or x = 3. */
-function groupRoots(lines: readonly string[]): string[] {
-  const out: string[] = [];
-  let group: { variable: string; lines: string[] } | null = null;
+function groupRoots(lines: readonly WorkLine[]): WorkLine[] {
+  const out: WorkLine[] = [];
+  let group: { variable: string; lines: WorkLine[] } | null = null;
   const flush = () => {
-    if (group) out.push(group.lines.join(" or "));
+    const g = group as { variable: string; lines: WorkLine[] } | null;
+    if (g) out.push({ line: g.lines.map((l) => l.line).join(" or "), guessed: g.lines.length > 1 || g.lines.some((l) => l.guessed) });
     group = null;
   };
-  for (const line of lines) {
-    const solved = solvedForm(line);
-    const g = group as { variable: string; lines: string[] } | null;
+  for (const w of lines) {
+    const solved = solvedForm(w.line);
+    const g = group as { variable: string; lines: WorkLine[] } | null;
     if (solved && g && g.variable === solved.variable) {
-      g.lines.push(line);
+      g.lines.push(w);
       continue;
     }
     flush();
-    if (solved) group = { variable: solved.variable, lines: [line] };
-    else out.push(line);
+    if (solved) group = { variable: solved.variable, lines: [w] };
+    else out.push(w);
   }
   flush();
   return out;
+}
+
+/** Whether a line derives a value from the line before (f′(x) = …, f′(2) = …, «= …»), not an equation to solve. */
+function isDerivation(line: string): boolean {
+  const parsed = parseLine(line);
+  if (!parsed.ok) return false;
+  if (parsed.line.lead) return parsed.line.lead === "=";
+  const n = parsed.line.node;
+  if (n.t !== "rel" || n.xs.length !== 2 || !n.ops.every((op) => op === "=")) return false;
+  const lhs = n.xs[0];
+  return (lhs.t === "call" && /^[a-zA-Z]$/.test(lhs.name)) || lhs.t === "prime";
 }
 
 /** The longest stretch of a run that reads as one line with an equation in it (a word or two of prose dropped). */
@@ -152,46 +183,85 @@ export type MessageWork = {
   note: string;
 };
 
-/** The field the lines go in: e, or the first of e2, e3, … not on the board. */
-const fieldFor = (state: BoardState) => ["e", ...Array.from({ length: 8 }, (_, i) => `e${i + 2}`)].find((id) => !state.fields.some((f) => f.id === id));
+/** The fields the lines go in: e, or the first of e2, e3, … not on the board; null when there are not `k` free. */
+function fieldsFor(state: BoardState, k: number): string[] | null {
+  const free = ["e", ...Array.from({ length: 8 }, (_, i) => `e${i + 2}`)].filter((id) => !state.fields.some((f) => f.id === id));
+  return free.length >= k ? free.slice(0, k) : null;
+}
+
+/**
+ * The lines split into exercises: a line that defines a function the exercise has already defined (f(x) = x² …
+ * f(x) = x³) begins a new one, so each line is checked against its own exercise's definitions. Whether it is a new
+ * exercise or a wrong rewrite of the same function is a guess.
+ */
+function exercises(work: readonly WorkLine[]): WorkLine[][] {
+  const out: WorkLine[][] = [[]];
+  for (const w of work) {
+    const current = out.at(-1)!;
+    const defined = definitions(current.map((c) => c.line));
+    if (current.length && [...definitions([w.line]).keys()].some((name) => defined.has(name))) out.push([w]);
+    else current.push(w);
+  }
+  return out;
+}
 
 /**
  * The step that puts the student's lines from a message on the board, checked with the CAS, or null when there are
  * none (or the board can't take them: then the tutor does it, as before).
  */
 export async function messageWorkStep(state: BoardState, secrets: BoardSecrets, text: string, cas: Cas): Promise<MessageWork | null> {
-  const lines = workInMessage(text);
-  const id = fieldFor(state);
-  if (!lines || !id) return null;
-  const parsed = parseStep({ si: "Elevens linjer.", gjør: [{ type: "elevarbeid", id, linjer: lines, kilde: "tekst" }] });
+  const work = readWork(text);
+  if (!work) return null;
+  const groups = exercises(work);
+  const ids = fieldsFor(state, groups.length);
+  if (!ids) return null;
+  const gjør = groups.map((g, i) => ({ type: "elevarbeid", id: ids[i], linjer: g.map((w) => w.line), kilde: "tekst" }));
+  const parsed = parseStep({ si: "Elevens linjer.", gjør });
   if (!parsed.ok) return null;
   const outcome = await executeStep(state, secrets, parsed.step, cas, { earlier: [], n: 1 });
   if (!outcome.ok) return null;
-  const fair = withoutWrongVerdicts(state, outcome.state, outcome.part.ops, id);
+  // Split into exercises, the grouping is a guess: the tutor is told no line is refuted.
+  const plain = new Map(groups.map((g, i) => [ids[i], g.map((w) => groups.length === 1 && !w.guessed && isDerivation(w.line))]));
+  const fair = withoutWrongVerdicts(state, outcome.state, outcome.part.ops, plain);
   if (!fair) return null;
+  const id = ids.length === 1 ? ids[0] : `${ids.slice(0, -1).join(", ")} og ${ids.at(-1)}`;
   const step = { ...outcome.part, ops: fair.ops, id: randomUUID(), si: "", colours: [] };
   return {
     state: fair.state,
     secrets: outcome.secrets,
     step,
     note: [
-      `[Koden] Elevens linjer fra meldingen står alt på tavla som ${id} (elevarbeid), med ✓ bare der CAS viser at en linje følger av linja før, og ellers uten dom (også der en linje ikke holder).`,
-      `Skal koden sjekke linjene og ringe inn den første som ikke holder, skriv dem som elevarbeid med id ${id} (de samme linjene, én oppgave per felt); det erstatter feltet. Ellers bygg videre på dem uten å skrive dem av.`,
+      `[Koden] Elevens linjer fra meldingen står alt på tavla som ${id} (elevarbeid${ids.length > 1 ? ", én oppgave per felt" : ""}). Eleven ser ✓ der CAS viser at en linje følger av linja før, og ellers ingen dom. Der [Tavla nå] sier «holder ikke», har CAS vist det: vis det med mangler, ring, lapp eller pil.`,
+      `Skal koden ringe inn den første linja som ikke holder, skriv linjene som elevarbeid med id ${ids.length > 1 ? "feltets id" : id} (de samme linjene); det erstatter feltet. Ellers bygg videre på dem uten å skrive dem av.`,
     ].join(" "),
   };
 }
 
 /**
  * The board after code's step with every «holder ikke» made «uavklart» and code's ring taken away, and the step's
- * operations made again from it. Null if it can't be drawn.
+ * operations made again from it. A line read plainly (`plain`, by field id and index) keeps the CAS's verdict for the
+ * tutor (`refuted`), never shown. Null if it can't be drawn.
  */
-function withoutWrongVerdicts(before: BoardState, after: BoardState, ops: readonly BoardOp[], id: string): { state: BoardState; ops: BoardOp[] } | null {
-  const field = after.fields.find((f) => f.id === id);
-  if (!field || !isLineField(field)) return null;
-  if (!field.lines.some((l) => l.check === "feil")) return { state: after, ops: [...ops] };
+function withoutWrongVerdicts(
+  before: BoardState,
+  after: BoardState,
+  ops: readonly BoardOp[],
+  plain: ReadonlyMap<string, readonly boolean[]>
+): { state: BoardState; ops: BoardOp[] } | null {
+  const fields = [...plain.keys()].map((id) => after.fields.find((f) => f.id === id));
+  if (fields.some((f) => !f || !isLineField(f))) return null;
+  if (!fields.some((f) => f && isLineField(f) && f.lines.some((l) => l.check === "feil"))) return { state: after, ops: [...ops] };
   const state: BoardState = structuredClone(after);
-  for (const l of (state.fields.find((f) => f.id === id) as typeof field).lines) if (l.check === "feil") l.check = "uavklart";
-  state.marks = state.marks.filter((m) => m.id !== `kode-${id}`);
+  for (const [id, flags] of plain) {
+    const field = state.fields.find((f) => f.id === id);
+    if (!field || !isLineField(field)) return null;
+    for (const [i, l] of field.lines.entries()) {
+      if (l.check !== "feil") continue;
+      l.check = "uavklart";
+      if (flags[i]) l.refuted = true;
+    }
+  }
+  state.marks = state.marks.filter((m) => ![...plain.keys()].some((id) => m.id === `kode-${id}`));
   const start = boardView(before);
   const view = boardView(state);
   if (!boardViewSchema.safeParse(view).success) return null;

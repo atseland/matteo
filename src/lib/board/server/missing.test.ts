@@ -1,0 +1,103 @@
+import { existsSync } from "node:fs";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { casEval, getGiac, giacPath } from "@/lib/cas/giac";
+import { boardViewSchema } from "../content";
+import { parseStep } from "../lang";
+import { applyOps, EMPTY_VIEW } from "../stream";
+import { describeBoard } from "./describe";
+import { executeStep } from "./executor";
+import { giacCas } from "./giac";
+import { messageWorkStep } from "./message-work";
+import { boardView, emptyBoard, emptySecrets, type BoardSecrets, type BoardState } from "./state";
+
+/** «Her mangler noe»: the tutor marks a line, code works out with the CAS what is missing and draws the box. */
+describe.skipIf(!existsSync(giacPath()))("the «mangler» box (real Giac)", () => {
+  beforeAll(() => casEval("1+1"), 60_000);
+  afterAll(() => getGiac().close());
+  const cas = giacCas();
+
+  async function step(state: BoardState, secrets: BoardSecrets, gjør: unknown[]) {
+    const parsed = parseStep({ si: "Se her.", gjør });
+    if (!parsed.ok) throw new Error(parsed.message);
+    return executeStep(state, secrets, parsed.step, cas, { earlier: [], n: 1 });
+  }
+  const lineOf = (state: BoardState, id: string) => {
+    for (const f of boardView(state).fields) if (f.kind === "utregning" || f.kind === "elevarbeid") for (const l of f.lines) if (l.id === id) return l;
+    return null;
+  };
+
+  it("finds a missing factor (the chain rule's inner derivative) and boxes it after the product", async () => {
+    const work = { type: "elevarbeid", id: "e", linjer: ["f(x)=e^(3*x^2)", "f'(x)=e^(3*x^2)"] };
+    const out = await step(emptyBoard(), emptySecrets(), [work, { type: "mangler", mål: "e.2" }]);
+    expect(out.ok, out.ok ? "" : out.message).toBe(true);
+    if (!out.ok) return;
+    const l = lineOf(out.state, "e.2")!;
+    expect(l.missing).toEqual({ kind: "faktor", label: "mangler en faktor", path: "e.2.h.f2" });
+    // The box is a term of its own, as a gap's is: the board can address it (and later make it a gap).
+    expect(l.terms.find((t) => t.path === "e.2.h.f2")).toMatchObject({ gap: true, slot: "luke" });
+    // The box reads as a factor of its own: a multiplication dot before it (review 9).
+    expect(l.align.rest).toMatch(/\\cdot \\htmlData\{t=e\.2\.h\.f2,r=luke\}/);
+    // The line as the student wrote it is still what is checked and corrected.
+    expect(l.source).toBe("f'(x)=e^(3*x^2)");
+    expect(boardViewSchema.safeParse(boardView(out.state)).success).toBe(true);
+    expect(applyOps(EMPTY_VIEW, out.part.ops)).toEqual(boardView(out.state));
+    expect(describeBoard(out.state, out.secrets)).toMatch(/e\.2: .*mangler en faktor \(boksen e\.2\.h\.f2\)/);
+  }, 30_000);
+
+  it("finds a missing term (the product rule's second term) and draws + box", async () => {
+    const work = { type: "elevarbeid", id: "e", linjer: ["f(x)=x^2*e^x", "f'(x)=2*x*e^x"] };
+    const out = await step(emptyBoard(), emptySecrets(), [work, { type: "mangler", mål: "e.2" }]);
+    expect(out.ok, out.ok ? "" : out.message).toBe(true);
+    if (!out.ok) return;
+    expect(lineOf(out.state, "e.2")!.missing).toEqual({ kind: "ledd", label: "mangler et ledd", path: "e.2.h.t2" });
+  }, 30_000);
+
+  it("keeps a mark on the line's terms on the same term when the box makes the side a product", async () => {
+    const work = { type: "elevarbeid", id: "e", linjer: ["f(x)=e^(3*x^2)", "f'(x)=e^(3*x^2)"] };
+    const out = await step(emptyBoard(), emptySecrets(), [work, { type: "understrek", mål: "e.2[3*x^2]" }, { type: "mangler", mål: "e.2" }]);
+    if (!out.ok) throw new Error(out.message);
+    const mark = out.state.marks.find((m) => m.kind === "understrek")!;
+    expect("target" in mark && mark.target).toBe("e.2.h.f1.e");
+    expect(lineOf(out.state, "e.2")!.terms.some((t) => t.path === "e.2.h.f1.e")).toBe(true);
+  }, 30_000);
+
+  it("refuses when nothing is missing, when the difference is no single factor or term, and on an equation", async () => {
+    const right = await step(emptyBoard(), emptySecrets(), [{ type: "elevarbeid", id: "e", linjer: ["f(x)=x^2", "f'(x)=2*x"] }, { type: "mangler", mål: "e.2" }]);
+    expect(right).toMatchObject({ ok: false });
+    if (!right.ok) expect(right.message).toMatch(/holder/);
+    const other = await step(emptyBoard(), emptySecrets(), [{ type: "elevarbeid", id: "e", linjer: ["f(x)=x^2", "f'(x)=x^2+1"] }, { type: "mangler", mål: "e.2" }]);
+    expect(other).toMatchObject({ ok: false });
+    if (!other.ok) expect(other.message).toMatch(/ring|lapp/);
+    const equation = await step(emptyBoard(), emptySecrets(), [{ type: "elevarbeid", id: "e", linjer: ["x^2=9", "x=3"] }, { type: "mangler", mål: "e.2" }]);
+    expect(equation).toMatchObject({ ok: false });
+    const first = await step(emptyBoard(), emptySecrets(), [{ type: "elevarbeid", id: "e", linjer: ["f(x)=x^2", "f'(x)=2*x"] }, { type: "mangler", mål: "e.1" }]);
+    expect(first).toMatchObject({ ok: false });
+  }, 30_000);
+
+  it("works on the lines code put on the board from the student's message (E2)", async () => {
+    const work = await messageWorkStep(emptyBoard(), emptySecrets(), "Jeg skal derivere f(x) = e^(3x^2). Jeg fikk f'(x) = e^(3x^2), siden e^x er sin egen deriverte. Stemmer det?", cas);
+    expect(work).not.toBeNull();
+    const out = await step(work!.state, work!.secrets, [{ type: "mangler", mål: "e.2" }]);
+    expect(out.ok, out.ok ? "" : out.message).toBe(true);
+    if (out.ok) expect(lineOf(out.state, "e.2")!.missing?.kind).toBe("faktor");
+  }, 30_000);
+  it("refuses a box whose filled-in line would still be wrong somewhere: not defined where the right answer is (review 6)", async () => {
+    const work = { type: "elevarbeid", id: "e", linjer: ["f(x)=x^3", "f'(x)=3*x/(x-1)"] };
+    const out = await step(emptyBoard(), emptySecrets(), [work, { type: "mangler", mål: "e.2" }]);
+    expect(out).toMatchObject({ ok: false });
+    if (!out.ok) expect(out.message).toMatch(/x = 1/);
+  }, 30_000);
+
+  it("draws the same box once when mangler is applied again, and keeps the marks where they are (review 8)", async () => {
+    const work = { type: "elevarbeid", id: "e", linjer: ["f(x)=e^(3*x^2)", "f'(x)=e^(3*x^2)"] };
+    const once = await step(emptyBoard(), emptySecrets(), [work, { type: "understrek", mål: "e.2[3*x^2]" }, { type: "mangler", mål: "e.2" }]);
+    if (!once.ok) throw new Error(once.message);
+    const twice = await step(once.state, once.secrets, [{ type: "mangler", mål: "e.2" }]);
+    expect(twice.ok, twice.ok ? "" : twice.message).toBe(true);
+    if (!twice.ok) return;
+    const mark = twice.state.marks.find((m) => m.kind === "understrek")!;
+    expect("target" in mark && mark.target).toBe("e.2.h.f1.e");
+    expect(lineOf(twice.state, "e.2")!.missing?.path).toBe("e.2.h.f2");
+    expect(lineOf(twice.state, "e.2")!.terms.some((t) => t.path === "e.2.h.f1.e")).toBe(true);
+  }, 30_000);
+});

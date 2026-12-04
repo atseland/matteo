@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within as inside } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { boardViewSchema, type BoardView } from "@/lib/board/content";
+import { boardViewSchema, lineView, type BoardView } from "@/lib/board/content";
 import { openGaps } from "@/lib/board/gap-reading";
+import { addressLine } from "@/lib/board/terms";
 import { boardHtml } from "./BoardTex";
 import { Canvas } from "./Canvas";
 import { EXAMPLES } from "./examples";
@@ -216,6 +217,29 @@ describe("the canvas", () => {
     expect(container.querySelector(".lerret-merker[data-stale]")).toBeNull();
   });
 
+  it("moves a line that goes on from «=» to the left margin when its right side doesn't fit under the signs, never breaking it", () => {
+    let lhsColumn = 100;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.classList.contains("katex-base")) return new DOMRect(0, 0, 60, 20);
+      return new DOMRect(0, 0, this.hasAttribute("data-line") ? 300 : 40, 20);
+    });
+    const original = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
+      const style = original(el, pseudo);
+      if (!el.classList.contains("lerret-linjer")) return style;
+      return Object.create(style, { gridTemplateColumns: { value: `${lhsColumn}px 120px 0px 80px` } });
+    });
+    const { container } = render(<Canvas view={example("e5").view} />);
+    paint();
+    // «=» and «2x» (60 each) under the signs: 300 − 100 leaves room for them, 300 − 220 doesn't.
+    expect(container.querySelector('[data-t="s.2"]')).not.toHaveAttribute("data-overwide");
+    cleanup();
+    lhsColumn = 220;
+    const narrow = render(<Canvas view={example("e5").view} />);
+    paint();
+    expect(narrow.container.querySelector('[data-t="s.2"]')).toHaveAttribute("data-overwide");
+  });
+
   it("draws the marks after measuring, as arrows between columns and as pairs of numbers on one", () => {
     layout();
     width = 1000;
@@ -264,6 +288,8 @@ describe("the canvas", () => {
     const lines = [...limit.container.querySelectorAll("[data-line]")];
     expect(lines.map((l) => l.querySelector(".lerret-hake") !== null)).toEqual([false, true, true]);
     expect(lines[2].querySelector(".lerret-unntak annotation")).toHaveTextContent("x \\neq 2");
+    // The ✓ and the exception stand right after their own line's formula, not in a column after the widest line.
+    for (const l of lines.slice(1)) expect(l.querySelector(".lerret-rad > .lerret-hoyre + .lerret-sjekk .lerret-hake")).not.toBeNull();
   });
 
   it("colours roles from data-r on the board's own spans, and names them under the board", () => {
@@ -397,6 +423,34 @@ describe("the gap", () => {
     expect(screen.queryByRole("button", { name: /^Luka/ })).toBeNull();
     expect(container.querySelector('.katex-html [data-r="luke"]')).not.toBeNull();
     expect(container.querySelector("[data-filled]")).toBeNull();
+  });
+
+  it("is the box code draws where something is missing, with code's label, and no input", () => {
+    const line = addressLine("e.2", "f'(x)=e^(3*x^2)*□", { gap: true });
+    if (!line.ok) throw new Error(line.message);
+    const missing = { kind: "faktor" as const, label: "mangler en faktor", path: "e.2.h.f2" };
+    const view: BoardView = {
+      fields: [
+        {
+          kind: "elevarbeid",
+          id: "e",
+          column: "venstre",
+          source: "tekst",
+          confirmed: true,
+          lines: [{ ...lineView(line.line, { role: "elev", check: "uavklart", missing }), source: "f'(x)=e^(3*x^2)" }],
+        },
+      ],
+      marks: [],
+      legend: [],
+    };
+    expect(boardViewSchema.safeParse(view).success).toBe(true);
+    const { container } = render(<Canvas view={view} />);
+    const li = container.querySelector('[data-t="e.2"]')!;
+    expect(li.hasAttribute("data-mangler")).toBe(true);
+    expect(li.querySelector('.katex-html [data-t="e.2.h.f2"][data-r="luke"]')).not.toBeNull();
+    expect(inside(li as HTMLElement).getByText("mangler en faktor")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Luka/ })).toBeNull();
   });
 
   it("lies over the room in the formula once it is measured", () => {

@@ -59,7 +59,7 @@ describe.skipIf(!existsSync(giacPath()))("a derived role that is a gap's answer 
     expect(tried.step.ops.some((op) => op.op === "forklaring")).toBe(false);
   }, 30_000);
 
-  it("can't be asked for once the student has seen it in the legend", async () => {
+  it("can't be asked for once the student has seen it in the legend (review 5)", async () => {
     const first = await step(emptyBoard(), emptySecrets(), [work, roles], "Her er kjernen.");
     expect(first.ok).toBe(true);
     if (!first.ok) return;

@@ -32,7 +32,35 @@ export type LineState = {
   attempt?: { source: string; check: "feil" | "uavklart" };
   /** Terms marks quoted in this line: stretches of a product or sum they name stay runs (terms of their own). */
   dels: string[];
+  /**
+   * A substitution code wrote (`innsetting`): the expression, where x went (Giac), and the case it found. Code's own
+   * line: never a step the next line is checked against.
+   */
+  subst?: Substitution;
+  /**
+   * The CAS refutes this line of the student's against the one before, though the student is shown no verdict (code's
+   * step for the lines of a message): the tutor is told it doesn't hold.
+   */
+  refuted?: true;
+  /** «mangler»: the line as drawn, with the empty box (Giac with □), what is missing, and the box's path. */
+  missing?: { kind: MissingKind; shown: string; path: string };
 };
+
+export type MissingKind = "faktor" | "ledd";
+export const MISSING_LABEL: Record<MissingKind, string> = { faktor: "mangler en faktor", ledd: "mangler et ledd" };
+
+/** What substituting gave: the limit (`tall`), 0/0 or ∞/∞ (indeterminate), or a/0 with a ≠ 0 (no finite limit). */
+/**
+ * Code's substitution: the case it found, and the value substituting gave (`tall`, and `uavgjort` where the value is
+ * not shown to be the limit: the one-sided limits differ from it or are unknown).
+ */
+export type Substitution = { expr: string; at: string; case: "tall" | "0/0" | "a/0" | "∞/∞" | "uendelig" | "uavgjort"; value?: string };
+
+/** The line as code draws and addresses it: with the box of a «mangler», else as written. */
+export const drawnSource = (l: LineState): string | null => l.missing?.shown ?? l.source;
+
+/** Whether a line holds maths a later line is checked against (not a rule, a gap or code's substitution). */
+export const isStepSource = (l: LineState): l is LineState & { source: string } => l.source !== null && l.role !== "regel" && !l.gap && !l.subst;
 
 export type GraphObjectState = {
   /** The tutor's action, as validated: re-run when a parameter or a point moves. */
@@ -111,12 +139,14 @@ export function lineViews(field: Extract<FieldState, { kind: "utregning" | "elev
       ...(l.gap ? { gap: l.gap } : {}),
       ...(l.gap && l.gapKey ? { gapKey: l.gapKey } : {}),
       ...(l.gap && l.attempt ? { attempt: { latex: casToLatex(l.attempt.source) ?? "\\text{…}", check: l.attempt.check } } : {}),
+      ...(l.missing ? { missing: { kind: l.missing.kind, label: MISSING_LABEL[l.missing.kind], path: l.missing.path } } : {}),
     };
     if (l.source === null) return { ...texLineView(id, l.tex ?? "", extra), ...(l.raw !== undefined ? { source: l.raw } : {}) };
-    const addressed = addressLine(id, l.source, { roles, dels: l.dels, gap: Boolean(l.gap) });
+    const addressed = addressLine(id, drawnSource(l)!, { roles, dels: l.dels, gap: Boolean(l.gap || l.missing) });
     // Every stored line was addressed when it was written; this is only a guard against a library change.
     if (!addressed.ok) return texLineView(id, "\\text{…}", extra);
-    return lineView(addressed.line, { ...extra, check: l.check });
+    // The source is the line as written (what the student corrects), also where a box is drawn in it.
+    return { ...lineView(addressed.line, { ...extra, check: l.check }), source: l.source };
   });
 }
 

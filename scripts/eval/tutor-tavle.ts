@@ -104,8 +104,11 @@ function observer() {
       for (const f of state.fields) {
         fields.add(f.kind === "ferdig" ? f.view.kind : f.kind);
         if (f.kind === "utregning") {
-          for (const [i, l] of f.lines.entries()) if (l.role === "steg" && l.source && !l.gap) teacher.set(`${f.id}.${i + 1}:${l.source}`, l.check);
+          // Code's substitution is code's own line, not a step of the teacher's.
+          for (const [i, l] of f.lines.entries()) if (l.role === "steg" && l.source && !l.gap && !l.subst) teacher.set(`${f.id}.${i + 1}:${l.source}`, l.check);
         }
+        // Code's empty box where a factor or a term is missing marks the line as its ring does.
+        if (f.kind === "elevarbeid") for (const [i, l] of f.lines.entries()) if (l.missing) codeRings.add(i + 1);
       }
       for (const m of state.marks) {
         if (m.kind !== "ring" || !m.byCode) continue;

@@ -85,6 +85,39 @@ describe.skipIf(!existsSync(giacPath()))("the code step for the student's lines 
     expect(await verdicts("Jeg deriverte f(x) = x^2 · e^x og fikk f'(x) = 2x · e^x.")).toEqual({ checks: [null, "uavklart"], ring: null });
   }, 60_000);
 
+  it("tells the tutor the truth: a derivation the CAS refutes reads «holder ikke», a doubtful reading stays undecided", async () => {
+    const told = async (text: string) => {
+      const work = await messageWorkStep(emptyBoard(), emptySecrets(), text, giacCas());
+      return { board: describeBoard(work!.state, work!.secrets), note: work!.note, view: work!.step };
+    };
+    // E2: one equation per line, the second a derivative of the first. The student still sees no verdict.
+    const e2 = await told("Jeg skal derivere f(x) = e^(3x^2). Jeg fikk f'(x) = e^(3x^2), siden e^x er sin egen deriverte. Stemmer det?");
+    expect(e2.board).toMatch(/e\.2: f'\(x\) = e\^\(3x\^2\) — holder ikke \(CAS\)/);
+    expect(e2.board).not.toMatch(/e\.2:.*kunne ikke avgjøre/);
+    expect(JSON.stringify(e2.view)).not.toContain("feil");
+    expect(e2.note).toMatch(/holder ikke/);
+    // A value at a point is a derivation too.
+    expect((await told("Jeg deriverte f(x) = x^3 og fikk f'(x) = 3x^2, så f'(2) = 6.")).board).toMatch(/e\.3: f'\(2\) = 6 — holder ikke \(CAS\)/);
+    // Roots, and several equations in one sentence, are a guess at what the student meant: undecided.
+    expect((await told("Jeg løste x^2-5x+6=0 og fikk x = 2 og x = 4")).board).toMatch(/e\.2: .*\(CAS kunne ikke avgjøre\)/);
+    expect((await told("Jeg fikk x^2=9 x=4")).board).toMatch(/e\.2: .*\(CAS kunne ikke avgjøre\)/);
+  }, 60_000);
+
+  it("scopes a function's definition to its own exercise, and tells the tutor no verdict when the grouping is a guess (review 3)", async () => {
+    const work = await messageWorkStep(emptyBoard(), emptySecrets(), "Jeg fikk f(x) = x^2, f'(x) = 2x og f(x) = x^3, f'(x) = 3x^2.", giacCas());
+    expect(work).not.toBeNull();
+    // Each exercise in its own field: the second derivative is checked against its own f.
+    const checks = Object.fromEntries(work!.state.fields.map((f) => [f.id, f.kind === "elevarbeid" ? f.lines.map((l) => l.check) : null]));
+    expect(checks).toEqual({ e: [null, "ok"], e2: [null, "ok"] });
+    const board = describeBoard(work!.state, work!.secrets);
+    expect(board).not.toMatch(/holder ikke/);
+    expect(work!.note).toMatch(/som e og e2/);
+    expect(boardStepSchema.safeParse(work!.step).success).toBe(true);
+    // A wrong line in an exercise read from a guess at the grouping is not called wrong to the tutor either.
+    const wrong = await messageWorkStep(emptyBoard(), emptySecrets(), "Jeg fikk f(x) = x^2, f'(x) = 2x og f(x) = x^3, f'(x) = 3x.", giacCas());
+    expect(describeBoard(wrong!.state, wrong!.secrets)).not.toMatch(/holder ikke/);
+  }, 60_000);
+
   it("uses a field id the board doesn't have yet, and does nothing without work", async () => {
     const first = await messageWorkStep(emptyBoard(), emptySecrets(), "Jeg fikk f(x) = x^2 og f'(x) = 2x.", giacCas());
     const second = await messageWorkStep(first!.state, first!.secrets, "Så fikk jeg g(x) = x^3 og g'(x) = 3x^2.", giacCas());

@@ -35,6 +35,26 @@ describe("the canvas's styles", () => {
     }
   });
 
+  it("never breaks a line at its «=»: the right side keeps to one row and scrolls when it must, the ✓ goes after it or under it", () => {
+    const rule = (selector: string) => {
+      const at = css.indexOf(`${selector} {`);
+      expect(at, selector).toBeGreaterThan(-1);
+      return css.slice(at, css.indexOf("}", at));
+    };
+    expect(rule(".lerret-hoyre")).toMatch(/white-space: nowrap;/);
+    expect(rule(".lerret-rad")).toMatch(/flex-wrap: wrap;/);
+  });
+
+  it("draws code's box where something is missing as the gap's box: one rule for both, no size of its own", () => {
+    const shared = css.match(/([^{}]*)\{[^}]*border: 2px dashed var\(--fokus\);[^}]*\}/g)?.find((r) => r.includes('[data-gap] .katex-html [data-r="luke"]'));
+    expect(shared).toBeDefined();
+    expect(shared).toContain('.lerret-linje[data-mangler] .katex-html [data-r="luke"]');
+    for (const rule of css.matchAll(/([^{}]*\[data-mangler\][^{}]*)\{([^}]*)\}/g)) {
+      if (rule[0] === shared) continue;
+      expect(rule[2], rule[1].trim()).not.toMatch(/\b(width|height|vertical-align|border):/);
+    }
+  });
+
   it("writes no red", () => {
     expect(css).not.toContain("--error");
     for (const [colour] of css.matchAll(/#[0-9a-f]{6}\b/gi)) {

@@ -43,7 +43,7 @@ function fieldWords(tree: PointTree, node: PointNode): string {
 function lineWords(tree: PointTree, node: PointNode): string {
   const line = node.line!.view;
   const check = line.check === "ok" ? ", sjekket: stemmer" : line.check === "feil" ? ", sjekket: holder ikke" : "";
-  const gap = line.gap ? ", med en luke" : "";
+  const gap = line.gap ? ", med en luke" : line.missing ? `, med en tom boks: ${line.missing.label}` : "";
   return `${spoken(nodePhrase(tree, node.path))}: ${line.speech ?? "en formel"}${check}${gap}`;
 }
 

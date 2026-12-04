@@ -99,6 +99,17 @@ function Line({ line, number, gutter }: { line: LineView; number: number; gutter
   const measure = JSON.stringify([wide, scrolls, lhs, rest]);
   const measured = Object.hasOwn(gap.boxes, line.id) ? gap.boxes[line.id] : undefined;
   const box = measured?.of === measure ? measured : null;
+  const right = (
+    <span className="lerret-hoyre lerret-formel" data-full={full || undefined}>
+      {/* The empty group gives a leading sign the space a relation has. */}
+      <BoardTex latex={continues ? `{}${rest}` : rest} from={from} scroll />
+    </span>
+  );
+  const check = (
+    <span className="lerret-sjekk">
+      <Check line={line} />
+    </span>
+  );
   return (
     <li
       ref={item}
@@ -107,6 +118,7 @@ function Line({ line, number, gutter }: { line: LineView; number: number; gutter
       data-line=""
       data-role={line.role}
       data-gap={gapId ?? undefined}
+      data-mangler={line.missing ? "" : undefined}
       data-placed={gapId && box ? "" : undefined}
       data-filled={filled ? "" : undefined}
       data-active={draft ? "" : undefined}
@@ -116,18 +128,24 @@ function Line({ line, number, gutter }: { line: LineView; number: number; gutter
       {gutter && <span className="lerret-tegn">{sign && <BoardTex latex={sign} from="code" />}</span>}
       <span className="lerret-likning" {...(scrolls ? OVERWIDE : {})}>
         {!full && <span className="lerret-venstre lerret-formel">{lhs !== null && <BoardTex latex={lhs} from={from} />}</span>}
-        <span className="lerret-hoyre lerret-formel" data-full={full || undefined}>
-          {/* The empty group gives a leading sign the space a relation has. */}
-          <BoardTex latex={continues ? `{}${rest}` : rest} from={from} scroll />
+        {/* The ✓ and «for x ≠ 2» stand right after the line's own formula, not after the widest line's; a line that
+            scrolls has them under it. The formula stays where it is either way. */}
+        <span className="lerret-rad" data-full={full || undefined}>
+          {right}
+          {!scrolls && check}
         </span>
       </span>
-      <span className="lerret-sjekk">
-        <Check line={line} />
-      </span>
+      {scrolls && check}
       <div className="lerret-under">
         {line.fordi && (
           <p className="lerret-fordi">
             <BoardSentence text={line.fordi} />
+          </p>
+        )}
+        {/* Code's label for the empty box it drew where something is missing. */}
+        {line.missing && (
+          <p className="lerret-mangler" data-block="">
+            {line.missing.label}
           </p>
         )}
         {/* The notes first: what the tutor says about a gap stands by it, above the last answer. */}

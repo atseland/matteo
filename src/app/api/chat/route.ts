@@ -867,6 +867,8 @@ export async function POST(request: Request) {
               // A code step went first: the board has content, so the answer's first sentence needn't wait for a step.
               ...(codeStep ? { shownVersion: codeStep.version } : {}),
               ...(workNote ? { notes: [workNote] } : {}),
+              // «Riktig!» about the gap answered right with this message is backed by code's check of the answer.
+              ...(gapUi?.verdict === "ok" ? { rightGap: gapUi.gap } : {}),
               mark: (version) => {
                 sentences.push({ at: answer.length, version });
                 send({ type: "data-setninger", id: "setninger", data: [...sentences] });

@@ -161,12 +161,29 @@
   padding-block: 4px;
   white-space: nowrap;
 }
+/* A right side keeps to one row: KaTeX may break after a relation, but «=» never stands apart from what follows it. A
+   side too wide for its room scrolls on its own (.formel-scroll). */
 .lerret-hoyre {
   grid-column: rhs-start;
   grid-row: 1;
   min-width: 0;
+  white-space: nowrap;
 }
 .lerret-hoyre[data-full] { grid-column: full-start / check-start; }
+/* The right side and its ✓ together: the ✓ (and «for x ≠ 2») right after the line's own formula, and the formula keeps
+   the rest of the row (a narrow screen doesn't squeeze it for a wide ✓ column). Where both don't fit, the ✓ goes under
+   the formula rather than breaking it at its «=». */
+.lerret-rad {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  grid-column: rhs-start / -1;
+  grid-row: 1;
+  min-width: 0;
+}
+.lerret-rad[data-full] { grid-column: full-start / -1; }
+.lerret-rad > .lerret-hoyre { min-width: 0; }
+.lerret-rad > .lerret-sjekk { flex: none; }
 /* Room round the formula for its exponents: the scroll area cuts off what leaves it. */
 .lerret-hoyre .formel-scroll { padding: 4px 2px 4px 0; }
 .lerret-sjekk {
@@ -212,7 +229,7 @@
   white-space: nowrap;
   scrollbar-width: thin;
 }
-.lerret-linje[data-overwide] > .lerret-likning :is(.lerret-venstre, .lerret-hoyre, .formel-scroll-wrap, .formel-scroll) {
+.lerret-linje[data-overwide] > .lerret-likning :is(.lerret-venstre, .lerret-rad, .lerret-hoyre, .formel-scroll-wrap, .formel-scroll) {
   display: inline-block;
   overflow: visible;
   vertical-align: baseline;
@@ -333,8 +350,10 @@
 
 /* ── The gap ─────────────────────────────────────────────── */
 /* The formula keeps the room, drawn as a dashed box; the student answers from the chat input, and what is typed there
-   stands in the box as it is typed (data-filled). The button over it (Gap.tsx) hands the chat input the gap. */
-.lerret-linje[data-gap] .katex-html [data-r="luke"] {
+   stands in the box as it is typed (data-filled). The button over it (Gap.tsx) hands the chat input the gap. The box
+   code draws where something is missing («mangler») looks the same, without a button. */
+.lerret-linje[data-gap] .katex-html [data-r="luke"],
+.lerret-linje[data-mangler] .katex-html [data-r="luke"] {
   display: inline-block;
   width: var(--luke-bredde);
   height: 2.75rem;
@@ -356,6 +375,19 @@
   text-align: center;
 }
 .lerret-linje[data-filled] .katex-html [data-r="luke"] > * { visibility: visible; }
+.lerret-linje[data-mangler] .katex-html [data-r="luke"] > * { visibility: hidden; }
+/* Code's box is a factor or a term of its own: the gap's box, with room on both sides. */
+.lerret-linje[data-mangler]:not([data-gap]) .katex-html [data-r="luke"] { margin-inline: 0.2em; }
+/* Code's label for the box: the focus colour's dashed frame, never red. */
+.lerret-mangler {
+  display: inline-block;
+  margin: 0.25rem 0 0;
+  padding: 0.125rem 0.5rem;
+  border: 1.5px dashed var(--fokus);
+  border-radius: var(--radius-sm);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
 /* The gap the chat input answers now: a solid box. */
 .lerret-linje[data-active] .katex-html [data-r="luke"] { border-style: solid; background: var(--surface-secondary); }
 .lerret-luke-knapp {

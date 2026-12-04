@@ -145,7 +145,7 @@ export type RunRecord = {
   fields: string[];
   /** Gap fasits set in this answer (Giac). */
   gapFasits: string[];
-  /** Lines of the student's work code ringed (1-based). */
+  /** Lines of the student's work code ringed or marked with its empty box (1-based). */
   codeRings: number[];
   /** «[Tavla nå]» after the answer. */
   board: string;

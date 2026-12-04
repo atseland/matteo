@@ -85,10 +85,25 @@ const CHECK_GAP = 10;
  * don't fit, or a long left side would force the rest to wrap. Read only from what is the same however the line is
  * laid out (KaTeX's unbreakable pieces, the line's width, the ✓ itself), so the answer can't flip back and forth.
  */
+/**
+ * Whether a line that goes on from a sign («= …») has no room under the signs above it, after the left sides' column:
+ * it then moves to the left margin (and scrolls there if it must), and is never broken at its «=». Read from the grid's
+ * tracks, which the line's own place doesn't change, so it settles. A line without a left column starts at the margin.
+ */
+function continuationTooWide(line: Element, rest: number): boolean {
+  const list = line.parentElement;
+  if (!list || !line.querySelector(".lerret-venstre")) return false;
+  const tracks = (window.getComputedStyle(list).gridTemplateColumns.match(/[\d.]+px/g) ?? []).map(parseFloat);
+  const gutter = line.querySelector(".lerret-tegn") ? tracks.shift() : 0;
+  const lhs = tracks[0];
+  if (gutter === undefined || lhs === undefined || !lhs) return false;
+  return rest > line.getBoundingClientRect().width - gutter - lhs + 1;
+}
+
 function tooWide(line: Element): boolean {
   const pieces = (side: string) => [...line.querySelectorAll(`${side} .katex-html > .katex-base`)].map((b) => b.getBoundingClientRect().width);
   const left = pieces(".lerret-venstre").reduce((a, b) => a + b, 0);
-  if (!left) return false;
+  if (!left) return continuationTooWide(line, pieces(".lerret-hoyre").reduce((a, b) => a + b, 0));
   const rest = pieces(".lerret-hoyre");
   const wide = (el: Element) => el.getBoundingClientRect().width;
   const gutter = line.querySelector(".lerret-tegn");

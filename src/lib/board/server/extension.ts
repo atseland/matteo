@@ -18,9 +18,11 @@
  * part, so the first thing on the board comes long before the step's line ends. There is one way to do it: a line
  * that comes whole is shown as one written in pieces, so what is shown never depends on how the stream was cut. A
  * heading must come before the actions (once a part is shown, a later one can't go with it). Every part passes the
- * same checks as a whole step; every part sent validates for the client. A refused action leaves the parts before it
- * on the board and ends the step there; the correction round writes only new steps, checked like any other (nothing
- * is matched against what is shown, so a step written again is shown again). Roles and everything after them in a
+ * same checks as a whole step; every part sent validates for the client. A refused action ends the step, and what the
+ * step had shown is taken away again (a last part of its own that removes it, stored like any other, so a reload shows
+ * the same board) before the correction round, which writes only new steps, checked like any other (nothing is matched
+ * against what is shown, so a step written again is shown again). After a substitution that gives 0/0 or ∞/∞ the board
+ * stops for «Neste»: the next step gets code's heading if it has none. Roles and everything after them in a
  * step wait for the whole line: they colour what follows and can make a later gap's answer, which a whole step holds
  * back from the legend. A step whose sentence calls the student's work right is shown whole, and a «Riktig!» waiting
  * for the board is said only once the step it goes with is checked whole. A new gap (by instance) is checked against
@@ -32,14 +34,14 @@ import { openSession } from "@/lib/ai/extension";
 import { describeError } from "@/lib/chat-log";
 import type { Cas } from "../cas";
 import { LIMITS, parseStep, type Step } from "../lang";
-import { boardStepSchema, type BoardStep } from "../stream";
+import { applyOps, boardStepSchema, diffViews, type BoardStep } from "../stream";
 import type { CasBudget } from "./budget";
-import { casMention, claimProblem, claimsCorrect, unsupportedClaim } from "./claims";
+import { casMention, claimProblem, claimsCorrect, claimsOnlyAnswer, unsupportedClaim } from "./claims";
 import { describeBoard } from "./describe";
 import { executeStep, exposedTexts, leakProblem, newGapIn, type RefusalCode } from "./executor";
 import { BOARD_INSTRUCTIONS } from "./instructions";
 import { LineReader, type ReadItem } from "./reader";
-import type { BoardSecrets, BoardState } from "./state";
+import { boardView, type BoardSecrets, type BoardState } from "./state";
 import type { BoardStore } from "./store";
 
 export type BoardTurnState = { board: BoardState; secrets: BoardSecrets };
@@ -92,6 +94,8 @@ export type BoardExtensionDeps = {
   shownVersion?: number;
   /** Facts code adds to «[Tavla nå]» for this turn («[Koden] …»). */
   notes?: readonly string[];
+  /** The gap the student answered right with the message this answer replies to: «Riktig!» about it stands. */
+  rightGap?: string;
 };
 
 /** Lines and characters of the model's text one answer may have: past them, the board stops reading. */
@@ -101,11 +105,28 @@ export const MAX_ANSWER_CHARS = 24_000;
 /** Refusals a correction round can't mend: the board stops for this answer. */
 const FINAL: ReadonlySet<RefusalCode> = new Set(["lagring", "budsjett", "lengde", "intern"]);
 
-/** `cut`: how many of the refused step's actions were shown before it (the step ends there). */
-type Refusal = { code: RefusalCode; what: string; reason: string; cut?: number };
+/**
+ * `cut`: how many of the refused step's actions were shown before it (the step ends there); `revert`: that step, whose
+ * parts are taken away again before the correction round.
+ */
+type Refusal = { code: RefusalCode; what: string; reason: string; cut?: number; from?: number; revert?: Shown };
 
-/** A step shown (whole, or the parts of it shown so far): its number in the answer and its place in `accepted`. */
-type Shown = { n: number; parts: number; step: Step; index: number; complete: boolean };
+/**
+ * A step shown (whole, or the parts of it shown so far): its number in the answer, its place in `accepted`, the board
+ * before its first part and the stop then waiting (what a refusal later in the step goes back to), the heading code
+ * gave it (a stop), and where in the model's line it begins (`from`: a stop inside the line begins a new step there).
+ */
+type Shown = {
+  n: number;
+  parts: number;
+  step: Step;
+  index: number;
+  complete: boolean;
+  before: BoardTurnState;
+  stopBefore: string | null;
+  heading?: string;
+  from: number;
+};
 
 /** The members of a step the model wrote before `gjør`, in its order: what is known while the actions come. */
 function headOf(value: Record<string, unknown>): Record<string, unknown> {
@@ -135,7 +156,7 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
   /** The line of the model's message being read (each whole line counts; a partial belongs to the line after them). */
   let lineNo = 0;
   /** The step on the active line, as far as it is shown: each step line is a step of its own. */
-  let active: { line: number; shown: Shown | null } | null = null;
+  let active: { line: number; shown: Shown | null; model: Step | null } | null = null;
   const seen = new Set<string>();
   let queue: Promise<void> = Promise.resolve();
   let said = false;
@@ -163,6 +184,12 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
 
   /** Every text this answer has shown, on the board (erased or not) and in the chat: no later gap may give it away. */
   const shownTexts: string[] = [];
+  /** The steps begun in this answer (a step taken away keeps its number). */
+  let started = 0;
+  /** The heading of a «Neste» stop before the next step (after a substitution that gives 0/0 or ∞/∞). */
+  let pendingStop: string | null = null;
+  /** The sentences of steps taken away: the correction round's step that says the same is not said twice. */
+  const takenAway = new Set<string>();
 
   const say = (text: string, version: number | null) => {
     shownTexts.push(text);
@@ -186,7 +213,10 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     const broken = active?.line === lineNo && active.shown && !active.shown.complete ? active.shown : null;
     if (broken) {
       broken.complete = true;
-      refusal.cut = broken.step.gjør.length;
+      refusal.cut = broken.from + broken.step.gjør.length;
+      refusal.from = broken.from;
+      // Nothing of a step that broke off stays stranded: it is taken away before the correction round.
+      if (code !== "lagring") refusal.revert = broken;
     }
     if (writing !== null) lines.push(writing);
     writing = null;
@@ -202,12 +232,14 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     const { board, secrets } = io!.state;
     const leak = await leakProblem([text], board, secrets, deps.cas);
     if (leak) return refuse(leak.code, `Setningen «${text.slice(0, 80)}»`, leak.message);
-    const claim = claimProblem([text], board) ?? casMention([text]);
+    // A claim about the gap just answered right is backed by code's check of that answer.
+    const aboutAnswer = deps.rightGap !== undefined && claimsOnlyAnswer([text]);
+    const claim = (aboutAnswer ? null : claimProblem([text], board)) ?? casMention([text]);
     if (claim) return refuse("påstand", `Setningen «${text.slice(0, 80)}»`, claim);
     seen.add(key);
     // «Riktig!» before code has checked the student's work (not on the board, or there but not checked to hold): it
     // waits until a step shows what code found.
-    if (claimsCorrect(text) && (!hasStudentWork(board) || unsupportedClaim([text], board))) waiting.push({ text, claim: true });
+    if (!aboutAnswer && claimsCorrect(text) && (!hasStudentWork(board) || unsupportedClaim([text], board))) waiting.push({ text, claim: true });
     // Before the board shows anything, a sentence waits for it.
     else if (lastVersion === null) waiting.push({ text, claim: false });
     else say(text, lastVersion);
@@ -237,9 +269,9 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
    * after the ones before it; `final`: the line is whole (the last unit and the buttons go with it).
    */
   async function advance(head: Record<string, unknown>, actions: readonly unknown[], final: boolean) {
-    if (active?.line !== lineNo) active = { line: lineNo, shown: null };
-    const from = active.shown?.step.gjør.length ?? 0;
-    let step: Step | null = active.shown?.step ?? null;
+    if (active?.line !== lineNo) active = { line: lineNo, shown: null, model: null };
+    const from = active.shown ? active.shown.from + active.shown.step.gjør.length : 0;
+    let step: Step | null = active.model;
     let bad: { index: number; message: string } | null = null;
     for (let k = from + 1; k <= actions.length; k++) {
       const parsed = parseStep({ ...head, gjør: actions.slice(0, k) });
@@ -254,6 +286,7 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
       if (parsed.ok) step = parsed.step;
       else bad = { index: 0, message: parsed.message };
     }
+    active.model = step;
     const whole = final && !bad;
     if (step) {
       // An action the format refuses ends the step: what is valid before it is shown, the held units too.
@@ -273,19 +306,30 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
   }
 
   /** Shows actions a..b of a step as one part; false when it was refused. */
-  async function commit(step: Step, a: number, b: number, final: boolean, split: boolean): Promise<boolean> {
-    const prior = active!.shown;
+  async function commit(model: Step, a: number, b: number, final: boolean, split: boolean): Promise<boolean> {
+    let prior = active!.shown;
+    // A stop code asked for inside the step (a substitution that gives 0/0) ends the step there: the rest of the line
+    // is a new step behind the stop, whose sentence was said already.
+    const cut = Boolean(prior && pendingStop);
+    if (cut) {
+      prior!.complete = true;
+      prior = null;
+    }
     const first = !prior;
-    const valg = final ? step.valg : undefined;
+    const from = prior ? prior.from : cut ? a : 0;
+    const valg = final ? model.valg : undefined;
+    // A stop code asked for goes before the next step: the step gets code's heading when it has none.
+    const heading = cut ? pendingStop! : (model.overskrift ?? prior?.heading ?? (first && pendingStop ? pendingStop : undefined));
+    const step: Step = { ...model, si: cut ? "" : model.si, ...(heading ? { overskrift: heading } : {}) };
     const what = first ? `Steget «${step.si.slice(0, 80)}»` : `Steget «${step.si.slice(0, 80)}» fra gjør[${a}]`;
     // What the student reads: the CAS is never named to them.
     const named = casMention([...(first ? [step.si] : []), ...(valg ?? [])]);
     if (named) return (refuse("påstand", what, named), false);
     const head = { ...(step.overskrift ? { overskrift: step.overskrift } : {}), si: step.si };
     const piece: Step = { ...head, gjør: step.gjør.slice(a, b), ...(valg ? { valg } : {}) };
-    const whole: Step = { ...head, gjør: step.gjør.slice(0, b), ...(valg ? { valg } : {}) };
-    const n = prior?.n ?? accepted.length + 1;
-    const part = prior ? prior.parts + 1 : split ? 1 : undefined;
+    const whole: Step = { ...head, gjør: step.gjør.slice(from, b), ...(valg ? { valg } : {}) };
+    const n = prior?.n ?? started + 1;
+    const part = prior ? prior.parts + 1 : split || cut ? 1 : undefined;
     const { board, secrets } = io!.state;
     const outcome = await executeStep(board, secrets, piece, deps.cas, {
       earlier: accepted.filter((_, i) => i !== prior?.index),
@@ -294,12 +338,10 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
       whole,
       offset: a,
       shownTexts,
+      ...(deps.rightGap !== undefined ? { rightGap: deps.rightGap } : {}),
     });
-    if (!outcome.ok) {
-      // An action code can't carry out ends the step: the ones before it in the part are still shown.
-      if (outcome.at && !io!.signal.aborted) await commit(step, a, a + outcome.at, false, true);
-      return (refuse(outcome.code, what, outcome.message), false);
-    }
+    // An action code can't carry out ends the step (and what it showed is taken away again).
+    if (!outcome.ok) return (refuse(outcome.code, what, outcome.message), false);
     if (io!.signal.aborted) return false;
     // The sentences waiting to be said with this part were checked against the gaps open when they came: a gap the part
     // makes may not give its answer away in them either. Such a sentence is never said.
@@ -340,16 +382,29 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
       accepted[prior.index] = whole;
     } else {
       accepted.push(whole);
-      active!.shown = { n, parts: part ?? 1, step: whole, index: accepted.length - 1, complete: final };
+      active!.shown = {
+        n,
+        parts: part ?? 1,
+        step: whole,
+        index: accepted.length - 1,
+        complete: final,
+        before: { board, secrets },
+        stopBefore: pendingStop,
+        ...(heading ? { heading } : {}),
+        from,
+      };
+      started = n;
+      pendingStop = null;
       stats.steps++;
     }
+    if (outcome.stop) pendingStop = outcome.stop;
     const version = sent.version;
     // The heading is shown too: no later gap may give it away.
     if (first && step.overskrift) shownTexts.push(step.overskrift);
     shownTexts.push(...exposedTexts(sent.ops, outcome.state));
     for (const w of waiting) if (!w.claim || (final && !heldProblem)) say(w.text, version);
     waiting = final ? [] : waiting.filter((w) => w.claim);
-    if (first) say(step.si, version);
+    if (first && step.si && !takenAway.delete(step.si)) say(step.si, version);
     lastVersion = version;
     io!.emit({ type: "step", step: sent, complete: final });
     stats.firstStepMs ??= elapsed();
@@ -391,7 +446,7 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     if ("overskrift" in value && !("overskrift" in head) && active?.line === lineNo && active.shown) {
       return refuse(
         "format",
-        `Steget «${String(value.si).slice(0, 80)}» fra gjør[${active.shown.step.gjør.length}]`,
+        `Steget «${String(value.si).slice(0, 80)}» fra gjør[${active.shown.from + active.shown.step.gjør.length}]`,
         "«overskrift» må stå før «gjør» (det første i steget vises mens resten skrives)"
       );
     }
@@ -426,8 +481,44 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     });
   };
 
-  function correction(r: Refusal, state: BoardTurnState): string {
-    const cut = r.cut ? ` ${r.cut === 1 ? "gjør[0]" : `gjør[0]–gjør[${r.cut - 1}]`} står på tavla, og steget slutter der.` : "";
+  /**
+   * Takes a step that broke off away again: the board goes back to what it was before the step's first part, as a last
+   * part of the step (fields, marks and gaps it made are removed, what it replaced comes back), stored like any other.
+   * False when it can't be (the parts then stay).
+   */
+  async function revert(shown: Shown, host: ExtIO<BoardTurnState, BoardEvent>): Promise<boolean> {
+    const { board } = host.state;
+    const back: BoardTurnState = structuredClone(shown.before);
+    back.board.version = board.version + 1;
+    const from = boardView(board);
+    const to = boardView(back.board);
+    const ops = diffViews(from, to);
+    if (JSON.stringify(applyOps(from, ops)) !== JSON.stringify(to)) {
+      console.error("[tavla] taking a step away does not rebuild the board");
+      return false;
+    }
+    const step: BoardStep = { id: randomUUID(), version: back.board.version, n: shown.n, part: shown.parts + 1, si: "", colours: [], ops };
+    if (!boardStepSchema.safeParse(step).success) return false;
+    const saved = await deps.store.saveStep({ fromVersion: board.version, state: back.board, secrets: back.secrets, answerId: deps.answerId, step }).catch((error: unknown) => {
+      console.error(`[tavla] saving a step failed: ${describeError(error)}`);
+      return false;
+    });
+    if (!saved) return false;
+    host.state.board = back.board;
+    host.state.secrets = back.secrets;
+    accepted.splice(shown.index, 1);
+    takenAway.add(shown.step.si);
+    // A stop the step's substitution asked for goes with it.
+    pendingStop = shown.stopBefore;
+    lastVersion = step.version;
+    host.emit({ type: "step", step, complete: true });
+    return true;
+  }
+
+  function correction(r: Refusal, state: BoardTurnState, reverted: boolean): string {
+    const start = r.from ?? 0;
+    const shownActions = r.cut ? (r.cut - start === 1 ? `gjør[${start}]` : `gjør[${start}]–gjør[${r.cut - 1}]`) : "";
+    const cut = r.cut ? (reverted ? ` ${shownActions} ble vist, men er tatt bort fra tavla igjen: skriv steget på nytt, rettet.` : ` ${shownActions} står på tavla, og steget slutter der.`) : "";
     const left = Math.max(0, LIMITS.stepsPerAnswer - accepted.length);
     const shown = accepted.length ? ` ${accepted.length} steg står alt på tavla (se under). Svaret har plass til ${left} steg til.` : "";
     return [
@@ -476,7 +567,9 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
           }
         }
       }
-      const r = refusal;
+      const r = refusal as Refusal | null;
+      // What a step that broke off showed is taken away before anything else is said or written.
+      const reverted = r?.revert && !host.signal.aborted ? await revert(r.revert, host) : false;
       const kept = lines.join("\n");
       reader = null;
       lines = [];
@@ -489,7 +582,7 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
       if (!corrects) sayWaiting(!r && !stopped);
       if (!r || !corrects) return;
       stats.corrections++;
-      return { followUp: correction(r, host.state), keep: kept };
+      return { followUp: correction(r, host.state, reverted), keep: kept };
     },
     settled: async () => {
       // Lines may queue more lines while they run; wait until the queue is still.
