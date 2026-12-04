@@ -4,15 +4,16 @@
  * before it). A right answer goes into the line with the ✓ and marks the gap answered, so the guard stops watching
  * its fasit; a wrong or undecided one stands beside the gap («holder ikke» in the focus colour, never red), the gap
  * stays open to answer again, and the fasit stays guarded. An answer names the gap's instance (`key`), so an answer
- * to a gap that has since been replaced is turned away.
+ * to a gap that has since been replaced is turned away. The student may write the fragment, the whole side or the whole
+ * equation (gap-reading.ts): each reading is tried, and the first that holds is the answer.
  * Code says no sentence of its own: the tutor's sentence comes after, with the result in the student's message.
  */
 import { randomUUID } from "node:crypto";
 import type { Cas } from "../cas";
 import { checkAnswer, checkStep, definitions } from "../check";
 import { boardViewSchema } from "../content";
-import { GAP, parseExpr, toGiac } from "../expr";
-import { gapExpression } from "../gap-input";
+import { GAP, parseLine, toGiac } from "../expr";
+import { leftSideBefore, readGapAnswer, type GapReading } from "../gap-reading";
 import { applyOps, diffViews, type BoardStep } from "../stream";
 import { addressLine } from "../terms";
 import { holdBackRoles } from "./held";
@@ -26,13 +27,14 @@ export type GapAnswer = {
   secrets: BoardSecrets;
   step: BoardStep;
   verdict: GapVerdict;
-  /** The answer as Giac text (what the tutor reads), and the line it was written into. */
+  /** The reading's answer as Giac text (the fragment, or the whole side), and the line it was written into. */
   answer: string;
+  /** What the student wrote, as Giac text: what the tutor reads and the student's message shows. */
+  typed: string;
   line: string;
 };
 
-/** The longest answer a gap takes (the input allows the same). */
-export const MAX_GAP_ANSWER = 200;
+export { MAX_GAP_ANSWER } from "../gap-reading";
 
 /** What the student is told when the answer can't be used: calm words, never the error colour on the board. */
 export type GapRefusal = { ok: false; reason: "lukket" | "endret" | "uleselig" | "intern"; message: string };
@@ -52,11 +54,11 @@ export function describeGapAnswer(gap: string, answer: string, verdict: GapVerdi
  * reads. Cheap, so the route runs it before any of the demo's answers is spent; `answerGap` runs it again.
  */
 export function gapProblem(state: BoardState, secrets: BoardSecrets, gapId: string, typed: string, key: string): GapRefusal | null {
-  const read = readGapAnswer(state, secrets, gapId, typed, key);
+  const read = readAnswer(state, secrets, gapId, typed, key);
   return "ok" in read ? read : null;
 }
 
-function readGapAnswer(state: BoardState, secrets: BoardSecrets, gapId: string, typed: string, key: string) {
+function readAnswer(state: BoardState, secrets: BoardSecrets, gapId: string, typed: string, key: string) {
   const closed: GapRefusal = { ok: false, reason: "lukket", message: "Luka er ikke åpen lenger." };
   const gap = Object.hasOwn(secrets.gaps, gapId) ? secrets.gaps[gapId] : undefined;
   if (!gap || gap.answered) return closed;
@@ -71,43 +73,65 @@ function readGapAnswer(state: BoardState, secrets: BoardSecrets, gapId: string, 
 
   const roles = rolesOf(state);
   const names = new Set(roles.map((r) => r.family));
-  const text = typed.trim();
   const unreadable: GapRefusal = { ok: false, reason: "uleselig", message: "Jeg klarer ikke å lese svaret i luka. Skriv det på nytt." };
-  if (!text || text.length > MAX_GAP_ANSWER || text.includes(GAP)) return unreadable;
-  const parsed = parseExpr(text, { names });
-  if (!parsed.ok) return unreadable;
-  const answer = toGiac(parsed.node);
-  const filled = line.source.replaceAll(GAP, `(${answer})`);
-  const lineId = gap.line;
-  const addressed = addressLine(lineId, filled, { roles });
-  if (!addressed.ok) return unreadable;
-  return { gap, field, index, line: line as typeof line & { source: string }, roles, names, answer, filled, lineId };
+  const lhs = leftSideBefore(
+    field.lines.map((l) => l.source),
+    index,
+    names
+  );
+  const read = readGapAnswer(line.source, typed, { names, lhs });
+  // Only the readings code can write into the line.
+  const readings = read?.readings.filter((r) => addressLine(gap.line, r.filled, { roles }).ok) ?? [];
+  if (!read || readings.length === 0) return unreadable;
+  return { gap, field, index, line: line as typeof line & { source: string }, roles, names, typed: read.typed, readings, lineId: gap.line };
 }
 
 export async function answerGap(
   state: BoardState,
   secrets: BoardSecrets,
   gapId: string,
+  /** What the student wrote: the fragment, the whole side, or the whole equation (gap-reading.ts). */
   typed: string,
   /** The gap's instance as the student's board showed it (the key on its line). */
   key: string,
   cas: Cas
 ): Promise<({ ok: true } & GapAnswer) | GapRefusal> {
   const closed: GapRefusal = { ok: false, reason: "lukket", message: "Luka er ikke åpen lenger." };
-  const read = readGapAnswer(state, secrets, gapId, typed, key);
+  const read = readAnswer(state, secrets, gapId, typed, key);
   if ("ok" in read) return read;
-  const { gap, field, index, line, roles, names, answer, filled, lineId } = read;
+  const { gap, field, index, line, roles, names, typed: written, readings, lineId } = read;
 
-  let verdict: GapVerdict;
-  if (gap.fasit) {
-    verdict = (await checkAnswer(answer, gap.fasit, cas, { names, roles })).status;
-  } else if (field.kind === "utregning") {
-    const before = field.lines.slice(0, index).filter((l) => l.source !== null && l.role !== "regel" && !l.gap).map((l) => l.source!);
-    const check = await checkStep(before.at(-1) ?? null, filled, cas, { defs: definitions(before, names), names, roles });
-    verdict = check.status;
-  } else {
-    verdict = "uavklart";
+  const sideOf = (source: string) => {
+    const parsed = parseLine(source, { names, gap: true });
+    if (!parsed.ok) return null;
+    const node = parsed.line.node;
+    return toGiac(node.t === "rel" ? (node.xs.find((x) => toGiac(x).includes(GAP)) ?? node) : node);
+  };
+  const verdictOf = async (reading: GapReading): Promise<GapVerdict> => {
+    if (gap.fasit) {
+      // The fragment against the fasit; a whole side against the side with the fasit in the gap.
+      const side = reading.kind === "side" ? sideOf(line.source) : null;
+      if (reading.kind === "side" && !side) return "uavklart";
+      const fasit = side ? side.replaceAll(GAP, `(${gap.fasit})`) : gap.fasit;
+      return (await checkAnswer(reading.answer, fasit, cas, { names, roles })).status;
+    }
+    if (field.kind === "utregning") {
+      const before = field.lines.slice(0, index).filter((l) => l.source !== null && l.role !== "regel" && !l.gap).map((l) => l.source!);
+      return (await checkStep(before.at(-1) ?? null, reading.filled, cas, { defs: definitions(before, names), names, roles })).status;
+    }
+    return "uavklart";
+  };
+  // The readings in order; the first that holds is the answer, and when none does, the verdict is the first one's.
+  let chosen = readings[0];
+  let verdict: GapVerdict = await verdictOf(chosen);
+  for (const reading of readings.slice(1)) {
+    if (verdict === "ok") break;
+    if ((await verdictOf(reading)) === "ok") {
+      chosen = reading;
+      verdict = "ok";
+    }
   }
+  const { answer, filled } = chosen;
 
   const next: BoardState = structuredClone(state);
   const nextSecrets: BoardSecrets = structuredClone(secrets);
@@ -132,41 +156,5 @@ export async function answerGap(
   if (JSON.stringify(applyOps(before, ops)) !== JSON.stringify(after)) return { ok: false, reason: "intern", message: "Svaret kunne ikke vises på tavla." };
   // Its own id, which a pointing names, like every step stored.
   const step: BoardStep = { id: randomUUID(), version: next.version, n: 1, si: "", colours: [], ops: [...ops, { op: "uthev", target: lineId }] };
-  return { ok: true, state: next, secrets: nextSecrets, step, verdict, answer, line: lineId };
-}
-
-/**
- * A message typed in the chat that answers the task's open answer gap: code checks it there, as if it were typed in the
- * gap (the same board, the same closing), so the tutor never judges a final answer on its own. Only when the one open
- * gap holds the task's answer (`svar`) for the whole right side of its line (x = □), and the message reads as maths: a
- * bare expression, or the line's own left side = an expression, read as the gap's input reads it (0,5 and x²). `key` is
- * the gap the student's page showed (the board may have moved on from the other device): another gap, or none, and it
- * is an ordinary message. Null otherwise: an ordinary message.
- */
-export function chatGapAnswer(
-  state: BoardState,
-  secrets: BoardSecrets,
-  text: string,
-  key: string | undefined
-): { gap: string; answer: string; key: string } | null {
-  const open = Object.entries(secrets.gaps).filter(([, g]) => !g.answered);
-  if (open.length !== 1) return null;
-  const [gapId, gap] = open[0];
-  if (!gap.final || !gap.key || gap.key !== key) return null;
-  const field = state.fields.find((f) => f.id === gap.field);
-  const source = field && isLineField(field) ? field.lines.find((l) => l.gap === gapId)?.source : undefined;
-  const whole = source?.replace(/\s+/g, "").match(new RegExp(`^(.+)=${GAP}$`));
-  if (!whole) return null;
-  const names = new Set(rolesOf(state).map((r) => r.family));
-  let typed = text.trim().replace(/[.!]+$/, "").trim();
-  const sides = typed.split("=");
-  if (sides.length > 2) return null;
-  if (sides.length === 2) {
-    const left = parseExpr(gapExpression(sides[0]), { names });
-    const own = parseExpr(whole[1], { names });
-    if (!left.ok || !own.ok || toGiac(left.node) !== toGiac(own.node)) return null;
-    typed = sides[1].trim();
-  }
-  typed = gapExpression(typed);
-  return gapProblem(state, secrets, gapId, typed, gap.key) ? null : { gap: gapId, answer: typed, key: gap.key };
+  return { ok: true, state: next, secrets: nextSecrets, step, verdict, answer, typed: written, line: lineId };
 }

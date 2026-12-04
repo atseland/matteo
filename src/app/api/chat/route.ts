@@ -15,7 +15,7 @@ import { boardV2Enabled, onlyActiveTools, tutorTools } from "@/lib/board/server/
 import { budgetedCas, casBudget, codeStepCas, type CasBudget } from "@/lib/board/server/budget";
 import { giacCas } from "@/lib/board/server/giac";
 import { BoardMovedError, loadBoard, postgresBoardStore, saveBoardStep, type MessageBoardStep } from "@/lib/board/server/store";
-import { answerGap, chatGapAnswer, gapProblem, MAX_GAP_ANSWER, type GapRefusal } from "@/lib/board/server/answer";
+import { answerGap, gapProblem, MAX_GAP_ANSWER, type GapRefusal } from "@/lib/board/server/answer";
 import {
   offerFor,
   PRACTICE_LABELS,
@@ -195,7 +195,10 @@ const pointerSchema = z.union([
   }),
 ]);
 
-/** The student's answer in a gap on the board v2: only which gap and what was typed; code checks it with the CAS. */
+/**
+ * The student's answer to a gap on the board v2, written in the chat input: which gap and what was typed (the
+ * fragment, the whole side or the whole equation); code reads it and checks it with the CAS.
+ */
 const gapAnswerSchema = z.object({
   gap: z.string().min(1).max(64),
   answer: z.string().min(1).max(MAX_GAP_ANSWER),
@@ -322,10 +325,6 @@ export async function POST(request: Request) {
   // The answer in a gap closed the task: code offers one like it after the tutor's sentence.
   // The gap whose answer finished the task (or, trying an answer again, the one that did before).
   let closedGap: string | undefined;
-  // A message typed in the chat that code checks as the answer in the task's open answer gap (chatGapAnswer).
-  let typedAnswer = false;
-  // The key of the answer gap the student's page showed with that message: only that gap is answered from the chat.
-  let shownGap: string | undefined;
   // A message that follows up on the previous answer (in a gap, approving a reading, pointing at the board v2).
   let followsUp = false;
   const [last] = "retry" in parsed.data ? await recentMessages(user.id, conversationId, 1) : [];
@@ -378,7 +377,6 @@ export async function POST(request: Request) {
       readingSent = { ...sent, lines: cleanReadingLines(sent.lines) };
       userText = "Avlesningen stemmer.";
     }
-    if (boardV2Enabled()) shownGap = z.string().max(64).safeParse(message.parts.find((p) => p.type === "data-lukenokkel")?.data).data;
     const practicePart = boardV2Enabled() ? message.parts.find((p) => p.type === "data-oving") : undefined;
     if (practicePart) {
       const sent = practiceSchema.safeParse(practicePart.data).data;
@@ -432,7 +430,7 @@ export async function POST(request: Request) {
   // is admitted (reserved, and within the demo's quota), while the message is saved, within a budget for the
   // embedding. An answer that follows up on the previous one (in a gap, approving a reading, pointing at the board)
   // builds on that answer's units instead; a photo is read first and searches nothing.
-  let retrievalPlan: RetrievalPlan =
+  const retrievalPlan: RetrievalPlan =
     imageMeta || !boardV2Enabled()
       ? { kind: "skip" }
       : followsUp || gapSent || readingSent || boardPointing || practiceSent
@@ -488,20 +486,9 @@ export async function POST(request: Request) {
       }
     }
 
-    // A message typed in the chat that answers the task's open answer gap (x = □) goes the gap's way: code checks it
-    // there, so the board, the closing and the offer are the same, and the tutor never judges a final answer itself.
-    const plain = boardV2Enabled() && !("retry" in parsed.data) && !imageMeta && !pointer && !boardPointing && !gapSent && !readingSent && !practiceSent;
-    const typedBoard = plain && userText && shownGap ? await loadBoard(user.id, conversationId) : null;
-    const typed = typedBoard ? chatGapAnswer(typedBoard.board, typedBoard.secrets, userText, shownGap) : null;
-    if (typed) {
-      gapSent = typed;
-      typedAnswer = true;
-      retrievalPlan = { kind: "reuse", unitIds: [] };
-    }
-
     // An answer in a gap is checked cheaply (no CAS) while this answer holds the reservation, and before any of the
     // demo's answers is spent, so a gap that isn't open costs nothing.
-    const gapBoard = typed ? typedBoard : gapSent ? await loadBoard(user.id, conversationId) : null;
+    const gapBoard = gapSent ? await loadBoard(user.id, conversationId) : null;
     if (gapSent && gapBoard) {
       const problem = gapProblem(gapBoard.board, gapBoard.secrets, gapSent.gap, gapSent.answer, gapSent.key);
       if (problem) {
@@ -562,16 +549,16 @@ export async function POST(request: Request) {
       // tutor's sentence.
       const closed = result.verdict === "ok" && taskClosed(result.secrets, gapSent.gap);
       if (closed) closedGap = gapSent.gap;
+      // What the student wrote (a fragment, a side or an equation) is what their message shows and the tutor reads.
       gapUi = {
         kind: "luke",
         gap: gapSent.gap,
-        answer: result.answer,
-        latex: casToLatex(result.answer) ?? "",
+        answer: result.typed,
+        latex: casToLatex(result.typed) ?? "",
         verdict: result.verdict,
         ...(closed ? { closed: true } : {}),
       };
-      // Typed in the chat, the message stays as the student wrote it; the result is read with it.
-      if (!typedAnswer) userText = `Svaret mitt i luka: ${result.answer}`;
+      userText = `Svaret mitt i luka: ${result.typed}`;
     }
 
     if (readingSent && readingBoard) {

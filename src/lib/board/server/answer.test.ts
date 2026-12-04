@@ -22,8 +22,9 @@ async function withGap(fasit = true) {
 
 /** The gap's instance as the student's board shows it: the key on the gap's line. */
 function keyOf(board: { state: Parameters<typeof boardView>[0] }) {
-  const field = boardView(board.state).fields.find((f) => f.kind === "utregning");
-  const line = field?.kind === "utregning" ? field.lines.find((l) => l.gap) : undefined;
+  const line = boardView(board.state)
+    .fields.flatMap((f) => ("lines" in f ? f.lines : []))
+    .find((l) => l.gap);
   return line?.gapKey ?? "";
 }
 
@@ -85,6 +86,72 @@ describe("an answer in a gap", () => {
     expect(await answerGap(board.state, board.secrets, "l", "2*x", "an-old-gap", cas)).toMatchObject({ ok: false, reason: "endret" });
     expect(await answerGap(board.state, board.secrets, "l", "2*x", "", cas)).toMatchObject({ ok: false, reason: "endret" });
     expect(board.secrets.gaps.l.answered).toBeUndefined();
+  });
+});
+
+/** E1: the student's two lines, the product rule, and the gap for the missing term (not the task's answer gap). */
+async function e1() {
+  const step = parseStep({
+    si: "Her er arbeidet ditt og regelen.",
+    gjør: [
+      { type: "elevarbeid", id: "e", linjer: ["f(x)=x^2*e^x", "f'(x)=2*x*e^x"] },
+      { type: "roller", sett: { u: "x^2", v: "e^x" } },
+      { type: "utregning", id: "r", plass: "høyre", linjer: [{ uttrykk: "(u*v)'=u'*v+u*v'", rolle: "regel" }] },
+      { type: "luke", id: "l", i: "e", uttrykk: "f'(x)=2*x*e^x+□", fasit: "x^2*e^x" },
+    ],
+  });
+  if (!step.ok) throw new Error(step.message);
+  const out = await executeStep(emptyBoard(), emptySecrets(), step.step, cas, { earlier: [], n: 1 });
+  if (!out.ok) throw new Error(out.message);
+  return out;
+}
+
+const gapLine = (state: Parameters<typeof boardView>[0]) =>
+  boardView(state)
+    .fields.flatMap((f) => ("lines" in f ? f.lines : []))
+    .find((l) => l.id === "e.3");
+
+describe("an answer to a gap in any sensible form", () => {
+  it.each([
+    ["the fragment", "x^2e^x"],
+    ["the whole right side", "2xe^x + x²e^x"],
+    ["the whole equation", "f'(x) = 2x·e^x + x^2·e^x"],
+    ["the equation from «=»", "= x^2*e^x + 2*x*e^x"],
+  ])("accepts %s, and keeps the line's own form", async (_, typed) => {
+    const board = await e1();
+    const result = await answerGap(board.state, board.secrets, "l", typed, keyOf(board), cas);
+    if (!result.ok) throw new Error(result.message);
+    expect(result.verdict).toBe("ok");
+    expect(result.secrets.gaps.l.answered).toBe(true);
+    expect(gapLine(result.state)).toMatchObject({ source: "f'(x)=2*x*e^x+(x^2*e^x)", role: "elev", check: "ok" });
+  }, 30_000);
+
+  it("accepts the whole side in another form, decided by the CAS, and writes it as the student did", async () => {
+    const board = await e1();
+    const result = await answerGap(board.state, board.secrets, "l", "f'(x)=e^x(2x+x^2)", keyOf(board), cas);
+    if (!result.ok) throw new Error(result.message);
+    expect(result.verdict).toBe("ok");
+    expect(gapLine(result.state)).toMatchObject({ source: "f'(x)=e^x*(2*x+x^2)", check: "ok" });
+  }, 30_000);
+
+  it("gives the verdict on the fragment when no reading holds", async () => {
+    const board = await e1();
+    const result = await answerGap(board.state, board.secrets, "l", "2xe^x+xe^x", keyOf(board), cas);
+    if (!result.ok) throw new Error(result.message);
+    expect(result.verdict).toBe("feil");
+    expect(result.answer).toBe("x*e^x");
+    expect(gapLine(result.state)).toMatchObject({ gap: "l", attempt: { check: "feil" } });
+  }, 30_000);
+
+  it("checks a whole side against the line before when the gap has no fasit", async () => {
+    const board = await withGap(false);
+    const result = await answerGap(board.state, board.secrets, "l", "f'(x) = 2x", keyOf(board), cas);
+    expect(result.ok && result.verdict).toBe("ok");
+  });
+
+  it("turns away an equation with another left side as unreadable", async () => {
+    const board = await e1();
+    expect(await answerGap(board.state, board.secrets, "l", "g(x)=x^2*e^x", keyOf(board), cas)).toMatchObject({ ok: false, reason: "uleselig" });
   });
 });
 
