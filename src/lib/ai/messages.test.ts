@@ -113,6 +113,14 @@ describe("the board v2's code steps in the history", () => {
     expect(text).toContain("CAS: ikke lik fasit; eleven svarte med en del av svaret");
   });
 
+  it("tells the tutor that the steps behind «Neste» were taken away because the student answered first", () => {
+    const text = historyContent({
+      content: "Svaret mitt i luka: 6*x*e^(3*x^2)",
+      ui: [{ kind: "luke", gap: "l", answer: "6*x*e^(3*x^2)", latex: "", verdict: "ok", closed: true, dropped: { from: 5, to: 6 } }],
+    });
+    expect(text).toContain("stegene som ventet bak «Neste» er tatt bort, fordi eleven svarte riktig");
+  });
+
   it("tells the tutor what practice task code put on the board", () => {
     const block = "[Ny oppgave: koden har tømt tavla og satt opp en lignende oppgave om produktregelen: «Deriver $f(x)=x^{3}e^{x}$.» Eleven svarer i luka l.]";
     const text = historyContent({

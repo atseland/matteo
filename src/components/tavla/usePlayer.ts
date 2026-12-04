@@ -342,6 +342,8 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
           await new Promise<void>((resolve) => (proceed.current = resolve));
           proceed.current = null;
           update({ paused: false, announce: "" });
+          // What waited behind the stop was dropped (drop), not let through.
+          if (queue.current[0] !== step) continue;
         }
         queue.current.shift();
         const { rest } = await play(step);
@@ -399,6 +401,16 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
 
   /** «Neste»: on to the next sub-goal. */
   const next = useCallback(() => proceed.current?.(), []);
+
+  /**
+   * The student answered the task at a «Neste» stop: the steps waiting behind it led to that answer, and the server
+   * took them away, so they are never drawn. The answer's step comes on top of the stored board, which is fetched.
+   */
+  const drop = useCallback(() => {
+    queue.current = [];
+    proceed.current?.();
+    update({ paused: false, pending: [], announce: "" });
+  }, [update]);
 
   /** The student answered or asked: what is left of the answer is shown at once (the buttons stay, as pressed). */
   const hurry = useCallback(() => {
@@ -464,7 +476,7 @@ export function usePlayer(conversationId: string, enabled: boolean, initial?: Bo
     };
   }, []);
 
-  return useMemo(() => ({ snap, stage, receive, next, hurry, refresh, learn, light }), [snap, receive, next, hurry, refresh, learn, light]);
+  return useMemo(() => ({ snap, stage, receive, next, hurry, drop, refresh, learn, light }), [snap, receive, next, hurry, drop, refresh, learn, light]);
 }
 
 export type Player = ReturnType<typeof usePlayer>;

@@ -123,6 +123,33 @@ describe("the board's player", () => {
     expect(result.current.snap.pending).toEqual([]);
   });
 
+  it("drops what waits behind «Neste» when the student answered the task there, and takes the stored board after", async () => {
+    const { result } = renderHook(() => usePlayer("c", true, EMPTY));
+    act(() => {
+      result.current.receive(step(1, 1));
+      result.current.receive(step(2, 2, { overskrift: "Deriver kjernen" }));
+      result.current.receive(step(3, 3));
+    });
+    await settle(5000);
+    expect(result.current.snap.paused).toBe(true);
+    expect(result.current.snap.played).toBe(1);
+    act(() => result.current.drop());
+    await settle(0);
+    // Nothing behind the stop is drawn, and the board doesn't wait any more.
+    expect(result.current.snap.paused).toBe(false);
+    expect(result.current.snap.pending).toEqual([]);
+    expect(result.current.snap.played).toBe(1);
+    expect(result.current.snap.view.fields.map((f) => f.id)).toEqual(["o1"]);
+    // The answer's step comes on top of the stored board (4, after 2 and 3): that board is fetched, not guessed.
+    const stored = { version: 4, view: { fields: [task("o1", "Oppgave 1, svart").field], marks: [], legend: [] }, steps: [], stepId: null };
+    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify(stored))) as never;
+    act(() => result.current.receive(step(4, 1)));
+    await settle(10);
+    expect(result.current.snap.played).toBe(4);
+    expect(result.current.snap.view.fields.map((f) => f.id)).toEqual(["o1"]);
+    expect(result.current.snap.view.fields[0]).toMatchObject({ text: "Oppgave 1, svart" });
+  });
+
   it("takes the stored board once what it plays is done, when it was fetched in the middle (another device)", async () => {
     const { result } = renderHook(() => usePlayer("c", true, EMPTY));
     act(() => result.current.receive(step(1, 1)));

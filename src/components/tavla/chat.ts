@@ -9,7 +9,13 @@ import type { ChatUIMessage } from "@/lib/chat-types";
  * (`steps`, by version, with the message it belongs to): an answer's sentences come as their steps are shown, and the
  * maths in each takes the colours of its own step's roles. Null without the board v2.
  */
-export type TavlaChat = { latestId: string | null; played: number; steps: ReadonlyMap<number, StepSummary> };
+export type TavlaChat = {
+  latestId: string | null;
+  played: number;
+  steps: ReadonlyMap<number, StepSummary>;
+  /** Versions taken away because the student answered the task at the «Neste» before them: their sentences go too. */
+  dropped?: readonly { from: number; to: number }[];
+};
 
 export const TavlaChatContext = createContext<TavlaChat | null>(null);
 

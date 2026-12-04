@@ -9,7 +9,7 @@ import { stepsOf, TavlaChatContext, type TavlaChat } from "@/components/tavla/ch
 import { chunksOf, shownChunks, type Chunk } from "@/components/tavla/timeline";
 import type { ChatUIMessage } from "@/lib/chat-types";
 import type { MessageSource } from "@/lib/repo/conversations";
-import type { Figure, Video } from "@/lib/ui-types";
+import type { Figure, GapAnswerUi, Video } from "@/lib/ui-types";
 import { MarkdownRenderer, RoleColoursContext } from "./MarkdownRenderer";
 import { AnswerIdContext } from "./pointing";
 import { UploadedPhoto } from "./PhotoPreview";
@@ -136,12 +136,28 @@ function Answer({
  * The student's answer to a gap, as maths (the fragment, the side or the equation they wrote): the board shows where it
  * went and what the CAS found.
  */
-function GapAnswer({ answer }: { answer: { answer: string; latex?: string } }) {
+function GapAnswer({ answer }: { answer: { answer: string; latex?: string; verdict?: GapAnswerUi["verdict"] } }) {
   const latex = useMemo(() => ("latex" in answer && answer.latex ? answer.latex : answerPreview(answer.answer)), [answer]);
+  const verdict = "verdict" in answer ? answer.verdict : undefined;
   return (
     <p className="text-[var(--text-primary)]">
       <span className="sr-only">Du: </span>
       Svar i luka: {latex ? <BoardTex latex={latex} display={false} from="code" /> : <span>(kan ikke vises)</span>}
+      {/* How code graded it, once it has: said politely as it comes, and there as it was on a reload. */}
+      <span aria-live="polite" className="ml-1.5 inline-flex align-middle">
+        {verdict === "ok" ? (
+          <span role="img" aria-label="riktig" className="inline-flex text-[var(--accent)]">
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M5 12.5l4.5 4.5L19 7" />
+            </svg>
+          </span>
+        ) : verdict === "feil" ? (
+          // Not red: the student's maths is never marked in the error colour.
+          <span className="lerret-farger rounded-full border-[1.5px] border-[var(--fokus)] px-2 text-sm font-medium text-[var(--fokus)]">
+            stemmer ikke ennå
+          </span>
+        ) : null}
+      </span>
     </p>
   );
 }
@@ -200,7 +216,8 @@ function BoardAnswer({
   model?: string | null;
 }) {
   const tutor = useTutorName();
-  const chunks = shownChunks(answerChunks(message, text), tavla.played);
+  const gone = (version: number | null) => version !== null && (tavla.dropped ?? []).some((d) => version >= d.from && version <= d.to);
+  const chunks = shownChunks(answerChunks(message, text), tavla.played).filter((c) => !gone(c.version));
   const count = message.id === tavla.latestId ? shortSources(sources).length : 0;
   if (!chunks.some((c) => c.text.trim())) return null;
   return (

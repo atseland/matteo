@@ -9,6 +9,7 @@ import { createTestUser, hasDatabase } from "@/test/db";
 import { boardView, emptyBoard } from "@/lib/board/server/state";
 import { openGaps } from "@/lib/board/gap-reading";
 import { readingStep } from "@/lib/board/server/student-work";
+import { loadBoard } from "@/lib/board/server/store";
 import { executeStep } from "@/lib/board/server/executor";
 import { emptySecrets } from "@/lib/board/server/state";
 import { parseStep } from "@/lib/board/lang";
@@ -421,12 +422,13 @@ describe.skipIf(!hasDatabase)("POST /api/chat with an answer to a gap on a board
   /**
    * A board with the gap f'(x) = □ open, made by a saved step, and the student's answer to it as their page showed it:
    * at `version`, made by the step `step` (the stored step's id, or another). `later`: a step the tutor saved after it
-   * (behind a «Neste» stop the page waits at). `line`: the gap's line as the page read it, if not as stored.
+   * (behind a «Neste» stop the page waits at). `line`: the gap's line as the page read it, if not as stored. `final`:
+   * the gap is the task's answer (svar). `stop`: the later step is the same answer's next sub-goal, a «Neste» stop.
    */
   async function answer(
     version: (stored: number) => number,
     madeBy: (stored: string) => string = (id) => id,
-    { later, line, given = "2*x" }: { later?: unknown; line?: string; given?: string } = {}
+    { later, line, given = "2*x", final, stop }: { later?: unknown; line?: string; given?: string; final?: boolean; stop?: boolean } = {}
   ) {
     vi.stubEnv("TAVLE_V2", "1");
     vi.stubEnv("TUTOR_MAX_ACTIVE_ANSWERS", "1000");
@@ -435,7 +437,10 @@ describe.skipIf(!hasDatabase)("POST /api/chat with an answer to a gap on a board
     vi.stubEnv("DEV_CODEX_LOGIN", "");
     user = await createTestUser();
     const conversation = await createConversation(user.id);
-    const step = parseStep({ si: "Hva blir den deriverte?", gjør: [{ type: "utregning", id: "r", linjer: ["f(x)=x^2"] }, { type: "luke", id: "l", i: "r", uttrykk: "f'(x)=□", fasit: "2*x" }] });
+    const step = parseStep({
+      si: "Hva blir den deriverte?",
+      gjør: [{ type: "utregning", id: "r", linjer: ["f(x)=x^2"] }, { type: "luke", id: "l", i: "r", uttrykk: "f'(x)=□", fasit: "2*x", ...(final ? { svar: true } : {}) }],
+    });
     if (!step.ok) throw new Error(step.message);
     const cas = async (expr: string) => {
       const res = await casEval(expr);
@@ -452,9 +457,9 @@ describe.skipIf(!hasDatabase)("POST /api/chat with an answer to a gap on a board
     ]);
     const said = await insertMessage(user.id, { conversationId: conversation.id, role: "assistant", content: "Hva blir den deriverte?" });
     if (!said) throw new Error("the tutor's message was not saved");
-    const [made] = await query<{ id: string }>(
+    const [made] = await query<{ id: string; answer_id: string }>(
       `INSERT INTO board_steps (conversation_id, message_id, answer_id, n, version, step, state, secrets)
-       VALUES ($1, $2, gen_random_uuid(), 1, $3, $4, $5, $6) RETURNING id`,
+       VALUES ($1, $2, gen_random_uuid(), 1, $3, $4, $5, $6) RETURNING id, answer_id`,
       [conversation.id, said, shown.state.version, JSON.stringify(step.step), JSON.stringify(shown.state), JSON.stringify(shown.secrets)]
     );
     const [gapShown] = openGaps(boardView(shown.state));
@@ -464,11 +469,21 @@ describe.skipIf(!hasDatabase)("POST /api/chat with an answer to a gap on a board
       if (!next.ok) throw new Error(next.message);
       const after = await executeStep(shown.state, shown.secrets, next.step, cas, { earlier: [step.step], n: 2 });
       if (!after.ok) throw new Error(after.message);
-      const said2 = await insertMessage(user.id, { conversationId: conversation.id, role: "assistant", content: "Neste delmål." });
+      // A stop is the same answer's next part (n > 1) with a heading; otherwise a later answer of its own.
+      const said2 = stop ? said : await insertMessage(user.id, { conversationId: conversation.id, role: "assistant", content: "Neste delmål." });
       await query(
         `INSERT INTO board_steps (conversation_id, message_id, answer_id, n, version, step, state, secrets)
-         VALUES ($1, $2, gen_random_uuid(), 1, $3, $4, $5, $6)`,
-        [conversation.id, said2, after.state.version, JSON.stringify(next.step), JSON.stringify(after.state), JSON.stringify(after.secrets)]
+         VALUES ($1, $2, COALESCE($7::uuid, gen_random_uuid()), $8, $3, $4, $5, $6)`,
+        [
+          conversation.id,
+          said2,
+          after.state.version,
+          JSON.stringify({ ...next.step, ...(stop ? { n: 2, overskrift: "Deriver kjernen" } : {}) }),
+          JSON.stringify(after.state),
+          JSON.stringify(after.secrets),
+          stop ? made.answer_id : null,
+          stop ? 2 : 1,
+        ]
       );
       await query(`UPDATE board_states SET version = $2, state = $3, secrets = $4 WHERE conversation_id = $1`, [
         conversation.id,
@@ -497,12 +512,13 @@ describe.skipIf(!hasDatabase)("POST /api/chat with an answer to a gap on a board
       })
     );
     // The answer runs to its end (the tutor's turn fails at once here).
-    await res.text();
+    const body = await res.text();
     const [board] = await query<{ version: number }>(`SELECT version FROM board_states WHERE conversation_id = $1`, [conversation.id]);
     const messages = (await listMessages(user.id, conversation.id)).messages;
     const message = messages.find((m) => m.role === "user")!;
     const reply = messages.filter((m) => m.role === "assistant").at(-1)!;
-    return { res, stored: shown.state.version, board: board.version, message, reply };
+    const kept = await loadBoard(user.id, conversation.id);
+    return { res, stored: shown.state.version, board: board.version, message, reply, kept, body };
   }
 
   it("grades the answer on the board the student saw", async () => {
@@ -523,6 +539,31 @@ describe.skipIf(!hasDatabase)("POST /api/chat with an answer to a gap on a board
     expect(board).toBe(stored + 2);
     expect(message.ui).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "luke", verdict: "ok" })]));
     expect(boardSessions.rightGap).toEqual(["l"]);
+  }, 30_000);
+
+  it("takes the steps behind the stop away when the task's answer is given right there, as a reload shows it", async () => {
+    const { res, stored, board, message, kept, body } = await answer((v) => v, undefined, { later: behindStop, final: true, stop: true });
+    // The page hears it first, to drop what it queued behind the stop.
+    expect(body).toMatch(/"type":"data-vurdert","data":\{[^}]*"verdict":"ok"[^}]*"dropped":\{"from":\d+,"to":\d+\}/);
+    expect(res.status).toBe(200);
+    // The queued sub-goal (v + 1) goes, in the one step that writes the answer (v + 2): the board at the stop, answered.
+    expect(board).toBe(stored + 2);
+    expect(kept.board.fields.map((f) => f.id)).toEqual(["r"]);
+    expect(Object.keys(kept.secrets.gaps)).toEqual(["l"]);
+    expect(kept.secrets.gaps.l.answered).toBe(true);
+    const lines = kept.board.fields[0].kind === "utregning" ? kept.board.fields[0].lines : [];
+    expect(lines.at(-1)).toMatchObject({ role: "elev", check: "ok" });
+    expect(message.ui).toEqual(
+      expect.arrayContaining([expect.objectContaining({ kind: "luke", verdict: "ok", closed: true, dropped: { from: stored + 1, to: stored + 1 } })])
+    );
+  }, 30_000);
+
+  it("keeps the steps behind the stop when the gap answered there isn't the task's answer", async () => {
+    const { stored, board, message, kept } = await answer((v) => v, undefined, { later: behindStop, stop: true });
+    expect(board).toBe(stored + 2);
+    expect(kept.board.fields.map((f) => f.id)).toEqual(["r", "s"]);
+    expect(message.ui).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "luke", verdict: "ok" })]));
+    expect(message.ui.find((u: { kind: string }) => u.kind === "luke")).not.toHaveProperty("dropped");
   }, 30_000);
 
   it("sends it to the tutor ungraded when a later step changed the gap's line", async () => {
