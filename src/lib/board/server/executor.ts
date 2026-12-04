@@ -14,11 +14,11 @@
  */
 import { randomUUID } from "node:crypto";
 import { casToLatex } from "@/lib/math/cas-latex";
-import type { Cas } from "../cas";
-import { checkHole, checkStep, definitions, type StepCheck } from "../check";
+import { casList, giac, parseList, type Cas, type CasText } from "../cas";
+import { checkHole, checkStep, definitions, isLimit, limitValue, missingPart, type StepCheck } from "../check";
 import { curveFunctions, drawable } from "../curves";
 import { boardViewSchema, objectPath, TARGET_PATH, type BoardView, type FieldView, type GraphObjectView, type MarkView } from "../content";
-import { CONSTANTS, GAP, MATH_FUNCTIONS, NOTATION_COMMANDS, freeNames, parseExpr, parseLine, toGiac, VARIABLE, walk, type CasNode } from "../expr";
+import { CONSTANTS, GAP, GAP_NAME, MATH_FUNCTIONS, NOTATION_COMMANDS, freeNames, numberNode, parseExpr, parseLine, replaceVariable, toCas, toGiac, VARIABLE, walk, type CasNode } from "../expr";
 import { casSyntaxProblem, revealsAnswer, texProblem } from "../guard";
 import { answerProblem, limitProblem, parseAddress, type Action, type Step } from "../lang";
 import { completeRoles, parseRoles, roleSlot, slotForMath, type Role, type RoleSlot } from "../roles";
@@ -44,7 +44,9 @@ import {
 import {
   boardCounts,
   boardView,
+  drawnSource,
   isLineField,
+  isStepSource,
   rolesOf,
   type BoardSecrets,
   type BoardState,
@@ -52,6 +54,7 @@ import {
   type FieldState,
   type GraphObjectState,
   type LineState,
+  type Substitution,
 } from "./state";
 
 type GraphField = Extract<FieldState, { kind: "graf" }>;
@@ -64,7 +67,8 @@ type Entrance = NonNullable<Extract<Action, { type: "utregning" }>["inn"]>;
 export type RefusalCode = "format" | "json" | "regel" | "handling" | "tekst" | "lekk" | "påstand" | "budsjett" | "intern" | "lagring" | "lengde";
 
 export type StepOutcome =
-  | { ok: true; state: BoardState; secrets: BoardSecrets; view: BoardView; part: BoardStep }
+  /** `stop`: the heading of a «Neste» stop before the next step (after a substitution that gives 0/0 or ∞/∞). */
+  | { ok: true; state: BoardState; secrets: BoardSecrets; view: BoardView; part: BoardStep; stop?: string }
   /** `at`: the action of the step that failed (code «handling»), so the ones before it can still be shown. */
   | { ok: false; code: RefusalCode; message: string; at?: number };
 
@@ -87,6 +91,11 @@ export type ExecuteOptions = {
    * step makes must not give its answer away in any of them.
    */
   shownTexts?: readonly string[];
+  /**
+   * What the answer has shown of each role in the legend (legendTexts): guarded like shownTexts, except a role held
+   * back now (a gap asks for it), which leaves the legend with this step.
+   */
+  shownRoles?: ReadonlyMap<string, readonly string[]>;
 };
 
 const COLUMN: Record<string, Column> = { venstre: "venstre", høyre: "høyre", under: "venstre" };
@@ -108,14 +117,9 @@ export async function executeStep(state: BoardState, secrets: BoardSecrets, step
     }
   }
 
-  // A derivative code added that is now a gap's answer leaves the legend; one the student has already seen there
-  // can't be asked for.
+  // A derivative code added that is now a gap's answer leaves the legend (also one the legend showed before).
   await holdBackRoles(run.state, run.secrets, cas);
-  const shownBefore = new Set(state.roles.filter((r) => !r.held).map((r) => r.name));
-  const seen = run.state.roles.find((r) => r.held && shownBefore.has(r.name));
-  if (seen) {
-    return { ok: false, code: "lekk", message: `luka spør etter ${seen.name}, som alt står i forklaringen under tavla; la luka spørre etter hele linja` };
-  }
+  const held = heldNames(run.state);
 
   run.state.version = state.version + 1;
   const view = boardView(run.state);
@@ -138,9 +142,9 @@ export async function executeStep(state: BoardState, secrets: BoardSecrets, step
   // instance, so one made anew under the id of a gap it replaced is guarded too.
   const newGap = newGapIn(secrets, run.secrets);
   const shown = newGap ? diffViews({ fields: [], marks: [], legend: [] }, view) : ops;
-  const textProblem = await run.guardTexts(step, [...exposedTexts(shown, run.state), ...(newGap ? (options.shownTexts ?? []) : [])]);
+  const earlierTexts = newGap ? [...(options.shownTexts ?? []), ...[...(options.shownRoles ?? [])].filter(([name]) => !held.has(name)).flatMap(([, t]) => t)] : [];
+  const textProblem = await run.guardTexts(step, [...exposedTexts(shown, run.state), ...earlierTexts]);
   if (textProblem) return { ok: false, ...textProblem };
-  const held = heldNames(run.state);
   const roles = rolesOf(run.state).filter((r) => !held.has(r.name));
   const part: BoardStep = {
     version: run.state.version,
@@ -151,7 +155,7 @@ export async function executeStep(state: BoardState, secrets: BoardSecrets, step
     ...(step.valg ? { valg: step.valg } : {}),
     ops: [...ops, ...run.effects],
   };
-  return { ok: true, state: run.state, secrets: run.secrets, view, part };
+  return { ok: true, state: run.state, secrets: run.secrets, view, part, ...(run.stop ? { stop: run.stop } : {}) };
 }
 
 /** Whether the secrets after a step hold a gap that wasn't there before: by its instance (`key`), not its id. */
@@ -227,7 +231,7 @@ function shownNumbers(v: number): string[] {
  * The texts a set of operations shows: notes, task text, mark texts, margin notes, the tutor's tex lines, computed
  * values, the teacher's derived lines (not the student's work, the given or the rules), and the roles' expressions.
  */
-export function exposedTexts(ops: readonly BoardOp[], state: Pick<BoardState, "roles">): string[] {
+export function exposedTexts(ops: readonly BoardOp[], state: Pick<BoardState, "roles">, options: { legend?: boolean } = {}): string[] {
   const out: string[] = [];
   const math = (latex: string) => `$${plainLatex(latex)}$`;
   const sides = (source: string) => {
@@ -272,10 +276,32 @@ export function exposedTexts(ops: readonly BoardOp[], state: Pick<BoardState, "r
           break;
       }
     } else if (op.op === "merke" && "text" in op.mark && op.mark.text) out.push(op.mark.text);
-    else if (op.op === "forklaring") out.push(...state.roles.filter((r) => !r.held).map((r) => r.expr), ...op.legend.map((e) => math(e.latex)));
+    else if (op.op === "forklaring") {
+      if (options.legend !== false) for (const texts of legendTexts([op], state).values()) out.push(...texts);
+    }
     else if (op.op === "uthev" && op.text) out.push(op.text);
   }
   return out.filter(Boolean);
+}
+
+/** Giac text (a constant or an expression in x) as text for the CAS, or null when it doesn't read. */
+function casOf(text: string): CasText | null {
+  const n = parseExpr(text);
+  const c = n.ok ? toCas(n.node) : null;
+  return c?.ok ? c.text : null;
+}
+
+/** What the legend shows of each role, by its name: its expression and the entry as drawn. */
+export function legendTexts(ops: readonly BoardOp[], state: Pick<BoardState, "roles">): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const op of ops) {
+    if (op.op !== "forklaring") continue;
+    for (const e of op.legend) {
+      const expr = state.roles.find((r) => r.name === e.name)?.expr;
+      out.set(e.name, [...(expr ? [expr] : []), `$${plainLatex(e.latex)}$`]);
+    }
+  }
+  return out;
 }
 
 /**
@@ -293,6 +319,8 @@ function isTemplate(n: CasNode, defined: ReadonlySet<string>): boolean {
 
 class StepRun {
   readonly effects: BoardOp[] = [];
+  /** The heading of a «Neste» stop the step asks for before the next step. */
+  stop?: string;
   private readonly entrances = new Map<string, Entrance>();
   /** Texts the tutor wrote on the board in this step (notes, marks, buttons): guarded with the sentence. */
   private readonly texts: string[] = [];
@@ -386,6 +414,8 @@ class StepRun {
         return this.numberLine(a, existing);
       case "notat":
         return this.note(a, existing);
+      case "innsetting":
+        return this.substitute(a, existing);
       case "roller":
         return this.bindRoles(a.sett);
       case "parameter": {
@@ -420,6 +450,8 @@ class StepRun {
         return this.mark(a);
       case "luke":
         return this.gap(a);
+      case "mangler":
+        return this.missing(a);
       case "uthev": {
         const target = this.resolve(a.mål, false);
         if (typeof target !== "string") return target.error;
@@ -551,7 +583,7 @@ class StepRun {
     for (const f of this.state.fields.filter(isLineField)) {
       for (const [i, l] of f.lines.entries()) {
         if (l.source === null) continue;
-        const again = addressLine(lineId(f.id, i + 1), l.source, { roles: done.roles, dels: l.dels, gap: Boolean(l.gap) });
+        const again = addressLine(lineId(f.id, i + 1), drawnSource(l)!, { roles: done.roles, dels: l.dels, gap: Boolean(l.gap || l.missing) });
         if (!again.ok) return `${lineId(f.id, i + 1)} kan ikke leses med disse rollene: ${again.message}`;
       }
     }
@@ -571,13 +603,23 @@ class StepRun {
     const addressed = addressLine(id, a.uttrykk, { roles, gap: true });
     if (!addressed.ok) return addressed.message;
     let fasit: string | null = null;
-    if (a.fasit !== undefined) {
-      const parsed = parseExpr(a.fasit, { names });
+    let given = a.fasit;
+    if (given === undefined) {
+      // lim f = □: code computes the fasit with the CAS (the tutor writes no number).
+      const n = addressed.line.node;
+      if (n.t === "rel" && n.xs.length === 2 && isLimit(n.xs[0]) && n.xs[1].t === "sym" && n.xs[1].name === GAP_NAME) {
+        const limit = await limitValue(n.xs[0], this.cas, { names, roles });
+        if (!limit.ok) return `${limit.message}: en grenseverdi som ikke er et endelig tall, kan ikke være svaret i en luke`;
+        given = limit.value;
+      }
+    }
+    if (given !== undefined) {
+      const parsed = parseExpr(given, { names });
       if (!parsed.ok) return `fasit: ${parsed.message}`;
       fasit = toGiac(parsed.node);
       // The teacher's step is the line with the fasit in the gap: it must hold, like any other step.
-      const filled = a.uttrykk.replace(GAP, `(${a.fasit})`);
-      const before = field.lines.filter((l) => l.source !== null && l.role !== "regel" && !l.gap).map((l) => l.source!);
+      const filled = a.uttrykk.replace(GAP, `(${given})`);
+      const before = field.lines.filter(isStepSource).map((l) => l.source);
       // In the student's work the line before may be the wrong one; the gap is checked on its own there.
       const prev = field.kind === "utregning" ? (before.at(-1) ?? null) : null;
       const check = await checkStep(prev, filled, this.cas, { defs: definitions(before, names), names, roles });
@@ -590,6 +632,158 @@ class StepRun {
     if (a.tekst) this.texts.push(a.tekst);
     this.enter(id, a.inn ?? "avdekk");
     this.effects.push({ op: "fokus", gap: a.id });
+    return null;
+  }
+
+  // --- substitution and «mangler» ---------------------------------------------------------------------------------
+
+  /**
+   * `innsetting`: x goes into the numerator and the denominator apart (each simplified by the CAS, never the whole
+   * expression first, which would hide 0/0), and code writes the line and the case. At infinity, each part's limit.
+   */
+  private async substitute(a: Extract<Action, { type: "innsetting" }>, existing: FieldState | undefined): Promise<string | null> {
+    if (existing && existing.kind !== "utregning") return `id-en ${a.id} er alt brukt av et felt av en annen type (bruk en ny id)`;
+    const parsed = parseExpr(a.uttrykk);
+    if (!parsed.ok) return `uttrykk: ${parsed.message}`;
+    const node = parsed.node;
+    if (node.t === "rel" || node.t === "logic" || node.t === "list") return "uttrykk er et uttrykk i x, ikke en likning eller en liste";
+    const free = freeNames(node);
+    if (!free.has(VARIABLE) || free.size > 1) return "uttrykket må ha x i seg, og ingen andre ukjente";
+    const infinite = typeof a.mot === "string" ? /^\s*([+-]?)\s*(inf|infinity)\s*$/.exec(a.mot) : null;
+    const m = typeof a.mot === "number" ? { ok: true as const, node: numberNode(a.mot) } : parseExpr(infinite ? `${infinite[1] === "-" ? "-" : ""}inf` : a.mot);
+    if (!m.ok) return `mot: ${m.message}`;
+    if (freeNames(m.node).size) return "mot er et tall (det oppgaven sier x går mot), eller inf";
+    const at = m.node;
+    const atText = toGiac(at);
+    const parts = node.t === "div" ? [node.n, node.d] : [node];
+    const texts = parts.map((p) => casOf(toGiac(p)));
+    const atCas = casOf(atText);
+    if (texts.some((t) => t === null) || atCas === null) return "koden kan ikke sette inn i dette uttrykket";
+    const items = texts.map((t) => (infinite ? giac`limit(${t!},x,${atCas})` : giac`simplify(subst(${t!},x=${atCas}))`));
+    const out = await this.cas(casList(items));
+    const values = out.ok ? parseList(out.output.trim()) : null;
+    if (!values || values.length !== parts.length) return "Giac kunne ikke sette inn";
+    /** A value as Giac text: an exact number, ±inf, or null (undefined, complex, or not a number). */
+    const read = (v: string): string | null => {
+      const t = v.trim();
+      if (/^\+?infinity$/.test(t)) return "inf";
+      if (t === "-infinity") return "-inf";
+      if (/undef|infinity|i\b|\./.test(t)) return null;
+      const n = parseExpr(t);
+      return n.ok && !freeNames(n.node).size ? toGiac(n.node) : null;
+    };
+    const [num, den] = values.map(read);
+    if (num === null || (parts.length === 2 && den === null)) {
+      return `x = ${atText} gir ingen verdi koden kan sette inn (${values.join(", ")}); vis grenseverdien med graf eller tabell`;
+    }
+    const isInf = (v: string | null | undefined) => v === "inf" || v === "-inf";
+    let sub: Substitution["case"];
+    let value: string | undefined;
+    let rhs: string;
+    if (parts.length === 1) {
+      sub = isInf(num) ? "uendelig" : "tall";
+      value = isInf(num) ? undefined : num;
+      rhs = num;
+    } else if (isInf(num) && isInf(den)) {
+      sub = "∞/∞";
+      rhs = `${num}/${den}`;
+    } else if (den === "0") {
+      sub = num === "0" ? "0/0" : "a/0";
+      rhs = `${num}/0`;
+    } else if (isInf(num)) {
+      sub = "uendelig";
+      rhs = `${num}/${den}`;
+    } else {
+      sub = "tall";
+      if (isInf(den)) value = "0";
+      else {
+        const [n, d] = [casOf(num), casOf(den!)];
+        const q = n && d ? await this.cas(giac`simplify((${n})/(${d}))`) : null;
+        value = q?.ok ? (read(q.output) ?? undefined) : undefined;
+      }
+      if (value === undefined) return "Giac kunne ikke regne ut verdien";
+      rhs = isInf(den) ? `${num}/${den}` : value;
+    }
+    const left = infinite
+      ? parts.map((p) => `limit(${toGiac(p)},x,${atText})`).join("/")
+      : toGiac(replaceVariable(node, at));
+    const source = `${left}=${rhs}`;
+    const id = lineId(a.id, 1);
+    const addressed = addressLine(id, source, { roles: this.roles });
+    if (!addressed.ok) return `koden kan ikke sette linja (${addressed.message})`;
+    const NOTE: Record<Substitution["case"], string> = {
+      "0/0": "ubestemt: forkort først",
+      "∞/∞": "ubestemt: forenkle først",
+      "a/0": "ingen endelig grenseverdi",
+      uendelig: "ingen endelig grenseverdi",
+      tall: "kan settes rett inn",
+    };
+    const line: LineState = {
+      source,
+      role: "steg",
+      check: null,
+      dels: [],
+      fordi: NOTE[sub],
+      subst: { expr: toGiac(node), at: atText, case: sub, ...(value !== undefined ? { value } : {}) },
+    };
+    this.dropOn(a.id);
+    this.place({ kind: "utregning", id: a.id, column: COLUMN[a.plass ?? ""] ?? "venstre", lines: [line] });
+    this.enter(a.id, a.inn);
+    if (sub === "0/0") this.stop = "Forkort først";
+    if (sub === "∞/∞") this.stop = "Forenkle først";
+    return null;
+  }
+
+  /**
+   * `mangler`: code finds with the CAS what the line is missing against what it should be (missingPart), and draws an
+   * empty box where it goes: after the product for a factor, «+ box» for a term. The line as written is kept for the
+   * checks; the box is a term of the line as drawn, with a path of its own. Marks deeper in the side it wraps follow it.
+   */
+  private async missing(a: Extract<Action, { type: "mangler" }>): Promise<string | null> {
+    const target = this.resolve(a.mål, true);
+    if (typeof target !== "string") return target.error;
+    const [fieldId, number, ...rest] = target.split(".");
+    const field = this.field(fieldId);
+    if (!field || !isLineField(field) || !number || rest.length) return "mangler peker på en hel linje i en utregning eller i elevarbeidet, f.eks. e.2";
+    const index = Number(number) - 1;
+    const line = field.lines[index];
+    if (!line || line.source === null || line.gap || line.subst || line.role === "regel") return `${target} er ikke en linje koden kan sammenligne med linja før`;
+    const before = field.lines.slice(0, index).filter(isStepSource).map((l) => l.source);
+    const names = this.names;
+    const found = await missingPart(before.at(-1) ?? null, line.source, this.cas, { defs: definitions(before, names), names, roles: this.roles });
+    if (!found.ok) return `${target}: ${found.message}`;
+    const parsed = parseLine(line.source, { names });
+    if (!parsed.ok) return parsed.message;
+    const node = parsed.line.node;
+    const box: CasNode = { t: "sym", name: GAP_NAME, primes: 0 };
+    const side = node.t === "rel" ? node.xs[node.xs.length - 1] : node;
+    const sidePath = node.t !== "rel" ? target : node.xs.length === 2 ? `${target}.h` : `${target}.s${node.xs.length}`;
+    let boxed: CasNode;
+    let wrapped: string | null = null;
+    if (found.kind === "faktor") {
+      if (side.t === "mul" && !side.run) boxed = { ...side, factors: [...side.factors, box] };
+      else {
+        boxed = { t: "mul", factors: [side, box] };
+        wrapped = `${sidePath}.f1`;
+      }
+    } else if (side.t === "add" && !side.run) boxed = { ...side, terms: [...side.terms, { minus: false, x: box }] };
+    else {
+      boxed = { t: "add", terms: [{ minus: false, x: side }, { minus: false, x: box }] };
+      wrapped = `${sidePath}.t1`;
+    }
+    const whole: CasNode = node.t === "rel" ? { ...node, xs: [...node.xs.slice(0, -1), boxed] } : boxed;
+    const shown = `${parsed.line.lead ?? ""}${toGiac(whole)}`;
+    const addressed = addressLine(target, shown, { roles: this.roles, dels: line.dels, gap: true });
+    if (!addressed.ok) return `koden kan ikke tegne boksen (${addressed.message})`;
+    const path = addressed.line.terms.find((t) => t.gap)?.path;
+    if (!path) return "koden kan ikke tegne boksen";
+    if (wrapped) {
+      // The side became a product or a sum with the old side as its first part: marks on it move with it.
+      const move = (p: string) => (p !== target && (p === sidePath || p.startsWith(`${sidePath}.`)) ? `${wrapped}${p.slice(sidePath.length)}` : p);
+      this.state.marks = this.state.marks.map((m) => (m.kind === "pil" ? { ...m, from: move(m.from), to: move(m.to) } : { ...m, target: move(m.target) }));
+    }
+    line.missing = { kind: found.kind, shown, path };
+    this.enter(target, a.inn);
     return null;
   }
 
@@ -616,7 +810,7 @@ class StepRun {
       const id = lineId(field.id, n);
       if (!a.del) return id;
       if (line.source === null) return { error: `${id} er skrevet med tex, så den kan ikke deles opp` };
-      const addressed = addressLine(id, line.source, { roles: this.roles, dels: line.dels, gap: Boolean(line.gap) });
+      const addressed = addressLine(id, drawnSource(line)!, { roles: this.roles, dels: line.dels, gap: Boolean(line.gap || line.missing) });
       if (!addressed.ok) return { error: addressed.message };
       const found = findDel(addressed.line, a.del);
       if (!found.ok) return { error: found.message };
@@ -1098,7 +1292,7 @@ class StepRun {
 
   /** Functions defined in the board's worked lines (f(x) = …), for expressions outside a graph. */
   private lineDefinitions() {
-    const sources = this.state.fields.filter(isLineField).flatMap((f) => f.lines.filter((l) => l.source && !l.gap).map((l) => l.source!));
+    const sources = this.state.fields.filter(isLineField).flatMap((f) => f.lines.filter((l) => l.source && !l.gap && !l.subst).map((l) => l.source!));
     return definitions(sources, this.names);
   }
 

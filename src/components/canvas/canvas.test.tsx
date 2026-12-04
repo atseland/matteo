@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within as inside } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { boardViewSchema, type BoardView } from "@/lib/board/content";
+import { boardViewSchema, lineView, type BoardView } from "@/lib/board/content";
 import { openGaps } from "@/lib/board/gap-reading";
+import { addressLine } from "@/lib/board/terms";
 import { boardHtml } from "./BoardTex";
 import { Canvas } from "./Canvas";
 import { EXAMPLES } from "./examples";
@@ -397,6 +398,33 @@ describe("the gap", () => {
     expect(screen.queryByRole("button", { name: /^Luka/ })).toBeNull();
     expect(container.querySelector('.katex-html [data-r="luke"]')).not.toBeNull();
     expect(container.querySelector("[data-filled]")).toBeNull();
+  });
+
+  it("is the box code draws where something is missing, with code's label, and no input", () => {
+    const line = addressLine("e.2", "f'(x)=e^(3*x^2)*□", { gap: true });
+    if (!line.ok) throw new Error(line.message);
+    const missing = { kind: "faktor" as const, label: "mangler en faktor", path: "e.2.h.f2" };
+    const view: BoardView = {
+      fields: [
+        {
+          kind: "elevarbeid",
+          id: "e",
+          column: "venstre",
+          source: "tekst",
+          confirmed: true,
+          lines: [{ ...lineView(line.line, { role: "elev", check: "uavklart", missing }), source: "f'(x)=e^(3*x^2)" }],
+        },
+      ],
+      marks: [],
+      legend: [],
+    };
+    expect(boardViewSchema.safeParse(view).success).toBe(true);
+    const { container } = render(<Canvas view={view} />);
+    const li = container.querySelector('[data-t="e.2"]')!;
+    expect(li.hasAttribute("data-mangler")).toBe(true);
+    expect(li.querySelector('.katex-html [data-t="e.2.h.f2"][data-r="luke"]')).not.toBeNull();
+    expect(inside(li as HTMLElement).getByText("mangler en faktor")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).toBeNull();
   });
 
   it("lies over the room in the formula once it is measured", () => {

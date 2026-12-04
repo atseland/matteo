@@ -17,7 +17,7 @@ import { boardVariables, leftSideBefore, readGapAnswer, type GapReading } from "
 import { applyOps, diffViews, type BoardStep } from "../stream";
 import { addressLine } from "../terms";
 import { holdBackRoles } from "./held";
-import { boardView, isLineField, rolesOf, type BoardSecrets, type BoardState } from "./state";
+import { boardView, isLineField, isStepSource, rolesOf, type BoardSecrets, type BoardState } from "./state";
 
 export type GapVerdict = "ok" | "feil" | "uavklart";
 
@@ -120,7 +120,7 @@ export async function answerGap(
       return (await checkAnswer(reading.answer, fasit, cas, { names, roles })).status;
     }
     if (field.kind === "utregning") {
-      const before = field.lines.slice(0, index).filter((l) => l.source !== null && l.role !== "regel" && !l.gap).map((l) => l.source!);
+      const before = field.lines.slice(0, index).filter(isStepSource).map((l) => l.source);
       return (await checkStep(before.at(-1) ?? null, reading.filled, cas, { defs: definitions(before, names), names, roles })).status;
     }
     return "uavklart";

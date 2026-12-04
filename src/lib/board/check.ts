@@ -132,6 +132,8 @@ function restrictions(n: CasNode): Restriction[] | null {
       }
       case "call": {
         if (m.primes) return false;
+        // A limit binds its variable: its value is a constant, defined when the limit exists (the CAS finds that).
+        if (isLimit(m)) return true;
         if (POSITIVE_ARGUMENT.has(m.name) && m.args.length === 1) put(">0", m.args[0]);
         else if (m.name === "sqrt" && m.args.length === 1) put("≥0", m.args[0]);
         else if ((m.name === "nthroot" || m.name === "surd") && m.args.length === 2) {
@@ -158,6 +160,11 @@ function restrictions(n: CasNode): Restriction[] | null {
     }
   };
   return visit(n) ? [...out.values()] : null;
+}
+
+/** limit(E, x, a), with x the variable it binds. */
+export function isLimit(n: CasNode): boolean {
+  return n.t === "call" && n.name === "limit" && n.primes === 0 && n.args.length >= 3 && n.args.length <= 4 && n.args[1].t === "sym" && n.args[1].name === VARIABLE;
 }
 
 /** A tree without its positive constant factors and divisors (when something else is left): 2x/3 is x. */
@@ -726,6 +733,9 @@ export async function checkStep(prev: string | null, next: string, cas: Cas, opt
   const gap = [...walk(N)].some((m) => m.t === "sym" && m.name === GAP_NAME);
   if (gap) return unclear("linja har en luke");
 
+  // A limit's value is a claim of its own: lim f = L is checked on the limit, whatever the line before it is.
+  if (!parsedNext.line.lead && isEquality(N) && isLimit(N.xs[0])) return valueChain(N.xs, ctx);
+
   if (parsedNext.line.lead) {
     if (!P) return unclear("linja fortsetter ingen linje");
     if (parsedNext.line.lead !== "=" || (N.t === "rel" && !isEquality(N))) return unclear("ulikheter sjekkes ikke ennå");
@@ -810,4 +820,98 @@ export async function checkHole(
   const height = value === undefined ? null : toFloat(value);
   if (/undef|infinity/.test(limit) || height === null) return { ok: false, message: `kurven har ingen endelig, reell grenseverdi i x = ${shown} (bruk asymptote)` };
   return { ok: true, y: limit, value: height };
+}
+
+// --- what is missing -----------------------------------------------------------------------------------------------
+
+export type MissingPart =
+  | { ok: true; kind: "faktor" | "ledd"; /** What is missing, as Giac text: never shown (it is the answer). */ value: string }
+  | { ok: false; message: string };
+
+/** Whether a tree reads as a factor: nothing with x divides it (2x, x + 1, −2, not 2/x or x⁻¹). */
+function factorLike(n: CasNode): boolean {
+  for (const m of walk(n)) {
+    if (m.t === "div" && hasVariable(m.d)) return false;
+    if (m.t === "pow" && hasVariable(m.b) && (m.e.t === "neg" || (m.e.t === "num" && Number(m.e.text) < 0))) return false;
+  }
+  return true;
+}
+
+/** A sum's terms with their signs, as trees. */
+const termsOf = (n: CasNode): CasNode[] => (n.t === "add" ? n.terms.map((t) => (t.minus ? ({ t: "neg", x: t.x } as CasNode) : t.x)) : []);
+
+/**
+ * What a line that should follow from the one before is missing, compared with what it should be: the value of its
+ * left side (f′(x) with f from the line before, (E)′), or the line before's last side (a continuation, a simplification).
+ * A term is missing when the difference is one of the right answer's terms (as the CAS writes it, or expanded); a
+ * factor when the right answer over the student's is a factor (no x in a denominator), or a whole number other than ±1.
+ * Anything else is refused with a reason: the model never chooses what is missing.
+ */
+export async function missingPart(prev: string | null, next: string, cas: Cas, options: StepOptions = {}): Promise<MissingPart> {
+  const fail = (message: string): MissingPart => ({ ok: false, message });
+  const ctx = context(cas, options);
+  const parsedNext = parseLine(next, { names: options.names });
+  if (!parsedNext.ok) return fail(parsedNext.message);
+  const parsedPrev = prev === null ? null : parseLine(prev, { names: options.names });
+  const P = parsedPrev?.ok ? parsedPrev.line.node : null;
+  const N = parsedNext.line.node;
+  const equation = "en likning: koden finner bare det som mangler i et uttrykk eller en derivert (f'(x) = …)";
+  if ([...walk(N)].some((m) => m.t === "sym" && m.name === GAP_NAME)) return fail("linja har en luke");
+  let right: CasNode;
+  if (parsedNext.line.lead) {
+    if (!P) return fail("linja fortsetter ingen linje");
+    if (parsedNext.line.lead !== "=" || isEquation(P)) return fail(equation);
+    right = lastSide(P);
+  } else if (N.t === "rel") {
+    if (!isEquality(N)) return fail("en ulikhet: koden finner ikke hva som mangler i den");
+    const lhs = N.xs[0];
+    if (isApplication(lhs) && P && isEquality(P) && keyOf(P.xs[0]) === keyOf(lhs)) right = lastSide(P);
+    else if (isApplication(lhs)) right = lhs;
+    else if (N.xs.length > 2) right = N.xs[N.xs.length - 2];
+    else return fail(equation);
+  } else {
+    if (N.t === "logic" || !P || isEquation(P) || (P.t === "rel" && !isEquality(P))) return fail(P ? equation : "ingen linje før å sammenligne med");
+    right = lastSide(P);
+  }
+  const student = lastSide(N);
+  const [pr, ps] = [await prepare(right, ctx), await prepare(student, ctx)];
+  if (!pr.ok || !ps.ok) return fail(`koden kan ikke regne ut hva linja skulle vært${!pr.ok ? ` (${pr.message})` : ""}`);
+  const R = toCas(pr.p.node);
+  const S = toCas(ps.p.node);
+  if (!R.ok || !S.ok) return fail("koden kan ikke regne ut hva linja skulle vært");
+  const [diff, ratio, expanded] = (await callList(ctx, [giac`simplify(${R.text}-(${S.text}))`, giac`simplify((${R.text})/(${S.text}))`, giac`expand(${R.text})`])) ?? [];
+  if (diff === undefined) return fail("Giac kunne ikke sammenligne linjene");
+  if (diff === "0") return fail("linja holder (CAS), så ingenting mangler");
+  const D = fromGiac(diff);
+  const D_ = D && toCas(D);
+  // A term: the difference is one of the right answer's terms.
+  const expandedNode = expanded === undefined ? null : fromGiac(expanded);
+  const candidates = [...termsOf(pr.p.node), ...(expandedNode && termsOf(expandedNode).length <= 6 ? termsOf(expandedNode) : [])];
+  const texts = candidates.map((t) => toCas(t)).filter((t): t is { ok: true; text: CasText } => t.ok);
+  if (D_?.ok && texts.length) {
+    const same = await callList(ctx, texts.map((t) => giac`simplify(${t.text}-(${D_.text}))`));
+    if (same?.includes("0")) return { ok: true, kind: "ledd", value: diff };
+  }
+  // A factor: the right answer over the student's.
+  const q = ratio === undefined ? null : fromGiac(ratio);
+  if (q && ratio !== "1" && ratio !== "-1" && factorLike(q)) {
+    const whole = /^-?\d+$/.test(ratio!);
+    if (hasVariable(q) || whole) return { ok: true, kind: "faktor", value: ratio! };
+  }
+  return fail("koden finner ikke at akkurat én faktor eller ett ledd mangler; pek på feilen med ring, lapp eller pil i stedet");
+}
+
+/** The value of a limit as the CAS finds it (Giac text), when it is a finite real number. */
+export async function limitValue(n: CasNode, cas: Cas, options: StepOptions = {}): Promise<{ ok: true; value: string } | { ok: false; message: string }> {
+  if (!isLimit(n)) return { ok: false, message: "ikke en grenseverdi" };
+  const ctx = context(cas, options);
+  const p = await prepare(n, ctx);
+  if (!p.ok) return { ok: false, message: p.message };
+  const text = toCas(p.p.node);
+  if (!text.ok) return { ok: false, message: text.message };
+  const out = await call(ctx, giac`simplify(${text.text})`);
+  if (out === null) return { ok: false, message: "Giac kunne ikke regne ut grenseverdien" };
+  const value = exactConstant(out) ?? (/infinity|undef/.test(out) ? null : fromGiac(out));
+  if (!value || freeNames(value).size) return { ok: false, message: `grenseverdien er ikke et endelig tall (${out})` };
+  return { ok: true, value: toGiac(value) };
 }

@@ -6,11 +6,29 @@
 import { isPendingSheet } from "../sheet";
 import { addressLine, lineId } from "../terms";
 import type { MarkView } from "../content";
-import { isLineField, rolesOf, type BoardSecrets, type BoardState, type FieldState, type LineState } from "./state";
+import { drawnSource, isLineField, MISSING_LABEL, rolesOf, type BoardSecrets, type BoardState, type FieldState, type LineState, type Substitution } from "./state";
 
 export const BOARD_TAG = "[Tavla nå]";
 
 const CHECK: Record<string, string> = { ok: " ✓ (holder, CAS)", feil: " — holder ikke (CAS)", uavklart: " (CAS kunne ikke avgjøre)" };
+
+/** What code's substitution found, and the move it leads to. */
+function substitutionText(s: Substitution): string {
+  const into = `innsetting av x = ${s.at} i ${s.expr}, regnet av koden`;
+  const lim = `limit(${s.expr},x,${s.at})=□`;
+  switch (s.case) {
+    case "0/0":
+      return `${into}: 0/0 er ubestemt. Faktoriser og forkort i en ny utregning, og spør til slutt etter ${lim} i en luke`;
+    case "∞/∞":
+      return `${into}: ∞/∞ er ubestemt. Del teller og nevner på høyeste potens av x i en ny utregning, og spør til slutt etter ${lim} i en luke`;
+    case "a/0":
+      return `${into}: a/0 med a ≠ 0, ingen endelig grenseverdi; loddrett asymptote x = ${s.at}`;
+    case "uendelig":
+      return `${into}: ingen endelig grenseverdi`;
+    case "tall":
+      return `${into}: grenseverdien er ${s.value}, og den står alt på tavla`;
+  }
+}
 
 function lineText(field: string, l: LineState, n: number, secrets: BoardSecrets): string {
   const body = l.source ?? `tex: ${l.tex ?? ""}`;
@@ -18,7 +36,11 @@ function lineText(field: string, l: LineState, n: number, secrets: BoardSecrets)
   const final = l.gap && secrets.gaps[l.gap]?.final ? ", oppgavens svar" : "";
   const gap = l.gap ? ` (luke ${l.gap}${final}, ${secrets.gaps[l.gap]?.answered ? "besvart" : "åpen"}${tried})` : "";
   const role = l.role === "regel" ? " (regel)" : l.role === "gitt" ? " (gitt)" : "";
-  return `${lineId(field, n)}: ${body}${role}${l.check ? (CHECK[l.check] ?? "") : ""}${gap}${l.fordi ? ` [fordi: ${l.fordi}]` : ""}`;
+  // The student is shown no verdict on this line, but the CAS refutes it: the tutor is told the truth.
+  const check = l.refuted ? " — holder ikke (CAS), men eleven ser ingen dom" : l.check ? (CHECK[l.check] ?? "") : "";
+  const missing = l.missing ? ` [${MISSING_LABEL[l.missing.kind]} (boksen ${l.missing.path})]` : "";
+  if (l.subst) return `${lineId(field, n)}: ${body} (${substitutionText(l.subst)})`;
+  return `${lineId(field, n)}: ${body}${role}${check}${gap}${missing}${l.fordi ? ` [fordi: ${l.fordi}]` : ""}`;
 }
 
 /** A path as the tutor would address it: a term is quoted in its line (`e.2[2*x*e^x]`). */
@@ -30,7 +52,7 @@ function addressOf(path: string, state: BoardState): string {
   const line = field.lines[n - 1];
   if (!line?.source) return path;
   const id = lineId(field.id, n);
-  const addressed = addressLine(id, line.source, { roles: rolesOf(state), dels: line.dels, gap: Boolean(line.gap) });
+  const addressed = addressLine(id, drawnSource(line)!, { roles: rolesOf(state), dels: line.dels, gap: Boolean(line.gap || line.missing) });
   const term = addressed.ok ? addressed.line.terms.find((t) => t.path === path) : undefined;
   return term ? `${id}[${term.giac}]` : path;
 }

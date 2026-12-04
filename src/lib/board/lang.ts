@@ -197,6 +197,12 @@ const fields = {
     })
     .refine((t) => t.ulikhet !== undefined || t.punkter?.length || t.intervaller?.length, "tallinja trenger ulikhet, punkter eller intervaller"),
   notat: z.strictObject({ type: z.literal("notat"), id: fieldId, tekst: text(LIMITS.note), ved: address.optional(), inn: entrance }),
+  /**
+   * Substitution judged by code: the tutor gives the expression and where x goes (a number the task states, or inf);
+   * code substitutes into the numerator and the denominator apart, writes the line and says which case it is (a
+   * number, 0/0, a/0, ∞/∞).
+   */
+  innsetting: z.strictObject({ type: z.literal("innsetting"), id: fieldId, uttrykk: expr, mot: value, plass: place, inn: entrance }),
 };
 
 // --- graph objects (they go in the board's graph field) -----------------------------------------------------------
@@ -271,6 +277,11 @@ const marks = {
     tekst: text(LIMITS.note).optional(),
     inn: entrance,
   }),
+  /**
+   * «Her mangler noe»: on a line that should follow from the one before, code works out with the CAS whether a factor
+   * or a term is missing, and draws an empty box where it goes, with code's own label.
+   */
+  mangler: z.strictObject({ type: z.literal("mangler"), mål: address, inn: entrance }),
   /** A short glow (2.4 s), not a lasting mark. */
   uthev: z.strictObject({ type: z.literal("uthev"), mål: address, tekst: text(LIMITS.note).optional() }),
 };
@@ -300,11 +311,11 @@ const time = {
 };
 
 export const actionSchema = z.discriminatedUnion("type", [
-  fields.oppgave, fields.utregning, fields.elevarbeid, fields.graf, fields.tabell, fields.fortegnslinje, fields.tallinje, fields.notat,
+  fields.oppgave, fields.utregning, fields.elevarbeid, fields.graf, fields.tabell, fields.fortegnslinje, fields.tallinje, fields.notat, fields.innsetting,
   graph.funksjon, graph.parameter, graph.punkt, graph.hull, graph.linje, graph.tangent, graph.segment, graph.vektor, graph.område,
   graph.intervall, graph.asymptote, graph.verdi,
   roles,
-  marks.tusj, marks.ring, marks.stryk, marks.understrek, marks.pil, marks.lapp, marks.luke, marks.uthev,
+  marks.tusj, marks.ring, marks.stryk, marks.understrek, marks.pil, marks.lapp, marks.luke, marks.mangler, marks.uthev,
   time.animer, time.flytt, time.vent, time.fjern, time.tøm,
 ]);
 
@@ -382,7 +393,7 @@ export function limitProblem(board: BoardCounts, action: Action, replaces = fals
     if (total > LIMITS.linesPerField) return `høyst ${LIMITS.linesPerField} linjer i ${action.id}`;
   }
   if (t === "luke" && (board.lines[action.i] ?? 0) + 1 > LIMITS.linesPerField) return `høyst ${LIMITS.linesPerField} linjer i ${action.i}`;
-  if ((MARK_TYPES as string[]).includes(t) && t !== "uthev" && t !== "luke" && board.marks >= LIMITS.marks) return `høyst ${LIMITS.marks} merker på tavla (bruk fjern)`;
+  if ((MARK_TYPES as string[]).includes(t) && t !== "uthev" && t !== "luke" && t !== "mangler" && board.marks >= LIMITS.marks) return `høyst ${LIMITS.marks} merker på tavla (bruk fjern)`;
   if (t === "pil" && board.arrows >= LIMITS.arrows) return `høyst ${LIMITS.arrows} piler på tavla`;
   if ((GRAPH_TYPES as string[]).includes(t) && !replaces && board.graphObjects >= LIMITS.graphObjects) return `høyst ${LIMITS.graphObjects} objekter i grafen`;
   if (t === "funksjon" && !replaces && board.functions >= LIMITS.functions) return `høyst ${LIMITS.functions} funksjoner i grafen`;

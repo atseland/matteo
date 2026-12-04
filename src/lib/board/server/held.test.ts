@@ -59,13 +59,23 @@ describe.skipIf(!existsSync(giacPath()))("a derived role that is a gap's answer 
     expect(tried.step.ops.some((op) => op.op === "forklaring")).toBe(false);
   }, 30_000);
 
-  it("can't be asked for once the student has seen it in the legend", async () => {
+  it("is taken out of the legend when a later gap asks for it, and the gap is accepted (E2)", async () => {
     const first = await step(emptyBoard(), emptySecrets(), [work, roles], "Her er kjernen.");
     expect(first.ok).toBe(true);
     if (!first.ok) return;
     expect(legend(first.state)).toMatch(/6/);
-    const second = await step(first.state, first.secrets, [gap]);
-    expect(second).toMatchObject({ ok: false, code: "lekk" });
+    // What the answer showed before (the legend) is no reason to refuse the gap: the role is held back from now on.
+    const shownRoles = new Map([["indre'", ["6*x", "$\\text{indre}' = 6 x$"]]]);
+    const parsed = parseStep({ si: "Hva blir den deriverte av $\\text{indre}$?", gjør: [gap] });
+    if (!parsed.ok) throw new Error(parsed.message);
+    const second = await executeStep(first.state, first.secrets, parsed.step, cas, { earlier: [], n: 2, shownTexts: ["Her er kjernen."], shownRoles });
+    expect(second.ok, second.ok ? "" : second.message).toBe(true);
+    if (!second.ok) return;
+    expect(legend(second.state)).not.toMatch(/6/);
+    expect(second.part.ops.find((op) => op.op === "forklaring")).toBeDefined();
+    // Text the answer showed elsewhere still guards the gap.
+    const said = await executeStep(first.state, first.secrets, parsed.step, cas, { earlier: [], n: 2, shownTexts: ["Den deriverte av kjernen er $6x$."], shownRoles });
+    expect(said).toMatchObject({ ok: false, code: "lekk" });
   }, 30_000);
 
   it("leaves a role the gap doesn't ask for in the legend", async () => {

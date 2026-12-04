@@ -107,6 +107,7 @@ function Line({ line, number, gutter }: { line: LineView; number: number; gutter
       data-line=""
       data-role={line.role}
       data-gap={gapId ?? undefined}
+      data-mangler={line.missing ? "" : undefined}
       data-placed={gapId && box ? "" : undefined}
       data-filled={filled ? "" : undefined}
       data-active={draft ? "" : undefined}
@@ -128,6 +129,12 @@ function Line({ line, number, gutter }: { line: LineView; number: number; gutter
         {line.fordi && (
           <p className="lerret-fordi">
             <BoardSentence text={line.fordi} />
+          </p>
+        )}
+        {/* Code's label for the empty box it drew where something is missing. */}
+        {line.missing && (
+          <p className="lerret-mangler" data-block="">
+            {line.missing.label}
           </p>
         )}
         {/* The notes first: what the tutor says about a gap stands by it, above the last answer. */}

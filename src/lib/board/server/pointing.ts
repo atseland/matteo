@@ -129,7 +129,7 @@ function address(tree: PointTree, path: string): string {
 
 function lineSummary(line: LineView): string {
   const check = line.check ? ` – ${CHECK[line.check]}` : "";
-  const gap = line.gap ? ` (har luka ${line.gap})` : "";
+  const gap = line.gap ? ` (har luka ${line.gap})` : line.missing ? ` (koden har tegnet en tom boks: ${line.missing.label})` : "";
   const role = line.role === "regel" ? " (regel)" : line.role === "gitt" ? " (gitt)" : "";
   return `Linje ${line.id}${role}: ${lineSource(line)}${check}${gap}`;
 }
