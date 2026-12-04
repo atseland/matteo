@@ -377,6 +377,20 @@ describe.skipIf(!existsSync(giacPath()))("the board extension (faux model, real 
     expect(t.text()).toBe("Se på tavla.\n\nNår $x$ nærmer seg 2, hva nærmer uttrykket seg? Skriv svaret.\n\nRiktig!");
   }, 60_000);
 
+  it("drops a long sentence that says the same with a few words changed, but keeps sentences about other things (smoke 2)", async () => {
+    const step = `{"si":"Se på tavla.","gjør":[{"type":"utregning","id":"r","linjer":["x+2"]}]}`;
+    const lines = [
+      "Bruk kjerneregelen og gang eksponentialfunksjonen med den deriverte av eksponenten; skriv hele svaret.",
+      "Gang eksponentialfunksjonen med den deriverte av eksponenten; skriv hele svaret i den åpne luka.",
+      "Bruk regelen for å derivere.",
+      "Bruk regelen for å integrere.",
+      "Legg merke til at den deriverte av eksponenten blir en faktor foran.",
+    ];
+    const t = setup([fauxAssistantMessage(`${step}\n${lines.join("\n")}`)]);
+    await t.run();
+    expect(t.text().split("\n\n")).toEqual(["Se på tavla.", lines[0], lines[2], lines[3], lines[4]]);
+  }, 60_000);
+
   it("drops only a refused claim when no correction round is left, and says the rest (smoke 2)", async () => {
     const first = setup([fauxAssistantMessage(E1)]);
     await first.run();

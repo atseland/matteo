@@ -195,14 +195,14 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
    * What this answer has said, as words: each text, and each sentence of it. A text that comes again nearly the same
    * (a first try and its correction round) is not said again, nor a sentence of it that was.
    */
-  const saidWords: Set<string>[] = [];
+  const saidWords: string[][] = [];
   const say = (all: string, version: number | null) => {
     const whole = wordsOf(all);
-    if (!whole.size || saidWords.some((before) => nearlySame(before, whole))) return;
+    if (!whole.length || saidWords.some((before) => nearlySame(before, whole))) return;
     const sentences = all.split(/(?<=[.!?])\s+/);
     const fresh = sentences.filter((sentence) => {
       const words = wordsOf(sentence);
-      return words.size > 0 && !saidWords.some((before) => nearlySame(before, words));
+      return words.length > 0 && !saidWords.some((before) => nearlySame(before, words));
     });
     if (!fresh.length) return;
     saidWords.push(whole, ...(sentences.length > 1 ? fresh.map(wordsOf) : []));
@@ -644,16 +644,37 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
 }
 
 /** A sentence's words, lower case, without maths delimiters and punctuation. */
-function wordsOf(sentence: string): Set<string> {
-  return new Set(sentence.toLowerCase().replace(/[$\\{}]/g, " ").split(/[^\p{L}\p{N}′']+/u).filter(Boolean));
+function wordsOf(sentence: string): string[] {
+  return sentence.toLowerCase().replace(/[$\\{}]/g, " ").split(/[^\p{L}\p{N}′']+/u).filter(Boolean);
 }
 
-/** Whether two sentences are nearly the same: the same words, or (four words or more) at least 80 % of them shared. */
-function nearlySame(a: Set<string>, b: Set<string>): boolean {
-  const shared = [...a].filter((w) => b.has(w)).length;
-  const union = a.size + b.size - shared;
+/**
+ * Whether two sentences are nearly the same: the same words; four words or more with at least 80 % of them shared;
+ * or a run of six words or more in the same order that makes up most of the shorter one (the same sentence reworded at its ends).
+ */
+function nearlySame(a: string[], b: string[]): boolean {
+  const setA = new Set(a);
+  const setB = new Set(b);
+  const shared = [...setA].filter((w) => setB.has(w)).length;
+  const union = setA.size + setB.size - shared;
   if (shared === union) return true;
-  return Math.min(a.size, b.size) >= 4 && shared / union >= 0.8;
+  if (Math.min(setA.size, setB.size) >= 4 && shared / union >= 0.8) return true;
+  const run = longestRun(a, b);
+  return run >= 6 && run >= 0.6 * Math.min(a.length, b.length);
+}
+
+/** The length of the longest run of words two sentences have in the same order. */
+function longestRun(a: string[], b: string[]): number {
+  let best = 0;
+  let previous = new Array<number>(b.length + 1).fill(0);
+  for (const word of a) {
+    const current = new Array<number>(b.length + 1).fill(0);
+    b.forEach((other, j) => {
+      if (word === other) best = Math.max(best, (current[j + 1] = previous[j] + 1));
+    });
+    previous = current;
+  }
+  return best;
 }
 
 /** A step without its heading (a later part of a step shown in parts). */
