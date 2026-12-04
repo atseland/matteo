@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { casEval, getGiac, giacPath } from "@/lib/cas/giac";
+import { definitions, missingPart } from "../check";
 import { boardViewSchema } from "../content";
 import { parseStep } from "../lang";
 import { applyOps, EMPTY_VIEW } from "../stream";
@@ -86,6 +87,16 @@ describe.skipIf(!existsSync(giacPath()))("the «mangler» box (real Giac)", () =
     const out = await step(emptyBoard(), emptySecrets(), [work, { type: "mangler", mål: "e.2" }]);
     expect(out).toMatchObject({ ok: false });
     if (!out.ok) expect(out.message).toMatch(/x = 1/);
+  }, 30_000);
+
+  it("works out what is missing from the defined function, not from a wrong line before it (review 5)", async () => {
+    // f′(x) = 3x is wrong already: the box in f′(x) = x is the factor 2 (from f), never 3 (from the line before).
+    const lines = ["f(x)=x^2", "f'(x)=3*x"];
+    const found = await missingPart(lines.at(-1)!, "f'(x)=x", cas, { defs: definitions(lines) });
+    expect(found).toEqual({ ok: true, kind: "faktor", value: "2" });
+    // Without a definition the line before with the same left side is all there is to go on.
+    const bare = await missingPart("f'(x)=2*x", "f'(x)=x", cas);
+    expect(bare).toEqual({ ok: true, kind: "faktor", value: "2" });
   }, 30_000);
 
   it("draws the same box once when mangler is applied again, and keeps the marks where they are (review 8)", async () => {

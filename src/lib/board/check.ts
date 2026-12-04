@@ -865,7 +865,10 @@ export async function missingPart(prev: string | null, next: string, cas: Cas, o
   } else if (N.t === "rel") {
     if (!isEquality(N)) return fail("en ulikhet: koden finner ikke hva som mangler i den");
     const lhs = N.xs[0];
-    if (isApplication(lhs) && P && isEquality(P) && keyOf(P.xs[0]) === keyOf(lhs)) right = lastSide(P);
+    // The step checker's reference: f′(x) from the defined f, never a line before it that may be wrong itself; the line
+    // before with the same left side only where nothing defines it.
+    if (isApplication(lhs) && toCas(lhs, ctx.env).ok) right = lhs;
+    else if (isApplication(lhs) && P && isEquality(P) && keyOf(P.xs[0]) === keyOf(lhs)) right = lastSide(P);
     else if (isApplication(lhs)) right = lhs;
     else if (N.xs.length > 2) right = N.xs[N.xs.length - 2];
     else return fail(equation);
@@ -888,7 +891,13 @@ export async function missingPart(prev: string | null, next: string, cas: Cas, o
    * The line with the box filled in must be right wherever the right answer is: the student's side and what is missing
    * may not be undefined where the right answer is defined (3x/(x − 1) times x² − x is not 3x² at x = 1).
    */
-  const fillsRight = async (part: CasNode): Promise<string | null> => {
+  const fillsRight = async (part: CasNode, kind: "faktor" | "ledd"): Promise<string | null> => {
+    // The filled-in line against the reference, by the CAS.
+    const P_ = toCas(part);
+    if (!P_.ok) return "koden kan ikke regne med det som mangler, så den tegner ingen boks";
+    const filled = kind === "faktor" ? giac`(${S.text})*(${P_.text})` : giac`(${S.text})+(${P_.text})`;
+    const [rest] = (await callList(ctx, [giac`simplify(${R.text}-(${filled}))`])) ?? [];
+    if (rest !== "0") return "koden kan ikke vise at linja med boksen fylt ut er riktig, så den tegner ingen boks";
     const [rr, rs, rq] = [domainOf(pr.p), domainOf(ps.p), restrictions(part)];
     if (!rr || !rs || !rq) return "koden vet ikke hvor linja er definert, så den tegner ingen boks";
     const vars = [...new Set([...freeNames(pr.p.node), ...freeNames(ps.p.node), ...freeNames(part)])];
@@ -904,7 +913,7 @@ export async function missingPart(prev: string | null, next: string, cas: Cas, o
   if (D_?.ok && texts.length) {
     const same = await callList(ctx, texts.map((t) => giac`simplify(${t.text}-(${D_.text}))`));
     if (same?.includes("0")) {
-      const wrong = await fillsRight(D!);
+      const wrong = await fillsRight(D!, "ledd");
       return wrong ? fail(wrong) : { ok: true, kind: "ledd", value: diff };
     }
   }
@@ -913,7 +922,7 @@ export async function missingPart(prev: string | null, next: string, cas: Cas, o
   if (q && ratio !== "1" && ratio !== "-1" && factorLike(q)) {
     const whole = /^-?\d+$/.test(ratio!);
     if (hasVariable(q) || whole) {
-      const wrong = await fillsRight(q);
+      const wrong = await fillsRight(q, "faktor");
       return wrong ? fail(wrong) : { ok: true, kind: "faktor", value: ratio! };
     }
   }
