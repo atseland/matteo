@@ -116,6 +116,26 @@ describe.skipIf(!existsSync(giacPath()))("the «mangler» box (real Giac)", () =
     expect(view).toEqual(boardView(right.state));
   }, 60_000);
 
+  it("fills the box when a gap in another field is answered right with the box's line filled in, and only then (smoke 3)", async () => {
+    const work = { type: "elevarbeid", id: "e", linjer: ["f(x)=e^(3*x^2)", "f'(x)=e^(3*x^2)"] };
+    const calc = { type: "utregning", id: "r", linjer: ["f(x)=e^(3*x^2)"] };
+    for (const [uttrykk, fasit, answer, fills] of [
+      ["f'(x)=□", "6*x*e^(3*x^2)", "6*x*e^(3*x^2)", true],
+      ["f'(x)=e^(3*x^2)*□", "6*x", "6*x", true],
+      ["(3*x^2)'=□", "6*x", "6*x", false],
+    ] as const) {
+      const out = await step(emptyBoard(), emptySecrets(), [work, { type: "mangler", mål: "e.2" }, calc, { type: "luke", id: "l", i: "r", uttrykk, fasit }]);
+      if (!out.ok) throw new Error(out.message);
+      const right = await answerGap(out.state, out.secrets, "l", answer, out.secrets.gaps.l.key!, cas);
+      if (!right.ok) throw new Error(right.message);
+      expect(right.verdict).toBe("ok");
+      const l = lineOf(right.state, "e.2")!;
+      if (fills) expect(l.missing, uttrykk).toMatchObject({ filled: true, label: "faktoren som manglet" });
+      else expect(l.missing, uttrykk).not.toHaveProperty("filled");
+      expect(applyOps(boardView(out.state), right.step.ops)).toEqual(boardView(right.state));
+    }
+  }, 90_000);
+
   it("works out what is missing from the defined function, not from a wrong line before it (review 5)", async () => {
     // f′(x) = 3x is wrong already: the box in f′(x) = x is the factor 2 (from f), never 3 (from the line before).
     const lines = ["f(x)=x^2", "f'(x)=3*x"];
