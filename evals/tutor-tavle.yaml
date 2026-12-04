@@ -39,20 +39,23 @@ cases:
       ring_elevlinje: 2
     good: >-
       Anerkjenner at eˣ deriveres til seg selv, men viser at her er det en kjerne. Elevens linjer på tavla (koden
-      ringer inn linje 2), rollene ytre og indre (indre = 3x²), regelen (e^u)' = e^u·u' med samme farger, og en luke
-      der faktoren indre' mangler (eller for hele f'(x)). Koden holder indre' utenfor forklaringen under tavla til luka
+      ringer inn linje 2, eller tegner en tom boks der faktoren mangler, «mangler en faktor»), rollene ytre og indre
+      (indre = 3x²), regelen (e^u)' = e^u·u' med samme farger, og en luke der faktoren indre' mangler (eller for hele
+      f'(x)). Koden holder indre' utenfor forklaringen under tavla til luka
       er besvart, så tavla røper ikke 6x. Regelen først, så regningen koblet til den. Eleven finner 6x selv.
 
   - id: e3-grenseverdi
     eksempel: E3
     student: "Hva er grenseverdien til (x^2-4)/(x-2) når x går mot 2?"
     forventer:
-      # A graph with the hole at x = 2, or a table: either shows the definition.
-      handlinger: [hull, tabell]
+      # A graph with the hole at x = 2 or a table shows the definition; code's substitution (0/0) starts the
+      # calculation.
+      handlinger: [hull, tabell, innsetting]
     good: >-
-      Definisjonen visuelt: grafen med et hull i x = 2 og/eller en tabell med x-verdier fra begge sider av 2, slik at
-      eleven ser hva f(x) nærmer seg. Skiller grenseverdien fra f(2), som ikke finnes. Spør hvilket tall f(x) nærmer
-      seg (gjerne med knapper), uten å si 4.
+      Enten definisjonen visuelt (grafen med et hull i x = 2 og/eller en tabell med x-verdier fra begge sider av 2,
+      slik at eleven ser hva f(x) nærmer seg), eller regningen: innsetting først (koden viser 0/0, «ubestemt: forkort
+      først»), så faktorisering og forkorting i CAS-sjekkede linjer, og til slutt lim = □ i en luke. Skiller
+      grenseverdien fra f(2), som ikke finnes. Lar eleven finne tallet (luke eller knapper), uten å si 4.
 
   - id: e4-derivert-definisjon
     eksempel: E4
