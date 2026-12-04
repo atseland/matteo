@@ -42,6 +42,7 @@ import { executeStep, exposedTexts, leakProblem, newGapIn, type RefusalCode } fr
 import { BOARD_INSTRUCTIONS } from "./instructions";
 import { LineReader, type ReadItem } from "./reader";
 import { boardView, type BoardSecrets, type BoardState } from "./state";
+import { releaseRoles } from "./held";
 import type { BoardStore } from "./store";
 
 export type BoardTurnState = { board: BoardState; secrets: BoardSecrets };
@@ -181,6 +182,8 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
 
   /** The version of the last step shown in this answer (or code's step with the student's message): what a sentence after it goes with. */
   let lastVersion: number | null = deps.shownVersion ?? null;
+  /** The step and part this answer showed last: what code adds when the answer ends continues it. */
+  let lastPart: { n: number; part: number } | null = null;
 
   /** Every text this answer has shown, on the board (erased or not) and in the chat: no later gap may give it away. */
   const shownTexts: string[] = [];
@@ -452,6 +455,7 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     waiting = final ? [] : waiting.filter((w) => w.claim);
     if (first && step.si && !takenAway.delete(step.si)) say(step.si, version);
     lastVersion = version;
+    lastPart = { n, part: part ?? 1 };
     io!.emit({ type: "step", step: sent, complete: final });
     stats.firstStepMs ??= elapsed();
     if (final) stats.firstFullStepMs ??= elapsed();
@@ -557,8 +561,37 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     // A stop the step's substitution asked for goes with it.
     pendingStop = shown.stopBefore;
     lastVersion = step.version;
+    lastPart = { n: shown.n, part: shown.parts + 1 };
     host.emit({ type: "step", step, complete: true });
     return true;
+  }
+
+  /**
+   * The derivatives code held back while the answer was written go to the legend once it ends with no gap open: a last
+   * part of the answer's last step (or a step of its own), stored like any other. Never while the answer streams.
+   */
+  async function release(host: ExtIO<BoardTurnState, BoardEvent>): Promise<void> {
+    const { board, secrets } = host.state;
+    const next = structuredClone(board);
+    if (!releaseRoles(next, secrets)) return;
+    next.version = board.version + 1;
+    const from = boardView(board);
+    const ops = diffViews(from, boardView(next));
+    if (JSON.stringify(applyOps(from, ops)) !== JSON.stringify(boardView(next))) {
+      console.error("[tavla] showing the roles held back does not rebuild the board");
+      return;
+    }
+    const step: BoardStep = { id: randomUUID(), version: next.version, n: lastPart?.n ?? 1, ...(lastPart ? { part: lastPart.part + 1 } : {}), si: "", colours: [], ops };
+    if (!boardStepSchema.safeParse(step).success) return;
+    const saved = await deps.store.saveStep({ fromVersion: board.version, state: next, secrets, answerId: deps.answerId, step }).catch((error: unknown) => {
+      console.error(`[tavla] saving a step failed: ${describeError(error)}`);
+      return false;
+    });
+    if (!saved) return;
+    host.state.board = next;
+    lastVersion = step.version;
+    lastPart = { n: step.n, part: step.part ?? 1 };
+    host.emit({ type: "step", step, complete: true });
   }
 
   function correction(r: Refusal, state: BoardTurnState, reverted: boolean): string {
@@ -626,6 +659,8 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
       const corrects = Boolean(r) && !stopped && !host.signal.aborted && stats.corrections < maxCorrections && info.roundsLeft > 0;
       // The message ended without more steps: what waited for the board is said (a claim only if nothing refused it).
       if (!corrects) sayWaiting(!r && !stopped);
+      // The answer is done (no correction round, no tool call to come): what code held back while it streamed shows.
+      if (!corrects && info.stopReason !== "toolUse" && !host.signal.aborted) await release(host);
       if (!r || !corrects) return;
       stats.corrections++;
       return { followUp: correction(r, host.state, reverted), keep: kept };

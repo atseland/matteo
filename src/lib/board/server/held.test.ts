@@ -4,6 +4,7 @@ import { getGiac, giacPath } from "@/lib/cas/giac";
 import type { Cas } from "../cas";
 import { parseStep } from "../lang";
 import { answerGap } from "./answer";
+import { releaseRoles } from "./held";
 import { describeBoard } from "./describe";
 import { executeStep } from "./executor";
 import { giacCas } from "./giac";
@@ -32,7 +33,7 @@ describe.skipIf(!existsSync(giacPath()))("a derived role that is a gap's answer 
     expect(legend(shown.state)).toContain("indre");
     expect(legend(shown.state)).not.toMatch(/6/);
     // The tutor still sees it, marked.
-    expect(describeBoard(shown.state, shown.secrets)).toContain("indre' = 6*x (lagt til av koden) (skjult for eleven til luka er besvart)");
+    expect(describeBoard(shown.state, shown.secrets)).toContain("indre' = 6*x (lagt til av koden) (ikke vist for eleven ennå)");
 
     const key = shown.secrets.gaps.l.key!;
     const wrong = await answerGap(shown.state, shown.secrets, "l", "6", key, cas);
@@ -59,10 +60,18 @@ describe.skipIf(!existsSync(giacPath()))("a derived role that is a gap's answer 
     expect(tried.step.ops.some((op) => op.op === "forklaring")).toBe(false);
   }, 30_000);
 
-  it("can't be asked for once the student has seen it in the legend (review 5)", async () => {
+  it("is held from the step that adds it until the turn ends with no gap open, and can't be asked for after (review 5, smoke 3)", async () => {
     const first = await step(emptyBoard(), emptySecrets(), [work, roles], "Her er kjernen.");
     expect(first.ok).toBe(true);
     if (!first.ok) return;
+    // While the turn streams, a later step may still open a gap it gives away.
+    expect(legend(first.state)).not.toMatch(/6/);
+    // A later step that changes nothing about it leaves it held.
+    const note = await step(first.state, first.secrets, [{ type: "notat", id: "m", tekst: "Se her" }], "Se her.");
+    if (!note.ok) throw new Error(note.message);
+    expect(legend(note.state)).not.toMatch(/6/);
+    // The turn ends with no gap open: it shows.
+    expect(releaseRoles(first.state, first.secrets)).toBe(true);
     expect(legend(first.state)).toMatch(/6/);
     const second = await step(first.state, first.secrets, [gap]);
     expect(second).toMatchObject({ ok: false, code: "lekk" });

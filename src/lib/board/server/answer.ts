@@ -10,13 +10,13 @@
  */
 import { randomUUID } from "node:crypto";
 import type { Cas } from "../cas";
-import { checkAnswer, checkStep, definitions, partOfAnswer } from "../check";
+import { checkAnswer, checkStep, definitions, partOfAnswer, simplifiesEqual } from "../check";
 import { boardViewSchema } from "../content";
-import { GAP, parseLine, toGiac } from "../expr";
+import { GAP, parseLine, toGiac, type CasNode } from "../expr";
 import { boardVariables, leftSideBefore, openGaps, readGapAnswer, type GapReading } from "../gap-reading";
 import { applyOps, diffViews, type BoardStep } from "../stream";
 import { addressLine, lineId as lineIdOf } from "../terms";
-import { holdBackRoles } from "./held";
+import { releaseRoles } from "./held";
 import { boardView, isLineField, isStepSource, rolesOf, type BoardSecrets, type BoardState } from "./state";
 
 export type GapVerdict = "ok" | "feil" | "uavklart";
@@ -161,17 +161,21 @@ export async function answerGap(
     // The student's answer stands in the line, as the student's, with the ✓; the gap is solved.
     nextField.lines[index] = { source: filled, role: "elev", check: "ok", dels: [], ...(line.rel ? { rel: line.rel } : {}) };
     nextSecrets.gaps[gapId] = { ...gap, answered: true };
-    // The work in this field is solved: a box code drew where something was missing shows what was.
-    nextField.lines.forEach((l, i) => {
-      const value = nextSecrets.missing?.[lineIdOf(nextField.id, i + 1)];
-      if (l.missing && !l.missing.filled && value) l.missing = { ...l.missing, filled: value };
-    });
+    // A box code drew where something was missing shows what was, in whatever field, once a right answer completed
+    // its line: the box's line with the missing part in it, by the CAS.
+    for (const f of next.fields.filter(isLineField)) {
+      for (const [i, l] of f.lines.entries()) {
+        const value = nextSecrets.missing?.[lineIdOf(f.id, i + 1)];
+        if (!l.missing || l.missing.filled || !value) continue;
+        if (await completesBox(filled, l.missing.shown.replaceAll(GAP, `(${value})`), names, cas)) l.missing = { ...l.missing, filled: value };
+      }
+    }
   } else {
     // Not right (or not decided): the gap stays open to answer again, the attempt beside it, and the fasit guarded.
     nextField.lines[index] = { ...line, attempt: { source: answer, check: verdict } };
   }
   // The roles held back show once no gap is open.
-  holdBackRoles(next, nextSecrets);
+  releaseRoles(next, nextSecrets);
   next.version = state.version + 1;
 
   const before = boardView(state);
@@ -182,4 +186,18 @@ export async function answerGap(
   // Its own id, which a pointing names, like every step stored.
   const step: BoardStep = { id: randomUUID(), version: next.version, n: 1, si: "", colours: [], ops: [...ops, { op: "uthev", target: lineId }] };
   return { ok: true, state: next, secrets: nextSecrets, step, verdict, answer, typed: written, line: lineId, part };
+}
+
+/**
+ * Whether a line a right answer completed is a box's line with what was missing in it: the same left side (when both
+ * have one) and, by the CAS, the same right side.
+ */
+async function completesBox(done: string, box: string, names: ReadonlySet<string>, cas: Cas): Promise<boolean> {
+  const a = parseLine(done, { names });
+  const b = parseLine(box, { names });
+  if (!a.ok || !b.ok) return false;
+  const sides = (n: CasNode) => (n.t === "rel" ? n.xs : [n]);
+  const [x, y] = [sides(a.line.node), sides(b.line.node)];
+  if (x.length > 1 && y.length > 1 && toGiac(x[0]) !== toGiac(y[0])) return false;
+  return simplifiesEqual(x.at(-1)!, y.at(-1)!, cas);
 }
