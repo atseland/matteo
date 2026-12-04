@@ -849,6 +849,8 @@ class StepRun {
       this.state.marks = this.state.marks.map((m) => (m.kind === "pil" ? { ...m, from: move(m.from), to: move(m.to) } : { ...m, target: move(m.target) }));
     }
     line.missing = { kind: found.kind, shown, path };
+    // What is missing stays code's until the work is solved: then the box shows it.
+    this.secrets.missing = { ...this.secrets.missing, [target]: found.value };
     this.enter(target, a.inn);
     return null;
   }

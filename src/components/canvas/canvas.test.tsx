@@ -453,6 +453,33 @@ describe("the gap", () => {
     expect(screen.queryByRole("button", { name: /^Luka/ })).toBeNull();
   });
 
+  it("shows what was missing in code's box once the work is solved, with a ✓ by its label (smoke 2)", () => {
+    const line = addressLine("e.2", "f'(x)=e^(3*x^2)*□", { gap: true });
+    if (!line.ok) throw new Error(line.message);
+    const missing = { kind: "faktor" as const, label: "faktoren som manglet", path: "e.2.h.f2", filled: true as const };
+    const drawn = lineView(line.line, { role: "elev", check: "feil", missing });
+    const view: BoardView = {
+      fields: [
+        {
+          kind: "elevarbeid",
+          id: "e",
+          column: "venstre",
+          source: "tekst",
+          confirmed: true,
+          lines: [{ ...drawn, align: { ...drawn.align, rest: drawn.align.rest.replace("\\boxed{\\hphantom{xxxx}}", "{6x}") }, source: "f'(x)=e^(3*x^2)" }],
+        },
+      ],
+      marks: [],
+      legend: [],
+    };
+    expect(boardViewSchema.safeParse(view).success).toBe(true);
+    const { container } = render(<Canvas view={view} />);
+    const li = container.querySelector('[data-t="e.2"]')!;
+    expect(li.hasAttribute("data-mangler-fylt")).toBe(true);
+    const label = inside(li as HTMLElement).getByText("faktoren som manglet").closest(".lerret-mangler")!;
+    expect(label.textContent).toContain("✓");
+  });
+
   it("lies over the room in the formula once it is measured", () => {
     layout();
     const { container } = render(<Canvas view={view()} onGapActivate={() => {}} />);

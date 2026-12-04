@@ -5,6 +5,7 @@ import { definitions, missingPart } from "../check";
 import { boardViewSchema } from "../content";
 import { parseStep } from "../lang";
 import { applyOps, EMPTY_VIEW } from "../stream";
+import { answerGap } from "./answer";
 import { describeBoard } from "./describe";
 import { executeStep } from "./executor";
 import { giacCas } from "./giac";
@@ -88,6 +89,32 @@ describe.skipIf(!existsSync(giacPath()))("the «mangler» box (real Giac)", () =
     expect(out).toMatchObject({ ok: false });
     if (!out.ok) expect(out.message).toMatch(/x = 1/);
   }, 30_000);
+
+  it("fills the box with what was missing once the gap in its field is answered right, and not before (smoke 2)", async () => {
+    const work = { type: "elevarbeid", id: "e", linjer: ["f(x)=e^(3*x^2)", "f'(x)=e^(3*x^2)"] };
+    const gap = { type: "luke", id: "l", i: "e", uttrykk: "f'(x)=□", fasit: "6*x*e^(3*x^2)", svar: true };
+    const out = await step(emptyBoard(), emptySecrets(), [work, { type: "mangler", mål: "e.2" }, gap]);
+    if (!out.ok) throw new Error(out.message);
+    // The value is code's, kept from the tutor's view and the board until then.
+    expect(lineOf(out.state, "e.2")!.align.rest).not.toMatch(/6/);
+    expect(describeBoard(out.state, out.secrets)).not.toMatch(/6\*x/);
+    const key = out.secrets.gaps.l.key!;
+    const wrong = await answerGap(out.state, out.secrets, "l", "e^(3*x^2)", key, cas);
+    if (!wrong.ok) throw new Error(wrong.message);
+    expect(lineOf(wrong.state, "e.2")!.missing).not.toHaveProperty("filled");
+    const right = await answerGap(out.state, out.secrets, "l", "6*x*e^(3*x^2)", key, cas);
+    if (!right.ok) throw new Error(right.message);
+    expect(right.verdict).toBe("ok");
+    const l = lineOf(right.state, "e.2")!;
+    expect(l.missing).toMatchObject({ kind: "faktor", filled: true, label: "faktoren som manglet" });
+    // The box holds the factor, as a term the board still addresses.
+    expect(l.align.rest).toMatch(/\\htmlData\{t=e\.2\.h\.f2,r=luke\}\{\{6 ?x\}\}/);
+    expect(boardViewSchema.safeParse(boardView(right.state)).success).toBe(true);
+    // The step that answers the gap fills the box too, so the client's board is the stored one.
+    let view = boardView(out.state);
+    view = applyOps(view, right.step.ops);
+    expect(view).toEqual(boardView(right.state));
+  }, 60_000);
 
   it("works out what is missing from the defined function, not from a wrong line before it (review 5)", async () => {
     // f′(x) = 3x is wrong already: the box in f′(x) = x is the factor 2 (from f), never 3 (from the line before).

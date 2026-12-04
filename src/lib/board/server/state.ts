@@ -6,7 +6,7 @@
  * BoardSecrets (board_states.secrets), and never sent or described.
  */
 import { casToLatex } from "@/lib/math/cas-latex";
-import { addressLine, lineId } from "../terms";
+import { addressLine, GAP_TEX, lineId } from "../terms";
 import { parseRoles, type Role } from "../roles";
 import { lineView, roleLegend, texLineView, type BoardView, type FieldView, type GraphObjectView, type LineView, type MarkView } from "../content";
 import type { Action, BoardCounts } from "../lang";
@@ -42,12 +42,16 @@ export type LineState = {
    * step for the lines of a message): the tutor is told it doesn't hold.
    */
   refuted?: true;
-  /** «mangler»: the line as drawn, with the empty box (Giac with □), what is missing, and the box's path. */
-  missing?: { kind: MissingKind; shown: string; path: string };
+  /**
+   * «mangler»: the line as drawn, with the empty box (Giac with □), what is missing, and the box's path. `filled`: what
+   * was missing (Giac), once the gap in the field is answered right: the box shows it.
+   */
+  missing?: { kind: MissingKind; shown: string; path: string; filled?: string };
 };
 
 export type MissingKind = "faktor" | "ledd";
 export const MISSING_LABEL: Record<MissingKind, string> = { faktor: "mangler en faktor", ledd: "mangler et ledd" };
+export const MISSING_FILLED_LABEL: Record<MissingKind, string> = { faktor: "faktoren som manglet", ledd: "leddet som manglet" };
 
 /** What substituting gave: the limit (`tall`), 0/0 or ∞/∞ (indeterminate), or a/0 with a ≠ 0 (no finite limit). */
 /**
@@ -124,6 +128,8 @@ export function activeSubstitution(state: BoardState): NonNullable<BoardState["s
 export type BoardSecrets = {
   /** `final`: the gap is the task's answer (the tutor's `svar`), so answering it right can finish the task. */
   gaps: Record<string, { fasit: string | null; line: string; field: string; answered?: boolean; key?: string; final?: boolean }>;
+  /** What code found missing in a line («mangler»), by line id (Giac): shown in the box once the work is solved. */
+  missing?: Record<string, string>;
 };
 
 export const emptyBoard = (): BoardState => ({ version: 0, roles: [], fields: [], marks: [], counter: 0 });
@@ -153,14 +159,28 @@ export function lineViews(field: Extract<FieldState, { kind: "utregning" | "elev
       ...(l.gap ? { gap: l.gap } : {}),
       ...(l.gap && l.gapKey ? { gapKey: l.gapKey } : {}),
       ...(l.gap && l.attempt ? { attempt: { latex: casToLatex(l.attempt.source) ?? "\\text{…}", check: l.attempt.check } } : {}),
-      ...(l.missing ? { missing: { kind: l.missing.kind, label: MISSING_LABEL[l.missing.kind], path: l.missing.path } } : {}),
+      ...(l.missing
+        ? {
+            missing: {
+              kind: l.missing.kind,
+              label: (l.missing.filled ? MISSING_FILLED_LABEL : MISSING_LABEL)[l.missing.kind],
+              path: l.missing.path,
+              ...(l.missing.filled ? { filled: true as const } : {}),
+            },
+          }
+        : {}),
     };
     if (l.source === null) return { ...texLineView(id, l.tex ?? "", extra), ...(l.raw !== undefined ? { source: l.raw } : {}) };
     const addressed = addressLine(id, drawnSource(l)!, { roles, dels: l.dels, gap: Boolean(l.gap || l.missing) });
     // Every stored line was addressed when it was written; this is only a guard against a library change.
     if (!addressed.ok) return texLineView(id, "\\text{…}", extra);
     // The source is the line as written (what the student corrects), also where a box is drawn in it.
-    return { ...lineView(addressed.line, { ...extra, check: l.check }), source: l.source };
+    const view = { ...lineView(addressed.line, { ...extra, check: l.check }), source: l.source };
+    // A box filled in holds what was missing, still as the box's term.
+    const filled = l.missing?.filled ? casToLatex(l.missing.filled) : null;
+    if (!filled) return view;
+    const fill = (tex: string) => tex.replace(GAP_TEX, `{${filled}}`);
+    return { ...view, align: { lhs: view.align.lhs === null ? null : fill(view.align.lhs), rest: fill(view.align.rest) } };
   });
 }
 

@@ -378,6 +378,19 @@
 .lerret-linje[data-mangler] .katex-html [data-r="luke"] > * { visibility: hidden; }
 /* Code's box is a factor or a term of its own: the gap's box, with room on both sides. */
 .lerret-linje[data-mangler]:not([data-gap]) .katex-html [data-r="luke"] { margin-inline: 0.2em; }
+/* Solved: the box holds what was missing, in the focus colour, with a solid frame; it grows with what it holds. */
+.lerret-linje[data-mangler-fylt] .katex-html [data-r="luke"] {
+  width: auto;
+  min-width: 0;
+  height: auto;
+  padding: 0.25rem 0.35rem;
+  overflow: visible;
+  color: var(--fokus);
+  border-style: solid;
+}
+.lerret-linje[data-mangler-fylt] .katex-html [data-r="luke"] > * { visibility: visible; }
+.lerret-mangler[data-fylt] { border-style: solid; }
+.lerret-mangler-sjekk { color: var(--fokus); }
 /* Code's label for the box: the focus colour's dashed frame, never red. */
 .lerret-mangler {
   display: inline-block;
