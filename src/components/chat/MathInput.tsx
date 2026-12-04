@@ -26,20 +26,46 @@ type Props = {
   ref?: Ref<MathInputHandle>;
 };
 
-/** Keys for R1 on the virtual keyboard: numbers and operations, powers, roots, fractions, e, ln and trigonometry. */
-const R1_LAYOUT: VirtualKeyboardLayout = {
-  label: "R1",
-  tooltip: "Matte",
-  rows: [
-    ["x", { latex: "e^{#0}", label: "eˣ" }, { latex: "#@^{#0}", label: "xⁿ" }, "#@^2", "\\sqrt{#0}", "[separator-5]", "[7]", "[8]", "[9]", { latex: "\\frac{#@}{#0}", label: "a/b" }],
-    [
-      ...["ln", "sin", "cos", "tan"].map((f) => ({ latex: `\\${f}(#0)`, label: f })),
-      "[(]", "[)]", "[4]", "[5]", "[6]", { latex: "\\cdot", label: "·" }],
-    [{ latex: "f^{\\prime}(x)", label: "f′(x)" }, "=", "\\pi", { latex: "\\left|#0\\right|", label: "|x|" }, { latex: "{,}", label: "," }, "[separator-5]", "[1]", "[2]", "[3]", "[-]"],
-    // No «return»: the field sends with Enter on a keyboard, and with Send by the input on a phone.
-    ["[left]", "[right]", "[backspace]", "[separator-5]", "[0]", "[+]", "[hide-keyboard]"],
-  ],
-};
+/**
+ * The virtual keyboard: at most eight keys in a row, so a key is 44 px or more wide on a 390 px phone (globals.css
+ * sizes them). «R1» has what an R1 answer needs most; «Mer» the rest. No «return»: the field sends with Enter on a
+ * keyboard, and with Send by the input on a phone.
+ */
+export const KEYBOARD_LAYOUTS: VirtualKeyboardLayout[] = [
+  {
+    label: "R1",
+    tooltip: "Matte",
+    rows: [
+      ["x", { latex: "e^{#0}", label: "eˣ" }, { latex: "#@^{#0}", label: "xⁿ" }, "#@^2", "[7]", "[8]", "[9]", { latex: "\\frac{#@}{#0}", label: "a/b" }],
+      ["\\sqrt{#0}", "[(]", "[)]", { latex: "\\cdot", label: "·" }, "[4]", "[5]", "[6]", "[-]"],
+      [{ latex: "f^{\\prime}(x)", label: "f′(x)" }, "=", "\\pi", { latex: "{,}", label: "," }, "[1]", "[2]", "[3]", "[+]"],
+      [{ latex: "\\ln(#0)", label: "ln" }, { latex: "\\left|#0\\right|", label: "|x|" }, "[left]", "[right]", "[0]", "[backspace]", "[hide-keyboard]"],
+    ],
+  },
+  {
+    label: "Mer",
+    tooltip: "Flere tegn",
+    rows: [
+      [
+        ...["sin", "cos", "tan", "lg"].map((f) => ({ latex: `\\${f}(#0)`, label: f })),
+        { latex: "\\sqrt[#0]{#?}", label: "ⁿ√" },
+        { latex: "#@!", label: "n!" },
+        "\\infty",
+        { latex: "\\lim_{x\\to#0}", label: "lim" },
+      ],
+      ["<", ">", "\\le", "\\ge", "\\ne", { latex: "#@_{#0}", label: "x₁" }, "[left]", "[right]"],
+      ["[backspace]", "[hide-keyboard]"],
+    ],
+  },
+  {
+    label: "abc",
+    tooltip: "Bokstaver",
+    rows: [
+      ..."abcdefgh ijklmnop qrstuvwx".split(" ").map((row) => row.split("")),
+      ["y", "z", "[left]", "[right]", "[backspace]", "[hide-keyboard]"],
+    ],
+  },
+];
 
 /** The field's own words in Norwegian (MathLive has no Norwegian of its own); its menu is off. */
 const NORWEGIAN = {
@@ -71,7 +97,7 @@ function loadMathLive() {
     Field.locale = "nb";
     Field.decimalSeparator = ",";
     const keyboard = window.mathVirtualKeyboard;
-    keyboard.layouts = [R1_LAYOUT, "alphabetic"];
+    keyboard.layouts = KEYBOARD_LAYOUTS;
     // The keyboard lies over the page; the app shrinks by its height so the board and the input stay above it.
     keyboard.addEventListener("geometrychange", () => {
       const height = keyboard.visible ? Math.round(keyboard.boundingRect.height) : 0;
@@ -82,11 +108,17 @@ function loadMathLive() {
   return loading;
 }
 
+/** A touch screen: the keyboard opens with the field there. */
+const touch = () => window.matchMedia?.("(pointer: coarse)").matches ?? false;
+
 export function MathInput({ value, onChange, onEnter, onFocusChange, label, disabled, ref }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const field = useRef<MathfieldElement | null>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
+  // Whether the virtual keyboard is open (MathLive's own state, followed).
+  const [open, setOpen] = useState(false);
   // The latest handlers, for the field's own listeners (set up once).
   const handlers = useRef({ onChange, onEnter, onFocusChange });
   useEffect(() => {
@@ -104,6 +136,7 @@ export function MathInput({ value, onChange, onEnter, onFocusChange, label, disa
 
   useEffect(() => {
     let gone = false;
+    let unfollow = () => {};
     loadMathLive()
       .then(({ MathfieldElement: Field }) => {
         if (gone || !host.current) return;
@@ -111,14 +144,26 @@ export function MathInput({ value, onChange, onEnter, onFocusChange, label, disa
         mf.className = "chat-matte-felt";
         // Its options take once it is in the page.
         host.current.replaceChildren(mf);
-        mf.mathVirtualKeyboardPolicy = "auto";
+        // The page opens and closes the keyboard (the button beside the field, and the field's focus on a phone).
+        mf.mathVirtualKeyboardPolicy = "manual";
         mf.smartFence = true;
         mf.popoverPolicy = "off";
         mf.menuItems = [];
         mf.value = initial.current;
         mf.addEventListener("input", () => handlers.current.onChange(mf.value));
-        mf.addEventListener("focus", () => handlers.current.onFocusChange(true));
-        mf.addEventListener("blur", () => handlers.current.onFocusChange(false));
+        mf.addEventListener("focus", () => {
+          handlers.current.onFocusChange(true);
+          if (touch()) window.mathVirtualKeyboard.show();
+        });
+        mf.addEventListener("blur", () => {
+          handlers.current.onFocusChange(false);
+          // To the keyboard's own button the keyboard stays (it closes it from there); anywhere else it closes. The
+          // field's blur doesn't say where the focus went, so where it is once it has moved decides.
+          setTimeout(() => {
+            const now = document.activeElement;
+            if (now !== toggle.current && now !== mf) window.mathVirtualKeyboard.hide();
+          });
+        });
         mf.addEventListener(
           "keydown",
           (e) => {
@@ -131,6 +176,10 @@ export function MathInput({ value, onChange, onEnter, onFocusChange, label, disa
           { capture: true }
         );
         field.current = mf;
+        const keyboard = window.mathVirtualKeyboard;
+        const follow = () => setOpen(keyboard.visible);
+        keyboard.addEventListener("virtual-keyboard-toggle", follow);
+        unfollow = () => keyboard.removeEventListener("virtual-keyboard-toggle", follow);
         setReady(true);
         mf.focus();
       })
@@ -139,6 +188,7 @@ export function MathInput({ value, onChange, onEnter, onFocusChange, label, disa
       });
     return () => {
       gone = true;
+      unfollow();
       window.mathVirtualKeyboard?.hide();
       document.documentElement.style.removeProperty("--matte-tastatur");
       field.current?.remove();
@@ -164,6 +214,37 @@ export function MathInput({ value, onChange, onEnter, onFocusChange, label, disa
     <div className="chat-matte">
       {/* The field lives here, outside React's own children. */}
       <div ref={host} className="contents" />
+      {ready && (
+        // MathLive's own opener takes only a pointer; this one is a button for every way of using the page.
+        <button
+          ref={toggle}
+          type="button"
+          aria-expanded={open}
+          aria-label={open ? "Skjul mattetastaturet" : "Vis mattetastaturet"}
+          title={open ? "Skjul mattetastaturet" : "Vis mattetastaturet"}
+          disabled={disabled}
+          // A pointer leaves the focus in the field.
+          onPointerDown={(e) => e.preventDefault()}
+          // From the button on to anything but the field, the keyboard closes, as it does from the field.
+          onBlur={() =>
+            setTimeout(() => {
+              if (document.activeElement !== field.current && document.activeElement !== toggle.current) window.mathVirtualKeyboard.hide();
+            })
+          }
+          onClick={() => {
+            const keyboard = window.mathVirtualKeyboard;
+            if (keyboard.visible) return keyboard.hide();
+            keyboard.show();
+            field.current?.focus();
+          }}
+          className="chat-matte-tastatur flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--surface-secondary)]"
+        >
+          <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="3" y="6" width="18" height="12" rx="2" />
+            <path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10" />
+          </svg>
+        </button>
+      )}
       {!ready && (
         <p role="status" className="m-0 px-1 py-2.5 text-[var(--text-secondary)]">
           {failed ? "Matte-feltet kunne ikke lastes. Slå av «Matte» og skriv som vanlig." : "Laster matte-feltet …"}
