@@ -98,7 +98,7 @@ describe("the mark layer", () => {
     signs: [{ slot: "1d", rect: rect(80, 80, 20) }, { slot: "operasjon", rect: rect(0, 0) }, { slot: "3", rect: rect(0, 40) }],
     gaps: {},
     heights: {},
-    overwide: [],
+    overwide: [], checkUnder: [],
   };
   const marks: MarkView[] = [
     { kind: "ring", id: "a", target: "e.2", byCode: true },

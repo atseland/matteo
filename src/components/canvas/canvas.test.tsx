@@ -240,6 +240,24 @@ describe("the canvas", () => {
     expect(narrow.container.querySelector('[data-t="s.2"]')).toHaveAttribute("data-overwide");
   });
 
+  it("puts a ✓ that doesn't fit after its line just under the line's right end, not at the start of a row (smoke 2)", () => {
+    let room = 200;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.classList.contains("lerret-rad")) return new DOMRect(0, 0, room, 20);
+      if (this.classList.contains("katex-base")) return new DOMRect(0, 0, 60, 20);
+      return new DOMRect(0, 0, this.hasAttribute("data-line") ? 300 : 40, 20);
+    });
+    const { container } = render(<Canvas view={example("e5").view} />);
+    paint();
+    // «= 2x» (120) and its ✓ (40) fit in 200: the ✓ stands after it.
+    expect(container.querySelector('[data-t="s.2"] .lerret-rad')).not.toHaveAttribute("data-sjekk-under");
+    cleanup();
+    room = 150;
+    const narrow = render(<Canvas view={example("e5").view} />);
+    paint();
+    expect(narrow.container.querySelector('[data-t="s.2"] .lerret-rad')).toHaveAttribute("data-sjekk-under");
+  });
+
   it("draws the marks after measuring, as arrows between columns and as pairs of numbers on one", () => {
     layout();
     width = 1000;

@@ -71,7 +71,7 @@ function Attempt({ attempt }: { attempt: NonNullable<LineView["attempt"]> }) {
 const OVERWIDE = { tabIndex: 0, role: "group", "aria-label": "Bred likning, rull sidelengs" } as const;
 
 function Line({ line, number, gutter }: { line: LineView; number: number; gutter: boolean }) {
-  const { gap, wide, overwide } = useCanvas();
+  const { gap, wide, overwide, checkUnder } = useCanvas();
   const sign = leadingSign(line);
   const gapId = line.gap && line.gapKey && gap.activate ? line.gap : null;
   // What the student types in the chat input for this gap fills its box as they type.
@@ -131,7 +131,7 @@ function Line({ line, number, gutter }: { line: LineView; number: number; gutter
         {!full && <span className="lerret-venstre lerret-formel">{lhs !== null && <BoardTex latex={lhs} from={from} />}</span>}
         {/* The ✓ and «for x ≠ 2» stand right after the line's own formula, not after the widest line's; a line that
             scrolls has them under it. The formula stays where it is either way. */}
-        <span className="lerret-rad" data-full={full || undefined}>
+        <span className="lerret-rad" data-full={full || undefined} data-sjekk-under={checkUnder.has(line.id) || undefined}>
           {right}
           {!scrolls && check}
         </span>

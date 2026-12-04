@@ -184,6 +184,15 @@
 .lerret-rad[data-full] { grid-column: full-start / -1; }
 .lerret-rad > .lerret-hoyre { min-width: 0; }
 .lerret-rad > .lerret-sjekk { flex: none; }
+/* A ✓ that doesn't fit after the formula (measured) stands just under the formula's right end: one column as wide as
+   the formula (never wider than the row), the ✓ at its end. */
+.lerret-rad[data-sjekk-under] {
+  display: grid;
+  grid-template-columns: minmax(0, max-content);
+  justify-content: start;
+}
+.lerret-rad[data-sjekk-under] > .lerret-hoyre { justify-self: start; }
+.lerret-rad[data-sjekk-under] > .lerret-sjekk { justify-self: end; }
 /* Room round the formula for its exponents: the scroll area cuts off what leaves it. */
 .lerret-hoyre .formel-scroll { padding: 4px 2px 4px 0; }
 .lerret-sjekk {
