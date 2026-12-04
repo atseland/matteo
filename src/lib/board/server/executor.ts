@@ -115,9 +115,9 @@ export async function executeStep(state: BoardState, secrets: BoardSecrets, step
     }
   }
 
-  // While a gap is open, the derivatives code added are held back from the legend: from its first display when the
-  // gap comes in the same step. One the student has already seen there can't be a gap's answer.
-  holdBackRoles(run.state, run.secrets);
+  // The derivatives code added are held back from the legend until the turn ends with no gap open (held.ts). One the
+  // student has already seen can't be a gap's answer; one never shown can.
+  holdBackRoles(run.state, run.secrets, state.roles);
   const held = heldNames(run.state);
   const shownBefore = new Set(state.roles.filter((r) => !r.held).map((r) => r.name));
   const answering = shownBefore.size ? await answeringRoles(run.state, run.secrets, cas) : new Set<string>();

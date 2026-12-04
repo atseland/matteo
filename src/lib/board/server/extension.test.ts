@@ -952,20 +952,40 @@ describe.skipIf(!existsSync(giacPath()))("a step shown action by action as the m
     expect(logical(t.steps).at(-1)?.overskrift).toBeUndefined();
   }, 60_000);
 
-  it("refuses a gap for a derivative the legend showed in an earlier step, and holds it back from the first display when the gap comes in the same step (E2, review 5)", async () => {
+  it("never shows a derivative code worked out before the turn ends, so a later gap in the turn may ask for it (E2, smoke 3)", async () => {
     const roles = `{"type":"roller","sett":{"u":"3*x^2"}}`;
     const work = `{"type":"elevarbeid","id":"e","linjer":["f(x)=e^(3*x^2)","f'(x)=e^(3*x^2)"]}`;
     const gap = `{"type":"luke","id":"l","i":"e","uttrykk":"u'=□","fasit":"6*x"}`;
-    const apart = setup([fauxAssistantMessage(`{"si":"Kjernen er $3x^2$.","gjør":[${work},${roles}]}\n{"si":"Hva er $u'$?","gjør":[${gap}]}`), fauxAssistantMessage("Ok.")]);
-    await apart.run();
-    expect(apart.extension.stats().refused).toEqual(["lekk"]);
+    const legends = (steps: readonly BoardStep[]) => steps.flatMap((s) => s.ops.flatMap((op) => (op.op === "forklaring" ? [op.legend.map((e) => e.name)] : [])));
+    for (const chunk of [1_000_000, 1]) {
+      // The roles in one step, the gap in the next: u′ was never shown, so the gap is no leak, and it stays held.
+      const apart = setup([fauxAssistantMessage(`{"si":"Kjernen er $3x^2$.","gjør":[${work},${roles}]}\n{"si":"Hva er $u'$?","gjør":[${gap}]}`), fauxAssistantMessage("Ok.")], undefined, { chunk });
+      await apart.run();
+      expect(apart.extension.stats().reasons).toEqual([]);
+      for (const names of legends(apart.steps)) expect(names).toEqual(["u"]);
+      expect(apart.state.secrets.gaps.l).toMatchObject({ fasit: "6*x" });
+      expect(apart.state.board.roles.find((r) => r.name === "u'")?.held).toBe(true);
+    }
+    // A turn that opens no gap shows u′ when it ends, as a last part of its last step, stored like any other.
+    const shown = setup([fauxAssistantMessage(`{"si":"Kjernen er $3x^2$.","gjør":[${work},${roles}]}`)], undefined, { chunk: 1 });
+    await shown.run();
+    expect(legends(shown.steps.slice(0, -1)).flat()).not.toContain("u'");
+    expect(shown.steps.at(-1)).toMatchObject({ n: 1, part: (shown.steps.at(-2)?.part ?? 1) + 1, si: "" });
+    expect(legends(shown.steps.slice(-1))).toEqual([["u", "u'"]]);
+    expect(shown.state.board.roles.some((r) => r.held)).toBe(false);
+    let view = EMPTY_VIEW;
+    for (const s of shown.store.steps) view = applyOps(view, s.ops);
+    expect(view).toEqual(boardView(shown.store.current.board));
+    // Once the student has seen it, a later turn's gap may not ask for it.
+    const later = setup([fauxAssistantMessage(`{"si":"Hva er $u'$?","gjør":[${gap}]}`), fauxAssistantMessage("Ok.")], structuredClone(shown.state));
+    await later.run();
+    expect(later.extension.stats().refused).toEqual(["lekk"]);
+    // The gap in the same step: held from the first display.
     const together = setup([fauxAssistantMessage(`{"si":"Hva er $u'$?","gjør":[${work},${roles},${gap}]}`)]);
     await together.run();
     expect(together.extension.stats().reasons).toEqual([]);
-    // u′ never reached the legend.
-    for (const s of together.steps) for (const op of s.ops) if (op.op === "forklaring") expect(op.legend.map((e) => e.name)).toEqual(["u"]);
-    expect(together.state.secrets.gaps.l).toMatchObject({ fasit: "6*x" });
-  }, 60_000);
+    for (const names of legends(together.steps)) expect(names).toEqual(["u"]);
+  }, 90_000);
 
   it("says a sentence at once when code has already put something on the board, and at the end when no step comes", async () => {
     const marks: (number | null)[] = [];

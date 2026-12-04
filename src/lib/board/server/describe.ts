@@ -144,7 +144,7 @@ export function describeBoard(state: BoardState, secrets: BoardSecrets): string 
   const lines = [`${BOARD_TAG} (versjon ${state.version})`];
   for (const f of state.fields) lines.push(...fieldText(f, secrets, state).map((l) => (l.startsWith("  ") ? l : `- ${l}`)));
   if (state.roles.length) {
-    lines.push(`Roller: ${state.roles.map((r) => `${r.name} = ${r.expr}${r.added ? " (lagt til av koden)" : ""}${r.held ? " (skjult for eleven til luka er besvart)" : ""}`).join(", ")}`);
+    lines.push(`Roller: ${state.roles.map((r) => `${r.name} = ${r.expr}${r.added ? " (lagt til av koden)" : ""}${r.held ? " (ikke vist for eleven ennå)" : ""}`).join(", ")}`);
   }
   if (state.marks.length) lines.push(`Merker: ${state.marks.map((m) => markText(m, state)).join("; ")}`);
   return lines.join("\n");

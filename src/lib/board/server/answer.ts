@@ -16,7 +16,7 @@ import { GAP, parseLine, toGiac } from "../expr";
 import { boardVariables, leftSideBefore, openGaps, readGapAnswer, type GapReading } from "../gap-reading";
 import { applyOps, diffViews, type BoardStep } from "../stream";
 import { addressLine, lineId as lineIdOf } from "../terms";
-import { holdBackRoles } from "./held";
+import { releaseRoles } from "./held";
 import { boardView, isLineField, isStepSource, rolesOf, type BoardSecrets, type BoardState } from "./state";
 
 export type GapVerdict = "ok" | "feil" | "uavklart";
@@ -171,7 +171,7 @@ export async function answerGap(
     nextField.lines[index] = { ...line, attempt: { source: answer, check: verdict } };
   }
   // The roles held back show once no gap is open.
-  holdBackRoles(next, nextSecrets);
+  releaseRoles(next, nextSecrets);
   next.version = state.version + 1;
 
   const before = boardView(state);
