@@ -47,6 +47,24 @@ vi.mock("@/lib/rag/turn-retrieval", async (importOriginal) => {
   };
 });
 
+// Work after the response runs at once, outside Next's request scope.
+vi.mock("next/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/server")>()),
+  after: (task: Promise<unknown> | (() => unknown)) => {
+    void Promise.resolve()
+      .then(() => (typeof task === "function" ? task() : task))
+      .catch(() => {});
+  },
+}));
+
+// The tutor's own turn is not what these tests are about: it ends at once, without a model.
+vi.mock("@/lib/ai/tutor-turn", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/ai/tutor-turn")>()),
+  runTutorTurn: async () => {
+    throw new Error("no model in this test");
+  },
+}));
+
 import { POST } from "./route";
 
 function send(userId: string, conversationId: string, imageId: string) {
@@ -200,7 +218,7 @@ describe.skipIf(!hasDatabase)("POST /api/chat without the board v2", () => {
     user = await createTestUser();
     const conversation = await createConversation(user.id);
     session.user = { id: user.id, email: "", name: "" };
-    const message = { role: "user", parts: [{ type: "data-luke", data: { gap: "l", answer: "2*x", key: "k" } }, { type: "text", text: "Hva gjør jeg nå?" }] };
+    const message = { role: "user", parts: [{ type: "data-luke", data: { gap: "l", answer: "2*x", key: "k", version: 1, text: "2x" } }, { type: "text", text: "Hva gjør jeg nå?" }] };
     const res = await POST(
       new Request("http://app.test/api/chat", { method: "POST", body: JSON.stringify({ conversationId: conversation.id, message }) })
     );
@@ -233,7 +251,7 @@ describe.skipIf(!hasDatabase)("POST /api/chat with an answer in a gap that isn't
     // count is also moved by other tests running meanwhile, so the student's is the one read.
     const spent = async () => (await query<{ n: number }>("SELECT coalesce(sum(count), 0)::int AS n FROM rate_limits WHERE key = $1", [`demo:${user.id}`]))[0].n;
     const before = await spent();
-    const message = { role: "user", parts: [{ type: "data-luke", data: { gap: "l", answer: "2*x", key: "old" } }] };
+    const message = { role: "user", parts: [{ type: "data-luke", data: { gap: "l", answer: "2*x", key: "old", version: 0, text: "2x" } }] };
     const res = await POST(
       new Request("http://app.test/api/chat", { method: "POST", body: JSON.stringify({ conversationId: conversation.id, message }) })
     );
@@ -365,12 +383,77 @@ describe.skipIf(!hasDatabase)("POST /api/chat with an answer in an open gap when
     ]);
     session.user = { id: user.id, email: "", name: "" };
     giacCalls.calls = 0;
-    const message = { role: "user", parts: [{ type: "data-luke", data: { gap: "l", answer: "2*x", key: shown.secrets.gaps.l.key } }] };
+    const message = { role: "user", parts: [{ type: "data-luke", data: { gap: "l", answer: "2*x", key: shown.secrets.gaps.l.key, version: shown.state.version, text: "2x" } }] };
     const res = await POST(
       new Request("http://app.test/api/chat", { method: "POST", body: JSON.stringify({ conversationId: conversation.id, message }) })
     );
     expect(res.status).toBe(429);
     expect(giacCalls.calls).toBe(0);
     expect((await listMessages(user.id, conversation.id)).messages).toHaveLength(0);
+  }, 30_000);
+});
+
+describe.skipIf(!hasDatabase)("POST /api/chat with an answer to a gap on a board that has moved on", () => {
+  let user: Awaited<ReturnType<typeof createTestUser>>;
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    await query("DELETE FROM rate_limits WHERE key = ANY($1)", [[`chat:${user.id}`, `demo:${user.id}`]]);
+    await user.cleanup();
+  });
+
+  /** A board with the gap f'(x) = □ open, and the student's answer to it as their page showed it at `version`. */
+  async function answer(version: (stored: number) => number) {
+    vi.stubEnv("TAVLE_V2", "1");
+    vi.stubEnv("TUTOR_MAX_ACTIVE_ANSWERS", "1000");
+    vi.stubEnv("TUTOR_DEMO", "1");
+    vi.stubEnv("OPPER_API_KEY", "op-test");
+    vi.stubEnv("DEV_CODEX_LOGIN", "");
+    user = await createTestUser();
+    const conversation = await createConversation(user.id);
+    const step = parseStep({ si: "Hva blir den deriverte?", gjør: [{ type: "utregning", id: "r", linjer: ["f(x)=x^2"] }, { type: "luke", id: "l", i: "r", uttrykk: "f'(x)=□", fasit: "2*x" }] });
+    if (!step.ok) throw new Error(step.message);
+    const cas = async (expr: string) => {
+      const res = await casEval(expr);
+      return res.ok ? { ok: true as const, output: res.output } : { ok: false as const, message: res.message };
+    };
+    const shown = await executeStep(emptyBoard(), emptySecrets(), step.step, cas, { earlier: [], n: 1 });
+    if (!shown.ok) throw new Error(shown.message);
+    await query(`INSERT INTO board_states (conversation_id, user_id, version, state, secrets) VALUES ($1, $2, $3, $4, $5)`, [
+      conversation.id,
+      user.id,
+      shown.state.version,
+      JSON.stringify(shown.state),
+      JSON.stringify(shown.secrets),
+    ]);
+    session.user = { id: user.id, email: "", name: "" };
+    giacCalls.calls = 0;
+    const data = { gap: "l", answer: "2*x", key: shown.secrets.gaps.l.key, version: version(shown.state.version), text: "2x" };
+    const res = await POST(
+      new Request("http://app.test/api/chat", {
+        method: "POST",
+        body: JSON.stringify({ conversationId: conversation.id, message: { role: "user", parts: [{ type: "data-luke", data }] } }),
+      })
+    );
+    // The answer runs to its end (the tutor's turn fails at once here).
+    await res.text();
+    const [board] = await query<{ version: number }>(`SELECT version FROM board_states WHERE conversation_id = $1`, [conversation.id]);
+    const [message] = (await listMessages(user.id, conversation.id)).messages;
+    return { res, stored: shown.state.version, board: board.version, message };
+  }
+
+  it("grades the answer on the board the student saw", async () => {
+    const { res, stored, board, message } = await answer((v) => v);
+    expect(res.status).toBe(200);
+    expect(board).toBe(stored + 1);
+    expect(message.ui).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "luke", verdict: "ok" })]));
+  }, 30_000);
+
+  it("sends it to the tutor as what the student wrote, ungraded, when the board has moved on", async () => {
+    const { res, stored, board, message } = await answer((v) => v - 1);
+    expect(res.status).toBe(200);
+    expect(giacCalls.calls).toBe(0);
+    expect(board).toBe(stored);
+    expect(message.content).toBe("2x");
+    expect(message.ui.some((u: { kind: string }) => u.kind === "luke")).toBe(false);
   }, 30_000);
 });

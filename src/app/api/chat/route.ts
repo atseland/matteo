@@ -204,6 +204,10 @@ const gapAnswerSchema = z.object({
   answer: z.string().min(1).max(MAX_GAP_ANSWER),
   /** The gap's instance, from the gap the student answered in: never a later gap with the same id. */
   key: z.string().min(1).max(64),
+  /** The board's version the student's page showed: on a board that has moved on, the answer isn't graded. */
+  version: z.number().int().nonnegative(),
+  /** The message as the student wrote it, which the tutor reads when the answer isn't graded. */
+  text: z.string().min(1).max(MAX_MESSAGE_LENGTH),
 });
 
 /** The student takes the practice code offered after a finished task (board v2): which choice, and which offer. */
@@ -489,6 +493,12 @@ export async function POST(request: Request) {
     // An answer in a gap is checked cheaply (no CAS) while this answer holds the reservation, and before any of the
     // demo's answers is spent, so a gap that isn't open costs nothing.
     const gapBoard = gapSent ? await loadBoard(user.id, conversationId) : null;
+    if (gapSent && gapBoard && gapBoard.board.version !== gapSent.version) {
+      // The board has moved on since the student's page showed it (another step, a role changed): the same answer could
+      // mean something else now. It isn't graded; the tutor reads it as the message the student wrote.
+      userText = sanitizeText(gapSent.text).trim() || gapSent.answer;
+      gapSent = undefined;
+    }
     if (gapSent && gapBoard) {
       const problem = gapProblem(gapBoard.board, gapBoard.secrets, gapSent.gap, gapSent.answer, gapSent.key);
       if (problem) {

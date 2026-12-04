@@ -558,8 +558,10 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
   );
   // An answer to a gap from the chat input: shown as «Svar i luka: …»; turned down, it goes back into the input.
   const sendGapAnswer = useCallback(
-    (gap: string, answer: string, key: string, text: string) => sendFromCanvas([{ type: "data-luke", data: { gap, answer, key } }], text, true),
-    [sendFromCanvas]
+    (gap: string, answer: string, key: string, text: string) =>
+      // The board as this page shows it: on one that has moved on, the server doesn't grade the answer.
+      sendFromCanvas([{ type: "data-luke", data: { gap, answer, key, version: player.snap.played, text } }], text, true),
+    [sendFromCanvas, player.snap.played]
   );
   const handleSend = useCallback(
     (text: string, answer: string | null) => {
