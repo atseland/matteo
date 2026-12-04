@@ -13,6 +13,11 @@ export type MathInputHandle = {
   focus: () => void;
   /** Puts LaTeX in the field, e.g. an answer the server turned down. */
   setValue: (latex: string) => void;
+  /**
+   * An answer was sent: the keyboard closes, so the board has the room again, and on a phone the field lets go of the
+   * focus, so a tap on it opens the keyboard again.
+   */
+  sent: () => void;
 };
 
 type Props = {
@@ -21,6 +26,8 @@ type Props = {
   /** Enter without Shift: send. */
   onEnter: () => void;
   onFocusChange: (focused: boolean) => void;
+  /** The virtual keyboard opened or closed (after the page has made room for it). */
+  onKeyboard?: (open: boolean) => void;
   label: string;
   disabled?: boolean;
   ref?: Ref<MathInputHandle>;
@@ -152,7 +159,7 @@ function loadMathLive() {
 /** A touch screen: the keyboard opens with the field there. */
 const touch = () => window.matchMedia?.("(pointer: coarse)").matches ?? false;
 
-export function MathInput({ value, onChange, onEnter, onFocusChange, label, disabled, ref }: Props) {
+export function MathInput({ value, onChange, onEnter, onFocusChange, onKeyboard, label, disabled, ref }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const field = useRef<MathfieldElement | null>(null);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -161,9 +168,9 @@ export function MathInput({ value, onChange, onEnter, onFocusChange, label, disa
   // Whether the virtual keyboard is open (MathLive's own state, followed).
   const [open, setOpen] = useState(false);
   // The latest handlers, for the field's own listeners (set up once).
-  const handlers = useRef({ onChange, onEnter, onFocusChange });
+  const handlers = useRef({ onChange, onEnter, onFocusChange, onKeyboard });
   useEffect(() => {
-    handlers.current = { onChange, onEnter, onFocusChange };
+    handlers.current = { onChange, onEnter, onFocusChange, onKeyboard };
   });
   const initial = useRef(value);
 
@@ -172,6 +179,10 @@ export function MathInput({ value, onChange, onEnter, onFocusChange, label, disa
     setValue: (latex) => {
       if (field.current) field.current.value = latex;
       handlers.current.onChange(latex);
+    },
+    sent: () => {
+      window.mathVirtualKeyboard?.hide();
+      if (touch()) field.current?.blur();
     },
   }), []);
 
@@ -219,8 +230,14 @@ export function MathInput({ value, onChange, onEnter, onFocusChange, label, disa
         field.current = mf;
         const keyboard = window.mathVirtualKeyboard;
         const follow = () => setOpen(keyboard.visible);
+        // After the page has taken the keyboard's height (loadMathLive's own listener comes first).
+        const resized = () => handlers.current.onKeyboard?.(keyboard.visible);
         keyboard.addEventListener("virtual-keyboard-toggle", follow);
-        unfollow = () => keyboard.removeEventListener("virtual-keyboard-toggle", follow);
+        keyboard.addEventListener("geometrychange", resized);
+        unfollow = () => {
+          keyboard.removeEventListener("virtual-keyboard-toggle", follow);
+          keyboard.removeEventListener("geometrychange", resized);
+        };
         setReady(true);
         mf.focus();
       })

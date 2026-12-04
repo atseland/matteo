@@ -78,7 +78,7 @@ export function historyContent(message: { content: string; ui: MessageUi[] }): s
   const gap = ui.find((u): u is GapAnswerUi => u.kind === "luke");
   const practice = ui.find((u): u is PracticeTaskUi => u.kind === "oving");
   const withGap = gap
-    ? `${content}\n\n${describeGapAnswer(gap.gap, gap.answer, gap.verdict, gap.closed)}`
+    ? `${content}\n\n${describeGapAnswer(gap.gap, gap.answer, gap.verdict, gap.closed, gap.part)}`
     : practice
       ? `${content}\n\n${practice.block}`
       : content;

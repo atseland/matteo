@@ -89,6 +89,49 @@ describe("an answer in a gap", () => {
   });
 });
 
+/** E2: f(x) = e^(3x²) and the gap for all of f′(x), while the tutor's sentence asks about the exponent's derivative. */
+async function e2() {
+  const step = parseStep({
+    si: "Hva blir den deriverte?",
+    gjør: [
+      { type: "utregning", id: "r", linjer: ["f(x)=e^(3*x^2)"] },
+      { type: "luke", id: "l", i: "r", uttrykk: "f'(x)=□", fasit: "6*x*e^(3*x^2)" },
+    ],
+  });
+  if (!step.ok) throw new Error(step.message);
+  const out = await executeStep(emptyBoard(), emptySecrets(), step.step, cas, { earlier: [], n: 1 });
+  if (!out.ok) throw new Error(out.message);
+  return out;
+}
+
+describe("an answer that is a part of what the gap asks for", () => {
+  it.each([
+    ["a factor of the fasit", "6x", true],
+    ["another factor", "e^(3x^2)", true],
+    ["a factor in another form", "x*6", true],
+    ["something that isn't in the fasit", "3x^2", false],
+    ["a wrong factor", "7x", false],
+    ["a bare number", "6", false],
+  ])("is told to the tutor when it is %s (%s)", async (_, typed, part) => {
+    const board = await e2();
+    const result = await answerGap(board.state, board.secrets, "l", typed, keyOf(board), cas);
+    if (!result.ok) throw new Error(result.message);
+    expect(result.verdict).toBe("feil");
+    expect(result.part).toBe(part);
+    const said = describeGapAnswer("l", result.typed, result.verdict, false, result.part);
+    if (part) expect(said).toContain("en del av svaret");
+    else expect(said).not.toContain("del av");
+  }, 30_000);
+
+  it("is never said of a right answer", async () => {
+    const board = await e2();
+    const result = await answerGap(board.state, board.secrets, "l", "6x*e^(3x^2)", keyOf(board), cas);
+    if (!result.ok) throw new Error(result.message);
+    expect(result.verdict).toBe("ok");
+    expect(result.part).toBe(false);
+  }, 30_000);
+});
+
 /** E1: the student's two lines, the product rule, and the gap for the missing term (not the task's answer gap). */
 async function e1() {
   const step = parseStep({

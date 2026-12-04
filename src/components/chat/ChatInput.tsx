@@ -87,6 +87,8 @@ export type ChatInputHandle = {
 export type InputGap = {
   /** The line's number, as the box's name says it. */
   number: number;
+  /** What the box expects, typeset: the gap's line with the box in it («f′(x) = □»); null if it can't be. */
+  prompt: string | null;
   /** What is typed, typeset as it reads as an answer; null when it doesn't read as one (it goes as a message). */
   preview: string | null;
   /** ✕: what is typed goes to the tutor as an ordinary message. */
@@ -98,6 +100,8 @@ type Props = {
   onSend: (message: string, answer: string | null) => void;
   /** What is typed, as CAS syntax, as it is typed: it fills the open gap's box on the board. */
   onDraftChange?: (answer: string) => void;
+  /** The maths keyboard opened or closed, once the page has made room for it. */
+  onMathKeyboard?: (open: boolean) => void;
   /** The gap the input answers, with its chip (board v2). */
   gap?: InputGap | null;
   /** Offer the maths mode (a MathLive field) beside the plain input (board v2). */
@@ -129,6 +133,7 @@ type Props = {
 export function ChatInput({
   onSend,
   onDraftChange,
+  onMathKeyboard,
   gap = null,
   mathMode: mathOffered = false,
   onStop,
@@ -231,8 +236,11 @@ export function ChatInput({
   function handleSubmit() {
     if (!canSend) return;
     onSend(trimmed, answer);
-    if (math) setLatex("");
-    else setInput("");
+    if (math) {
+      setLatex("");
+      // The keyboard goes, so the board has the room for what comes back.
+      mathRef.current?.sent();
+    } else setInput("");
   }
 
   function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
@@ -328,6 +336,7 @@ export function ChatInput({
             onChange={setLatex}
             onEnter={handleSubmit}
             onFocusChange={setFocused}
+            onKeyboard={onMathKeyboard}
             label={gap ? `Svar på luka i linje ${gap.number}, med matte-tastatur` : `Matte til ${tutor}`}
             disabled={disabled}
           />
@@ -491,13 +500,23 @@ function HeldDrafts({ held, onPut, onDiscard }: { held: HeldDraft[]; onPut: (d: 
   );
 }
 
-/** «Svar på luka i linje N» above the input, with ✕, and how what is typed reads as the answer. */
+/** «Svar: f′(x) = □» above the input (what the box expects), with ✕, and how what is typed reads as the answer. */
 function GapChip({ gap, typed, math }: { gap: InputGap; typed: boolean; math: boolean }) {
   return (
     <div className="mb-2 flex min-w-0 flex-col gap-1">
       <div className="flex w-fit max-w-full items-center gap-2 rounded-[22px] border-2 border-[var(--accent)] bg-[var(--accent-light)] py-1 pr-0.5 pl-3 text-[0.9375rem] font-medium text-[var(--text-primary)]">
         <Ring className="shrink-0" />
-        <span>Svar på luka i linje {gap.number}</span>
+        {gap.prompt !== null ? (
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span>Svar:</span>
+            <span className="sr-only">luka i linje {gap.number},</span>
+            <span className="min-w-0 text-base">
+              <BoardTex latex={gap.prompt} display={false} from="code" />
+            </span>
+          </span>
+        ) : (
+          <span>Svar på luka i linje {gap.number}</span>
+        )}
         <button
           type="button"
           onClick={gap.onClear}

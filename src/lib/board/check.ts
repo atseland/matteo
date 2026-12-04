@@ -773,6 +773,42 @@ export async function checkAnswer(answer: string, fasit: string, cas: Cas, optio
 }
 
 /**
+ * Whether an answer that isn't the fasit is a part of it: one of its terms, or a product of some of a term's factors
+ * (6x or e^{3x²} in 6x·e^{3x²}), with a variable in it. One CAS call. The tutor is told so it can say what is missing;
+ * it is never a verdict.
+ */
+export async function partOfAnswer(answer: string, fasit: string, cas: Cas, options: StepOptions = {}): Promise<boolean> {
+  const a = parseExpr(answer, { names: options.names });
+  const f = parseExpr(fasit, { names: options.names });
+  if (!a.ok || !f.ok || !freeNames(a.node).size) return false;
+  const ctx = context(cas, options);
+  const flat = (n: CasNode): CasNode[] => (n.t === "mul" ? n.factors.flatMap(flat) : [n]);
+  const parts = new Map<string, CasNode>();
+  const terms = f.node.t === "add" ? f.node.terms.map((t) => t.x) : [f.node.t === "neg" ? f.node.x : f.node];
+  for (const term of terms) {
+    if (terms.length > 1) parts.set(toGiac(term), term);
+    const factors = flat(term);
+    // Up to five factors: at most 30 products, in one call.
+    if (factors.length < 2 || factors.length > 5) continue;
+    for (let mask = 1; mask < (1 << factors.length) - 1; mask++) {
+      const chosen = factors.filter((_, i) => mask & (1 << i));
+      const node: CasNode = chosen.length === 1 ? chosen[0] : { t: "mul", factors: chosen };
+      parts.set(toGiac(node), node);
+    }
+  }
+  const typed = toCas(a.node, ctx.env);
+  if (!typed.ok) return false;
+  const items: CasText[] = [];
+  for (const part of parts.values()) {
+    if (!freeNames(part).size) continue;
+    const text = toCas(part, ctx.env);
+    if (text.ok) items.push(giac`normal((${text.text})-(${typed.text}))`);
+  }
+  const out = await callList(ctx, items);
+  return Boolean(out?.some((o) => o.trim() === "0"));
+}
+
+/**
  * Whether a graph's hole is one: the curve as written is undefined at x (read from the curve, since Giac would
  * simplify x/x to 1 first) and has a finite limit there. The height is the limit, as Giac text: the board draws it
  * and never writes it.

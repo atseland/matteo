@@ -109,6 +109,8 @@ export type GapAnswerUi = {
   verdict: "ok" | "feil" | "uavklart";
   /** The answer closed the board's last open gap: the task is done. */
   closed?: boolean;
+  /** Not the answer but a part of it (a term or a factor of the fasit): the tutor is told. */
+  part?: boolean;
 };
 
 /** What the student can take after a finished task on the board v2: a task like it, or one a step harder. */

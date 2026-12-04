@@ -2,13 +2,15 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createRef, useImperativeHandle } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ChatInput, type ChatInputHandle } from "./ChatInput";
+import { ChatInput, type ChatInputHandle, type InputGap } from "./ChatInput";
 import type { MathInputHandle } from "./MathInput";
+
+const mathSent = vi.hoisted(() => vi.fn());
 
 // MathLive's field, as a plain textarea holding its LaTeX: what the input does with it is what is tested.
 vi.mock("./MathInput", () => ({
   MathInput: ({ value, onChange, label, ref }: { value: string; onChange: (v: string) => void; label: string; ref?: React.Ref<MathInputHandle> }) => {
-    useImperativeHandle(ref, () => ({ focus: () => {}, setValue: (latex: string) => onChange(latex), keyboard: () => {} }), [onChange]);
+    useImperativeHandle(ref, () => ({ focus: () => {}, setValue: (latex: string) => onChange(latex), sent: mathSent }), [onChange]);
     return <textarea aria-label={label} data-testid="matte" value={value} onChange={(e) => onChange(e.target.value)} />;
   },
 }));
@@ -23,13 +25,14 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-function setup() {
+function setup(gap?: InputGap) {
   const onSend = vi.fn();
   const ref = createRef<ChatInputHandle>();
   render(
     <ChatInput
       ref={ref}
       onSend={onSend}
+      gap={gap ?? null}
       mathMode
       onStop={() => {}}
       onImageSelect={() => {}}
@@ -54,6 +57,17 @@ describe("the chat input's two editors", () => {
     expect(text()!.value).toBe("Hvorfor blir det slik?");
     toggle();
     expect(field()!.value).toBe("x^2e^{x}");
+  });
+
+  it("send the maths, empty the field and close its keyboard", () => {
+    const { onSend, toggle, field } = setup();
+    toggle();
+    fireEvent.change(field()!, { target: { value: "6x" } });
+    mathSent.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(onSend).toHaveBeenCalledWith("$6x$", "6*x");
+    expect(field()!.value).toBe("");
+    expect(mathSent).toHaveBeenCalledOnce();
   });
 
   it("put a turned-down maths answer back in the field when it is empty", () => {
@@ -100,5 +114,20 @@ describe("the chat input's two editors", () => {
     expect(text()!.value).toBe("Hva er produktregelen?");
     toggle();
     expect(field()!.value).toBe("x^3");
+  });
+});
+
+describe("the gap's chip", () => {
+  it("says what the box expects, as the board writes it: «Svar: f′(x) = □»", () => {
+    setup({ number: 3, prompt: "f'(x) = \\boxed{\\hphantom{xxxx}}", preview: null, onClear: () => {} });
+    const chip = screen.getByText("Svar:").parentElement!;
+    expect(chip.querySelector(".katex")).not.toBeNull();
+    expect(chip).toHaveTextContent(/luka i linje 3/);
+    expect(chip.querySelector("annotation")?.textContent).toContain("f'(x) =");
+  });
+
+  it("names the line when the line can't be typeset", () => {
+    setup({ number: 3, prompt: null, preview: null, onClear: () => {} });
+    expect(screen.getByText("Svar på luka i linje 3")).toBeInTheDocument();
   });
 });
