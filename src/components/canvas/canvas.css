@@ -167,6 +167,20 @@
   min-width: 0;
 }
 .lerret-hoyre[data-full] { grid-column: full-start / check-start; }
+/* The right side and its ✓ together: the ✓ (and «for x ≠ 2») right after the line's own formula, and the formula keeps
+   the rest of the row (a narrow screen doesn't squeeze it for a wide ✓ column). Where both don't fit, the ✓ goes under
+   the formula rather than breaking it at its «=». */
+.lerret-rad {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  grid-column: rhs-start / -1;
+  grid-row: 1;
+  min-width: 0;
+}
+.lerret-rad[data-full] { grid-column: full-start / -1; }
+.lerret-rad > .lerret-hoyre { min-width: 0; }
+.lerret-rad > .lerret-sjekk { flex: none; }
 /* Room round the formula for its exponents: the scroll area cuts off what leaves it. */
 .lerret-hoyre .formel-scroll { padding: 4px 2px 4px 0; }
 .lerret-sjekk {
@@ -212,7 +226,7 @@
   white-space: nowrap;
   scrollbar-width: thin;
 }
-.lerret-linje[data-overwide] > .lerret-likning :is(.lerret-venstre, .lerret-hoyre, .formel-scroll-wrap, .formel-scroll) {
+.lerret-linje[data-overwide] > .lerret-likning :is(.lerret-venstre, .lerret-rad, .lerret-hoyre, .formel-scroll-wrap, .formel-scroll) {
   display: inline-block;
   overflow: visible;
   vertical-align: baseline;
@@ -359,6 +373,13 @@
 }
 .lerret-linje[data-filled] .katex-html [data-r="luke"] > * { visibility: visible; }
 .lerret-linje[data-mangler] .katex-html [data-r="luke"] > * { visibility: hidden; }
+/* Code's box is a factor or a term of its own: on the baseline, the height of a letter, with room on both sides. */
+.lerret-linje[data-mangler]:not([data-gap]) .katex-html [data-r="luke"] {
+  width: 2.25em;
+  height: 1.25em;
+  vertical-align: -0.25em;
+  margin-inline: 0.2em;
+}
 /* Code's label for the box: the focus colour's dashed frame, never red. */
 .lerret-mangler {
   display: inline-block;

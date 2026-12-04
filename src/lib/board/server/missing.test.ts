@@ -35,6 +35,8 @@ describe.skipIf(!existsSync(giacPath()))("the «mangler» box (real Giac)", () =
     expect(l.missing).toEqual({ kind: "faktor", label: "mangler en faktor", path: "e.2.h.f2" });
     // The box is a term of its own, as a gap's is: the board can address it (and later make it a gap).
     expect(l.terms.find((t) => t.path === "e.2.h.f2")).toMatchObject({ gap: true, slot: "luke" });
+    // The box reads as a factor of its own: a multiplication dot before it (review 9).
+    expect(l.align.rest).toMatch(/\\cdot \\htmlData\{t=e\.2\.h\.f2,r=luke\}/);
     // The line as the student wrote it is still what is checked and corrected.
     expect(l.source).toBe("f'(x)=e^(3*x^2)");
     expect(boardViewSchema.safeParse(boardView(out.state)).success).toBe(true);

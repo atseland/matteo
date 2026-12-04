@@ -265,6 +265,8 @@ describe("the canvas", () => {
     const lines = [...limit.container.querySelectorAll("[data-line]")];
     expect(lines.map((l) => l.querySelector(".lerret-hake") !== null)).toEqual([false, true, true]);
     expect(lines[2].querySelector(".lerret-unntak annotation")).toHaveTextContent("x \\neq 2");
+    // The ✓ and the exception stand right after their own line's formula, not in a column after the widest line.
+    for (const l of lines.slice(1)) expect(l.querySelector(".lerret-rad > .lerret-hoyre + .lerret-sjekk .lerret-hake")).not.toBeNull();
   });
 
   it("colours roles from data-r on the board's own spans, and names them under the board", () => {

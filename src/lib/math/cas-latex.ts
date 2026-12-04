@@ -430,7 +430,8 @@ function needsDot(left: Node, right: Node): boolean {
   // A run is read by the factors at its edges.
   const a = left.t === "mul" && left.run ? left.factors[left.factors.length - 1] : left;
   const b = right.t === "mul" && right.run ? right.factors[0] : right;
-  if (startsWithDigit(b) || b.t === "neg" || b.t === "div") return true;
+  // A gap or code's empty box («_luke») is a factor of its own: e^{3x²}·□, never read as part of the exponent.
+  if (startsWithDigit(b) || b.t === "neg" || b.t === "div" || (b.t === "sym" && b.name === "_luke")) return true;
   // After a function's brackets, only another bracket or function reads well side by side: sin(x)cos(x).
   const aEndsInCall = a.t === "call" || (a.t === "pow" && a.b.t === "call") || a.t === "fact";
   if (aEndsInCall) return !(b.t === "call" || b.t === "add" || (b.t === "pow" && b.b.t === "call"));
