@@ -111,6 +111,11 @@ export type GapAnswerUi = {
   closed?: boolean;
   /** Not the answer but a part of it (a term or a factor of the fasit): the tutor is told. */
   part?: boolean;
+  /**
+   * The task's answer given right at a «Neste» stop: the tutor's steps queued behind it (these versions) were taken
+   * away, and their sentences aren't shown.
+   */
+  dropped?: { from: number; to: number };
 };
 
 /** What the student can take after a finished task on the board v2: a task like it, or one a step harder. */

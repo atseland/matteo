@@ -77,8 +77,11 @@ export function historyContent(message: { content: string; ui: MessageUi[] }): s
   const pointed = ui.find((u): u is Pointer => u.kind === "pointer");
   const gap = ui.find((u): u is GapAnswerUi => u.kind === "luke");
   const practice = ui.find((u): u is PracticeTaskUi => u.kind === "oving");
+  const dropped = gap?.dropped
+    ? "\n[Tavla: stegene som ventet bak «Neste» er tatt bort, fordi eleven svarte riktig på oppgaven før de ble vist. Tavla står slik den var ved stoppet, med svaret.]"
+    : "";
   const withGap = gap
-    ? `${content}\n\n${describeGapAnswer(gap.gap, gap.answer, gap.verdict, gap.closed, gap.part)}`
+    ? `${content}\n\n${describeGapAnswer(gap.gap, gap.answer, gap.verdict, gap.closed, gap.part)}${dropped}`
     : practice
       ? `${content}\n\n${practice.block}`
       : content;

@@ -277,6 +277,21 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
       if (part.type === "data-status") setProgress(part.data);
       if (part.type === "data-tavle") player.receive(part.data);
       if (part.type === "data-tavlepek") player.light(part.data);
+      if (part.type === "data-vurdert") {
+        const graded = part.data;
+        // The task answered right at a «Neste» stop: the server took away what waited behind it, so it is never
+        // drawn. Anything else lets it through now, as an answer does (sendGapAnswer held it until this came).
+        if (graded?.dropped) player.drop();
+        else player.hurry();
+        // The student's «Svar i luka» says how code graded it (✓ «riktig», or «stemmer ikke ennå»).
+        if (graded)
+          setMessages((all) => {
+            const at = all.findLastIndex((m) => m.role === "user" && m.parts.some((p) => p.type === "data-luke"));
+            if (at < 0) return all;
+            const marked = { ...all[at], parts: all[at].parts.map((p) => (p.type === "data-luke" ? { ...p, data: graded } : p)) };
+            return [...all.slice(0, at), marked, ...all.slice(at + 1)];
+          });
+      }
     },
     onError: (err) => {
       const sent = lastSend.current;
@@ -538,11 +553,13 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
    * or a pressed answer button (sent as the student's answer). The input's photo and pointer are left as they are.
    */
   const sendFromCanvas = useCallback(
-    (parts: ChatUIMessage["parts"], text: string, gap: boolean, practice?: HeldQuestion["practice"]) => {
+    (parts: ChatUIMessage["parts"], text: string, gap: boolean, practice?: HeldQuestion["practice"], hold = false) => {
       clearError();
       setProgress(null);
       setGapNotice(null);
-      player.hurry();
+      // An answer in a gap holds what waits behind a «Neste» stop until the server says how it was graded
+      // (data-vurdert): the task answered there drops it instead.
+      if (!hold) player.hurry();
       lastSend.current = { text, imageId: null, pointer: null, board: true, canvasGap: gap, ...(practice ? { practice } : {}) };
       // A pressed answer button stays shown (pressed) until the answer comes; anything else answers the buttons.
       if (gap) answerMark.sending(player.snap.played);
@@ -566,6 +583,8 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
           },
         ],
         text,
+        true,
+        undefined,
         true
       ),
     [sendFromCanvas, player.snap.played, player.snap.stepId]
@@ -758,6 +777,10 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
             latestId: messages.findLast((m) => m.role === "assistant")?.id ?? null,
             played: player.snap.played,
             steps: player.snap.steps,
+            // Steps taken away because the student answered the task at the stop before them (GapAnswerUi.dropped).
+            dropped: messages.flatMap((m) =>
+              m.role === "user" ? m.parts.flatMap((p) => (p.type === "data-luke" && "dropped" in p.data && p.data.dropped ? [p.data.dropped] : [])) : []
+            ),
           }
         : null,
     [boardV2, messages, player.snap.played, player.snap.steps]

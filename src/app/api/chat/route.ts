@@ -14,7 +14,8 @@ import { openBoardSession } from "@/lib/board/server/extension";
 import { boardV2Enabled, onlyActiveTools, tutorTools } from "@/lib/board/server/flag";
 import { budgetedCas, casBudget, codeStepCas, type CasBudget } from "@/lib/board/server/budget";
 import { giacCas } from "@/lib/board/server/giac";
-import { BoardMovedError, loadBoard, postgresBoardStore, saveBoardStep, stepIdAt, type MessageBoardStep } from "@/lib/board/server/store";
+import { BoardMovedError, boardAtStop, loadBoard, postgresBoardStore, saveBoardStep, stepIdAt, type MessageBoardStep } from "@/lib/board/server/store";
+import { answerOverQueued } from "@/lib/board/server/over-queued";
 import { answerGap, gapAsShown, gapProblem, MAX_GAP_ANSWER, type GapRefusal } from "@/lib/board/server/answer";
 import {
   offerFor,
@@ -319,6 +320,8 @@ export async function POST(request: Request) {
   let pointer: Pointer | undefined;
   // An answer in a gap (board v2): checked and written on the board by code once the answer is reserved.
   let gapSent: z.infer<typeof gapAnswerSchema> | undefined;
+  // The message was an answer in a gap, graded or not: the page hears which before anything else (data-vurdert).
+  let gapAsked = false;
   let codeStep: BoardStep | undefined;
   let stepWrite: MessageBoardStep | undefined;
   // What the tutor is told about the student's lines code put on the board from the message.
@@ -375,6 +378,7 @@ export async function POST(request: Request) {
       const sent = gapAnswerSchema.safeParse(gapPart.data).data;
       if (!sent || imagePart || pointerPart) return jsonError(400, "Ugyldig svar i luka.");
       gapSent = sent;
+      gapAsked = true;
       // What the tutor reads is set once code has checked it; until then the message isn't empty.
       userText = "Svaret mitt i luka.";
     }
@@ -574,11 +578,27 @@ export async function POST(request: Request) {
         await release();
         return jsonError(gapStatus(result), result.message);
       }
-      stepWrite = { fromVersion: gapBoard.board.version, state: result.state, secrets: result.secrets, step: result.step };
-      codeStep = result.step;
+      let written: Pick<MessageBoardStep, "state" | "secrets" | "step"> = result;
+      // The task's answer, right, at a «Neste» stop with the tutor's next sub-goals stored behind it: they led to the
+      // answer the student has just given, so they go. The board becomes the board at the stop with the answer in
+      // it, in this one step (over-queued.ts); the page drops what it had queued.
+      let dropped: { from: number; to: number } | undefined;
+      if (result.verdict === "ok" && gapBoard.secrets.gaps[gapSent.gap]?.final && gapSent.step && gapSent.version < gapBoard.board.version) {
+        const atStop = await boardAtStop(user.id, conversationId, gapSent.step);
+        const again = atStop
+          ? await answerGap(atStop.board, atStop.secrets, gapSent.gap, gapSent.answer, gapSent.key, codeStepCas(answerBudget, reservedAt + answerTimeoutMs()))
+          : null;
+        const over = again?.ok && again.verdict === "ok" ? answerOverQueued(gapBoard.board, again) : null;
+        if (atStop && over) {
+          written = over;
+          dropped = atStop.queued;
+        }
+      }
+      stepWrite = { fromVersion: gapBoard.board.version, state: written.state, secrets: written.secrets, step: written.step };
+      codeStep = written.step;
       // The task's answer gap answered right, none left open: the task is done, and code offers one like it after the
       // tutor's sentence.
-      const closed = result.verdict === "ok" && taskClosed(result.secrets, gapSent.gap);
+      const closed = result.verdict === "ok" && taskClosed(written.secrets, gapSent.gap);
       if (closed) closedGap = gapSent.gap;
       // What the student wrote (a fragment, a side or an equation) is what their message shows and the tutor reads.
       gapUi = {
@@ -589,6 +609,7 @@ export async function POST(request: Request) {
         verdict: result.verdict,
         ...(closed ? { closed: true } : {}),
         ...(result.part ? { part: true } : {}),
+        ...(dropped ? { dropped } : {}),
       };
       userText = `Svaret mitt i luka: ${result.typed}`;
     }
@@ -753,6 +774,9 @@ export async function POST(request: Request) {
 
       try {
         send({ type: "data-model", data: modelLabel });
+        // How code graded an answer in a gap (null: not graded, a message to the tutor), before its step: the page
+        // marks the student's message, and drops or plays what waited behind a «Neste» stop.
+        if (gapAsked) send({ type: "data-vurdert", data: gapUi ?? null, transient: true });
         // The code step for an answer in a gap comes first, before anything the model writes.
         if (codeStep) send({ type: "data-tavle", id: `tavle-${codeStep.version}`, data: codeStep });
         if (codeStep) clock.mark("firstStep");

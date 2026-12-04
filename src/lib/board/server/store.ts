@@ -81,6 +81,34 @@ export async function stepIdAt(userId: string, conversationId: string, version: 
 }
 
 /**
+ * The board as it was at a «Neste» stop, when the steps stored after the step `stepId` are its own answer's next parts
+ * starting with a stop (a part with a heading), and nothing else: what a page waiting at that stop hasn't shown yet.
+ * Null otherwise, or when the step isn't in a conversation the user owns. `queued`: the versions behind the stop.
+ */
+export async function boardAtStop(
+  userId: string,
+  conversationId: string,
+  stepId: string
+): Promise<(StoredBoard & { queued: { from: number; to: number } }) | null> {
+  const rows = await query<{ id: string; version: number; answer_id: string; n: number; heading: string | null; state: BoardState; secrets: BoardSecrets }>(
+    `SELECT s.id, s.version, s.answer_id, s.n, s.step->>'overskrift' AS heading, s.state, s.secrets
+     FROM board_steps s JOIN conversations c ON c.id = s.conversation_id
+     WHERE s.conversation_id = $1 AND c.user_id = $2
+       AND s.version >= (SELECT version FROM board_steps WHERE id = $3 AND conversation_id = $1)
+     ORDER BY s.version`,
+    [conversationId, userId, stepId]
+  );
+  const [at, ...behind] = rows;
+  if (!at || at.id !== stepId || !behind.length) return null;
+  if (behind.some((s) => s.answer_id !== at.answer_id) || !(behind[0].n > 1 && behind[0].heading)) return null;
+  return {
+    board: { ...at.state, version: at.version },
+    secrets: { ...emptySecrets(), ...at.secrets },
+    queued: { from: behind[0].version, to: behind.at(-1)!.version },
+  };
+}
+
+/**
  * Ties an answer's steps to its message, inside the transaction that saves the message (insertMessage): only steps
  * in a conversation the session user owns, and only to a message in that conversation. Returns how many.
  */

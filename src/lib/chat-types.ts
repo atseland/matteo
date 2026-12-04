@@ -42,6 +42,11 @@ export type ChatUIMessage = UIMessage<
      * into it, and the message as written), stored and shown as GapAnswerUi.
      */
     luke: GapAnswerUi | { gap: string; answer: string; key: string; version: number; step: string | null; source?: string; lhs?: string | null; text: string };
+    /**
+     * How code graded the student's answer in a gap, first in the stream (null: not graded, it went to the tutor as a
+     * message). Transient: the stored message has it in its ui.
+     */
+    vurdert: GapAnswerUi | null;
     /** Where each sentence of an answer beside the board v2 starts, and the step it goes with (SentencesUi). */
     setninger: Sentence[];
     /** What the student pointed at on the board v2: «Peker på …» in their message (sent: only `phrase` and `paths`). */
