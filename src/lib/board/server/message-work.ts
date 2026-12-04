@@ -53,23 +53,48 @@ export function workInMessage(text: string): string[] | null {
   return readWork(text)?.map((w) => w.line) ?? null;
 }
 
-/** A line of the student's work, and whether reading it was a guess (cut from a sentence, or roots joined). */
-type WorkLine = { line: string; guessed: boolean };
+/**
+ * A line of the student's work, whether reading it was a guess (cut from a sentence, or roots joined), and the part of
+ * the message it stands in: «Oppgave n», «a)» and a blank line begin a new part, and no part shares another's lines.
+ */
+type WorkLine = { line: string; guessed: boolean; part: number };
+
+/** A word that labels an exercise («Oppgave», followed by its number) or a part of one («a)», «(b)»). */
+const EXERCISE_WORD = /^(del)?oppgave$/i;
+const EXERCISE_NUMBER = /^\d+[a-z]?[.:)]?$/i;
+const PART_LABEL = /^\(?[a-h]\)[.:]?$/i;
 
 function readWork(text: string): WorkLine[] | null {
   if (!OWN_WORK.test(text)) return null;
-  const runs: { words: string[]; guessed: boolean }[] = [];
+  const runs: { words: string[]; guessed: boolean; part: number }[] = [];
   let run: string[] = [];
+  let part = 0;
   const close = () => {
     if (run.length) {
       const pieces = oneEquationEach(run);
-      runs.push(...pieces.map((words) => ({ words, guessed: pieces.length > 1 })));
+      runs.push(...pieces.map((words) => ({ words, guessed: pieces.length > 1, part })));
     }
     run = [];
   };
-  // Each line of the message on its own: a line break always ends a line of maths.
+  const nextPart = () => {
+    close();
+    part++;
+  };
+  // Each line of the message on its own: a line break always ends a line of maths, and a blank line a part.
+  let numbered = false;
   for (const line of text.split(/\r?\n/)) {
+    if (!line.trim()) nextPart();
     for (const raw of normalise(line).split(" ")) {
+      // «Oppgave 2», «a)»: a new exercise or part, never maths.
+      if (numbered && EXERCISE_NUMBER.test(raw)) {
+        numbered = false;
+        continue;
+      }
+      numbered = EXERCISE_WORD.test(raw.replace(END, ""));
+      if (numbered || PART_LABEL.test(raw)) {
+        nextPart();
+        continue;
+      }
       const word = raw.replace(/^[«"“”]+|[»"“”]+$/g, "").replace(END, "").replace(/[»"“”]+$/g, "");
       if (word && isMaths(word)) run.push(word);
       else close();
@@ -79,7 +104,7 @@ function readWork(text: string): WorkLine[] | null {
   }
   const read = runs.flatMap((r) => {
     const line = trimToLine(r.words);
-    return line === null ? [] : [{ line, guessed: r.guessed }];
+    return line === null ? [] : [{ line, guessed: r.guessed, part: r.part }];
   });
   const lines = groupRoots(read).slice(0, LIMITS.linesPerField);
   return lines.length >= 2 ? lines : null;
@@ -129,13 +154,13 @@ function groupRoots(lines: readonly WorkLine[]): WorkLine[] {
   let group: { variable: string; lines: WorkLine[] } | null = null;
   const flush = () => {
     const g = group as { variable: string; lines: WorkLine[] } | null;
-    if (g) out.push({ line: g.lines.map((l) => l.line).join(" or "), guessed: g.lines.length > 1 || g.lines.some((l) => l.guessed) });
+    if (g) out.push({ line: g.lines.map((l) => l.line).join(" or "), guessed: g.lines.length > 1 || g.lines.some((l) => l.guessed), part: g.lines[0].part });
     group = null;
   };
   for (const w of lines) {
     const solved = solvedForm(w.line);
     const g = group as { variable: string; lines: WorkLine[] } | null;
-    if (solved && g && g.variable === solved.variable) {
+    if (solved && g && g.variable === solved.variable && g.lines[0].part === w.part) {
       g.lines.push(w);
       continue;
     }
@@ -190,16 +215,18 @@ function fieldsFor(state: BoardState, k: number): string[] | null {
 }
 
 /**
- * The lines split into exercises: a line that defines a function the exercise has already defined (f(x) = x² …
- * f(x) = x³) begins a new one, so each line is checked against its own exercise's definitions. Whether it is a new
- * exercise or a wrong rewrite of the same function is a guess.
+ * The lines split into exercises, so each line is checked against its own exercise's definitions only: a part of the
+ * message the student labelled («Oppgave 2», «b)») or set apart with a blank line is one, and a line that defines a
+ * function the exercise has already defined (f(x) = x² … f(x) = x³) begins a new one. That last is a guess: a new
+ * exercise, or a wrong rewrite of the same function.
  */
 function exercises(work: readonly WorkLine[]): WorkLine[][] {
   const out: WorkLine[][] = [[]];
   for (const w of work) {
     const current = out.at(-1)!;
     const defined = definitions(current.map((c) => c.line));
-    if (current.length && [...definitions([w.line]).keys()].some((name) => defined.has(name))) out.push([w]);
+    const otherPart = current.length > 0 && current[0].part !== w.part;
+    if (otherPart || (current.length && [...definitions([w.line]).keys()].some((name) => defined.has(name)))) out.push([w]);
     else current.push(w);
   }
   return out;
