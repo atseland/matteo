@@ -833,6 +833,31 @@ describe.skipIf(!existsSync(giacPath()))("a step shown action by action as the m
     ]);
   }, 60_000);
 
+  it("stops for «Neste» after 0/0 also when the factorisation comes in the same step, whatever pieces the line comes in (review 7)", async () => {
+    const both = `{"si":"Vi setter inn x = 2.","gjør":[{"type":"innsetting","id":"s","uttrykk":"(x^2-4)/(x-2)","mot":2},{"type":"utregning","id":"r","linjer":["(x^2-4)/(x-2)","=((x-2)*(x+2))/(x-2)"]}]}`;
+    for (const chunk of [1_000_000, 1]) {
+      const t = setup([fauxAssistantMessage(both)], undefined, { chunk });
+      await t.run();
+      expect(t.extension.stats().refused).toEqual([]);
+      // The factorisation is a step of its own, behind the stop.
+      expect(logical(t.steps).map((s) => [s.n, s.overskrift ?? null, s.si])).toEqual([
+        [1, null, "Vi setter inn x = 2."],
+        [2, "Forkort først", ""],
+      ]);
+      expect(t.text()).toBe("Vi setter inn x = 2.");
+    }
+  }, 60_000);
+
+  it("forgets the stop of a substitution that was taken away again (review 7)", async () => {
+    const broken = `{"si":"Vi setter inn x = 2.","gjør":[{"type":"innsetting","id":"s","uttrykk":"(x^2-4)/(x-2)","mot":2},{"type":"trylle"}]}`;
+    const again = `{"si":"Vi ser på grafen.","gjør":[{"type":"graf","id":"g","x":[-1,5]}]}`;
+    const t = setup([fauxAssistantMessage(broken), fauxAssistantMessage(again)]);
+    await t.run();
+    expect(t.extension.stats().refused).toEqual(["format"]);
+    expect(t.state.board.fields.map((f) => f.id)).toEqual(["g"]);
+    expect(logical(t.steps).at(-1)?.overskrift).toBeUndefined();
+  }, 60_000);
+
   it("refuses a gap for a derivative the legend showed in an earlier step, and holds it back from the first display when the gap comes in the same step (E2, review 5)", async () => {
     const roles = `{"type":"roller","sett":{"u":"3*x^2"}}`;
     const work = `{"type":"elevarbeid","id":"e","linjer":["f(x)=e^(3*x^2)","f'(x)=e^(3*x^2)"]}`;
