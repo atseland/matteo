@@ -22,6 +22,7 @@
  */
 import { randomUUID } from "node:crypto";
 import type { Cas } from "../cas";
+import { definitions } from "../check";
 import { boardViewSchema } from "../content";
 import { freeNames, parseLine, type CasNode } from "../expr";
 import { LIMITS, parseStep } from "../lang";
@@ -182,8 +183,27 @@ export type MessageWork = {
   note: string;
 };
 
-/** The field the lines go in: e, or the first of e2, e3, … not on the board. */
-const fieldFor = (state: BoardState) => ["e", ...Array.from({ length: 8 }, (_, i) => `e${i + 2}`)].find((id) => !state.fields.some((f) => f.id === id));
+/** The fields the lines go in: e, or the first of e2, e3, … not on the board; null when there are not `k` free. */
+function fieldsFor(state: BoardState, k: number): string[] | null {
+  const free = ["e", ...Array.from({ length: 8 }, (_, i) => `e${i + 2}`)].filter((id) => !state.fields.some((f) => f.id === id));
+  return free.length >= k ? free.slice(0, k) : null;
+}
+
+/**
+ * The lines split into exercises: a line that defines a function the exercise has already defined (f(x) = x² …
+ * f(x) = x³) begins a new one, so each line is checked against its own exercise's definitions. Whether it is a new
+ * exercise or a wrong rewrite of the same function is a guess.
+ */
+function exercises(work: readonly WorkLine[]): WorkLine[][] {
+  const out: WorkLine[][] = [[]];
+  for (const w of work) {
+    const current = out.at(-1)!;
+    const defined = definitions(current.map((c) => c.line));
+    if (current.length && [...definitions([w.line]).keys()].some((name) => defined.has(name))) out.push([w]);
+    else current.push(w);
+  }
+  return out;
+}
 
 /**
  * The step that puts the student's lines from a message on the board, checked with the CAS, or null when there are
@@ -191,50 +211,57 @@ const fieldFor = (state: BoardState) => ["e", ...Array.from({ length: 8 }, (_, i
  */
 export async function messageWorkStep(state: BoardState, secrets: BoardSecrets, text: string, cas: Cas): Promise<MessageWork | null> {
   const work = readWork(text);
-  const id = fieldFor(state);
-  if (!work || !id) return null;
-  const lines = work.map((w) => w.line);
-  const parsed = parseStep({ si: "Elevens linjer.", gjør: [{ type: "elevarbeid", id, linjer: lines, kilde: "tekst" }] });
+  if (!work) return null;
+  const groups = exercises(work);
+  const ids = fieldsFor(state, groups.length);
+  if (!ids) return null;
+  const gjør = groups.map((g, i) => ({ type: "elevarbeid", id: ids[i], linjer: g.map((w) => w.line), kilde: "tekst" }));
+  const parsed = parseStep({ si: "Elevens linjer.", gjør });
   if (!parsed.ok) return null;
   const outcome = await executeStep(state, secrets, parsed.step, cas, { earlier: [], n: 1 });
   if (!outcome.ok) return null;
-  const plain = work.map((w) => !w.guessed && isDerivation(w.line));
-  const fair = withoutWrongVerdicts(state, outcome.state, outcome.part.ops, id, plain);
+  // Split into exercises, the grouping is a guess: the tutor is told no line is refuted.
+  const plain = new Map(groups.map((g, i) => [ids[i], g.map((w) => groups.length === 1 && !w.guessed && isDerivation(w.line))]));
+  const fair = withoutWrongVerdicts(state, outcome.state, outcome.part.ops, plain);
   if (!fair) return null;
+  const id = ids.length === 1 ? ids[0] : `${ids.slice(0, -1).join(", ")} og ${ids.at(-1)}`;
   const step = { ...outcome.part, ops: fair.ops, id: randomUUID(), si: "", colours: [] };
   return {
     state: fair.state,
     secrets: outcome.secrets,
     step,
     note: [
-      `[Koden] Elevens linjer fra meldingen står alt på tavla som ${id} (elevarbeid). Eleven ser ✓ der CAS viser at en linje følger av linja før, og ellers ingen dom. Der [Tavla nå] sier «holder ikke», har CAS vist det: vis det med mangler, ring, lapp eller pil.`,
-      `Skal koden ringe inn den første linja som ikke holder, skriv linjene som elevarbeid med id ${id} (de samme linjene); det erstatter feltet. Ellers bygg videre på dem uten å skrive dem av.`,
+      `[Koden] Elevens linjer fra meldingen står alt på tavla som ${id} (elevarbeid${ids.length > 1 ? ", én oppgave per felt" : ""}). Eleven ser ✓ der CAS viser at en linje følger av linja før, og ellers ingen dom. Der [Tavla nå] sier «holder ikke», har CAS vist det: vis det med mangler, ring, lapp eller pil.`,
+      `Skal koden ringe inn den første linja som ikke holder, skriv linjene som elevarbeid med id ${ids.length > 1 ? "feltets id" : id} (de samme linjene); det erstatter feltet. Ellers bygg videre på dem uten å skrive dem av.`,
     ].join(" "),
   };
 }
 
 /**
  * The board after code's step with every «holder ikke» made «uavklart» and code's ring taken away, and the step's
- * operations made again from it. A line read plainly (`plain`, by index) keeps the CAS's verdict for the tutor
- * (`refuted`), never shown. Null if it can't be drawn.
+ * operations made again from it. A line read plainly (`plain`, by field id and index) keeps the CAS's verdict for the
+ * tutor (`refuted`), never shown. Null if it can't be drawn.
  */
 function withoutWrongVerdicts(
   before: BoardState,
   after: BoardState,
   ops: readonly BoardOp[],
-  id: string,
-  plain: readonly boolean[]
+  plain: ReadonlyMap<string, readonly boolean[]>
 ): { state: BoardState; ops: BoardOp[] } | null {
-  const field = after.fields.find((f) => f.id === id);
-  if (!field || !isLineField(field)) return null;
-  if (!field.lines.some((l) => l.check === "feil")) return { state: after, ops: [...ops] };
+  const fields = [...plain.keys()].map((id) => after.fields.find((f) => f.id === id));
+  if (fields.some((f) => !f || !isLineField(f))) return null;
+  if (!fields.some((f) => f && isLineField(f) && f.lines.some((l) => l.check === "feil"))) return { state: after, ops: [...ops] };
   const state: BoardState = structuredClone(after);
-  for (const [i, l] of (state.fields.find((f) => f.id === id) as typeof field).lines.entries()) {
-    if (l.check !== "feil") continue;
-    l.check = "uavklart";
-    if (plain[i]) l.refuted = true;
+  for (const [id, flags] of plain) {
+    const field = state.fields.find((f) => f.id === id);
+    if (!field || !isLineField(field)) return null;
+    for (const [i, l] of field.lines.entries()) {
+      if (l.check !== "feil") continue;
+      l.check = "uavklart";
+      if (flags[i]) l.refuted = true;
+    }
   }
-  state.marks = state.marks.filter((m) => m.id !== `kode-${id}`);
+  state.marks = state.marks.filter((m) => ![...plain.keys()].some((id) => m.id === `kode-${id}`));
   const start = boardView(before);
   const view = boardView(state);
   if (!boardViewSchema.safeParse(view).success) return null;
