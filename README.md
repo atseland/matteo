@@ -81,4 +81,6 @@ A working concept, not a product. The knowledge graph and its 1803 annotations w
 
 ## License
 
-[MIT](LICENSE) for the code in this repository. The exam texts are Utdanningsdirektoratet's, content fetched from NDLA keeps its own licenses, and Giac is GPL-3.
+Matteo is proprietary, source-available software under the [Portfolio Evaluation License](LICENSE). The public repository is provided for inspection and limited private technical evaluation, including recruitment evaluation. Commercial reuse, redistribution, and derivative works are not permitted without written authorization, except as allowed by applicable law, GitHub's terms, or earlier valid license grants.
+
+Previously released MIT-licensed versions retain their existing license rights. The exam texts are Utdanningsdirektoratet's, content fetched from NDLA keeps its own licenses, and Giac is GPL-3.
