@@ -58,6 +58,12 @@
 		reverse_proxy app:3000
 	}
 
+	# Downloads of the owner's other apps (Jolantas Prøvegenerator), placed by hand in /srv/last-ned on the server.
+	handle_path /last-ned/* {
+		root * /srv/last-ned
+		file_server
+	}
+
 	# Everything else is small (the chat route itself stops at 64 KiB).
 	handle {
 		request_body {

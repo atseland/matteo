@@ -114,6 +114,7 @@ services:
       SITE_ADDRESS: ${SITE_ADDRESS:?set in deploy/.env}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - /srv/last-ned:/srv/last-ned:ro
       - caddy-data:/data
       - caddy-config:/config
     depends_on:
