@@ -1,6 +1,6 @@
 #!/bin/sh
-# Fetch upstream Giac (GPL-3, Bernard Parisse) to vendor/giac/. It is not committed: the repo is MIT,
-# Giac stays a separate GPL-3 component that the app loads at runtime.
+# Fetch upstream Giac (GPL-3, Bernard Parisse) to vendor/giac/. It is not committed.
+# Giac remains a separately licensed GPL-3 component loaded by the app at runtime.
 # The checksum is the version used and tested in graf-cas. A mismatch fails the script (exit 1) and installs
 # nothing: the download goes to a temporary file that is verified first and moved into place atomically.
 # To accept a new upstream version, review it, run the CAS tests, and update SHA below.
