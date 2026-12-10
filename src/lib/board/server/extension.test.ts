@@ -38,6 +38,7 @@ function setup(
     rightGap?: string;
     saidBefore?: string[];
     gapsBefore?: string[];
+    onTheWay?: boolean;
   } = {}
 ) {
   // One delta per message unless a test streams it in pieces (`chunk`, in faux tokens of 4 characters): only the
@@ -55,7 +56,7 @@ function setup(
     conversationId: "c",
     board: board ?? { board: emptyBoard(), secrets: emptySecrets() },
     emit: (e) => steps.push(e.step),
-    deps: { cas: budgetedCas(giacCas(), budget), budget, store: options.save ? { saveStep: options.save } : store, answerId: "a", mark: options.mark, startedAt: performance.now(), maxCorrections: options.maxCorrections, rightGap: options.rightGap, saidBefore: options.saidBefore, gapsBefore: options.gapsBefore },
+    deps: { cas: budgetedCas(giacCas(), budget), budget, store: options.save ? { saveStep: options.save } : store, answerId: "a", mark: options.mark, startedAt: performance.now(), maxCorrections: options.maxCorrections, rightGap: options.rightGap, saidBefore: options.saidBefore, gapsBefore: options.gapsBefore, onTheWay: options.onTheWay },
   });
   let text = "";
   const run = async () => {
@@ -377,8 +378,7 @@ describe.skipIf(!existsSync(giacPath()))("the board extension (faux model, real 
       fauxAssistantMessage(`${step}\nNår $x$ nærmer seg 2, hva nærmer uttrykket seg? Skriv svaret.\nNår $x$ nærmer seg 2, hva nærmer uttrykket seg? Skriv svaret i luka.\nRiktig!\nRiktig!`),
     ]);
     await t.run();
-    // The prompts go last, with the gap they ask for (none here): the chat ends on the question.
-    expect(t.text()).toBe("Se på tavla.\n\nRiktig!\n\nNår $x$ nærmer seg 2, hva nærmer uttrykket seg? Skriv svaret.");
+    expect(t.text()).toBe("Se på tavla.\n\nNår $x$ nærmer seg 2, hva nærmer uttrykket seg? Skriv svaret.\n\nRiktig!");
   }, 60_000);
 
   it("drops a long sentence that says the same with a few words changed, but keeps sentences about other things (smoke 2)", async () => {
@@ -991,7 +991,7 @@ describe.skipIf(!existsSync(giacPath()))("a step shown action by action as the m
     for (const names of legends(together.steps)) expect(names).toEqual(["u"]);
   }, 90_000);
 
-  it("ties the chat's closing question to the gap the student will answer, never ahead of it (E2, smoke 4 run 3)", async () => {
+  it("leaves out a question while the gap the student is answering stays open, and grades f′ typed at a «Neste» stop (E2, smoke 4 run 3)", async () => {
     const work = `{"type":"elevarbeid","id":"e","linjer":["f(x)=e^(3*x^2)","f'(x)=e^(3*x^2)"]}`;
     const start = `{"si":"Kjernen er $3x^2$.","gjør":[${work},{"type":"roller","sett":{"u":"3*x^2"}},{"type":"luke","id":"l","i":"e","uttrykk":"u'=□","fasit":"6*x"}]}`;
     const first = setup([fauxAssistantMessage(start)]);
@@ -1011,6 +1011,12 @@ describe.skipIf(!existsSync(giacPath()))("a step shown action by action as the m
     await hint.run();
     expect(hint.text()).toBe("Bruk potensregelen på kjernen, og husk konstanten foran.");
     expect(hint.extension.stats().prompts).toBe("fjernet");
+    // The same for a step's own sentence, and the sentence after it: the step makes no gap.
+    const hintStep = `{"si":"Se på eksponenten. Hva blir hele den deriverte?","gjør":[{"type":"uthev","mål":"e"}]}\nSkriv svaret.`;
+    const stepped = setup([fauxAssistantMessage(hintStep)], structuredClone(afterWrong), { save: memoryBoardStore(structuredClone(afterWrong)).saveStep });
+    await stepped.run();
+    expect(stepped.extension.stats().refused).toEqual([]);
+    expect(stepped.text()).toBe("Se på eksponenten.");
     // A gap code opened with the student's message (a practice task's) is new to the answer: where to begin stays.
     const practice = setup([fauxAssistantMessage("Hva er kjernen her? Finn den først.")], afterWrong, {
       save: memoryBoardStore(afterWrong).saveStep,
@@ -1019,8 +1025,18 @@ describe.skipIf(!existsSync(giacPath()))("a step shown action by action as the m
     await practice.run();
     expect(practice.text()).toBe("Hva er kjernen her? Finn den først.");
 
-    // B1: u′ right; the turn shows a step, then the f′ gap behind a «Neste» stop. The question, written in the line
-    // before the stop, goes with the step that makes the gap: the chat doesn't ask for f′ before the box is there.
+    // A step that makes a gap of its own (with its sentence) may ask for it, with the old gap still open.
+    const ask = `{"si":"Se på eksponenten. Hva er den deriverte av $x^2$?","gjør":[{"type":"luke","id":"v","i":"e","uttrykk":"(x^2)'=□","fasit":"2*x"},{"type":"uthev","mål":"e"}]}`;
+    for (const chunk of [1_000_000, 1]) {
+      const board = structuredClone(afterWrong);
+      const sub = setup([fauxAssistantMessage(ask)], board, { save: memoryBoardStore(board).saveStep, chunk });
+      await sub.run();
+      expect(sub.extension.stats().refused).toEqual([]);
+      expect(sub.text()).toBe("Se på eksponenten. Hva er den deriverte av $x^2$?");
+    }
+
+    // B1: u′ right; the turn shows a step, then the f′ gap behind a «Neste» stop. No gap is open before the stop, so
+    // the question stays with its step; a student who answers it there is graded against the gap behind the stop.
     const right = await answerGap(stored.board, stored.secrets, "l", "6*x", key, giacCas());
     if (!right.ok) throw new Error(right.message);
     const afterRight = { board: right.state, secrets: right.secrets };
@@ -1030,25 +1046,12 @@ describe.skipIf(!existsSync(giacPath()))("a step shown action by action as the m
       `{"si":"Gang eksponentialfunksjonen med den deriverte av kjernen. Hva blir hele den deriverte?","gjør":[{"type":"uthev","mål":"e"}]}`,
       `{"overskrift":"Bruk kjerneregelen","si":"Her er luka.","gjør":[{"type":"luke","id":"f","i":"e","uttrykk":"f'(x)=□","fasit":"6*x*e^(3*x^2)","svar":true}]}`,
     ].join("\n");
-    const marks: { at: number; version: number | null }[] = [];
-    let t: ReturnType<typeof setup> | null = null;
-    t = setup([fauxAssistantMessage(reply)], afterRight, {
-      save: memoryBoardStore(afterRight).saveStep,
-      rightGap: "l",
-      mark: (version) => marks.push({ at: t!.text().length, version }),
-    });
+    const t = setup([fauxAssistantMessage(reply)], afterRight, { save: memoryBoardStore(afterRight).saveStep, rightGap: "l", onTheWay: true });
     await t.run();
     expect(t.extension.stats().refused).toEqual([]);
     const gapStep = t.steps.find((s) => s.overskrift === "Bruk kjerneregelen")!;
     expect(gapStep).toBeDefined();
-    const text = t.text();
-    const question = text.indexOf("Hva blir hele den deriverte?");
-    const mark = [...marks].reverse().find((m) => m.at <= question)!;
-    expect(mark.version).toBe(gapStep.version);
-    // Everything said before the stop asks for nothing.
-    const before = marks.filter((m) => m.version !== null && m.version < gapStep.version);
-    for (const m of before) expect(text.slice(m.at, marks[marks.indexOf(m) + 1]?.at ?? text.length)).not.toMatch(/\?/);
-    expect(t.extension.stats().prompts).toBe("bundet");
+    expect(t.text()).toContain("Hva blir hele den deriverte?");
 
     // A student ahead of the board types f′ at the stop: the page reads it against the gap behind it, a whole equation
     // with its own left side only (a bare expression there is a message).
@@ -1063,48 +1066,16 @@ describe.skipIf(!existsSync(giacPath()))("a step shown action by action as the m
     expect(gapBehindStop(applyOps(atStop, gapStep.ops), [])).toBeNull();
   }, 90_000);
 
-  it("says a question held for its gap with the step that makes it, before what later steps say (review 7, F2)", async () => {
-    const reply = [
-      `{"si":"Se på funksjonen. Hva blir den deriverte?","gjør":[{"type":"utregning","id":"r","linjer":["f(x)=x^2"]}]}`,
-      `{"overskrift":"Deriver","si":"Her er luka.","gjør":[{"type":"luke","id":"l","i":"r","uttrykk":"f'(x)=□","fasit":"2*x"}]}`,
-      `{"si":"Tenk på potensregelen.","gjør":[{"type":"uthev","mål":"r"}]}`,
-    ].join("\n");
-    const marks: { at: number; version: number | null }[] = [];
-    let t: ReturnType<typeof setup> | null = null;
-    t = setup([fauxAssistantMessage(reply)], undefined, { mark: (version) => marks.push({ at: t!.text().length, version }) });
-    await t.run();
-    expect(t.extension.stats().refused).toEqual([]);
-    const gapStep = t.steps.find((s) => s.overskrift === "Deriver")!;
-    const text = t.text();
-    const question = text.indexOf("Hva blir den deriverte?");
-    expect(question).toBeGreaterThan(text.indexOf("Her er luka."));
-    expect(question).toBeLessThan(text.indexOf("Tenk på potensregelen."));
-    expect([...marks].reverse().find((m) => m.at <= question)!.version).toBe(gapStep.version);
-    // The chat shows its text up to the first piece whose step isn't played: the marks never go back.
-    const versions = marks.map((m) => m.version ?? -1);
-    expect(versions).toEqual([...versions].sort((a, b) => a - b));
-  }, 60_000);
-
-  it("leaves out the question of a step taken away: the correction's step asks for what it shows (review 7, F3)", async () => {
-    const roles = `{"type":"roller","sett":{"u":"x^2"}}`;
+  it("never says the sentence of a step refused before any part of it was shown: the correction's step says its own", async () => {
     const base = `{"type":"utregning","id":"r","linjer":["f(x)=x^2"]}`;
-    const broken = `{"si":"Se på kjernen. Hva blir u′?","gjør":[${base},${roles},{"type":"trylle"}]}`;
+    const refused = `{"si":"Hva blir u′? Skriv svaret.","gjør":[{"type":"trylle"},${base}]}`;
     const corrected = `{"si":"Her er luka.","gjør":[${base},{"type":"luke","id":"l","i":"r","uttrykk":"f'(x)=□","fasit":"2*x"}]}`;
-    const t = setup([fauxAssistantMessage(broken), fauxAssistantMessage(corrected)]);
-    await t.run();
-    expect(t.extension.stats().refused).toEqual(["format"]);
-    expect(Object.keys(t.state.secrets.gaps)).toEqual(["l"]);
-    expect(t.text()).toBe("Se på kjernen.\n\nHer er luka.");
-    // The step's gap was shown before a later action was refused: its question waits for the step to be whole.
-    const gap = `{"type":"luke","id":"l","i":"r","uttrykk":"f'(x)=□","fasit":"2*x"}`;
-    const shownGap = `{"si":"Se på kjernen. Hva blir den deriverte?","gjør":[${base},${gap},{"type":"trylle"}]}`;
-    const other = `{"si":"Her er luka.","gjør":[${base},{"type":"luke","id":"m","i":"r","uttrykk":"f(1)=□","fasit":"1"}]}`;
     for (const chunk of [1_000_000, 1]) {
-      const s = setup([fauxAssistantMessage(shownGap), fauxAssistantMessage(other)], undefined, { chunk });
-      await s.run();
-      expect(s.extension.stats().refused).toEqual(["format"]);
-      expect(Object.keys(s.state.secrets.gaps)).toEqual(["m"]);
-      expect(s.text()).toBe("Se på kjernen.\n\nHer er luka.");
+      const t = setup([fauxAssistantMessage(refused), fauxAssistantMessage(corrected)], undefined, { chunk });
+      await t.run();
+      expect(t.extension.stats().refused).toEqual(["format"]);
+      expect(Object.keys(t.state.secrets.gaps)).toEqual(["l"]);
+      expect(t.text()).toBe("Her er luka.");
     }
   }, 60_000);
 
@@ -1118,9 +1089,11 @@ describe.skipIf(!existsSync(giacPath()))("a step shown action by action as the m
     const held = (state: BoardTurnState) => state.board.roles.filter((r) => r.added).map((r) => Boolean(r.held));
     expect(held({ board: right.state, secrets: right.secrets })).toEqual([true]);
     const afterRight = { board: right.state, secrets: right.secrets };
+    // On the way, as code graded it: whatever the reply's steps do to the answered gap's field (review 7 round 2).
     const reply = setup([fauxAssistantMessage("Riktig. Nå skal vi sette sammen hele den deriverte.")], afterRight, {
       save: memoryBoardStore(afterRight).saveStep,
       rightGap: "l",
+      onTheWay: true,
     });
     await reply.run();
     expect(held(reply.state)).toEqual([true]);
@@ -1130,7 +1103,7 @@ describe.skipIf(!existsSync(giacPath()))("a step shown action by action as the m
     expect(held(later.state)).toEqual([false]);
   }, 60_000);
 
-  it("holds a question in Markdown emphasis like any other (review 7, F6)", async () => {
+  it("leaves out a question in Markdown emphasis like any other (review 7, F6)", async () => {
     expect(isPrompt("**Hva blir hele den deriverte?**")).toBe(true);
     expect(isPrompt("«Skriv svaret i luka.»")).toBe(true);
     const work = `{"type":"elevarbeid","id":"e","linjer":["f(x)=e^(3*x^2)","f'(x)=e^(3*x^2)"]}`;
@@ -1148,6 +1121,10 @@ describe.skipIf(!existsSync(giacPath()))("a step shown action by action as the m
     const opposite = setup([fauxAssistantMessage("Fortegnet skifter fra positiv til negativ i bunnpunktet.")], undefined, { saidBefore: [before] });
     await opposite.run();
     expect(opposite.text()).toBe("Fortegnet skifter fra positiv til negativ i bunnpunktet.");
+    // The maths counts as written: the other inequality is another sentence.
+    const sign = setup([fauxAssistantMessage("Vi ser på området der $f'(x) < 0$ i oppgaven.")], undefined, { saidBefore: ["Vi ser på området der $f'(x) > 0$ i oppgaven."] });
+    await sign.run();
+    expect(sign.text()).toBe("Vi ser på området der $f'(x) < 0$ i oppgaven.");
   }, 60_000);
 
   it("doesn't close a task with the sentence an earlier task was closed with (E1, smoke 4)", async () => {

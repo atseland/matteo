@@ -78,7 +78,7 @@ vi.mock("@/lib/board/server/extension", async (importOriginal) => {
 
 // The tutor's own turn is not what these tests are about: it ends at once, without a model (or, with `empty`, ends
 // without a word, as when every sentence was refused; with `draws`, the board stores and shows a step first, with no
-// word said yet, as when its only sentence is a question waiting for its gap).
+// word said, as when its only sentence is a question left out).
 const tutorTurn = vi.hoisted(() => ({ empty: false, draws: false }));
 vi.mock("@/lib/ai/tutor-turn", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/ai/tutor-turn")>()),

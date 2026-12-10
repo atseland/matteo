@@ -331,6 +331,8 @@ export async function POST(request: Request) {
   // What the tutor is told about the student's lines code put on the board from the message.
   let workNote: string | undefined;
   let gapUi: GapAnswerUi | undefined;
+  // That answer was right, and a step on the way to the task's answer (u′ before f′), not the answer itself.
+  let rightOnTheWay = false;
   let boardPointing: BoardPointingUi | undefined;
   // The student approves the reading of a photo (board v2): checked again and written on the board by code first.
   let readingSent: z.infer<typeof readingSchema> | undefined;
@@ -605,6 +607,7 @@ export async function POST(request: Request) {
       // tutor's sentence.
       const closed = result.verdict === "ok" && taskClosed(written.secrets, gapSent.gap);
       if (closed) closedGap = gapSent.gap;
+      rightOnTheWay = result.verdict === "ok" && !gapBoard.secrets.gaps[gapSent.gap]?.final;
       // What the student wrote (a fragment, a side or an equation) is what their message shows and the tutor reads.
       gapUi = {
         kind: "luke",
@@ -929,7 +932,7 @@ export async function POST(request: Request) {
               ...(closings.length ? { saidBefore: closings } : {}),
               ...(gapsBefore ? { gapsBefore: [...openGapKeys(gapsBefore)] } : {}),
               // «Riktig!» about the gap answered right with this message is backed by code's check of the answer.
-              ...(gapUi?.verdict === "ok" ? { rightGap: gapUi.gap } : {}),
+              ...(gapUi?.verdict === "ok" ? { rightGap: gapUi.gap, onTheWay: rightOnTheWay } : {}),
               mark: (version) => {
                 sentences.push({ at: answer.length, version });
                 send({ type: "data-setninger", id: "setninger", data: [...sentences] });
@@ -1031,7 +1034,7 @@ export async function POST(request: Request) {
           // Lines still being checked finish (and their steps are stored) before the answer is saved.
           await board?.extension.settled().catch(() => undefined);
           // Keep a partial answer, but mark it so it isn't mistaken for a complete one. Steps the tutor drew are kept
-          // with it even when it said nothing yet (its question waited for a gap): without a message they would be
+          // with it even when it said nothing (its only sentence a question left out): without a message they would be
           // dropped from the board on the next load (review 7, F1).
           const partial = answer || boardDrawn;
           const gap = answer ? "\n\n" : "";
