@@ -22,11 +22,14 @@ import { GUEST_TOTAL_DAILY_LIMIT } from "@/lib/ai/demo";
 import { auth } from "@/lib/auth";
 import { query, queryOne } from "@/lib/db";
 import { getUser } from "@/lib/http";
+import { boardHistory, stepsOfMessages } from "@/lib/board/server/history";
+import { stepIdAt } from "@/lib/board/server/store";
 import { createConversation, DEFAULT_TITLE, insertMessage, listConversations, listMessages } from "@/lib/repo/conversations";
 import { deleteExpiredGuests, insertExampleConversations, PHOTO_LEFT_OUT } from "@/lib/repo/guests";
 import { getImage, insertImage } from "@/lib/repo/images";
 import { getTutorName, setTutorName } from "@/lib/repo/settings";
 import { createTestUser, hasDatabase } from "@/test/db";
+import { PLACEHOLDER } from "./example-ids";
 import { loadExampleConversations } from "./examples";
 import { clientAddress, guestAddressKey } from "./lifecycle";
 import { GUEST_ERRORS } from "./messages";
@@ -135,6 +138,46 @@ describe.skipIf(!hasDatabase)("guests (Postgres)", () => {
           } else expect(stored.image_id).toBeNull();
         }
       }
+    });
+
+    it("gets the examples' boards v2 with ids of its own, which no one else can read", async () => {
+      const examples = await loadExampleConversations();
+      const withBoard = examples.findIndex((e) => e.board);
+      expect(withBoard).toBeGreaterThanOrEqual(0);
+      const example = examples[withBoard];
+      const boardOf = async (userId: string) => {
+        const [, ...conversations] = (await listConversations(userId)).conversations;
+        return conversations[withBoard].id;
+      };
+      const first = await newGuest();
+      const second = await newGuest();
+      const [mine, theirs] = [await boardOf(first.id), await boardOf(second.id)];
+
+      const history = await boardHistory(first.id, mine);
+      expect(history.version).toBe(example.board!.version);
+      expect(history.view.fields.length).toBeGreaterThan(0);
+      // Ends on a finished board: no open steps, no «Neste» stop.
+      expect(history.steps).toEqual([]);
+      expect(history.resume ?? null).toBeNull();
+      // Every step is tied to the guest's own copy of its message.
+      const { messages } = await listMessages(first.id, mine);
+      const summaries = await stepsOfMessages(first.id, mine, messages.map((m) => m.id));
+      expect(summaries.map((s) => s.messageId)).toEqual(example.board!.steps.map((s) => messages[s.message].id));
+
+      // New ids per guest, and none of the fixture's placeholders.
+      const ids = async (conversationId: string) =>
+        (await query<{ id: string; answer_id: string }>("SELECT id, answer_id FROM board_steps WHERE conversation_id = $1", [conversationId]))
+          .flatMap((r) => [r.id, r.answer_id]);
+      const [firstIds, secondIds] = [await ids(mine), await ids(theirs)];
+      expect(firstIds.some((id) => PLACEHOLDER.test(id))).toBe(false);
+      expect(firstIds.filter((id) => secondIds.includes(id))).toEqual([]);
+      expect(history.stepId).toBe((await stepIdAt(first.id, mine, history.version)));
+
+      // Another user's board stays theirs.
+      const empty = await boardHistory(first.id, theirs);
+      expect(empty).toMatchObject({ version: 0, view: { fields: [], marks: [] }, steps: [], stepId: null });
+      expect(await stepsOfMessages(first.id, theirs, (await listMessages(second.id, theirs)).messages.map((m) => m.id))).toEqual([]);
+      expect((await boardHistory(second.id, theirs)).view.fields.length).toBeGreaterThan(0);
     });
 
     it.each([

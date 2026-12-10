@@ -5,14 +5,12 @@ import { resolveBoardPointer } from "@/lib/board";
 import { casEval, getGiac, giacPath } from "@/lib/cas/giac";
 import { detectImageType } from "@/lib/images";
 import type { ExampleConversation } from "@/lib/repo/guests";
-import { MARKER, type Board, type Figure, type MessageUi, type Pointer } from "@/lib/ui-types";
+import { MARKER, type Board, type MessageUi, type Pointer } from "@/lib/ui-types";
 import { loadExampleConversations } from "./examples";
 
 const isBoard = (u: MessageUi): u is Board => u.kind === "board";
 const isPointer = (u: MessageUi): u is Pointer => u.kind === "pointer";
 const boardsOf = (example: ExampleConversation) => example.messages.flatMap((m) => (m.ui ?? []).filter(isBoard));
-/** The board on screen when the conversation is opened: the newest one. */
-const newestBoard = (example: ExampleConversation) => boardsOf(example).at(-1)!;
 /** All a board says: its title, each line with its note and the check shown under «Riktig», the marks, the graph's band. */
 const boardText = (board: Board) => [
   board.title,
@@ -38,9 +36,12 @@ describe("the guests' example conversations", () => {
       "Eksempel: Likningen e²ˣ = 5",
     ]);
     for (const example of examples) {
-      expect(example.messages.map((m) => m.role)).toEqual(["user", "assistant", "user", "assistant"]);
-      // The tutor answers on the board from the start.
-      expect(example.messages[1].ui?.some(isBoard)).toBe(true);
+      const roles = example.messages.map((m) => m.role);
+      expect(roles.length % 2).toBe(0);
+      expect(roles).toEqual(roles.map((_, i) => (i % 2 ? "assistant" : "user")));
+      // The tutor answers on the board from the start: an old board in the answer, or the board v2's first steps.
+      if (example.board) expect(example.board.steps[0].message).toBe(1);
+      else expect(example.messages[1].ui?.some(isBoard)).toBe(true);
     }
   });
 
@@ -87,18 +88,20 @@ describe("the guests' example conversations", () => {
     }
   });
 
-  it("start with the limit: the graph with its hole at (2, 4) and a CAS table, which the student points at", async () => {
+  it("start with the limit on the board v2: a graph with a hole at (1, 2), and the student finding the limit in a gap", async () => {
     const [limit] = await loadExampleConversations();
-    const graph = boardsOf(limit)[0].graph as Figure;
-    expect(graph.curves.map((c) => c.expression)).toEqual(["(x^2-4)/(x-2)"]);
-    expect(graph.points).toContainEqual(expect.objectContaining({ x: 2, y: 4, open: true }));
-    // The table was computed by the CAS when the graph was made: undefined at 2, close to 4 around it.
-    expect(graph.table?.x).toContain(2);
-    expect(graph.table?.values[0][graph.table.x.indexOf(2)]).toBeNull();
-    expect(limit.messages[2].ui).toContainEqual(expect.objectContaining({ target: "board-graph", x: 2, y: 4 }));
-    // The student finds the limit: the board leaves it as a gap, and no answer writes it.
-    expect(newestBoard(limit).lines.at(-1)).toMatchObject({ status: "din_tur", latex: expect.stringContaining("\\square") });
-    expect(everything(limit)).not.toMatch(/\\lim[^$\n]*=\s*4/);
+    const board = limit.board!;
+    expect(boardsOf(limit)).toEqual([]);
+    const graph = board.state.fields.find((f) => f.kind === "graf")!;
+    expect(graph.objects.map((o) => o.view)).toContainEqual(expect.objectContaining({ kind: "hull", x: 1, y: 2 }));
+    // The student answered the gap right, which finished the task: no gap is open, and the board ends on its check.
+    const answer = limit.messages.findLast((m) => m.role === "user")!;
+    expect(answer.ui).toContainEqual(expect.objectContaining({ kind: "luke", answer: "2", verdict: "ok", closed: true }));
+    expect(Object.values(board.secrets.gaps).every((g) => g.answered)).toBe(true);
+    expect(board.state.fields.flatMap((f) => ("lines" in f ? f.lines : [])).at(-1)).toMatchObject({ check: "ok" });
+    // No answer before the student's writes the limit.
+    const before = limit.messages.slice(0, limit.messages.indexOf(answer)).filter((m) => m.role === "assistant");
+    expect(before.map((m) => m.content).join("\n")).not.toMatch(/=\s*2\b/);
   });
 
   it("check the photo of a derivative: u′ and v′ right by the CAS, the missing term marked, the student completing it", async () => {
@@ -140,10 +143,27 @@ describe.skipIf(!existsSync(giacPath()))("the guests' example conversations, che
 
   it("draw their graphs as the CAS gives them now, so a hole is not drawn over", async () => {
     const graphs = (await loadExampleConversations()).flatMap(boardsOf).flatMap((b) => (b.graph ? [b.graph] : []));
-    expect(graphs.length).toBeGreaterThan(0);
     for (const graph of graphs) {
       const drawn = await buildFigure(graph.id, { functions: graph.curves, x: graph.x, y: graph.y, points: graph.points });
       expect(typeof drawn === "string" ? drawn : drawn.curves.map((c) => c.segments)).toEqual(graph.curves.map((c) => c.segments));
+    }
+  }, 60_000);
+
+  it("put the holes on their boards v2 where the CAS finds the limit", async () => {
+    const holes = (await loadExampleConversations()).flatMap((e) =>
+      (e.board?.state.fields ?? []).flatMap((f) => {
+        if (f.kind !== "graf") return [];
+        return f.objects.flatMap(({ def, view }) => {
+          if (def.type !== "hull") return [];
+          const curve = f.objects.find((c) => c.def.type === "funksjon" && c.def.id === def.kurve)!;
+          return [{ expr: (curve.def as { uttrykk: string }).uttrykk, x: def.x, view }];
+        });
+      })
+    );
+    expect(holes.length).toBeGreaterThan(0);
+    for (const { expr, x, view } of holes) {
+      expect(view).toMatchObject({ x });
+      expect(await casEval(`limit(${expr},x,${x})`)).toMatchObject({ ok: true, output: String((view as { y: number }).y) });
     }
   }, 60_000);
 

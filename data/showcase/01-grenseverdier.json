@@ -1,1104 +1,2112 @@
 {
- "title": "Eksempel: Grenseverdier",
- "messages": [
-  {
-   "role": "user",
-   "content": "Hva er egentlig en grenseverdi? Jeg skjønner ikke lim."
-  },
-  {
-   "role": "assistant",
-   "content": "\n\n[[tavle:t-b9c060fd]]\n\nEn **grenseverdi** er verdien som $f(x)$ nærmer seg når $x$ nærmer seg et bestemt tall. Tenk på det som et spørsmål: «Hvor er grafen på vei?»\n\nSe på grafen på tavla. Følg den mot hullet, først fra venstre og så fra høyre. Selv om funksjonen ikke er definert *i* hullet, kan vi se hvilken høyde grafen nærmer seg.\n\nI linje 2 betyr $\\lim$ bare «grenseverdien». Pilen $x\\to 2$ betyr at $x$ nærmer seg 2, uten at $x$ trenger å være lik 2.\n\n**Din tur:** Hvilken $y$-verdi nærmer grafen seg når du følger den mot hullet?",
-   "sources": [
+  "title": "Eksempel: Grenseverdier",
+  "messages": [
     {
-     "id": "ndla-26478#utforsking-av-grenseverdier/oppgave",
-     "title": "Utforsking av grenseverdier › Oppgave",
-     "kind": "oppgave",
-     "url": "https://ndla.no/r/matematikk-r1/utforsking-av-grenseverdier/a31e608153"
+      "role": "user",
+      "content": "Hva er egentlig en grenseverdi? Jeg skjønner ikke lim."
     },
     {
-     "id": "ndla-26484#grenseverdien-til-en-rasjonal-funksjon/2-grenseverdi-for-en-brok-der-nevneren-gar-mot-null-men-telleren-ikke-gar-mot-null/eksempel",
-     "title": "Grenseverdier til polynomer og rasjonale uttrykk › Grenseverdien til en rasjonal funksjon › 2. Grenseverdi for en brøk der nevneren går mot null, men telleren ikke går mot null › Eksempel",
-     "kind": "eksempel",
-     "url": "https://ndla.no/r/matematikk-r1/grenseverdier-til-polynomer-og-rasjonale-uttrykk/e692f7f760"
-    },
-    {
-     "id": "ndla-26478#presis-definisjon-av-grenseverdi",
-     "title": "Utforsking av grenseverdier › Presis definisjon av grenseverdi – for de spesielt interesserte",
-     "kind": "teori",
-     "url": "https://ndla.no/r/matematikk-r1/utforsking-av-grenseverdier/a31e608153"
-    },
-    {
-     "id": "ndla-27915#oppgave-4/c",
-     "title": "Grenseverdier til polynomer og rasjonale uttrykk › Oppgave 4 › c)",
-     "kind": "oppgave",
-     "url": "https://ndla.no/r/matematikk-r1/grenseverdier-til-polynomer-og-rasjonale-uttrykk/d445806e1c"
-    },
-    {
-     "id": "ndla-26484#grenseverdien-til-en-rasjonal-funksjon/eksempel-3",
-     "title": "Grenseverdier til polynomer og rasjonale uttrykk › Grenseverdien til en rasjonal funksjon › Eksempel",
-     "kind": "eksempel",
-     "url": "https://ndla.no/r/matematikk-r1/grenseverdier-til-polynomer-og-rasjonale-uttrykk/e692f7f760"
-    }
-   ],
-   "model": "openai-codex/gpt-6.1-terra",
-   "casCalls": 0,
-   "ui": [
-    {
-     "id": "t-b9c060fd",
-     "kind": "board",
-     "graph": {
-      "x": [
-       0,
-       4
+      "role": "assistant",
+      "content": "En grenseverdi er verdien $y$ nærmer seg når $x$ nærmer seg noe.\n\nVi ser på grafen når $x$ nærmer seg 1 fra begge sider.\n\nPunktet nærmer seg 1 langs grafen, uten at $x$ trenger å bli 1.",
+      "sources": [
+        {
+          "id": "ndla-26478#utforsking-av-grenseverdier/oppgave",
+          "url": "https://ndla.no/r/matematikk-r1/utforsking-av-grenseverdier/a31e608153",
+          "kind": "oppgave",
+          "title": "Utforsking av grenseverdier › Oppgave"
+        },
+        {
+          "id": "ndla-26484#grenseverdien-til-en-rasjonal-funksjon/2-grenseverdi-for-en-brok-der-nevneren-gar-mot-null-men-telleren-ikke-gar-mot-null/eksempel",
+          "url": "https://ndla.no/r/matematikk-r1/grenseverdier-til-polynomer-og-rasjonale-uttrykk/e692f7f760",
+          "kind": "eksempel",
+          "title": "Grenseverdier til polynomer og rasjonale uttrykk › Grenseverdien til en rasjonal funksjon › 2. Grenseverdi for en brøk der nevneren går mot null, men telleren ikke går mot null › Eksempel"
+        },
+        {
+          "id": "ndla-26478#presis-definisjon-av-grenseverdi",
+          "url": "https://ndla.no/r/matematikk-r1/utforsking-av-grenseverdier/a31e608153",
+          "kind": "teori",
+          "title": "Utforsking av grenseverdier › Presis definisjon av grenseverdi – for de spesielt interesserte"
+        },
+        {
+          "id": "ndla-27915#oppgave-4/c",
+          "url": "https://ndla.no/r/matematikk-r1/grenseverdier-til-polynomer-og-rasjonale-uttrykk/d445806e1c",
+          "kind": "oppgave",
+          "title": "Grenseverdier til polynomer og rasjonale uttrykk › Oppgave 4 › c)"
+        },
+        {
+          "id": "ndla-26484#grenseverdien-til-en-rasjonal-funksjon/eksempel-3",
+          "url": "https://ndla.no/r/matematikk-r1/grenseverdier-til-polynomer-og-rasjonale-uttrykk/e692f7f760",
+          "kind": "eksempel",
+          "title": "Grenseverdier til polynomer og rasjonale uttrykk › Grenseverdien til en rasjonal funksjon › Eksempel"
+        }
       ],
-      "y": [
-       1,
-       7
-      ],
-      "id": "t-b9c060fd-g",
-      "band": {
-       "to": 2.4,
-       "from": 1.6,
-       "label": "Se nær x = 2"
-      },
-      "kind": "figure",
-      "lines": [],
-      "table": {
-       "x": [
-        1.9,
-        1.99,
-        2,
-        2.01,
-        2.1
-       ],
-       "values": [
-        [
-         3.9,
-         3.99,
-         null,
-         4.01,
-         4.1
-        ]
-       ]
-      },
-      "curves": [
-       {
-        "label": "f",
-        "segments": [
-         [
-          [
-           0,
-           2
-          ],
-          [
-           0.01667,
-           2.017
-          ],
-          [
-           0.03333,
-           2.033
-          ],
-          [
-           0.05,
-           2.05
-          ],
-          [
-           0.06667,
-           2.067
-          ],
-          [
-           0.08333,
-           2.083
-          ],
-          [
-           0.1,
-           2.1
-          ],
-          [
-           0.1167,
-           2.117
-          ],
-          [
-           0.1333,
-           2.133
-          ],
-          [
-           0.15,
-           2.15
-          ],
-          [
-           0.1667,
-           2.167
-          ],
-          [
-           0.1833,
-           2.183
-          ],
-          [
-           0.2,
-           2.2
-          ],
-          [
-           0.2167,
-           2.217
-          ],
-          [
-           0.2333,
-           2.233
-          ],
-          [
-           0.25,
-           2.25
-          ],
-          [
-           0.2667,
-           2.267
-          ],
-          [
-           0.2833,
-           2.283
-          ],
-          [
-           0.3,
-           2.3
-          ],
-          [
-           0.3167,
-           2.317
-          ],
-          [
-           0.3333,
-           2.333
-          ],
-          [
-           0.35,
-           2.35
-          ],
-          [
-           0.3667,
-           2.367
-          ],
-          [
-           0.3833,
-           2.383
-          ],
-          [
-           0.4,
-           2.4
-          ],
-          [
-           0.4167,
-           2.417
-          ],
-          [
-           0.4333,
-           2.433
-          ],
-          [
-           0.45,
-           2.45
-          ],
-          [
-           0.4667,
-           2.467
-          ],
-          [
-           0.4833,
-           2.483
-          ],
-          [
-           0.5,
-           2.5
-          ],
-          [
-           0.5167,
-           2.517
-          ],
-          [
-           0.5333,
-           2.533
-          ],
-          [
-           0.55,
-           2.55
-          ],
-          [
-           0.5667,
-           2.567
-          ],
-          [
-           0.5833,
-           2.583
-          ],
-          [
-           0.6,
-           2.6
-          ],
-          [
-           0.6167,
-           2.617
-          ],
-          [
-           0.6333,
-           2.633
-          ],
-          [
-           0.65,
-           2.65
-          ],
-          [
-           0.6667,
-           2.667
-          ],
-          [
-           0.6833,
-           2.683
-          ],
-          [
-           0.7,
-           2.7
-          ],
-          [
-           0.7167,
-           2.717
-          ],
-          [
-           0.7333,
-           2.733
-          ],
-          [
-           0.75,
-           2.75
-          ],
-          [
-           0.7667,
-           2.767
-          ],
-          [
-           0.7833,
-           2.783
-          ],
-          [
-           0.8,
-           2.8
-          ],
-          [
-           0.8167,
-           2.817
-          ],
-          [
-           0.8333,
-           2.833
-          ],
-          [
-           0.85,
-           2.85
-          ],
-          [
-           0.8667,
-           2.867
-          ],
-          [
-           0.8833,
-           2.883
-          ],
-          [
-           0.9,
-           2.9
-          ],
-          [
-           0.9167,
-           2.917
-          ],
-          [
-           0.9333,
-           2.933
-          ],
-          [
-           0.95,
-           2.95
-          ],
-          [
-           0.9667,
-           2.967
-          ],
-          [
-           0.9833,
-           2.983
-          ],
-          [
-           1,
-           3
-          ],
-          [
-           1.017,
-           3.017
-          ],
-          [
-           1.033,
-           3.033
-          ],
-          [
-           1.05,
-           3.05
-          ],
-          [
-           1.067,
-           3.067
-          ],
-          [
-           1.083,
-           3.083
-          ],
-          [
-           1.1,
-           3.1
-          ],
-          [
-           1.117,
-           3.117
-          ],
-          [
-           1.133,
-           3.133
-          ],
-          [
-           1.15,
-           3.15
-          ],
-          [
-           1.167,
-           3.167
-          ],
-          [
-           1.183,
-           3.183
-          ],
-          [
-           1.2,
-           3.2
-          ],
-          [
-           1.217,
-           3.217
-          ],
-          [
-           1.233,
-           3.233
-          ],
-          [
-           1.25,
-           3.25
-          ],
-          [
-           1.267,
-           3.267
-          ],
-          [
-           1.283,
-           3.283
-          ],
-          [
-           1.3,
-           3.3
-          ],
-          [
-           1.317,
-           3.317
-          ],
-          [
-           1.333,
-           3.333
-          ],
-          [
-           1.35,
-           3.35
-          ],
-          [
-           1.367,
-           3.367
-          ],
-          [
-           1.383,
-           3.383
-          ],
-          [
-           1.4,
-           3.4
-          ],
-          [
-           1.417,
-           3.417
-          ],
-          [
-           1.433,
-           3.433
-          ],
-          [
-           1.45,
-           3.45
-          ],
-          [
-           1.467,
-           3.467
-          ],
-          [
-           1.483,
-           3.483
-          ],
-          [
-           1.5,
-           3.5
-          ],
-          [
-           1.517,
-           3.517
-          ],
-          [
-           1.533,
-           3.533
-          ],
-          [
-           1.55,
-           3.55
-          ],
-          [
-           1.567,
-           3.567
-          ],
-          [
-           1.583,
-           3.583
-          ],
-          [
-           1.6,
-           3.6
-          ],
-          [
-           1.617,
-           3.617
-          ],
-          [
-           1.633,
-           3.633
-          ],
-          [
-           1.65,
-           3.65
-          ],
-          [
-           1.667,
-           3.667
-          ],
-          [
-           1.683,
-           3.683
-          ],
-          [
-           1.7,
-           3.7
-          ],
-          [
-           1.717,
-           3.717
-          ],
-          [
-           1.733,
-           3.733
-          ],
-          [
-           1.75,
-           3.75
-          ],
-          [
-           1.767,
-           3.767
-          ],
-          [
-           1.783,
-           3.783
-          ],
-          [
-           1.8,
-           3.8
-          ],
-          [
-           1.817,
-           3.817
-          ],
-          [
-           1.833,
-           3.833
-          ],
-          [
-           1.85,
-           3.85
-          ],
-          [
-           1.867,
-           3.867
-          ],
-          [
-           1.883,
-           3.883
-          ],
-          [
-           1.9,
-           3.9
-          ],
-          [
-           1.917,
-           3.917
-          ],
-          [
-           1.933,
-           3.933
-          ],
-          [
-           1.95,
-           3.95
-          ],
-          [
-           1.967,
-           3.967
-          ],
-          [
-           1.983,
-           3.983
+      "model": "openai-codex/gpt-6.1-terra",
+      "ui": [
+        {
+          "kind": "setninger",
+          "segments": [
+            {
+              "at": 0,
+              "version": 1
+            },
+            {
+              "at": 64,
+              "version": 1
+            },
+            {
+              "at": 120,
+              "version": 7
+            }
           ]
-         ],
-         [
-          [
-           2.017,
-           4.017
-          ],
-          [
-           2.033,
-           4.033
-          ],
-          [
-           2.05,
-           4.05
-          ],
-          [
-           2.067,
-           4.067
-          ],
-          [
-           2.083,
-           4.083
-          ],
-          [
-           2.1,
-           4.1
-          ],
-          [
-           2.117,
-           4.117
-          ],
-          [
-           2.133,
-           4.133
-          ],
-          [
-           2.15,
-           4.15
-          ],
-          [
-           2.167,
-           4.167
-          ],
-          [
-           2.183,
-           4.183
-          ],
-          [
-           2.2,
-           4.2
-          ],
-          [
-           2.217,
-           4.217
-          ],
-          [
-           2.233,
-           4.233
-          ],
-          [
-           2.25,
-           4.25
-          ],
-          [
-           2.267,
-           4.267
-          ],
-          [
-           2.283,
-           4.283
-          ],
-          [
-           2.3,
-           4.3
-          ],
-          [
-           2.317,
-           4.317
-          ],
-          [
-           2.333,
-           4.333
-          ],
-          [
-           2.35,
-           4.35
-          ],
-          [
-           2.367,
-           4.367
-          ],
-          [
-           2.383,
-           4.383
-          ],
-          [
-           2.4,
-           4.4
-          ],
-          [
-           2.417,
-           4.417
-          ],
-          [
-           2.433,
-           4.433
-          ],
-          [
-           2.45,
-           4.45
-          ],
-          [
-           2.467,
-           4.467
-          ],
-          [
-           2.483,
-           4.483
-          ],
-          [
-           2.5,
-           4.5
-          ],
-          [
-           2.517,
-           4.517
-          ],
-          [
-           2.533,
-           4.533
-          ],
-          [
-           2.55,
-           4.55
-          ],
-          [
-           2.567,
-           4.567
-          ],
-          [
-           2.583,
-           4.583
-          ],
-          [
-           2.6,
-           4.6
-          ],
-          [
-           2.617,
-           4.617
-          ],
-          [
-           2.633,
-           4.633
-          ],
-          [
-           2.65,
-           4.65
-          ],
-          [
-           2.667,
-           4.667
-          ],
-          [
-           2.683,
-           4.683
-          ],
-          [
-           2.7,
-           4.7
-          ],
-          [
-           2.717,
-           4.717
-          ],
-          [
-           2.733,
-           4.733
-          ],
-          [
-           2.75,
-           4.75
-          ],
-          [
-           2.767,
-           4.767
-          ],
-          [
-           2.783,
-           4.783
-          ],
-          [
-           2.8,
-           4.8
-          ],
-          [
-           2.817,
-           4.817
-          ],
-          [
-           2.833,
-           4.833
-          ],
-          [
-           2.85,
-           4.85
-          ],
-          [
-           2.867,
-           4.867
-          ],
-          [
-           2.883,
-           4.883
-          ],
-          [
-           2.9,
-           4.9
-          ],
-          [
-           2.917,
-           4.917
-          ],
-          [
-           2.933,
-           4.933
-          ],
-          [
-           2.95,
-           4.95
-          ],
-          [
-           2.967,
-           4.967
-          ],
-          [
-           2.983,
-           4.983
-          ],
-          [
-           3,
-           5
-          ],
-          [
-           3.017,
-           5.017
-          ],
-          [
-           3.033,
-           5.033
-          ],
-          [
-           3.05,
-           5.05
-          ],
-          [
-           3.067,
-           5.067
-          ],
-          [
-           3.083,
-           5.083
-          ],
-          [
-           3.1,
-           5.1
-          ],
-          [
-           3.117,
-           5.117
-          ],
-          [
-           3.133,
-           5.133
-          ],
-          [
-           3.15,
-           5.15
-          ],
-          [
-           3.167,
-           5.167
-          ],
-          [
-           3.183,
-           5.183
-          ],
-          [
-           3.2,
-           5.2
-          ],
-          [
-           3.217,
-           5.217
-          ],
-          [
-           3.233,
-           5.233
-          ],
-          [
-           3.25,
-           5.25
-          ],
-          [
-           3.267,
-           5.267
-          ],
-          [
-           3.283,
-           5.283
-          ],
-          [
-           3.3,
-           5.3
-          ],
-          [
-           3.317,
-           5.317
-          ],
-          [
-           3.333,
-           5.333
-          ],
-          [
-           3.35,
-           5.35
-          ],
-          [
-           3.367,
-           5.367
-          ],
-          [
-           3.383,
-           5.383
-          ],
-          [
-           3.4,
-           5.4
-          ],
-          [
-           3.417,
-           5.417
-          ],
-          [
-           3.433,
-           5.433
-          ],
-          [
-           3.45,
-           5.45
-          ],
-          [
-           3.467,
-           5.467
-          ],
-          [
-           3.483,
-           5.483
-          ],
-          [
-           3.5,
-           5.5
-          ],
-          [
-           3.517,
-           5.517
-          ],
-          [
-           3.533,
-           5.533
-          ],
-          [
-           3.55,
-           5.55
-          ],
-          [
-           3.567,
-           5.567
-          ],
-          [
-           3.583,
-           5.583
-          ],
-          [
-           3.6,
-           5.6
-          ],
-          [
-           3.617,
-           5.617
-          ],
-          [
-           3.633,
-           5.633
-          ],
-          [
-           3.65,
-           5.65
-          ],
-          [
-           3.667,
-           5.667
-          ],
-          [
-           3.683,
-           5.683
-          ],
-          [
-           3.7,
-           5.7
-          ],
-          [
-           3.717,
-           5.717
-          ],
-          [
-           3.733,
-           5.733
-          ],
-          [
-           3.75,
-           5.75
-          ],
-          [
-           3.767,
-           5.767
-          ],
-          [
-           3.783,
-           5.783
-          ],
-          [
-           3.8,
-           5.8
-          ],
-          [
-           3.817,
-           5.817
-          ],
-          [
-           3.833,
-           5.833
-          ],
-          [
-           3.85,
-           5.85
-          ],
-          [
-           3.867,
-           5.867
-          ],
-          [
-           3.883,
-           5.883
-          ],
-          [
-           3.9,
-           5.9
-          ],
-          [
-           3.917,
-           5.917
-          ],
-          [
-           3.933,
-           5.933
-          ],
-          [
-           3.95,
-           5.95
-          ],
-          [
-           3.967,
-           5.967
-          ],
-          [
-           3.983,
-           5.983
-          ],
-          [
-           4,
-           6
-          ]
-         ]
-        ],
-        "expression": "(x^2-4)/(x-2)"
-       }
-      ],
-      "points": [
-       {
-        "x": 2,
-        "y": 4,
-        "open": true,
-        "on": "f",
-        "label": "hull"
-       }
+        }
       ]
-     },
-     "lines": [
+    },
+    {
+      "role": "user",
+      "content": "Men hvorfor trenger vi lim da? Kan vi ikke bare sette inn x = 1?"
+    },
+    {
+      "role": "assistant",
+      "content": "Jo, ofte kan du sette inn, men ikke alltid.\n\nHer er grafen nesten lik den forrige, men har et hull ved $x=1$.\n\nÅ sette inn gir deling på null, men grafen nærmer seg likevel en høyde fra begge sider.\n\nHvilken høyde nærmer grafen seg ved hullet? Skriv svaret.",
+      "sources": [
+        {
+          "id": "ndla-26478#utforsking-av-grenseverdier/oppgave",
+          "url": "https://ndla.no/r/matematikk-r1/utforsking-av-grenseverdier/a31e608153",
+          "kind": "oppgave",
+          "title": "Utforsking av grenseverdier › Oppgave"
+        },
+        {
+          "id": "ndla-27915#oppgave-4/c",
+          "url": "https://ndla.no/r/matematikk-r1/grenseverdier-til-polynomer-og-rasjonale-uttrykk/d445806e1c",
+          "kind": "oppgave",
+          "title": "Grenseverdier til polynomer og rasjonale uttrykk › Oppgave 4 › c)"
+        },
+        {
+          "id": "ndla-26884#krumningsforhold-og-vendepunkter/krumningsforhold",
+          "url": "https://ndla.no/r/matematikk-r1/krumningsforhold-og-vendepunkter-dobbeltderiverttesten/e78948815e",
+          "kind": "teori",
+          "title": "Krumningsforhold og vendepunkter. Dobbeltderiverttesten › Krumningsforhold og vendepunkter › Krumningsforhold"
+        },
+        {
+          "id": "ndla-26884#vendetangent/eksempel",
+          "url": "https://ndla.no/r/matematikk-r1/krumningsforhold-og-vendepunkter-dobbeltderiverttesten/e78948815e",
+          "kind": "eksempel",
+          "title": "Krumningsforhold og vendepunkter. Dobbeltderiverttesten › Vendetangent › Eksempel"
+        },
+        {
+          "id": "ndla-47334#monotoniegenskaper/monotoniegenskapene-til-en-tredjegradsfunksjon",
+          "url": "https://ndla.no/r/matematikk-r1/grunnleggende-om-funksjonsanalyse/6da213b0fd",
+          "kind": "teori",
+          "title": "Grunnleggende om funksjonsanalyse › Monotoniegenskaper › Monotoniegenskapene til en tredjegradsfunksjon"
+        }
+      ],
+      "model": "openai-codex/gpt-6.1-terra",
+      "ui": [
+        {
+          "kind": "setninger",
+          "segments": [
+            {
+              "at": 0,
+              "version": 8
+            },
+            {
+              "at": 43,
+              "version": 8
+            },
+            {
+              "at": 109,
+              "version": 11
+            },
+            {
+              "at": 198,
+              "version": 13
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": "Svaret mitt i luka: 2",
+      "ui": [
+        {
+          "gap": "l",
+          "kind": "luke",
+          "latex": "2",
+          "answer": "2",
+          "closed": true,
+          "verdict": "ok"
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": "Grenseverdien er det funksjonen nærmer seg, selv om den ikke er definert i punktet.",
+      "sources": [
+        {
+          "id": "ndla-26478#utforsking-av-grenseverdier/oppgave",
+          "url": "https://ndla.no/r/matematikk-r1/utforsking-av-grenseverdier/a31e608153",
+          "kind": "oppgave",
+          "title": "Utforsking av grenseverdier › Oppgave"
+        },
+        {
+          "id": "ndla-27915#oppgave-4/c",
+          "url": "https://ndla.no/r/matematikk-r1/grenseverdier-til-polynomer-og-rasjonale-uttrykk/d445806e1c",
+          "kind": "oppgave",
+          "title": "Grenseverdier til polynomer og rasjonale uttrykk › Oppgave 4 › c)"
+        },
+        {
+          "id": "ndla-26884#krumningsforhold-og-vendepunkter/krumningsforhold",
+          "url": "https://ndla.no/r/matematikk-r1/krumningsforhold-og-vendepunkter-dobbeltderiverttesten/e78948815e",
+          "kind": "teori",
+          "title": "Krumningsforhold og vendepunkter. Dobbeltderiverttesten › Krumningsforhold og vendepunkter › Krumningsforhold"
+        },
+        {
+          "id": "ndla-26884#vendetangent/eksempel",
+          "url": "https://ndla.no/r/matematikk-r1/krumningsforhold-og-vendepunkter-dobbeltderiverttesten/e78948815e",
+          "kind": "eksempel",
+          "title": "Krumningsforhold og vendepunkter. Dobbeltderiverttesten › Vendetangent › Eksempel"
+        },
+        {
+          "id": "ndla-47334#monotoniegenskaper/monotoniegenskapene-til-en-tredjegradsfunksjon",
+          "url": "https://ndla.no/r/matematikk-r1/grunnleggende-om-funksjonsanalyse/6da213b0fd",
+          "kind": "teori",
+          "title": "Grunnleggende om funksjonsanalyse › Monotoniegenskaper › Monotoniegenskapene til en tredjegradsfunksjon"
+        }
+      ],
+      "model": "openai-codex/gpt-6.1-terra",
+      "ui": [
+        {
+          "kind": "setninger",
+          "segments": [
+            {
+              "at": 0,
+              "version": 14
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "board": {
+    "version": 14,
+    "state": {
+      "marks": [],
+      "roles": [],
+      "fields": [
+        {
+          "x": [
+            -2,
+            4
+          ],
+          "y": null,
+          "id": "g",
+          "kind": "graf",
+          "column": "høyre",
+          "objects": [
+            {
+              "def": {
+                "id": "f",
+                "type": "funksjon",
+                "uttrykk": "(x^2-1)/(x-1)"
+              },
+              "view": {
+                "id": "f",
+                "giac": "(x^2-1)/(x-1)",
+                "kind": "kurve",
+                "label": "f(x) = \\frac{x^{2}-1}{x-1}"
+              }
+            },
+            {
+              "def": {
+                "x": 1,
+                "id": "H",
+                "type": "hull",
+                "kurve": "f"
+              },
+              "view": {
+                "x": 1,
+                "y": 2,
+                "id": "H",
+                "kind": "hull",
+                "curve": "f"
+              }
+            }
+          ],
+          "parameters": []
+        },
+        {
+          "id": "s",
+          "kind": "utregning",
+          "lines": [
+            {
+              "dels": [],
+              "role": "steg",
+              "check": null,
+              "fordi": "ubestemt: forkort først",
+              "subst": {
+                "at": "1",
+                "case": "0/0",
+                "expr": "(x^2-1)/(x-1)"
+              },
+              "source": "(1^2-1)/(1-1)=0/0"
+            },
+            {
+              "dels": [],
+              "role": "elev",
+              "check": "ok",
+              "source": "limit((x^2-1)/(x-1),x,1)=(2)"
+            }
+          ],
+          "column": "venstre"
+        }
+      ],
+      "counter": 0,
+      "version": 14,
+      "substitution": {
+        "at": "1",
+        "expr": "(x^2-1)/(x-1)",
+        "field": "s",
+        "direction": 0
+      }
+    },
+    "secrets": {
+      "gaps": {
+        "l": {
+          "key": "00000000-0000-4000-8000-000000000018",
+          "line": "s.2",
+          "fasit": "2",
+          "field": "s",
+          "final": true,
+          "answered": true
+        }
+      }
+    },
+    "steps": [
       {
-       "latex": "f(x)=\\frac{x^2-4}{x-2}"
+        "id": "00000000-0000-4000-8000-000000000001",
+        "answer": "00000000-0000-4000-8000-000000000015",
+        "message": 1,
+        "n": 1,
+        "version": 1,
+        "step": {
+          "n": 1,
+          "id": "00000000-0000-4000-8000-000000000001",
+          "si": "Vi ser på grafen når $x$ nærmer seg 1 fra begge sider.",
+          "ops": [
+            {
+              "op": "felt",
+              "field": {
+                "x": [
+                  -2,
+                  4
+                ],
+                "y": [
+                  -5,
+                  5
+                ],
+                "id": "g",
+                "kind": "graf",
+                "column": "høyre",
+                "objects": [],
+                "parameters": []
+              }
+            }
+          ],
+          "part": 1,
+          "colours": [],
+          "version": 1,
+          "overskrift": "Se på grafen"
+        },
+        "state": {
+          "marks": [],
+          "roles": [],
+          "fields": [
+            {
+              "x": [
+                -2,
+                4
+              ],
+              "y": null,
+              "id": "g",
+              "kind": "graf",
+              "column": "høyre",
+              "objects": [],
+              "parameters": []
+            }
+          ],
+          "counter": 0,
+          "version": 1
+        },
+        "secrets": {
+          "gaps": {}
+        }
       },
       {
-       "latex": "\\lim_{x\\to 2}f(x)=\\square",
-       "status": "din_tur"
+        "id": "00000000-0000-4000-8000-000000000002",
+        "answer": "00000000-0000-4000-8000-000000000015",
+        "message": 1,
+        "n": 1,
+        "version": 2,
+        "step": {
+          "n": 1,
+          "id": "00000000-0000-4000-8000-000000000002",
+          "si": "",
+          "ops": [
+            {
+              "op": "felt",
+              "field": {
+                "x": [
+                  -2,
+                  4
+                ],
+                "y": [
+                  -0.684,
+                  6.38
+                ],
+                "id": "g",
+                "kind": "graf",
+                "column": "høyre",
+                "objects": [
+                  {
+                    "id": "f",
+                    "giac": "x+2",
+                    "kind": "kurve",
+                    "label": "f(x) = x+2"
+                  }
+                ],
+                "parameters": []
+              }
+            }
+          ],
+          "part": 2,
+          "colours": [],
+          "version": 2
+        },
+        "state": {
+          "marks": [],
+          "roles": [],
+          "fields": [
+            {
+              "x": [
+                -2,
+                4
+              ],
+              "y": null,
+              "id": "g",
+              "kind": "graf",
+              "column": "høyre",
+              "objects": [
+                {
+                  "def": {
+                    "id": "f",
+                    "type": "funksjon",
+                    "uttrykk": "x+2"
+                  },
+                  "view": {
+                    "id": "f",
+                    "giac": "x+2",
+                    "kind": "kurve",
+                    "label": "f(x) = x+2"
+                  }
+                }
+              ],
+              "parameters": []
+            }
+          ],
+          "counter": 0,
+          "version": 2
+        },
+        "secrets": {
+          "gaps": {}
+        }
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000003",
+        "answer": "00000000-0000-4000-8000-000000000015",
+        "message": 1,
+        "n": 1,
+        "version": 3,
+        "step": {
+          "n": 1,
+          "id": "00000000-0000-4000-8000-000000000003",
+          "si": "",
+          "ops": [
+            {
+              "op": "tøm"
+            }
+          ],
+          "part": 3,
+          "colours": [],
+          "version": 3
+        },
+        "state": {
+          "marks": [],
+          "roles": [],
+          "fields": [],
+          "counter": 0,
+          "version": 3
+        },
+        "secrets": {
+          "gaps": {}
+        }
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000004",
+        "answer": "00000000-0000-4000-8000-000000000015",
+        "message": 1,
+        "n": 2,
+        "version": 4,
+        "step": {
+          "n": 2,
+          "id": "00000000-0000-4000-8000-000000000004",
+          "si": "Se hva $y$ nærmer seg når $x$ nærmer seg 1 fra begge sider.",
+          "ops": [
+            {
+              "op": "felt",
+              "field": {
+                "x": [
+                  -2,
+                  4
+                ],
+                "y": [
+                  -5,
+                  5
+                ],
+                "id": "g",
+                "kind": "graf",
+                "column": "høyre",
+                "objects": [],
+                "parameters": []
+              }
+            }
+          ],
+          "part": 1,
+          "colours": [],
+          "version": 4,
+          "overskrift": "Se på grafen"
+        },
+        "state": {
+          "marks": [],
+          "roles": [],
+          "fields": [
+            {
+              "x": [
+                -2,
+                4
+              ],
+              "y": null,
+              "id": "g",
+              "kind": "graf",
+              "column": "høyre",
+              "objects": [],
+              "parameters": []
+            }
+          ],
+          "counter": 0,
+          "version": 4
+        },
+        "secrets": {
+          "gaps": {}
+        }
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000005",
+        "answer": "00000000-0000-4000-8000-000000000015",
+        "message": 1,
+        "n": 2,
+        "version": 5,
+        "step": {
+          "n": 2,
+          "id": "00000000-0000-4000-8000-000000000005",
+          "si": "",
+          "ops": [
+            {
+              "op": "felt",
+              "field": {
+                "x": [
+                  -2,
+                  4
+                ],
+                "y": [
+                  -0.684,
+                  6.38
+                ],
+                "id": "g",
+                "kind": "graf",
+                "column": "høyre",
+                "objects": [
+                  {
+                    "id": "f",
+                    "giac": "x+2",
+                    "kind": "kurve",
+                    "label": "f(x) = x+2"
+                  }
+                ],
+                "parameters": []
+              }
+            }
+          ],
+          "part": 2,
+          "colours": [],
+          "version": 5
+        },
+        "state": {
+          "marks": [],
+          "roles": [],
+          "fields": [
+            {
+              "x": [
+                -2,
+                4
+              ],
+              "y": null,
+              "id": "g",
+              "kind": "graf",
+              "column": "høyre",
+              "objects": [
+                {
+                  "def": {
+                    "id": "f",
+                    "type": "funksjon",
+                    "uttrykk": "x+2"
+                  },
+                  "view": {
+                    "id": "f",
+                    "giac": "x+2",
+                    "kind": "kurve",
+                    "label": "f(x) = x+2"
+                  }
+                }
+              ],
+              "parameters": []
+            }
+          ],
+          "counter": 0,
+          "version": 5
+        },
+        "secrets": {
+          "gaps": {}
+        }
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000006",
+        "answer": "00000000-0000-4000-8000-000000000015",
+        "message": 1,
+        "n": 2,
+        "version": 6,
+        "step": {
+          "n": 2,
+          "id": "00000000-0000-4000-8000-000000000006",
+          "si": "",
+          "ops": [
+            {
+              "op": "felt",
+              "field": {
+                "x": [
+                  -2,
+                  4
+                ],
+                "y": [
+                  -0.684,
+                  6.38
+                ],
+                "id": "g",
+                "kind": "graf",
+                "column": "høyre",
+                "objects": [
+                  {
+                    "id": "f",
+                    "giac": "x+2",
+                    "kind": "kurve",
+                    "label": "f(x) = x+2"
+                  },
+                  {
+                    "x": 0,
+                    "y": 2,
+                    "id": "A",
+                    "on": "f",
+                    "kind": "punkt"
+                  }
+                ],
+                "parameters": []
+              }
+            }
+          ],
+          "part": 3,
+          "colours": [],
+          "version": 6
+        },
+        "state": {
+          "marks": [],
+          "roles": [],
+          "fields": [
+            {
+              "x": [
+                -2,
+                4
+              ],
+              "y": null,
+              "id": "g",
+              "kind": "graf",
+              "column": "høyre",
+              "objects": [
+                {
+                  "def": {
+                    "id": "f",
+                    "type": "funksjon",
+                    "uttrykk": "x+2"
+                  },
+                  "view": {
+                    "id": "f",
+                    "giac": "x+2",
+                    "kind": "kurve",
+                    "label": "f(x) = x+2"
+                  }
+                },
+                {
+                  "def": {
+                    "x": 0,
+                    "id": "A",
+                    "på": "f",
+                    "type": "punkt"
+                  },
+                  "view": {
+                    "x": 0,
+                    "y": 2,
+                    "id": "A",
+                    "on": "f",
+                    "kind": "punkt"
+                  }
+                }
+              ],
+              "parameters": []
+            }
+          ],
+          "counter": 0,
+          "version": 6
+        },
+        "secrets": {
+          "gaps": {}
+        }
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000007",
+        "answer": "00000000-0000-4000-8000-000000000015",
+        "message": 1,
+        "n": 3,
+        "version": 7,
+        "step": {
+          "n": 3,
+          "id": "00000000-0000-4000-8000-000000000007",
+          "si": "Punktet nærmer seg 1 langs grafen, uten at $x$ trenger å bli 1.",
+          "ops": [
+            {
+              "op": "felt",
+              "field": {
+                "x": [
+                  -2,
+                  4
+                ],
+                "y": [
+                  -0.684,
+                  6.38
+                ],
+                "id": "g",
+                "kind": "graf",
+                "column": "høyre",
+                "objects": [
+                  {
+                    "id": "f",
+                    "giac": "x+2",
+                    "kind": "kurve",
+                    "label": "f(x) = x+2"
+                  },
+                  {
+                    "x": 0.99,
+                    "y": 2.99,
+                    "id": "A",
+                    "on": "f",
+                    "kind": "punkt"
+                  }
+                ],
+                "parameters": []
+              }
+            },
+            {
+              "op": "flytt",
+              "to": 0.99,
+              "from": 0,
+              "graph": "g",
+              "point": "A",
+              "seconds": 3
+            }
+          ],
+          "colours": [],
+          "version": 7
+        },
+        "state": {
+          "marks": [],
+          "roles": [],
+          "fields": [
+            {
+              "x": [
+                -2,
+                4
+              ],
+              "y": null,
+              "id": "g",
+              "kind": "graf",
+              "column": "høyre",
+              "objects": [
+                {
+                  "def": {
+                    "id": "f",
+                    "type": "funksjon",
+                    "uttrykk": "x+2"
+                  },
+                  "view": {
+                    "id": "f",
+                    "giac": "x+2",
+                    "kind": "kurve",
+                    "label": "f(x) = x+2"
+                  }
+                },
+                {
+                  "def": {
+                    "x": 0.99,
+                    "id": "A",
+                    "på": "f",
+                    "type": "punkt"
+                  },
+                  "view": {
+                    "x": 0.99,
+                    "y": 2.99,
+                    "id": "A",
+                    "on": "f",
+                    "kind": "punkt"
+                  }
+                }
+              ],
+              "parameters": []
+            }
+          ],
+          "counter": 0,
+          "version": 7
+        },
+        "secrets": {
+          "gaps": {}
+        }
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000008",
+        "answer": "00000000-0000-4000-8000-000000000016",
+        "message": 3,
+        "n": 1,
+        "version": 8,
+        "step": {
+          "n": 1,
+          "id": "00000000-0000-4000-8000-000000000008",
+          "si": "Her er grafen nesten lik den forrige, men har et hull ved $x=1$.",
+          "ops": [
+            {
+              "op": "tøm"
+            }
+          ],
+          "part": 1,
+          "colours": [],
+          "version": 8,
+          "overskrift": "Se et hull"
+        },
+        "state": {
+          "marks": [],
+          "roles": [],
+          "fields": [],
+          "counter": 0,
+          "version": 8
+        },
+        "secrets": {
+          "gaps": {}
+        }
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000009",
+        "answer": "00000000-0000-4000-8000-000000000016",
+        "message": 3,
+        "n": 1,
+        "version": 9,
+        "step": {
+          "n": 1,
+          "id": "00000000-0000-4000-8000-000000000009",
+          "si": "",
+          "ops": [
+            {
+              "op": "felt",
+              "field": {
+                "x": [
+                  -2,
+                  4
+                ],
+                "y": [
+                  -5,
+                  5
+                ],
+                "id": "g",
+                "kind": "graf",
+                "column": "høyre",
+                "objects": [],
+                "parameters": []
+              }
+            }
+          ],
+          "part": 2,
+          "colours": [],
+          "version": 9
+        },
+        "state": {
+          "marks": [],
+          "roles": [],
+          "fields": [
+            {
+              "x": [
+                -2,
+                4
+              ],
+              "y": null,
+              "id": "g",
+              "kind": "graf",
+              "column": "høyre",
+              "objects": [],
+              "parameters": []
+            }
+          ],
+          "counter": 0,
+          "version": 9
+        },
+        "secrets": {
+          "gaps": {}
+        }
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000010",
+        "answer": "00000000-0000-4000-8000-000000000016",
+        "message": 3,
+        "n": 1,
+        "version": 10,
+        "step": {
+          "n": 1,
+          "id": "00000000-0000-4000-8000-000000000010",
+          "si": "",
+          "ops": [
+            {
+              "op": "felt",
+              "field": {
+                "x": [
+                  -2,
+                  4
+                ],
+                "y": [
+                  -1.35,
+                  5.35
+                ],
+                "id": "g",
+                "kind": "graf",
+                "column": "høyre",
+                "objects": [
+                  {
+                    "id": "f",
+                    "giac": "(x^2-1)/(x-1)",
+                    "kind": "kurve",
+                    "label": "f(x) = \\frac{x^{2}-1}{x-1}"
+                  }
+                ],
+                "parameters": []
+              }
+            }
+          ],
+          "part": 3,
+          "colours": [],
+          "version": 10
+        },
+        "state": {
+          "marks": [],
+          "roles": [],
+          "fields": [
+            {
+              "x": [
+                -2,
+                4
+              ],
+              "y": null,
+              "id": "g",
+              "kind": "graf",
+              "column": "høyre",
+              "objects": [
+                {
+                  "def": {
+                    "id": "f",
+                    "type": "funksjon",
+                    "uttrykk": "(x^2-1)/(x-1)"
+                  },
+                  "view": {
+                    "id": "f",
+                    "giac": "(x^2-1)/(x-1)",
+                    "kind": "kurve",
+                    "label": "f(x) = \\frac{x^{2}-1}{x-1}"
+                  }
+                }
+              ],
+              "parameters": []
+            }
+          ],
+          "counter": 0,
+          "version": 10
+        },
+        "secrets": {
+          "gaps": {}
+        }
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000011",
+        "answer": "00000000-0000-4000-8000-000000000016",
+        "message": 3,
+        "n": 2,
+        "version": 11,
+        "step": {
+          "n": 2,
+          "id": "00000000-0000-4000-8000-000000000011",
+          "si": "Å sette inn gir deling på null, men grafen nærmer seg likevel en høyde fra begge sider.",
+          "ops": [
+            {
+              "op": "felt",
+              "field": {
+                "x": [
+                  -2,
+                  4
+                ],
+                "y": [
+                  -1.35,
+                  5.35
+                ],
+                "id": "g",
+                "kind": "graf",
+                "column": "høyre",
+                "objects": [
+                  {
+                    "id": "f",
+                    "giac": "(x^2-1)/(x-1)",
+                    "kind": "kurve",
+                    "label": "f(x) = \\frac{x^{2}-1}{x-1}"
+                  },
+                  {
+                    "x": 1,
+                    "y": 2,
+                    "id": "H",
+                    "kind": "hull",
+                    "curve": "f"
+                  }
+                ],
+                "parameters": []
+              }
+            }
+          ],
+          "part": 1,
+          "colours": [],
+          "version": 11
+        },
+        "state": {
+          "marks": [],
+          "roles": [],
+          "fields": [
+            {
+              "x": [
+                -2,
+                4
+              ],
+              "y": null,
+              "id": "g",
+              "kind": "graf",
+              "column": "høyre",
+              "objects": [
+                {
+                  "def": {
+                    "id": "f",
+                    "type": "funksjon",
+                    "uttrykk": "(x^2-1)/(x-1)"
+                  },
+                  "view": {
+                    "id": "f",
+                    "giac": "(x^2-1)/(x-1)",
+                    "kind": "kurve",
+                    "label": "f(x) = \\frac{x^{2}-1}{x-1}"
+                  }
+                },
+                {
+                  "def": {
+                    "x": 1,
+                    "id": "H",
+                    "type": "hull",
+                    "kurve": "f"
+                  },
+                  "view": {
+                    "x": 1,
+                    "y": 2,
+                    "id": "H",
+                    "kind": "hull",
+                    "curve": "f"
+                  }
+                }
+              ],
+              "parameters": []
+            }
+          ],
+          "counter": 0,
+          "version": 11
+        },
+        "secrets": {
+          "gaps": {}
+        }
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000012",
+        "answer": "00000000-0000-4000-8000-000000000016",
+        "message": 3,
+        "n": 2,
+        "version": 12,
+        "step": {
+          "n": 2,
+          "id": "00000000-0000-4000-8000-000000000012",
+          "si": "",
+          "ops": [
+            {
+              "op": "felt",
+              "field": {
+                "id": "s",
+                "kind": "utregning",
+                "lines": [
+                  {
+                    "id": "s.1",
+                    "kind": "uttrykk",
+                    "role": "steg",
+                    "align": {
+                      "lhs": "\\htmlData{t=s.1.v}{\\frac{\\htmlData{t=s.1.v.n}{\\htmlData{t=s.1.v.n.t1}{\\htmlData{t=s.1.v.n.t1.b}{1}^{\\htmlData{t=s.1.v.n.t1.e}{2}}}-\\htmlData{t=s.1.v.n.t2}{1}}}{\\htmlData{t=s.1.v.d}{\\htmlData{t=s.1.v.d.t1}{1}-\\htmlData{t=s.1.v.d.t2}{1}}}}",
+                      "rest": "= \\htmlData{t=s.1.h}{\\frac{\\htmlData{t=s.1.h.n}{0}}{\\htmlData{t=s.1.h.d}{0}}}"
+                    },
+                    "check": null,
+                    "fordi": "ubestemt: forkort først",
+                    "terms": [
+                      {
+                        "giac": "(1^2-1)/(1-1)=0/0",
+                        "path": "s.1",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "brøken med teller 1 i andre minus 1 og nevner 1 minus 1 er lik 0 delt på 0",
+                        "children": [
+                          "s.1.v",
+                          "s.1.h"
+                        ]
+                      },
+                      {
+                        "giac": "(1^2-1)/(1-1)",
+                        "path": "s.1.v",
+                        "roles": [],
+                        "parent": "s.1",
+                        "speech": "brøken med teller 1 i andre minus 1 og nevner 1 minus 1",
+                        "children": [
+                          "s.1.v.n",
+                          "s.1.v.d"
+                        ]
+                      },
+                      {
+                        "giac": "1^2-1",
+                        "path": "s.1.v.n",
+                        "roles": [],
+                        "parent": "s.1.v",
+                        "speech": "1 i andre minus 1",
+                        "children": [
+                          "s.1.v.n.t1",
+                          "s.1.v.n.t2"
+                        ]
+                      },
+                      {
+                        "giac": "1^2",
+                        "path": "s.1.v.n.t1",
+                        "roles": [],
+                        "parent": "s.1.v.n",
+                        "speech": "1 i andre",
+                        "children": [
+                          "s.1.v.n.t1.b",
+                          "s.1.v.n.t1.e"
+                        ]
+                      },
+                      {
+                        "giac": "1",
+                        "path": "s.1.v.n.t1.b",
+                        "roles": [],
+                        "parent": "s.1.v.n.t1",
+                        "speech": "1",
+                        "children": []
+                      },
+                      {
+                        "giac": "2",
+                        "path": "s.1.v.n.t1.e",
+                        "roles": [],
+                        "parent": "s.1.v.n.t1",
+                        "speech": "2",
+                        "children": []
+                      },
+                      {
+                        "giac": "1",
+                        "path": "s.1.v.n.t2",
+                        "roles": [],
+                        "parent": "s.1.v.n",
+                        "speech": "1",
+                        "children": []
+                      },
+                      {
+                        "giac": "1-1",
+                        "path": "s.1.v.d",
+                        "roles": [],
+                        "parent": "s.1.v",
+                        "speech": "1 minus 1",
+                        "children": [
+                          "s.1.v.d.t1",
+                          "s.1.v.d.t2"
+                        ]
+                      },
+                      {
+                        "giac": "1",
+                        "path": "s.1.v.d.t1",
+                        "roles": [],
+                        "parent": "s.1.v.d",
+                        "speech": "1",
+                        "children": []
+                      },
+                      {
+                        "giac": "1",
+                        "path": "s.1.v.d.t2",
+                        "roles": [],
+                        "parent": "s.1.v.d",
+                        "speech": "1",
+                        "children": []
+                      },
+                      {
+                        "giac": "0/0",
+                        "path": "s.1.h",
+                        "roles": [],
+                        "parent": "s.1",
+                        "speech": "0 delt på 0",
+                        "children": [
+                          "s.1.h.n",
+                          "s.1.h.d"
+                        ]
+                      },
+                      {
+                        "giac": "0",
+                        "path": "s.1.h.n",
+                        "roles": [],
+                        "parent": "s.1.h",
+                        "speech": "0",
+                        "children": []
+                      },
+                      {
+                        "giac": "0",
+                        "path": "s.1.h.d",
+                        "roles": [],
+                        "parent": "s.1.h",
+                        "speech": "0",
+                        "children": []
+                      }
+                    ],
+                    "source": "(1^2-1)/(1-1)=0/0",
+                    "speech": "brøken med teller 1 i andre minus 1 og nevner 1 minus 1 er lik 0 delt på 0"
+                  }
+                ],
+                "column": "venstre"
+              }
+            }
+          ],
+          "part": 2,
+          "colours": [],
+          "version": 12
+        },
+        "state": {
+          "marks": [],
+          "roles": [],
+          "fields": [
+            {
+              "x": [
+                -2,
+                4
+              ],
+              "y": null,
+              "id": "g",
+              "kind": "graf",
+              "column": "høyre",
+              "objects": [
+                {
+                  "def": {
+                    "id": "f",
+                    "type": "funksjon",
+                    "uttrykk": "(x^2-1)/(x-1)"
+                  },
+                  "view": {
+                    "id": "f",
+                    "giac": "(x^2-1)/(x-1)",
+                    "kind": "kurve",
+                    "label": "f(x) = \\frac{x^{2}-1}{x-1}"
+                  }
+                },
+                {
+                  "def": {
+                    "x": 1,
+                    "id": "H",
+                    "type": "hull",
+                    "kurve": "f"
+                  },
+                  "view": {
+                    "x": 1,
+                    "y": 2,
+                    "id": "H",
+                    "kind": "hull",
+                    "curve": "f"
+                  }
+                }
+              ],
+              "parameters": []
+            },
+            {
+              "id": "s",
+              "kind": "utregning",
+              "lines": [
+                {
+                  "dels": [],
+                  "role": "steg",
+                  "check": null,
+                  "fordi": "ubestemt: forkort først",
+                  "subst": {
+                    "at": "1",
+                    "case": "0/0",
+                    "expr": "(x^2-1)/(x-1)"
+                  },
+                  "source": "(1^2-1)/(1-1)=0/0"
+                }
+              ],
+              "column": "venstre"
+            }
+          ],
+          "counter": 0,
+          "version": 12,
+          "substitution": {
+            "at": "1",
+            "expr": "(x^2-1)/(x-1)",
+            "field": "s",
+            "direction": 0
+          }
+        },
+        "secrets": {
+          "gaps": {}
+        }
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000013",
+        "answer": "00000000-0000-4000-8000-000000000016",
+        "message": 3,
+        "n": 3,
+        "version": 13,
+        "step": {
+          "n": 3,
+          "id": "00000000-0000-4000-8000-000000000013",
+          "si": "Hvilken høyde nærmer grafen seg ved hullet? Skriv svaret.",
+          "ops": [
+            {
+              "op": "felt",
+              "enter": {
+                "s.2": "avdekk"
+              },
+              "field": {
+                "id": "s",
+                "kind": "utregning",
+                "lines": [
+                  {
+                    "id": "s.1",
+                    "kind": "uttrykk",
+                    "role": "steg",
+                    "align": {
+                      "lhs": "\\htmlData{t=s.1.v}{\\frac{\\htmlData{t=s.1.v.n}{\\htmlData{t=s.1.v.n.t1}{\\htmlData{t=s.1.v.n.t1.b}{1}^{\\htmlData{t=s.1.v.n.t1.e}{2}}}-\\htmlData{t=s.1.v.n.t2}{1}}}{\\htmlData{t=s.1.v.d}{\\htmlData{t=s.1.v.d.t1}{1}-\\htmlData{t=s.1.v.d.t2}{1}}}}",
+                      "rest": "= \\htmlData{t=s.1.h}{\\frac{\\htmlData{t=s.1.h.n}{0}}{\\htmlData{t=s.1.h.d}{0}}}"
+                    },
+                    "check": null,
+                    "fordi": "ubestemt: forkort først",
+                    "terms": [
+                      {
+                        "giac": "(1^2-1)/(1-1)=0/0",
+                        "path": "s.1",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "brøken med teller 1 i andre minus 1 og nevner 1 minus 1 er lik 0 delt på 0",
+                        "children": [
+                          "s.1.v",
+                          "s.1.h"
+                        ]
+                      },
+                      {
+                        "giac": "(1^2-1)/(1-1)",
+                        "path": "s.1.v",
+                        "roles": [],
+                        "parent": "s.1",
+                        "speech": "brøken med teller 1 i andre minus 1 og nevner 1 minus 1",
+                        "children": [
+                          "s.1.v.n",
+                          "s.1.v.d"
+                        ]
+                      },
+                      {
+                        "giac": "1^2-1",
+                        "path": "s.1.v.n",
+                        "roles": [],
+                        "parent": "s.1.v",
+                        "speech": "1 i andre minus 1",
+                        "children": [
+                          "s.1.v.n.t1",
+                          "s.1.v.n.t2"
+                        ]
+                      },
+                      {
+                        "giac": "1^2",
+                        "path": "s.1.v.n.t1",
+                        "roles": [],
+                        "parent": "s.1.v.n",
+                        "speech": "1 i andre",
+                        "children": [
+                          "s.1.v.n.t1.b",
+                          "s.1.v.n.t1.e"
+                        ]
+                      },
+                      {
+                        "giac": "1",
+                        "path": "s.1.v.n.t1.b",
+                        "roles": [],
+                        "parent": "s.1.v.n.t1",
+                        "speech": "1",
+                        "children": []
+                      },
+                      {
+                        "giac": "2",
+                        "path": "s.1.v.n.t1.e",
+                        "roles": [],
+                        "parent": "s.1.v.n.t1",
+                        "speech": "2",
+                        "children": []
+                      },
+                      {
+                        "giac": "1",
+                        "path": "s.1.v.n.t2",
+                        "roles": [],
+                        "parent": "s.1.v.n",
+                        "speech": "1",
+                        "children": []
+                      },
+                      {
+                        "giac": "1-1",
+                        "path": "s.1.v.d",
+                        "roles": [],
+                        "parent": "s.1.v",
+                        "speech": "1 minus 1",
+                        "children": [
+                          "s.1.v.d.t1",
+                          "s.1.v.d.t2"
+                        ]
+                      },
+                      {
+                        "giac": "1",
+                        "path": "s.1.v.d.t1",
+                        "roles": [],
+                        "parent": "s.1.v.d",
+                        "speech": "1",
+                        "children": []
+                      },
+                      {
+                        "giac": "1",
+                        "path": "s.1.v.d.t2",
+                        "roles": [],
+                        "parent": "s.1.v.d",
+                        "speech": "1",
+                        "children": []
+                      },
+                      {
+                        "giac": "0/0",
+                        "path": "s.1.h",
+                        "roles": [],
+                        "parent": "s.1",
+                        "speech": "0 delt på 0",
+                        "children": [
+                          "s.1.h.n",
+                          "s.1.h.d"
+                        ]
+                      },
+                      {
+                        "giac": "0",
+                        "path": "s.1.h.n",
+                        "roles": [],
+                        "parent": "s.1.h",
+                        "speech": "0",
+                        "children": []
+                      },
+                      {
+                        "giac": "0",
+                        "path": "s.1.h.d",
+                        "roles": [],
+                        "parent": "s.1.h",
+                        "speech": "0",
+                        "children": []
+                      }
+                    ],
+                    "source": "(1^2-1)/(1-1)=0/0",
+                    "speech": "brøken med teller 1 i andre minus 1 og nevner 1 minus 1 er lik 0 delt på 0"
+                  },
+                  {
+                    "id": "s.2",
+                    "gap": "l",
+                    "kind": "uttrykk",
+                    "role": "steg",
+                    "align": {
+                      "lhs": "\\htmlData{t=s.2.v}{\\lim_{x\\to \\htmlData{t=s.2.v.a3}{1}} \\htmlData{t=s.2.v.a1}{\\frac{\\htmlData{t=s.2.v.a1.n}{\\htmlData{t=s.2.v.a1.n.t1}{\\htmlData{t=s.2.v.a1.n.t1.b}{x}^{\\htmlData{t=s.2.v.a1.n.t1.e}{2}}}-\\htmlData{t=s.2.v.a1.n.t2}{1}}}{\\htmlData{t=s.2.v.a1.d}{\\htmlData{t=s.2.v.a1.d.t1}{x}-\\htmlData{t=s.2.v.a1.d.t2}{1}}}}}",
+                      "rest": "= \\htmlData{t=s.2.h,r=luke}{\\boxed{\\hphantom{xxxx}}}"
+                    },
+                    "check": null,
+                    "terms": [
+                      {
+                        "giac": "limit((x^2-1)/(x-1),x,1)=□",
+                        "path": "s.2",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "grenseverdien av parentes brøken med teller x i andre minus 1 og nevner x minus 1 slutt parentes når x går mot 1 er lik luke",
+                        "children": [
+                          "s.2.v",
+                          "s.2.h"
+                        ]
+                      },
+                      {
+                        "giac": "limit((x^2-1)/(x-1),x,1)",
+                        "path": "s.2.v",
+                        "roles": [],
+                        "parent": "s.2",
+                        "speech": "grenseverdien av parentes brøken med teller x i andre minus 1 og nevner x minus 1 slutt parentes når x går mot 1",
+                        "children": [
+                          "s.2.v.a1",
+                          "s.2.v.a3"
+                        ]
+                      },
+                      {
+                        "giac": "(x^2-1)/(x-1)",
+                        "path": "s.2.v.a1",
+                        "roles": [],
+                        "parent": "s.2.v",
+                        "speech": "brøken med teller x i andre minus 1 og nevner x minus 1",
+                        "children": [
+                          "s.2.v.a1.n",
+                          "s.2.v.a1.d"
+                        ]
+                      },
+                      {
+                        "giac": "x^2-1",
+                        "path": "s.2.v.a1.n",
+                        "roles": [],
+                        "parent": "s.2.v.a1",
+                        "speech": "x i andre minus 1",
+                        "children": [
+                          "s.2.v.a1.n.t1",
+                          "s.2.v.a1.n.t2"
+                        ]
+                      },
+                      {
+                        "giac": "x^2",
+                        "path": "s.2.v.a1.n.t1",
+                        "roles": [],
+                        "parent": "s.2.v.a1.n",
+                        "speech": "x i andre",
+                        "children": [
+                          "s.2.v.a1.n.t1.b",
+                          "s.2.v.a1.n.t1.e"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "s.2.v.a1.n.t1.b",
+                        "roles": [],
+                        "parent": "s.2.v.a1.n.t1",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "2",
+                        "path": "s.2.v.a1.n.t1.e",
+                        "roles": [],
+                        "parent": "s.2.v.a1.n.t1",
+                        "speech": "2",
+                        "children": []
+                      },
+                      {
+                        "giac": "1",
+                        "path": "s.2.v.a1.n.t2",
+                        "roles": [],
+                        "parent": "s.2.v.a1.n",
+                        "speech": "1",
+                        "children": []
+                      },
+                      {
+                        "giac": "x-1",
+                        "path": "s.2.v.a1.d",
+                        "roles": [],
+                        "parent": "s.2.v.a1",
+                        "speech": "x minus 1",
+                        "children": [
+                          "s.2.v.a1.d.t1",
+                          "s.2.v.a1.d.t2"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "s.2.v.a1.d.t1",
+                        "roles": [],
+                        "parent": "s.2.v.a1.d",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "1",
+                        "path": "s.2.v.a1.d.t2",
+                        "roles": [],
+                        "parent": "s.2.v.a1.d",
+                        "speech": "1",
+                        "children": []
+                      },
+                      {
+                        "giac": "1",
+                        "path": "s.2.v.a3",
+                        "roles": [],
+                        "parent": "s.2.v",
+                        "speech": "1",
+                        "children": []
+                      },
+                      {
+                        "gap": true,
+                        "giac": "□",
+                        "path": "s.2.h",
+                        "slot": "luke",
+                        "roles": [],
+                        "parent": "s.2",
+                        "speech": "luke",
+                        "children": []
+                      }
+                    ],
+                    "gapKey": "00000000-0000-4000-8000-000000000018",
+                    "source": "limit((x^2-1)/(x-1),x,1)=□",
+                    "speech": "grenseverdien av parentes brøken med teller x i andre minus 1 og nevner x minus 1 slutt parentes når x går mot 1 er lik luke"
+                  }
+                ],
+                "column": "venstre"
+              }
+            },
+            {
+              "op": "fokus",
+              "gap": "l"
+            }
+          ],
+          "colours": [],
+          "version": 13,
+          "overskrift": "Forkort først"
+        },
+        "state": {
+          "marks": [],
+          "roles": [],
+          "fields": [
+            {
+              "x": [
+                -2,
+                4
+              ],
+              "y": null,
+              "id": "g",
+              "kind": "graf",
+              "column": "høyre",
+              "objects": [
+                {
+                  "def": {
+                    "id": "f",
+                    "type": "funksjon",
+                    "uttrykk": "(x^2-1)/(x-1)"
+                  },
+                  "view": {
+                    "id": "f",
+                    "giac": "(x^2-1)/(x-1)",
+                    "kind": "kurve",
+                    "label": "f(x) = \\frac{x^{2}-1}{x-1}"
+                  }
+                },
+                {
+                  "def": {
+                    "x": 1,
+                    "id": "H",
+                    "type": "hull",
+                    "kurve": "f"
+                  },
+                  "view": {
+                    "x": 1,
+                    "y": 2,
+                    "id": "H",
+                    "kind": "hull",
+                    "curve": "f"
+                  }
+                }
+              ],
+              "parameters": []
+            },
+            {
+              "id": "s",
+              "kind": "utregning",
+              "lines": [
+                {
+                  "dels": [],
+                  "role": "steg",
+                  "check": null,
+                  "fordi": "ubestemt: forkort først",
+                  "subst": {
+                    "at": "1",
+                    "case": "0/0",
+                    "expr": "(x^2-1)/(x-1)"
+                  },
+                  "source": "(1^2-1)/(1-1)=0/0"
+                },
+                {
+                  "gap": "l",
+                  "dels": [],
+                  "role": "steg",
+                  "check": null,
+                  "gapKey": "00000000-0000-4000-8000-000000000018",
+                  "source": "limit((x^2-1)/(x-1),x,1)=□"
+                }
+              ],
+              "column": "venstre"
+            }
+          ],
+          "counter": 0,
+          "version": 13,
+          "substitution": {
+            "at": "1",
+            "expr": "(x^2-1)/(x-1)",
+            "field": "s",
+            "direction": 0
+          }
+        },
+        "secrets": {
+          "gaps": {
+            "l": {
+              "key": "00000000-0000-4000-8000-000000000018",
+              "line": "s.2",
+              "fasit": "2",
+              "field": "s",
+              "final": true
+            }
+          }
+        }
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000014",
+        "answer": "00000000-0000-4000-8000-000000000017",
+        "message": 4,
+        "n": 1,
+        "version": 14,
+        "step": {
+          "n": 1,
+          "id": "00000000-0000-4000-8000-000000000014",
+          "si": "",
+          "ops": [
+            {
+              "op": "felt",
+              "field": {
+                "id": "s",
+                "kind": "utregning",
+                "lines": [
+                  {
+                    "id": "s.1",
+                    "kind": "uttrykk",
+                    "role": "steg",
+                    "align": {
+                      "lhs": "\\htmlData{t=s.1.v}{\\frac{\\htmlData{t=s.1.v.n}{\\htmlData{t=s.1.v.n.t1}{\\htmlData{t=s.1.v.n.t1.b}{1}^{\\htmlData{t=s.1.v.n.t1.e}{2}}}-\\htmlData{t=s.1.v.n.t2}{1}}}{\\htmlData{t=s.1.v.d}{\\htmlData{t=s.1.v.d.t1}{1}-\\htmlData{t=s.1.v.d.t2}{1}}}}",
+                      "rest": "= \\htmlData{t=s.1.h}{\\frac{\\htmlData{t=s.1.h.n}{0}}{\\htmlData{t=s.1.h.d}{0}}}"
+                    },
+                    "check": null,
+                    "fordi": "ubestemt: forkort først",
+                    "terms": [
+                      {
+                        "giac": "(1^2-1)/(1-1)=0/0",
+                        "path": "s.1",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "brøken med teller 1 i andre minus 1 og nevner 1 minus 1 er lik 0 delt på 0",
+                        "children": [
+                          "s.1.v",
+                          "s.1.h"
+                        ]
+                      },
+                      {
+                        "giac": "(1^2-1)/(1-1)",
+                        "path": "s.1.v",
+                        "roles": [],
+                        "parent": "s.1",
+                        "speech": "brøken med teller 1 i andre minus 1 og nevner 1 minus 1",
+                        "children": [
+                          "s.1.v.n",
+                          "s.1.v.d"
+                        ]
+                      },
+                      {
+                        "giac": "1^2-1",
+                        "path": "s.1.v.n",
+                        "roles": [],
+                        "parent": "s.1.v",
+                        "speech": "1 i andre minus 1",
+                        "children": [
+                          "s.1.v.n.t1",
+                          "s.1.v.n.t2"
+                        ]
+                      },
+                      {
+                        "giac": "1^2",
+                        "path": "s.1.v.n.t1",
+                        "roles": [],
+                        "parent": "s.1.v.n",
+                        "speech": "1 i andre",
+                        "children": [
+                          "s.1.v.n.t1.b",
+                          "s.1.v.n.t1.e"
+                        ]
+                      },
+                      {
+                        "giac": "1",
+                        "path": "s.1.v.n.t1.b",
+                        "roles": [],
+                        "parent": "s.1.v.n.t1",
+                        "speech": "1",
+                        "children": []
+                      },
+                      {
+                        "giac": "2",
+                        "path": "s.1.v.n.t1.e",
+                        "roles": [],
+                        "parent": "s.1.v.n.t1",
+                        "speech": "2",
+                        "children": []
+                      },
+                      {
+                        "giac": "1",
+                        "path": "s.1.v.n.t2",
+                        "roles": [],
+                        "parent": "s.1.v.n",
+                        "speech": "1",
+                        "children": []
+                      },
+                      {
+                        "giac": "1-1",
+                        "path": "s.1.v.d",
+                        "roles": [],
+                        "parent": "s.1.v",
+                        "speech": "1 minus 1",
+                        "children": [
+                          "s.1.v.d.t1",
+                          "s.1.v.d.t2"
+                        ]
+                      },
+                      {
+                        "giac": "1",
+                        "path": "s.1.v.d.t1",
+                        "roles": [],
+                        "parent": "s.1.v.d",
+                        "speech": "1",
+                        "children": []
+                      },
+                      {
+                        "giac": "1",
+                        "path": "s.1.v.d.t2",
+                        "roles": [],
+                        "parent": "s.1.v.d",
+                        "speech": "1",
+                        "children": []
+                      },
+                      {
+                        "giac": "0/0",
+                        "path": "s.1.h",
+                        "roles": [],
+                        "parent": "s.1",
+                        "speech": "0 delt på 0",
+                        "children": [
+                          "s.1.h.n",
+                          "s.1.h.d"
+                        ]
+                      },
+                      {
+                        "giac": "0",
+                        "path": "s.1.h.n",
+                        "roles": [],
+                        "parent": "s.1.h",
+                        "speech": "0",
+                        "children": []
+                      },
+                      {
+                        "giac": "0",
+                        "path": "s.1.h.d",
+                        "roles": [],
+                        "parent": "s.1.h",
+                        "speech": "0",
+                        "children": []
+                      }
+                    ],
+                    "source": "(1^2-1)/(1-1)=0/0",
+                    "speech": "brøken med teller 1 i andre minus 1 og nevner 1 minus 1 er lik 0 delt på 0"
+                  },
+                  {
+                    "id": "s.2",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=s.2.v}{\\lim_{x\\to \\htmlData{t=s.2.v.a3}{1}} \\htmlData{t=s.2.v.a1}{\\frac{\\htmlData{t=s.2.v.a1.n}{\\htmlData{t=s.2.v.a1.n.t1}{\\htmlData{t=s.2.v.a1.n.t1.b}{x}^{\\htmlData{t=s.2.v.a1.n.t1.e}{2}}}-\\htmlData{t=s.2.v.a1.n.t2}{1}}}{\\htmlData{t=s.2.v.a1.d}{\\htmlData{t=s.2.v.a1.d.t1}{x}-\\htmlData{t=s.2.v.a1.d.t2}{1}}}}}",
+                      "rest": "= \\htmlData{t=s.2.h}{2}"
+                    },
+                    "check": "ok",
+                    "terms": [
+                      {
+                        "giac": "limit((x^2-1)/(x-1),x,1)=2",
+                        "path": "s.2",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "grenseverdien av parentes brøken med teller x i andre minus 1 og nevner x minus 1 slutt parentes når x går mot 1 er lik 2",
+                        "children": [
+                          "s.2.v",
+                          "s.2.h"
+                        ]
+                      },
+                      {
+                        "giac": "limit((x^2-1)/(x-1),x,1)",
+                        "path": "s.2.v",
+                        "roles": [],
+                        "parent": "s.2",
+                        "speech": "grenseverdien av parentes brøken med teller x i andre minus 1 og nevner x minus 1 slutt parentes når x går mot 1",
+                        "children": [
+                          "s.2.v.a1",
+                          "s.2.v.a3"
+                        ]
+                      },
+                      {
+                        "giac": "(x^2-1)/(x-1)",
+                        "path": "s.2.v.a1",
+                        "roles": [],
+                        "parent": "s.2.v",
+                        "speech": "brøken med teller x i andre minus 1 og nevner x minus 1",
+                        "children": [
+                          "s.2.v.a1.n",
+                          "s.2.v.a1.d"
+                        ]
+                      },
+                      {
+                        "giac": "x^2-1",
+                        "path": "s.2.v.a1.n",
+                        "roles": [],
+                        "parent": "s.2.v.a1",
+                        "speech": "x i andre minus 1",
+                        "children": [
+                          "s.2.v.a1.n.t1",
+                          "s.2.v.a1.n.t2"
+                        ]
+                      },
+                      {
+                        "giac": "x^2",
+                        "path": "s.2.v.a1.n.t1",
+                        "roles": [],
+                        "parent": "s.2.v.a1.n",
+                        "speech": "x i andre",
+                        "children": [
+                          "s.2.v.a1.n.t1.b",
+                          "s.2.v.a1.n.t1.e"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "s.2.v.a1.n.t1.b",
+                        "roles": [],
+                        "parent": "s.2.v.a1.n.t1",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "2",
+                        "path": "s.2.v.a1.n.t1.e",
+                        "roles": [],
+                        "parent": "s.2.v.a1.n.t1",
+                        "speech": "2",
+                        "children": []
+                      },
+                      {
+                        "giac": "1",
+                        "path": "s.2.v.a1.n.t2",
+                        "roles": [],
+                        "parent": "s.2.v.a1.n",
+                        "speech": "1",
+                        "children": []
+                      },
+                      {
+                        "giac": "x-1",
+                        "path": "s.2.v.a1.d",
+                        "roles": [],
+                        "parent": "s.2.v.a1",
+                        "speech": "x minus 1",
+                        "children": [
+                          "s.2.v.a1.d.t1",
+                          "s.2.v.a1.d.t2"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "s.2.v.a1.d.t1",
+                        "roles": [],
+                        "parent": "s.2.v.a1.d",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "1",
+                        "path": "s.2.v.a1.d.t2",
+                        "roles": [],
+                        "parent": "s.2.v.a1.d",
+                        "speech": "1",
+                        "children": []
+                      },
+                      {
+                        "giac": "1",
+                        "path": "s.2.v.a3",
+                        "roles": [],
+                        "parent": "s.2.v",
+                        "speech": "1",
+                        "children": []
+                      },
+                      {
+                        "giac": "2",
+                        "path": "s.2.h",
+                        "roles": [],
+                        "parent": "s.2",
+                        "speech": "2",
+                        "children": []
+                      }
+                    ],
+                    "source": "limit((x^2-1)/(x-1),x,1)=(2)",
+                    "speech": "grenseverdien av parentes brøken med teller x i andre minus 1 og nevner x minus 1 slutt parentes når x går mot 1 er lik 2"
+                  }
+                ],
+                "column": "venstre"
+              }
+            },
+            {
+              "op": "uthev",
+              "target": "s.2"
+            }
+          ],
+          "colours": [],
+          "version": 14
+        },
+        "state": {
+          "marks": [],
+          "roles": [],
+          "fields": [
+            {
+              "x": [
+                -2,
+                4
+              ],
+              "y": null,
+              "id": "g",
+              "kind": "graf",
+              "column": "høyre",
+              "objects": [
+                {
+                  "def": {
+                    "id": "f",
+                    "type": "funksjon",
+                    "uttrykk": "(x^2-1)/(x-1)"
+                  },
+                  "view": {
+                    "id": "f",
+                    "giac": "(x^2-1)/(x-1)",
+                    "kind": "kurve",
+                    "label": "f(x) = \\frac{x^{2}-1}{x-1}"
+                  }
+                },
+                {
+                  "def": {
+                    "x": 1,
+                    "id": "H",
+                    "type": "hull",
+                    "kurve": "f"
+                  },
+                  "view": {
+                    "x": 1,
+                    "y": 2,
+                    "id": "H",
+                    "kind": "hull",
+                    "curve": "f"
+                  }
+                }
+              ],
+              "parameters": []
+            },
+            {
+              "id": "s",
+              "kind": "utregning",
+              "lines": [
+                {
+                  "dels": [],
+                  "role": "steg",
+                  "check": null,
+                  "fordi": "ubestemt: forkort først",
+                  "subst": {
+                    "at": "1",
+                    "case": "0/0",
+                    "expr": "(x^2-1)/(x-1)"
+                  },
+                  "source": "(1^2-1)/(1-1)=0/0"
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": "ok",
+                  "source": "limit((x^2-1)/(x-1),x,1)=(2)"
+                }
+              ],
+              "column": "venstre"
+            }
+          ],
+          "counter": 0,
+          "version": 14,
+          "substitution": {
+            "at": "1",
+            "expr": "(x^2-1)/(x-1)",
+            "field": "s",
+            "direction": 0
+          }
+        },
+        "secrets": {
+          "gaps": {
+            "l": {
+              "key": "00000000-0000-4000-8000-000000000018",
+              "line": "s.2",
+              "fasit": "2",
+              "field": "s",
+              "final": true,
+              "answered": true
+            }
+          }
+        }
       }
-     ],
-     "marks": [],
-     "title": "Hva betyr en grenseverdi?"
-    }
-   ]
-  },
-  {
-   "role": "user",
-   "content": "Hvorfor er det et hull akkurat her?",
-   "ui": [
-    {
-     "x": 2,
-     "y": 4,
-     "kind": "pointer",
-     "board": "t-b9c060fd",
-     "label": "hull",
-     "target": "board-graph",
-     "point": 0,
-     "open": true
-    }
-   ]
-  },
-  {
-   "role": "assistant",
-   "content": "Hullet er der fordi funksjonsuttrykket på tavla har $x-2$ i nevneren. Når vi setter inn $x=2$, blir både telleren og nevneren null. Da får vi $\\frac{0}{0}$, og det er ikke definert.\n\nDerfor finnes det ikke noe funksjonspunkt akkurat ved $x=2$ – det vises som en åpen sirkel.\n\nLikevel kan vi følge grafen helt inntil hullet fra begge sider. **Grenseverdien** handler om hvilken høyde grafen nærmer seg, ikke om hva funksjonsverdien er akkurat i hullet.\n\n**Din tur:** Se på høyden til den åpne sirkelen: Hvilken verdi nærmer grafen seg?",
-   "sources": [],
-   "model": "openai-codex/gpt-6.1-terra",
-   "casCalls": 1
+    ]
   }
- ]
 }

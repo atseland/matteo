@@ -3,13 +3,18 @@
  * real tutor on this machine (the app's chat, through the developer's Codex login), the maths checked with the CAS,
  * reviewed (and edited by hand where an answer gave the solution away), and stored here with everything the chat stored
  * with them: boards, graphs with their tables, what the student pointed at, the photo. Copying them in calls no model, and they show exactly as the live answers did.
+ *
+ * An example recorded with the board v2 (TAVLE_V2=1) carries its board (`board`: board_states and board_steps, written
+ * with scripts/showcase/export.ts) and no old boards in its messages; its ids are placeholders (example-ids.ts).
  */
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
+import { boardStepSchema } from "@/lib/board/stream";
 import { detectImageType } from "@/lib/images";
 import type { ExampleConversation } from "@/lib/repo/guests";
 import type { MessageUi } from "@/lib/ui-types";
+import { PLACEHOLDER } from "./example-ids";
 
 // The shapes of src/lib/ui-types.ts, strictly: a fixture with a field the page doesn't know, or without one it needs,
 // is refused rather than shown half.
@@ -91,11 +96,32 @@ const pointerSchema = z.union([
   }),
 ]);
 
+// The board v2's own: the student's answer in a gap, where each sentence of an answer starts and which step it goes
+// with, and an approved reading of a photo. («Prøv en lignende» isn't kept: its offer isn't copied.)
+const boardV2UiSchema = z.union([
+  z.strictObject({
+    kind: z.literal("luke"),
+    gap: z.string(),
+    answer: z.string(),
+    latex: z.string(),
+    verdict: z.enum(["ok", "feil", "uavklart"]),
+    closed: z.boolean().optional(),
+    part: z.boolean().optional(),
+    dropped: z.strictObject({ from: z.number().int(), to: z.number().int() }).optional(),
+  }),
+  z.strictObject({
+    kind: z.literal("setninger"),
+    segments: z.array(z.strictObject({ at: z.number().int().min(0), version: z.number().int().positive().nullable() })),
+  }),
+  z.strictObject({ kind: z.literal("avlesning"), field: z.string(), corrected: z.boolean(), block: z.string() }),
+]);
+
 const uiSchema = z.union([
   z.strictObject(figureFields),
   z.strictObject({ kind: z.literal("video"), id, title: z.string(), url: z.url(), page: z.string() }),
   boardSchema,
   pointerSchema,
+  boardV2UiSchema,
 ]);
 
 const messageSchema = z.strictObject({
@@ -111,7 +137,52 @@ const messageSchema = z.strictObject({
   image: z.string().regex(/^[a-z0-9-]+\.jpg$/).optional(),
 });
 
-const exampleSchema = z.strictObject({ title: z.string().min(1).max(100), messages: z.array(messageSchema).min(2) });
+const placeholder = z.string().regex(PLACEHOLDER);
+// The board's state is checked where it is drawn (boardView) and in the example's test; here it must be JSON.
+const jsonObject = z.record(z.string(), z.json());
+
+/**
+ * The board v2 of an example: the board as it ends (board_states) and every step (board_steps), each with the message
+ * it belongs to by its position in `messages`. Steps are numbered by version from 1 up to the board's, and a step's
+ * own id and version are its row's.
+ */
+const boardV2Schema = z.strictObject({
+  version: z.number().int().positive(),
+  state: jsonObject,
+  secrets: jsonObject,
+  steps: z
+    .array(
+      z.strictObject({
+        id: placeholder,
+        answer: placeholder,
+        message: z.number().int().min(0),
+        n: z.number().int().positive(),
+        version: z.number().int().positive(),
+        step: boardStepSchema,
+        state: jsonObject,
+        secrets: jsonObject,
+      })
+    )
+    .min(1),
+});
+
+const exampleSchema = z
+  .strictObject({ title: z.string().min(1).max(100), messages: z.array(messageSchema).min(2), board: boardV2Schema.optional() })
+  .superRefine(({ messages, board }, ctx) => {
+    if (!board) return;
+    if (messages.some((m) => m.ui?.some((u) => u.kind === "board"))) {
+      ctx.addIssue({ code: "custom", message: "an example with the board v2 has no old boards in its messages" });
+    }
+    board.steps.forEach((s, i) => {
+      if (s.version !== i + 1 || s.step.version !== s.version || s.step.n !== s.n || s.step.id !== s.id) {
+        ctx.addIssue({ code: "custom", path: ["board", "steps", i], message: "steps are numbered 1, 2, … and match their rows" });
+      }
+      if (s.message >= messages.length) ctx.addIssue({ code: "custom", path: ["board", "steps", i, "message"], message: "no such message" });
+    });
+    if (board.steps.at(-1)!.version !== board.version || board.state.version !== board.version) {
+      ctx.addIssue({ code: "custom", path: ["board", "version"], message: "the board is its last step's" });
+    }
+  });
 
 const directory = () => path.join(process.cwd(), "data", "showcase");
 
@@ -126,6 +197,8 @@ async function readExample(file: string): Promise<ExampleConversation> {
   const parsed = exampleSchema.parse(JSON.parse(await readFile(path.join(directory(), file), "utf8")));
   return {
     title: parsed.title,
+    // The board as code wrote it; the fixture is the export of a stored board.
+    board: parsed.board as ExampleConversation["board"],
     messages: await Promise.all(
       parsed.messages.map(async ({ image, ui, ...message }) => ({
         ...message,
