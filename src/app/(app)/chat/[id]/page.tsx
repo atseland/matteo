@@ -26,7 +26,7 @@ import { TavlaCaption } from "@/components/tavla/TavlaCaption";
 import type { PointSelection } from "@/components/canvas/pointing";
 import { TavlaLayout } from "@/components/tavla/TavlaLayout";
 import { awaitsApproval } from "@/components/tavla/useReadingReview";
-import { openGaps, readGapAnswer, type OpenGap } from "@/lib/board/gap-reading";
+import { answersGapBehindStop, gapBehindStop, openGaps, readGapAnswer, type OpenGap } from "@/lib/board/gap-reading";
 import { answerPreview, gapPrompt } from "@/components/canvas/gap-preview";
 import { boardIsEmpty, fetchBoard, usePlayer } from "@/components/tavla/usePlayer";
 import { bringGapIntoView } from "@/components/tavla/gap-in-view";
@@ -237,6 +237,12 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
   const { inputGap, draft, setDraft, choose: chooseGap, dismiss: dismissGap } = useAnsweredGap(gaps);
   const gapNames = useMemo(() => player.snap.view.legend.map((l) => l.name), [player.snap.view]);
   const gapNameSet = useMemo(() => new Set(gapNames.map((n) => n.replace(/'$/, ""))), [gapNames]);
+  // At a «Neste» stop with the tutor's next gap waiting behind it (the chat may have asked for it already): a whole
+  // equation for that gap, typed before pressing «Neste», is graded there, as an answer in its box would be.
+  const stopGap = useMemo(
+    () => (boardV2 && player.snap.paused ? gapBehindStop(player.snap.view, player.snap.pending) : null),
+    [boardV2, player.snap.paused, player.snap.view, player.snap.pending]
+  );
   const readsAsAnswer = useCallback(
     (typed: string) => (inputGap ? readGapAnswer(inputGap.source, typed, { names: gapNameSet, lhs: inputGap.lhs, variables: new Set(inputGap.variables) }) !== null : false),
     [inputGap, gapNameSet]
@@ -605,6 +611,10 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
         sendGapAnswer(inputGap, answer, text);
         return;
       }
+      if (!inputGap && stopGap && answer && !image && !boardPoint && !pointer && answersGapBehindStop(stopGap, answer)) {
+        sendGapAnswer(stopGap, answer, text);
+        return;
+      }
       clearError();
       resend.send({ text, imageId: image?.imageId ?? undefined, pointer: pointer ?? undefined });
       demoLimit.clear();
@@ -630,7 +640,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
       clearImage();
       setPointer(null);
     },
-    [image, pointer, boardPoint, messages.length, sendMessage, clearError, clearImage, resend, demoLimit, player, answerMark, inputGap, readsAsAnswer, sendGapAnswer]
+    [image, pointer, boardPoint, messages.length, sendMessage, clearError, clearImage, resend, demoLimit, player, answerMark, inputGap, readsAsAnswer, sendGapAnswer, stopGap]
   );
 
   // A gap's box activated on the board: the chat input answers that gap, and takes the focus.

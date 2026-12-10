@@ -16,7 +16,7 @@ describe.skipIf(!existsSync(giacPath()))("a derived role that is a gap's answer 
   const cas = giacCas();
   const work = { type: "elevarbeid", id: "e", linjer: ["f(x)=e^(3*x^2)", "f'(x)=e^(3*x^2)"] };
   const roles = { type: "roller", sett: { indre: "3*x^2" } };
-  const gap = { type: "luke", id: "l", i: "e", uttrykk: "f'(x)=e^(3*x^2)*□", fasit: "6*x" };
+  const gap = { type: "luke", id: "l", i: "e", uttrykk: "f'(x)=e^(3*x^2)*□", fasit: "6*x", svar: true };
 
   async function step(state: BoardState, secrets: BoardSecrets, gjør: unknown[], si = "Hva blir den deriverte av $\\text{indre}$?") {
     const parsed = parseStep({ si, gjør });
@@ -45,6 +45,17 @@ describe.skipIf(!existsSync(giacPath()))("a derived role that is a gap's answer 
     expect(right.state.roles.find((r) => r.name === "indre'")?.held).toBeUndefined();
     expect(legend(right.state)).toMatch(/6/);
     expect(right.step.ops.some((op) => op.op === "forklaring")).toBe(true);
+  }, 30_000);
+
+  it("stays held after a right answer on the way to the task's answer: a later turn shows it if it ends with no gap open (smoke 4, review 7)", async () => {
+    const step1 = { ...gap, uttrykk: "indre'=□", svar: undefined };
+    const shown = await step(emptyBoard(), emptySecrets(), [work, roles, step1]);
+    if (!shown.ok) throw new Error(shown.message);
+    const right = await answerGap(shown.state, shown.secrets, "l", "6*x", shown.secrets.gaps.l.key!, cas);
+    if (!right.ok) throw new Error(right.message);
+    expect(right.verdict).toBe("ok");
+    expect(right.state.roles.find((r) => r.name === "indre'")?.held).toBe(true);
+    expect(right.step.ops.some((op) => op.op === "forklaring")).toBe(false);
   }, 30_000);
 
   it("stays held back when the CAS can't tell, while the gap is still open", async () => {

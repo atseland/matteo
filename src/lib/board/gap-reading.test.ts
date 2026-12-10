@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardVariables, leftSideBefore, openGaps, readGapAnswer } from "./gap-reading";
+import { answersGapBehindStop, boardVariables, leftSideBefore, openGaps, readGapAnswer } from "./gap-reading";
 import { EXAMPLES } from "@/components/canvas/examples";
 
 const E1 = "f'(x)=2*x*e^x+□";
@@ -97,5 +97,18 @@ describe("the open gaps", () => {
     expect(boardVariables(["f(x)=x^2*e^x", "f'(x)=2*x*e^x+□", null, "a*t=□"])).toEqual(new Set(["x", "a", "t"]));
     const [gap] = openGaps(EXAMPLES.find((e) => openGaps(e.view).length > 0)!.view);
     expect(gap.variables).toContain("x");
+  });
+});
+
+describe("an answer typed at a «Neste» stop, for the gap behind it", () => {
+  const behind = { gap: "f", key: "k", number: 2, source: "f'(x)=□", lhs: null, variables: ["x"], names: ["f"] };
+
+  it("answers the gap only as a whole equation with the gap's own left side (review 7, F5)", () => {
+    expect(answersGapBehindStop(behind, "f'(x) = 2x")).toBe(true);
+    // The box isn't shown yet: «= 2x» or a bare 2x names no gap, and is a message.
+    expect(answersGapBehindStop(behind, "=2*x")).toBe(false);
+    expect(answersGapBehindStop(behind, " = 2x")).toBe(false);
+    expect(answersGapBehindStop(behind, "2x")).toBe(false);
+    expect(answersGapBehindStop(behind, "g(x) = 2x")).toBe(false);
   });
 });
