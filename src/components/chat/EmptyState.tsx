@@ -102,6 +102,14 @@ export function EmptyState({ onPromptClick, needsConnection, onSendFromPhone, gu
           <h2 className="text-[2rem] font-semibold leading-[1.15] tracking-tight sm:text-[2.5rem]">
             Hva kan jeg hjelpe deg med?
           </h2>
+          {/* Under the heading, so a guest on a phone sees it without scrolling. */}
+          {guest && (
+            <p className="text-[0.9375rem] text-[var(--text-secondary)]">
+              Vil du se hvordan det fungerer først? Tre ferdige eksempelsamtaler ligger{" "}
+              <span className="md:hidden">i menyen øverst til venstre.</span>
+              <span className="hidden md:inline">i listen til venstre.</span>
+            </p>
+          )}
         </div>
 
         <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2" aria-label="Forslag til spørsmål">
@@ -152,14 +160,6 @@ export function EmptyState({ onPromptClick, needsConnection, onSendFromPhone, gu
             </p>
           </div>
         </div>
-
-        {guest && (
-          <p className="text-[0.9375rem] text-[var(--text-secondary)]">
-            Vil du se hvordan det fungerer først? Tre ferdige eksempelsamtaler ligger{" "}
-            <span className="md:hidden">i menyen øverst til venstre.</span>
-            <span className="hidden md:inline">i listen til venstre.</span>
-          </p>
-        )}
       </div>
     </div>
   );
