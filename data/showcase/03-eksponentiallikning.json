@@ -1,135 +1,1096 @@
 {
- "title": "Eksempel: Likningen e²ˣ = 5",
- "messages": [
-  {
-   "role": "user",
-   "content": "Hvordan løser jeg likningen e^(2x) = 5? Skriv det gjerne på tavla."
-  },
-  {
-   "role": "assistant",
-   "content": "\n\n[[tavle:t-3a9cc039]]\n\nI linje 2 tar vi den naturlige logaritmen på begge sider. Da bevarer vi likheten.\n\nLogaritmen $\\ln$ og eksponentialfunksjonen med grunntall $e$ opphever hverandre: $\\ln(e^a)=a$.\n\n**Din tur:** Bruk regelen til å fylle inn venstresiden i linje 3.",
-   "sources": [
+  "title": "Eksempel: Likningen e²ˣ = 5",
+  "messages": [
     {
-     "id": "ndla-27342#oppgave-2/h",
-     "title": "Logaritme- og eksponentiallikninger › Oppgave 2 › h)",
-     "kind": "oppgave",
-     "url": "https://ndla.no/r/matematikk-r1/logaritme--og-eksponentiallikninger/a84f91482a"
+      "role": "user",
+      "content": "Hvordan løser jeg likningen e^(2x) = 5? Skriv det gjerne på tavla."
     },
     {
-     "id": "ndla-27342#oppgave-2/g",
-     "title": "Logaritme- og eksponentiallikninger › Oppgave 2 › g)",
-     "kind": "oppgave",
-     "url": "https://ndla.no/r/matematikk-r1/logaritme--og-eksponentiallikninger/a84f91482a"
+      "role": "assistant",
+      "content": "Vi bruker den naturlige logaritmen for å få ned eksponenten.\n\nLogaritmen og eksponentialfunksjonen opphever hverandre.\n\nDel begge sider på 2. Hva blir $x$?",
+      "sources": [
+        {
+          "id": "ndla-27342#oppgave-2/h",
+          "url": "https://ndla.no/r/matematikk-r1/logaritme--og-eksponentiallikninger/a84f91482a",
+          "kind": "oppgave",
+          "title": "Logaritme- og eksponentiallikninger › Oppgave 2 › h)"
+        },
+        {
+          "id": "ndla-27342#oppgave-2/g",
+          "url": "https://ndla.no/r/matematikk-r1/logaritme--og-eksponentiallikninger/a84f91482a",
+          "kind": "oppgave",
+          "title": "Logaritme- og eksponentiallikninger › Oppgave 2 › g)"
+        },
+        {
+          "id": "ndla-27762#formel-for-skalarpodukt-for-vektorer-pa-koordinatform",
+          "url": "https://ndla.no/r/matematikk-r1/skalarproduktet-til-vektorer-gitt-pa-koordinatform/dfae707232",
+          "kind": "teori",
+          "title": "Skalarproduktet til vektorer gitt på koordinatform › Formel for skalarpodukt for vektorer på koordinatform"
+        },
+        {
+          "id": "ndla-27428#oppgave-3/f",
+          "url": "https://ndla.no/r/matematikk-r1/eksponentiallikninger/0b346db86e",
+          "kind": "oppgave",
+          "title": "Eksponentiallikninger › Oppgave 3 › f)"
+        },
+        {
+          "id": "ndla-27428#oppgave-3/e",
+          "url": "https://ndla.no/r/matematikk-r1/eksponentiallikninger/0b346db86e",
+          "kind": "oppgave",
+          "title": "Eksponentiallikninger › Oppgave 3 › e)"
+        }
+      ],
+      "model": "openai-codex/gpt-6.1-terra",
+      "ui": [
+        {
+          "kind": "setninger",
+          "segments": [
+            {
+              "at": 0,
+              "version": 1
+            },
+            {
+              "at": 60,
+              "version": 1
+            },
+            {
+              "at": 118,
+              "version": 3
+            }
+          ]
+        }
+      ]
     },
     {
-     "id": "ndla-27428#oppgave-3/f",
-     "title": "Eksponentiallikninger › Oppgave 3 › f)",
-     "kind": "oppgave",
-     "url": "https://ndla.no/r/matematikk-r1/eksponentiallikninger/0b346db86e"
+      "role": "user",
+      "content": "Svaret mitt i luka: ln(5)/2",
+      "ui": [
+        {
+          "gap": "l",
+          "kind": "luke",
+          "latex": "\\frac{\\ln(5)}{2}",
+          "answer": "ln(5)/2",
+          "closed": true,
+          "verdict": "ok"
+        }
+      ]
     },
     {
-     "id": "ndla-27428#oppgave-3/e",
-     "title": "Eksponentiallikninger › Oppgave 3 › e)",
-     "kind": "oppgave",
-     "url": "https://ndla.no/r/matematikk-r1/eksponentiallikninger/0b346db86e"
+      "role": "assistant",
+      "content": "Riktig! Den naturlige logaritmen opphever eksponentialfunksjonen, slik at du kan isolere eksponenten.",
+      "sources": [
+        {
+          "id": "ndla-27342#oppgave-2/h",
+          "url": "https://ndla.no/r/matematikk-r1/logaritme--og-eksponentiallikninger/a84f91482a",
+          "kind": "oppgave",
+          "title": "Logaritme- og eksponentiallikninger › Oppgave 2 › h)"
+        },
+        {
+          "id": "ndla-27342#oppgave-2/g",
+          "url": "https://ndla.no/r/matematikk-r1/logaritme--og-eksponentiallikninger/a84f91482a",
+          "kind": "oppgave",
+          "title": "Logaritme- og eksponentiallikninger › Oppgave 2 › g)"
+        },
+        {
+          "id": "ndla-27762#formel-for-skalarpodukt-for-vektorer-pa-koordinatform",
+          "url": "https://ndla.no/r/matematikk-r1/skalarproduktet-til-vektorer-gitt-pa-koordinatform/dfae707232",
+          "kind": "teori",
+          "title": "Skalarproduktet til vektorer gitt på koordinatform › Formel for skalarpodukt for vektorer på koordinatform"
+        },
+        {
+          "id": "ndla-27428#oppgave-3/f",
+          "url": "https://ndla.no/r/matematikk-r1/eksponentiallikninger/0b346db86e",
+          "kind": "oppgave",
+          "title": "Eksponentiallikninger › Oppgave 3 › f)"
+        },
+        {
+          "id": "ndla-27428#oppgave-3/e",
+          "url": "https://ndla.no/r/matematikk-r1/eksponentiallikninger/0b346db86e",
+          "kind": "oppgave",
+          "title": "Eksponentiallikninger › Oppgave 3 › e)"
+        }
+      ],
+      "model": "openai-codex/gpt-6.1-terra",
+      "ui": [
+        {
+          "kind": "setninger",
+          "segments": [
+            {
+              "at": 0,
+              "version": 4
+            }
+          ]
+        }
+      ]
     }
-   ],
-   "model": "openai-codex/gpt-6.1-terra",
-   "casCalls": 0,
-   "ui": [
-    {
-     "id": "t-3a9cc039",
-     "kind": "board",
-     "lines": [
-      {
-       "latex": "e^{2x}=5"
-      },
-      {
-       "latex": "\\ln\\left(e^{2x}\\right)=\\ln 5"
-      },
-      {
-       "latex": "\\square=\\ln 5",
-       "status": "din_tur"
-      }
-     ],
-     "marks": [
-      {
-       "end": 22,
-       "line": 2,
-       "label": "Bruk at ln og e opphever hverandre",
-       "start": 0
-      }
-     ],
-     "title": "Løs eksponentiallikningen"
-    }
-   ]
-  },
-  {
-   "role": "user",
-   "content": "Jeg får 2x = ln 5. Hva gjør jeg nå?"
-  },
-  {
-   "role": "assistant",
-   "content": "\n\n[[tavle:t-25f2e86b]]\n\nJa, det stemmer! I linje 3 står $x$ ganget med 2. For å få $x$ alene deler du **begge sider** av likningen på 2.\n\n**Din tur:** Hva får du på høyresiden i linje 4?",
-   "sources": [
-    {
-     "id": "ndla-26661#oppgave-6",
-     "title": "Logaritmesetningene. Forenkling av logaritmeuttrykk › Oppgave 6",
-     "kind": "oppgave",
-     "url": "https://ndla.no/r/matematikk-r1/logaritmesetningene-forenkling-av-logaritmeuttrykk/6868fc37e6"
+  ],
+  "board": {
+    "version": 4,
+    "state": {
+      "marks": [],
+      "roles": [],
+      "fields": [
+        {
+          "id": "regel",
+          "kind": "utregning",
+          "lines": [
+            {
+              "dels": [],
+              "role": "regel",
+              "check": null,
+              "source": "ln(e^a)=a"
+            }
+          ],
+          "column": "venstre"
+        },
+        {
+          "id": "r",
+          "kind": "utregning",
+          "lines": [
+            {
+              "dels": [],
+              "role": "gitt",
+              "check": null,
+              "source": "e^(2*x)=5"
+            },
+            {
+              "dels": [],
+              "role": "steg",
+              "check": "ok",
+              "fordi": "ln på begge sider",
+              "source": "2*x=ln(5)"
+            },
+            {
+              "dels": [],
+              "role": "elev",
+              "check": "ok",
+              "source": "x=(ln(5)/2)"
+            }
+          ],
+          "column": "venstre"
+        }
+      ],
+      "counter": 0,
+      "version": 4
     },
-    {
-     "id": "ndla-27428#oppgave-3/f",
-     "title": "Eksponentiallikninger › Oppgave 3 › f)",
-     "kind": "oppgave",
-     "url": "https://ndla.no/r/matematikk-r1/eksponentiallikninger/0b346db86e"
-    },
-    {
-     "id": "ndla-27428#oppgave-3/e",
-     "title": "Eksponentiallikninger › Oppgave 3 › e)",
-     "kind": "oppgave",
-     "url": "https://ndla.no/r/matematikk-r1/eksponentiallikninger/0b346db86e"
-    },
-    {
-     "id": "ndla-26661#oppgave-4/h",
-     "title": "Logaritmesetningene. Forenkling av logaritmeuttrykk › Oppgave 4 › h)",
-     "kind": "oppgave",
-     "url": "https://ndla.no/r/matematikk-r1/logaritmesetningene-forenkling-av-logaritmeuttrykk/6868fc37e6"
-    }
-   ],
-   "model": "openai-codex/gpt-6.1-terra",
-   "casCalls": 2,
-   "ui": [
-    {
-     "id": "t-25f2e86b",
-     "kind": "board",
-     "lines": [
-      {
-       "latex": "e^{2x}=5"
-      },
-      {
-       "latex": "\\ln\\left(e^{2x}\\right)=\\ln 5"
-      },
-      {
-       "note": "Din forenkling",
-       "latex": "2x=\\ln 5"
-      },
-      {
-       "latex": "x=\\square",
-       "status": "din_tur"
+    "secrets": {
+      "gaps": {
+        "l": {
+          "key": "00000000-0000-4000-8000-000000000007",
+          "line": "r.3",
+          "fasit": "ln(5)/2",
+          "field": "r",
+          "final": true,
+          "answered": true
+        }
       }
-     ],
-     "marks": [
+    },
+    "steps": [
       {
-       "end": 2,
-       "line": 3,
-       "label": "Del begge sider på 2",
-       "start": 0
+        "id": "00000000-0000-4000-8000-000000000001",
+        "answer": "00000000-0000-4000-8000-000000000005",
+        "message": 1,
+        "n": 1,
+        "version": 1,
+        "step": {
+          "n": 1,
+          "id": "00000000-0000-4000-8000-000000000001",
+          "si": "Logaritmen og eksponentialfunksjonen opphever hverandre.",
+          "ops": [
+            {
+              "op": "felt",
+              "field": {
+                "id": "regel",
+                "kind": "utregning",
+                "lines": [
+                  {
+                    "id": "regel.1",
+                    "kind": "uttrykk",
+                    "role": "regel",
+                    "align": {
+                      "lhs": "\\htmlData{t=regel.1.v}{\\ln(\\htmlData{t=regel.1.v.a1}{e^{\\htmlData{t=regel.1.v.a1.e}{a}}})}",
+                      "rest": "= \\htmlData{t=regel.1.h}{a}"
+                    },
+                    "check": null,
+                    "terms": [
+                      {
+                        "giac": "ln(e^a)=a",
+                        "path": "regel.1",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "ln av parentes e opphøyd i a slutt parentes er lik a",
+                        "children": [
+                          "regel.1.v",
+                          "regel.1.h"
+                        ]
+                      },
+                      {
+                        "giac": "ln(e^a)",
+                        "path": "regel.1.v",
+                        "roles": [],
+                        "parent": "regel.1",
+                        "speech": "ln av parentes e opphøyd i a slutt parentes",
+                        "children": [
+                          "regel.1.v.a1"
+                        ]
+                      },
+                      {
+                        "giac": "e^a",
+                        "path": "regel.1.v.a1",
+                        "roles": [],
+                        "parent": "regel.1.v",
+                        "speech": "e opphøyd i a",
+                        "children": [
+                          "regel.1.v.a1.e"
+                        ]
+                      },
+                      {
+                        "giac": "a",
+                        "path": "regel.1.v.a1.e",
+                        "roles": [],
+                        "parent": "regel.1.v.a1",
+                        "speech": "a",
+                        "children": []
+                      },
+                      {
+                        "giac": "a",
+                        "path": "regel.1.h",
+                        "roles": [],
+                        "parent": "regel.1",
+                        "speech": "a",
+                        "children": []
+                      }
+                    ],
+                    "source": "ln(e^a)=a",
+                    "speech": "ln av parentes e opphøyd i a slutt parentes er lik a"
+                  }
+                ],
+                "column": "venstre"
+              }
+            }
+          ],
+          "part": 1,
+          "colours": [],
+          "version": 1,
+          "overskrift": "Bruk logaritmen"
+        },
+        "state": {
+          "marks": [],
+          "roles": [],
+          "fields": [
+            {
+              "id": "regel",
+              "kind": "utregning",
+              "lines": [
+                {
+                  "dels": [],
+                  "role": "regel",
+                  "check": null,
+                  "source": "ln(e^a)=a"
+                }
+              ],
+              "column": "venstre"
+            }
+          ],
+          "counter": 0,
+          "version": 1
+        },
+        "secrets": {
+          "gaps": {}
+        }
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000002",
+        "answer": "00000000-0000-4000-8000-000000000005",
+        "message": 1,
+        "n": 1,
+        "version": 2,
+        "step": {
+          "n": 1,
+          "id": "00000000-0000-4000-8000-000000000002",
+          "si": "",
+          "ops": [
+            {
+              "op": "felt",
+              "field": {
+                "id": "r",
+                "kind": "utregning",
+                "lines": [
+                  {
+                    "id": "r.1",
+                    "kind": "uttrykk",
+                    "role": "gitt",
+                    "align": {
+                      "lhs": "\\htmlData{t=r.1.v}{e^{\\htmlData{t=r.1.v.e}{\\htmlData{t=r.1.v.e.f1}{2} \\htmlData{t=r.1.v.e.f2}{x}}}}",
+                      "rest": "= \\htmlData{t=r.1.h}{5}"
+                    },
+                    "check": null,
+                    "terms": [
+                      {
+                        "giac": "e^(2*x)=5",
+                        "path": "r.1",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "e opphøyd i 2 x, slutt eksponent er lik 5",
+                        "children": [
+                          "r.1.v",
+                          "r.1.h"
+                        ]
+                      },
+                      {
+                        "giac": "e^(2*x)",
+                        "path": "r.1.v",
+                        "roles": [],
+                        "parent": "r.1",
+                        "speech": "e opphøyd i 2 x, slutt eksponent",
+                        "children": [
+                          "r.1.v.e"
+                        ]
+                      },
+                      {
+                        "giac": "2*x",
+                        "path": "r.1.v.e",
+                        "roles": [],
+                        "parent": "r.1.v",
+                        "speech": "2 x",
+                        "children": [
+                          "r.1.v.e.f1",
+                          "r.1.v.e.f2"
+                        ]
+                      },
+                      {
+                        "giac": "2",
+                        "path": "r.1.v.e.f1",
+                        "roles": [],
+                        "parent": "r.1.v.e",
+                        "speech": "2",
+                        "children": []
+                      },
+                      {
+                        "giac": "x",
+                        "path": "r.1.v.e.f2",
+                        "roles": [],
+                        "parent": "r.1.v.e",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "5",
+                        "path": "r.1.h",
+                        "roles": [],
+                        "parent": "r.1",
+                        "speech": "5",
+                        "children": []
+                      }
+                    ],
+                    "source": "e^(2*x)=5",
+                    "speech": "e opphøyd i 2 x, slutt eksponent er lik 5"
+                  },
+                  {
+                    "id": "r.2",
+                    "kind": "uttrykk",
+                    "role": "steg",
+                    "align": {
+                      "lhs": "\\htmlData{t=r.2.v}{\\htmlData{t=r.2.v.f1}{2} \\htmlData{t=r.2.v.f2}{x}}",
+                      "rest": "= \\htmlData{t=r.2.h}{\\ln(\\htmlData{t=r.2.h.a1}{5})}"
+                    },
+                    "check": "ok",
+                    "fordi": "ln på begge sider",
+                    "terms": [
+                      {
+                        "giac": "2*x=ln(5)",
+                        "path": "r.2",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "2 x er lik ln av 5",
+                        "children": [
+                          "r.2.v",
+                          "r.2.h"
+                        ]
+                      },
+                      {
+                        "giac": "2*x",
+                        "path": "r.2.v",
+                        "roles": [],
+                        "parent": "r.2",
+                        "speech": "2 x",
+                        "children": [
+                          "r.2.v.f1",
+                          "r.2.v.f2"
+                        ]
+                      },
+                      {
+                        "giac": "2",
+                        "path": "r.2.v.f1",
+                        "roles": [],
+                        "parent": "r.2.v",
+                        "speech": "2",
+                        "children": []
+                      },
+                      {
+                        "giac": "x",
+                        "path": "r.2.v.f2",
+                        "roles": [],
+                        "parent": "r.2.v",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "ln(5)",
+                        "path": "r.2.h",
+                        "roles": [],
+                        "parent": "r.2",
+                        "speech": "ln av 5",
+                        "children": [
+                          "r.2.h.a1"
+                        ]
+                      },
+                      {
+                        "giac": "5",
+                        "path": "r.2.h.a1",
+                        "roles": [],
+                        "parent": "r.2.h",
+                        "speech": "5",
+                        "children": []
+                      }
+                    ],
+                    "source": "2*x=ln(5)",
+                    "speech": "2 x er lik ln av 5"
+                  }
+                ],
+                "column": "venstre"
+              }
+            }
+          ],
+          "part": 2,
+          "colours": [],
+          "version": 2
+        },
+        "state": {
+          "marks": [],
+          "roles": [],
+          "fields": [
+            {
+              "id": "regel",
+              "kind": "utregning",
+              "lines": [
+                {
+                  "dels": [],
+                  "role": "regel",
+                  "check": null,
+                  "source": "ln(e^a)=a"
+                }
+              ],
+              "column": "venstre"
+            },
+            {
+              "id": "r",
+              "kind": "utregning",
+              "lines": [
+                {
+                  "dels": [],
+                  "role": "gitt",
+                  "check": null,
+                  "source": "e^(2*x)=5"
+                },
+                {
+                  "dels": [],
+                  "role": "steg",
+                  "check": "ok",
+                  "fordi": "ln på begge sider",
+                  "source": "2*x=ln(5)"
+                }
+              ],
+              "column": "venstre"
+            }
+          ],
+          "counter": 0,
+          "version": 2
+        },
+        "secrets": {
+          "gaps": {}
+        }
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000003",
+        "answer": "00000000-0000-4000-8000-000000000005",
+        "message": 1,
+        "n": 2,
+        "version": 3,
+        "step": {
+          "n": 2,
+          "id": "00000000-0000-4000-8000-000000000003",
+          "si": "Del begge sider på 2. Hva blir $x$?",
+          "ops": [
+            {
+              "op": "felt",
+              "enter": {
+                "r.3": "avdekk"
+              },
+              "field": {
+                "id": "r",
+                "kind": "utregning",
+                "lines": [
+                  {
+                    "id": "r.1",
+                    "kind": "uttrykk",
+                    "role": "gitt",
+                    "align": {
+                      "lhs": "\\htmlData{t=r.1.v}{e^{\\htmlData{t=r.1.v.e}{\\htmlData{t=r.1.v.e.f1}{2} \\htmlData{t=r.1.v.e.f2}{x}}}}",
+                      "rest": "= \\htmlData{t=r.1.h}{5}"
+                    },
+                    "check": null,
+                    "terms": [
+                      {
+                        "giac": "e^(2*x)=5",
+                        "path": "r.1",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "e opphøyd i 2 x, slutt eksponent er lik 5",
+                        "children": [
+                          "r.1.v",
+                          "r.1.h"
+                        ]
+                      },
+                      {
+                        "giac": "e^(2*x)",
+                        "path": "r.1.v",
+                        "roles": [],
+                        "parent": "r.1",
+                        "speech": "e opphøyd i 2 x, slutt eksponent",
+                        "children": [
+                          "r.1.v.e"
+                        ]
+                      },
+                      {
+                        "giac": "2*x",
+                        "path": "r.1.v.e",
+                        "roles": [],
+                        "parent": "r.1.v",
+                        "speech": "2 x",
+                        "children": [
+                          "r.1.v.e.f1",
+                          "r.1.v.e.f2"
+                        ]
+                      },
+                      {
+                        "giac": "2",
+                        "path": "r.1.v.e.f1",
+                        "roles": [],
+                        "parent": "r.1.v.e",
+                        "speech": "2",
+                        "children": []
+                      },
+                      {
+                        "giac": "x",
+                        "path": "r.1.v.e.f2",
+                        "roles": [],
+                        "parent": "r.1.v.e",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "5",
+                        "path": "r.1.h",
+                        "roles": [],
+                        "parent": "r.1",
+                        "speech": "5",
+                        "children": []
+                      }
+                    ],
+                    "source": "e^(2*x)=5",
+                    "speech": "e opphøyd i 2 x, slutt eksponent er lik 5"
+                  },
+                  {
+                    "id": "r.2",
+                    "kind": "uttrykk",
+                    "role": "steg",
+                    "align": {
+                      "lhs": "\\htmlData{t=r.2.v}{\\htmlData{t=r.2.v.f1}{2} \\htmlData{t=r.2.v.f2}{x}}",
+                      "rest": "= \\htmlData{t=r.2.h}{\\ln(\\htmlData{t=r.2.h.a1}{5})}"
+                    },
+                    "check": "ok",
+                    "fordi": "ln på begge sider",
+                    "terms": [
+                      {
+                        "giac": "2*x=ln(5)",
+                        "path": "r.2",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "2 x er lik ln av 5",
+                        "children": [
+                          "r.2.v",
+                          "r.2.h"
+                        ]
+                      },
+                      {
+                        "giac": "2*x",
+                        "path": "r.2.v",
+                        "roles": [],
+                        "parent": "r.2",
+                        "speech": "2 x",
+                        "children": [
+                          "r.2.v.f1",
+                          "r.2.v.f2"
+                        ]
+                      },
+                      {
+                        "giac": "2",
+                        "path": "r.2.v.f1",
+                        "roles": [],
+                        "parent": "r.2.v",
+                        "speech": "2",
+                        "children": []
+                      },
+                      {
+                        "giac": "x",
+                        "path": "r.2.v.f2",
+                        "roles": [],
+                        "parent": "r.2.v",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "ln(5)",
+                        "path": "r.2.h",
+                        "roles": [],
+                        "parent": "r.2",
+                        "speech": "ln av 5",
+                        "children": [
+                          "r.2.h.a1"
+                        ]
+                      },
+                      {
+                        "giac": "5",
+                        "path": "r.2.h.a1",
+                        "roles": [],
+                        "parent": "r.2.h",
+                        "speech": "5",
+                        "children": []
+                      }
+                    ],
+                    "source": "2*x=ln(5)",
+                    "speech": "2 x er lik ln av 5"
+                  },
+                  {
+                    "id": "r.3",
+                    "gap": "l",
+                    "kind": "uttrykk",
+                    "role": "steg",
+                    "align": {
+                      "lhs": "\\htmlData{t=r.3.v}{x}",
+                      "rest": "= \\htmlData{t=r.3.h,r=luke}{\\boxed{\\hphantom{xxxx}}}"
+                    },
+                    "check": null,
+                    "terms": [
+                      {
+                        "giac": "x=□",
+                        "path": "r.3",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "x er lik luke",
+                        "children": [
+                          "r.3.v",
+                          "r.3.h"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "r.3.v",
+                        "roles": [],
+                        "parent": "r.3",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "gap": true,
+                        "giac": "□",
+                        "path": "r.3.h",
+                        "slot": "luke",
+                        "roles": [],
+                        "parent": "r.3",
+                        "speech": "luke",
+                        "children": []
+                      }
+                    ],
+                    "gapKey": "00000000-0000-4000-8000-000000000007",
+                    "source": "x=□",
+                    "speech": "x er lik luke"
+                  }
+                ],
+                "column": "venstre"
+              }
+            },
+            {
+              "op": "fokus",
+              "gap": "l"
+            }
+          ],
+          "colours": [],
+          "version": 3,
+          "overskrift": "Isoler x"
+        },
+        "state": {
+          "marks": [],
+          "roles": [],
+          "fields": [
+            {
+              "id": "regel",
+              "kind": "utregning",
+              "lines": [
+                {
+                  "dels": [],
+                  "role": "regel",
+                  "check": null,
+                  "source": "ln(e^a)=a"
+                }
+              ],
+              "column": "venstre"
+            },
+            {
+              "id": "r",
+              "kind": "utregning",
+              "lines": [
+                {
+                  "dels": [],
+                  "role": "gitt",
+                  "check": null,
+                  "source": "e^(2*x)=5"
+                },
+                {
+                  "dels": [],
+                  "role": "steg",
+                  "check": "ok",
+                  "fordi": "ln på begge sider",
+                  "source": "2*x=ln(5)"
+                },
+                {
+                  "gap": "l",
+                  "dels": [],
+                  "role": "steg",
+                  "check": null,
+                  "gapKey": "00000000-0000-4000-8000-000000000007",
+                  "source": "x=□"
+                }
+              ],
+              "column": "venstre"
+            }
+          ],
+          "counter": 0,
+          "version": 3
+        },
+        "secrets": {
+          "gaps": {
+            "l": {
+              "key": "00000000-0000-4000-8000-000000000007",
+              "line": "r.3",
+              "fasit": "ln(5)/2",
+              "field": "r",
+              "final": true
+            }
+          }
+        }
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000004",
+        "answer": "00000000-0000-4000-8000-000000000006",
+        "message": 2,
+        "n": 1,
+        "version": 4,
+        "step": {
+          "n": 1,
+          "id": "00000000-0000-4000-8000-000000000004",
+          "si": "",
+          "ops": [
+            {
+              "op": "felt",
+              "field": {
+                "id": "r",
+                "kind": "utregning",
+                "lines": [
+                  {
+                    "id": "r.1",
+                    "kind": "uttrykk",
+                    "role": "gitt",
+                    "align": {
+                      "lhs": "\\htmlData{t=r.1.v}{e^{\\htmlData{t=r.1.v.e}{\\htmlData{t=r.1.v.e.f1}{2} \\htmlData{t=r.1.v.e.f2}{x}}}}",
+                      "rest": "= \\htmlData{t=r.1.h}{5}"
+                    },
+                    "check": null,
+                    "terms": [
+                      {
+                        "giac": "e^(2*x)=5",
+                        "path": "r.1",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "e opphøyd i 2 x, slutt eksponent er lik 5",
+                        "children": [
+                          "r.1.v",
+                          "r.1.h"
+                        ]
+                      },
+                      {
+                        "giac": "e^(2*x)",
+                        "path": "r.1.v",
+                        "roles": [],
+                        "parent": "r.1",
+                        "speech": "e opphøyd i 2 x, slutt eksponent",
+                        "children": [
+                          "r.1.v.e"
+                        ]
+                      },
+                      {
+                        "giac": "2*x",
+                        "path": "r.1.v.e",
+                        "roles": [],
+                        "parent": "r.1.v",
+                        "speech": "2 x",
+                        "children": [
+                          "r.1.v.e.f1",
+                          "r.1.v.e.f2"
+                        ]
+                      },
+                      {
+                        "giac": "2",
+                        "path": "r.1.v.e.f1",
+                        "roles": [],
+                        "parent": "r.1.v.e",
+                        "speech": "2",
+                        "children": []
+                      },
+                      {
+                        "giac": "x",
+                        "path": "r.1.v.e.f2",
+                        "roles": [],
+                        "parent": "r.1.v.e",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "5",
+                        "path": "r.1.h",
+                        "roles": [],
+                        "parent": "r.1",
+                        "speech": "5",
+                        "children": []
+                      }
+                    ],
+                    "source": "e^(2*x)=5",
+                    "speech": "e opphøyd i 2 x, slutt eksponent er lik 5"
+                  },
+                  {
+                    "id": "r.2",
+                    "kind": "uttrykk",
+                    "role": "steg",
+                    "align": {
+                      "lhs": "\\htmlData{t=r.2.v}{\\htmlData{t=r.2.v.f1}{2} \\htmlData{t=r.2.v.f2}{x}}",
+                      "rest": "= \\htmlData{t=r.2.h}{\\ln(\\htmlData{t=r.2.h.a1}{5})}"
+                    },
+                    "check": "ok",
+                    "fordi": "ln på begge sider",
+                    "terms": [
+                      {
+                        "giac": "2*x=ln(5)",
+                        "path": "r.2",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "2 x er lik ln av 5",
+                        "children": [
+                          "r.2.v",
+                          "r.2.h"
+                        ]
+                      },
+                      {
+                        "giac": "2*x",
+                        "path": "r.2.v",
+                        "roles": [],
+                        "parent": "r.2",
+                        "speech": "2 x",
+                        "children": [
+                          "r.2.v.f1",
+                          "r.2.v.f2"
+                        ]
+                      },
+                      {
+                        "giac": "2",
+                        "path": "r.2.v.f1",
+                        "roles": [],
+                        "parent": "r.2.v",
+                        "speech": "2",
+                        "children": []
+                      },
+                      {
+                        "giac": "x",
+                        "path": "r.2.v.f2",
+                        "roles": [],
+                        "parent": "r.2.v",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "ln(5)",
+                        "path": "r.2.h",
+                        "roles": [],
+                        "parent": "r.2",
+                        "speech": "ln av 5",
+                        "children": [
+                          "r.2.h.a1"
+                        ]
+                      },
+                      {
+                        "giac": "5",
+                        "path": "r.2.h.a1",
+                        "roles": [],
+                        "parent": "r.2.h",
+                        "speech": "5",
+                        "children": []
+                      }
+                    ],
+                    "source": "2*x=ln(5)",
+                    "speech": "2 x er lik ln av 5"
+                  },
+                  {
+                    "id": "r.3",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=r.3.v}{x}",
+                      "rest": "= \\htmlData{t=r.3.h}{\\frac{\\htmlData{t=r.3.h.n}{\\ln(\\htmlData{t=r.3.h.n.a1}{5})}}{\\htmlData{t=r.3.h.d}{2}}}"
+                    },
+                    "check": "ok",
+                    "terms": [
+                      {
+                        "giac": "x=ln(5)/2",
+                        "path": "r.3",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "x er lik ln av 5 delt på 2",
+                        "children": [
+                          "r.3.v",
+                          "r.3.h"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "r.3.v",
+                        "roles": [],
+                        "parent": "r.3",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "ln(5)/2",
+                        "path": "r.3.h",
+                        "roles": [],
+                        "parent": "r.3",
+                        "speech": "ln av 5 delt på 2",
+                        "children": [
+                          "r.3.h.n",
+                          "r.3.h.d"
+                        ]
+                      },
+                      {
+                        "giac": "ln(5)",
+                        "path": "r.3.h.n",
+                        "roles": [],
+                        "parent": "r.3.h",
+                        "speech": "ln av 5",
+                        "children": [
+                          "r.3.h.n.a1"
+                        ]
+                      },
+                      {
+                        "giac": "5",
+                        "path": "r.3.h.n.a1",
+                        "roles": [],
+                        "parent": "r.3.h.n",
+                        "speech": "5",
+                        "children": []
+                      },
+                      {
+                        "giac": "2",
+                        "path": "r.3.h.d",
+                        "roles": [],
+                        "parent": "r.3.h",
+                        "speech": "2",
+                        "children": []
+                      }
+                    ],
+                    "source": "x=(ln(5)/2)",
+                    "speech": "x er lik ln av 5 delt på 2"
+                  }
+                ],
+                "column": "venstre"
+              }
+            },
+            {
+              "op": "uthev",
+              "target": "r.3"
+            }
+          ],
+          "colours": [],
+          "version": 4
+        },
+        "state": {
+          "marks": [],
+          "roles": [],
+          "fields": [
+            {
+              "id": "regel",
+              "kind": "utregning",
+              "lines": [
+                {
+                  "dels": [],
+                  "role": "regel",
+                  "check": null,
+                  "source": "ln(e^a)=a"
+                }
+              ],
+              "column": "venstre"
+            },
+            {
+              "id": "r",
+              "kind": "utregning",
+              "lines": [
+                {
+                  "dels": [],
+                  "role": "gitt",
+                  "check": null,
+                  "source": "e^(2*x)=5"
+                },
+                {
+                  "dels": [],
+                  "role": "steg",
+                  "check": "ok",
+                  "fordi": "ln på begge sider",
+                  "source": "2*x=ln(5)"
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": "ok",
+                  "source": "x=(ln(5)/2)"
+                }
+              ],
+              "column": "venstre"
+            }
+          ],
+          "counter": 0,
+          "version": 4
+        },
+        "secrets": {
+          "gaps": {
+            "l": {
+              "key": "00000000-0000-4000-8000-000000000007",
+              "line": "r.3",
+              "fasit": "ln(5)/2",
+              "field": "r",
+              "final": true,
+              "answered": true
+            }
+          }
+        }
       }
-     ],
-     "title": "Løs eksponentiallikningen"
-    }
-   ]
+    ]
   }
- ]
 }

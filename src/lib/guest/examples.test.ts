@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { afterAll, describe, expect, it } from "vitest";
-import { buildFigure } from "@/lib/ai/tools/graph";
 import { resolveBoardPointer } from "@/lib/board";
+import type { BoardState } from "@/lib/board/server/state";
 import { casEval, getGiac, giacPath } from "@/lib/cas/giac";
 import { detectImageType } from "@/lib/images";
 import type { ExampleConversation } from "@/lib/repo/guests";
@@ -11,19 +11,8 @@ import { loadExampleConversations } from "./examples";
 const isBoard = (u: MessageUi): u is Board => u.kind === "board";
 const isPointer = (u: MessageUi): u is Pointer => u.kind === "pointer";
 const boardsOf = (example: ExampleConversation) => example.messages.flatMap((m) => (m.ui ?? []).filter(isBoard));
-/** All a board says: its title, each line with its note and the check shown under «Riktig», the marks, the graph's band. */
-const boardText = (board: Board) => [
-  board.title,
-  ...board.lines.flatMap((l) => [l.latex, l.note, l.check]),
-  ...board.marks.map((m) => m.label),
-  board.graph?.title,
-  board.graph?.band?.label,
-];
-/** All the tutor shows the student: the answers and everything on the boards. */
-const everything = (example: ExampleConversation) =>
-  [...example.messages.filter((m) => m.role === "assistant").map((m) => m.content), ...boardsOf(example).flatMap(boardText)]
-    .filter(Boolean)
-    .join("\n");
+/** Every line of a board v2, field by field. */
+const lines = (state: BoardState) => state.fields.flatMap((f) => (f.kind === "utregning" || f.kind === "elevarbeid" ? f.lines : []));
 /** Maths with the ways of writing it evened out: no spaces, multiplication signs or braces, exp(x) as e^x. */
 const compact = (text: string) => text.replace(/exp\(x\)/g, "e^x").replace(/\\cdot|[\s{}$*·]/g, "");
 
@@ -88,66 +77,64 @@ describe("the guests' example conversations", () => {
     }
   });
 
-  it("start with the limit on the board v2: a graph with a hole at (1, 2), and the student finding the limit in a gap", async () => {
+  it("each end on a finished board v2: every gap answered, none left open, the task's answer right in the last message", async () => {
+    for (const example of await loadExampleConversations()) {
+      const board = example.board!;
+      expect(board, example.title).toBeDefined();
+      expect(boardsOf(example)).toEqual([]);
+      const gaps = Object.values(board.secrets.gaps);
+      expect(gaps.length).toBeGreaterThan(0);
+      expect(gaps.every((g) => g.answered)).toBe(true);
+      expect(lines(board.state).filter((l) => l.gap)).toEqual([]);
+      const last = example.messages.findLast((m) => m.role === "user")!;
+      expect(last.ui).toContainEqual(expect.objectContaining({ kind: "luke", verdict: "ok", closed: true }));
+      // The last answer is the tutor's, and no «Prøv en lignende» offer is copied.
+      expect(example.messages.at(-1)!.role).toBe("assistant");
+      expect(example.messages.flatMap((m) => m.ui ?? []).some((u) => u.kind === "ovelse")).toBe(false);
+    }
+  });
+
+  it("start with the limit: a graph with a hole at (1, 2), a calm wrong answer, and the factorisation before the limit", async () => {
     const [limit] = await loadExampleConversations();
     const board = limit.board!;
-    expect(boardsOf(limit)).toEqual([]);
     const graph = board.state.fields.find((f) => f.kind === "graf")!;
     expect(graph.objects.map((o) => o.view)).toContainEqual(expect.objectContaining({ kind: "hull", x: 1, y: 2 }));
-    // The student answered the gap right, which finished the task: no gap is open, and the board ends on its check.
-    const answer = limit.messages.findLast((m) => m.role === "user")!;
-    expect(answer.ui).toContainEqual(expect.objectContaining({ kind: "luke", answer: "2", verdict: "ok", closed: true }));
-    expect(Object.values(board.secrets.gaps).every((g) => g.answered)).toBe(true);
-    expect(board.state.fields.flatMap((f) => ("lines" in f ? f.lines : [])).at(-1)).toMatchObject({ check: "ok" });
-    // No answer before the student's writes the limit.
-    const before = limit.messages.slice(0, limit.messages.indexOf(answer)).filter((m) => m.role === "assistant");
-    expect(before.map((m) => m.content).join("\n")).not.toMatch(/=\s*2\b/);
+    const answers = limit.messages.flatMap((m) => (m.role === "user" ? (m.ui ?? []) : []));
+    expect(answers).toContainEqual(expect.objectContaining({ kind: "luke", answer: "1", verdict: "feil" }));
+    const sources = lines(board.state).map((l) => l.source);
+    expect(sources).toContain("(1^2-1)/(1-1)=0/0");
+    expect(sources.indexOf("=((x-1)*(x+1))/(x-1)")).toBeLessThan(sources.indexOf("=x+1"));
+    expect(sources.indexOf("=x+1")).toBeGreaterThanOrEqual(0);
   });
 
-  it("check the photo of a derivative: u′ and v′ right by the CAS, the missing term marked, the student completing it", async () => {
+  it("check the photo of a derivative: the reading approved, the missing term marked, the student completing it", async () => {
     const [, derivative] = await loadExampleConversations();
     expect(derivative.messages[0].image).toBeDefined();
-    const [first, last] = boardsOf(derivative);
-    expect(first.lines.filter((l) => l.status === "riktig").map((l) => l.check)).toEqual([
-      "diff(x^2,x) = 2*x",
-      "diff(exp(x),x) = exp(x)",
-    ]);
-    expect(first.marks.length).toBeGreaterThan(0);
-    expect(first.lines.at(-1)).toMatchObject({ status: "din_tur", latex: expect.stringContaining("\\square") });
-    // The student's own term, x²·eˣ, is never written for them before they give it (line 1 is the function itself).
-    const before = [derivative.messages[1].content, ...boardText({ ...first, lines: first.lines.slice(1) })];
-    expect(compact(before.join("\n"))).not.toContain("x^2e^x");
-    expect(derivative.messages[2].ui).toContainEqual(expect.objectContaining({ target: "board", board: first.id }));
-    // Their term is confirmed on its own, and putting f′(x) together is left to them.
-    expect(last.lines).toContainEqual(expect.objectContaining({ check: "x^2*diff(exp(x),x) = x^2*exp(x)", status: "riktig" }));
-    expect(last.lines.at(-1)).toMatchObject({ status: "din_tur", latex: "f'(x)=\\square" });
-    // No answer and nothing on a board writes the finished derivative, in any order or factored.
-    expect(compact(everything(derivative))).not.toMatch(
-      /2xe\^x\+x\^2e\^x|x\^2e\^x\+2xe\^x|\((x\^2\+2x|2x\+x\^2)\)e\^x|e\^x\((x\^2\+2x|2x\+x\^2)\)|xe\^x\((x\+2|2\+x)\)|x\((x\+2|2\+x)\)e\^x/
-    );
+    expect(derivative.messages[2].ui).toContainEqual(expect.objectContaining({ kind: "avlesning", corrected: false }));
+    const work = derivative.board!.state.fields.find((f) => f.kind === "elevarbeid")!;
+    expect(work).toMatchObject({ source: "bilde", confirmed: true });
+    const ark = work.kind === "elevarbeid" ? work.lines : [];
+    expect(ark).toContainEqual(expect.objectContaining({ source: "f'(x)=2*x*e^x", check: "feil", missing: expect.objectContaining({ kind: "ledd" }) }));
+    expect(ark.at(-1)).toMatchObject({ check: "ok" });
+    // The tutor never wrote the finished derivative before the student gave the missing term.
+    const before = derivative.messages.slice(0, 4).filter((m) => m.role === "assistant").map((m) => compact(m.content));
+    expect(before.join("\n")).not.toMatch(/x\^2e\^x|x\^2\\cdote\^x/);
   });
 
-  it("solve e^(2x) = 5 a step at a time, never giving x", async () => {
+  it("solve e^(2x) = 5 with the rule ln(eᵃ) = a on the board, the student giving x", async () => {
     const [, , equation] = await loadExampleConversations();
-    for (const board of boardsOf(equation)) {
-      expect(board.lines[0].latex).toBe("e^{2x}=5");
-      expect(board.lines.at(-1)).toMatchObject({ status: "din_tur", latex: expect.stringContaining("\\square") });
-    }
-    expect(everything(equation)).not.toMatch(/\\frac\s*\{\s*\\ln\s*\(?5\)?\s*\}\s*\{\s*2\s*\}|\\ln\s*\(?5\)?\s*\/\s*2|\\frac\s*12\s*\\ln/);
+    const sources = lines(equation.board!.state).map((l) => l.source);
+    expect(sources).toContain("ln(e^a)=a");
+    expect(sources[1]).toBe("e^(2*x)=5");
+    // x is the student's: nothing the tutor said before writes it.
+    const before = equation.messages.slice(0, -1).filter((m) => m.role === "assistant").map((m) => m.content);
+    expect(before.join("\n")).not.toMatch(/\\ln\s*\(?5\)?\s*\}?\s*\{?\s*2|\\frac\s*\{\s*\\ln/);
   });
 });
 
 // Needs Giac (scripts/fetch-giac.sh).
 describe.skipIf(!existsSync(giacPath()))("the guests' example conversations, checked by the CAS", () => {
   afterAll(() => getGiac().close());
-
-  it("draw their graphs as the CAS gives them now, so a hole is not drawn over", async () => {
-    const graphs = (await loadExampleConversations()).flatMap(boardsOf).flatMap((b) => (b.graph ? [b.graph] : []));
-    for (const graph of graphs) {
-      const drawn = await buildFigure(graph.id, { functions: graph.curves, x: graph.x, y: graph.y, points: graph.points });
-      expect(typeof drawn === "string" ? drawn : drawn.curves.map((c) => c.segments)).toEqual(graph.curves.map((c) => c.segments));
-    }
-  }, 60_000);
 
   it("put the holes on their boards v2 where the CAS finds the limit", async () => {
     const holes = (await loadExampleConversations()).flatMap((e) =>
@@ -167,15 +154,11 @@ describe.skipIf(!existsSync(giacPath()))("the guests' example conversations, che
     }
   }, 60_000);
 
-  it("mark a line right only where the CAS confirms its check", async () => {
-    const checks = (await loadExampleConversations())
-      .flatMap(boardsOf)
-      .flatMap((b) => b.lines)
-      .filter((l) => l.status === "riktig");
-    expect(checks.length).toBeGreaterThan(0);
-    for (const { check } of checks) {
-      const [left, right] = check!.split(" = ");
-      expect(await casEval(`simplify((${left})-(${right}))`), check).toMatchObject({ ok: true, output: "0" });
+  it("give the student's final answers the CAS finds: the limit, the derivative's missing term, and x", async () => {
+    const finals = (await loadExampleConversations()).map((e) => Object.values(e.board!.secrets.gaps).find((g) => g.final)!.fasit);
+    const expected = ["limit((x^2-1)/(x-1),x,1)", "diff(x^2*exp(x),x)-2*x*exp(x)", "solve(exp(2*x)=5,x)[0]"];
+    for (const [i, fasit] of finals.entries()) {
+      expect(await casEval(`simplify((${fasit})-(${expected[i]}))`), fasit!).toMatchObject({ ok: true, output: "0" });
     }
   }, 60_000);
 });

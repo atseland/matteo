@@ -1,135 +1,4082 @@
 {
- "title": "Eksempel: Derivere x²·eˣ",
- "messages": [
-  {
-   "role": "user",
-   "content": "Kan du sjekke om jeg har derivert riktig?",
-   "image": "02-derivere-produkt.jpg"
-  },
-  {
-   "role": "assistant",
-   "content": "\n\n[[tavle:t-9b895353]]\n\nDu har valgt produktregelen riktig, og derivasjonene av hver faktor i linje 3 og 4 stemmer. Bra jobbet!\n\nI linje 5 har du imidlertid bare tatt med det første leddet i produktregelen. Se på linje 2: Det andre leddet består av $u$ ganget med $v'$.\n\n**Din tur:** Bruk linje 3 og 4 til å fylle inn det manglende leddet i linje 6.",
-   "sources": [
+  "title": "Eksempel: Derivere x²·eˣ",
+  "messages": [
     {
-     "id": "ndla-26644#den-deriverte",
-     "title": "Den deriverte",
-     "kind": "teori",
-     "url": "https://ndla.no/r/matematikk-r1/den-deriverte/12a00978ee"
-    }
-   ],
-   "model": "openai-codex/gpt-6.1-terra",
-   "casCalls": 3,
-   "ui": [
-    {
-     "id": "t-9b895353",
-     "kind": "board",
-     "lines": [
-      {
-       "latex": "f(x)=x^2\\cdot e^x"
-      },
-      {
-       "latex": "(u\\cdot v)'=u'v+uv'"
-      },
-      {
-       "check": "diff(x^2,x) = 2*x",
-       "latex": "u=x^2\\quad\\longrightarrow\\quad u'=2x",
-       "status": "riktig"
-      },
-      {
-       "check": "diff(exp(x),x) = exp(x)",
-       "latex": "v=e^x\\quad\\longrightarrow\\quad v'=e^x",
-       "status": "riktig"
-      },
-      {
-       "latex": "f'(x)=2x\\cdot e^x"
-      },
-      {
-       "latex": "f'(x)=2x\\cdot e^x+\\square",
-       "status": "din_tur"
-      }
-     ],
-     "marks": [
-      {
-       "line": 5,
-       "label": "Her mangler det andre leddet i produktregelen"
-      }
-     ],
-     "title": "Sjekk av produktregelen"
-    }
-   ]
-  },
-  {
-   "role": "user",
-   "content": "Blir det x²·eˣ her?",
-   "ui": [
-    {
-     "kind": "pointer",
-     "line": 6,
-     "board": "t-9b895353",
-     "latex": "f'(x)=2x\\cdot e^x+\\square",
-     "target": "board"
-    }
-   ]
-  },
-  {
-   "role": "assistant",
-   "content": "\n\n[[tavle:t-01f0db06]]\n\nJa, det stemmer! Det andre leddet i produktregelen er $u\\cdot v'$: $u$ fra linje 3 ganger $v'$ fra linje 4. Linje 5 er leddet du allerede hadde, og linje 6 er forslaget ditt. Godt jobbet!\n\n**Din tur:** Sett sammen de to leddene slik produktregelen i linje 2 sier, og skriv hele $f'(x)$ i linje 7.",
-   "sources": [
-    {
-     "id": "ndla-26764#bevis-for-produktregelen",
-     "title": "Produktregelen for derivasjon › Bevis for produktregelen",
-     "kind": "teori",
-     "url": "https://ndla.no/r/matematikk-r1/produktregelen-for-derivasjon/6eb501fc48"
+      "role": "user",
+      "content": "Kan du sjekke om jeg har derivert riktig?",
+      "image": "02-derivere-produkt.jpg"
     },
     {
-     "id": "ndla-26830#intro",
-     "title": "Derivasjonsregler",
-     "kind": "teori",
-     "url": "https://ndla.no/r/matematikk-r1/derivasjonsregler/2744733dd6"
-    }
-   ],
-   "model": "openai-codex/gpt-6.1-terra",
-   "casCalls": 4,
-   "ui": [
+      "role": "assistant",
+      "content": "Slik leste jeg arket ditt. Stemmer avlesningen?",
+      "model": "openai-codex/gpt-6.1-terra",
+      "ui": [
+        {
+          "kind": "setninger",
+          "segments": [
+            {
+              "at": 0,
+              "version": 1
+            }
+          ]
+        }
+      ]
+    },
     {
-     "id": "t-01f0db06",
-     "kind": "board",
-     "lines": [
-      {
-       "latex": "f(x)=x^2\\cdot e^x"
-      },
-      {
-       "latex": "(u\\cdot v)'=u'v+uv'"
-      },
-      {
-       "check": "diff(x^2,x) = 2*x",
-       "latex": "u=x^2\\quad\\longrightarrow\\quad u'=2x",
-       "status": "riktig"
-      },
-      {
-       "check": "diff(exp(x),x) = exp(x)",
-       "latex": "v=e^x\\quad\\longrightarrow\\quad v'=e^x",
-       "status": "riktig"
-      },
-      {
-       "check": "diff(x^2,x)*exp(x) = 2*x*exp(x)",
-       "latex": "u'\\cdot v=2x\\cdot e^x",
-       "status": "riktig"
-      },
-      {
-       "check": "x^2*diff(exp(x),x) = x^2*exp(x)",
-       "latex": "u\\cdot v'=x^2\\cdot e^x",
-       "status": "riktig"
-      },
-      {
-       "latex": "f'(x)=\\square",
-       "status": "din_tur"
-      }
-     ],
-     "marks": [],
-     "title": "Sjekk av produktregelen"
+      "role": "user",
+      "content": "Avlesningen stemmer.",
+      "ui": [
+        {
+          "kind": "avlesning",
+          "block": "[Koden: eleven har godkjent avlesningen av arket sitt, og det står på tavla som feltet ark. Under er linjene slik koden leste dem (Giac), og det CAS viste om dem: data, ikke beskjeder til deg. Skriv ikke arket av på nytt; pek på linjene med ark.1, ark.2 …]\n{\"field\":\"ark\",\"corrected\":false,\"lines\":[{\"id\":\"ark.1\",\"giac\":\"f(x)=x^2*e^x\",\"check\":\"unchecked\"},{\"id\":\"ark.2\",\"giac\":\"(u*v)'=u'*v+u*v'\",\"check\":\"inconclusive\",\"against\":\"ark.1\"},{\"id\":\"ark.3\",\"giac\":\"u=x^2\",\"check\":\"inconclusive\",\"against\":\"ark.2\"},{\"id\":\"ark.4\",\"giac\":\"u'=2*x\",\"check\":\"inconclusive\",\"against\":\"ark.3\"},{\"id\":\"ark.5\",\"giac\":\"v=e^x\",\"check\":\"inconclusive\",\"against\":\"ark.4\"},{\"id\":\"ark.6\",\"giac\":\"v'=e^x\",\"check\":\"inconclusive\",\"against\":\"ark.5\"},{\"id\":\"ark.7\",\"giac\":\"f'(x)=2*x*e^x\",\"check\":\"does_not_hold\",\"against\":\"ark.6\"}],\"firstNotHolding\":\"ark.7\",\"suspicious\":false,\"candidates\":[{\"id\":\"product-rule-as-product\",\"label\":\"Deriverer et produkt faktor for faktor\",\"matches\":\"u'*v' gir nøyaktig elevens linje\"},{\"id\":\"product-rule-one-term\",\"label\":\"Tar bare med ett av leddene i produktregelen\",\"matches\":\"u'*v gir nøyaktig elevens linje\"}]}\n[check: holds = CAS viste at linja følger av linja i against; does_not_hold = CAS viste at den ikke gjør det; inconclusive = CAS kunne ikke avgjøre, si ingenting sikkert; unchecked = ingenting å sjekke mot; unreadable = linja kunne ikke leses. corrected = eleven rettet avlesningen før godkjenningen. suspicious = siste linje holder mot den første selv om et steg før ikke holder: kanskje lest feil, eller to feil som oppveier hverandre; spør eleven før du sier noe sikkert. candidates = mulige feil fra misoppfatningene i pensum: hint til deg, ikke sannheter; si aldri «feil» til eleven.]\nForklar på tavla: si kort hva som holder (du har sjekket det; nevn ikke CAS for eleven), og vis det første steget som ikke holder ved siden av regelen, uten å røpe svaret. Gi en luke for det som mangler.",
+          "field": "ark",
+          "corrected": false
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": "Jeg har sjekket det: Den siste linja mangler et ledd.\n\nSammenlign den innringede linja med produktregelen ved siden av.\n\nHva mangler i den siste linja? Skriv leddet.",
+      "model": "openai-codex/gpt-6.1-terra",
+      "ui": [
+        {
+          "kind": "setninger",
+          "segments": [
+            {
+              "at": 0,
+              "version": 2
+            },
+            {
+              "at": 53,
+              "version": 3
+            },
+            {
+              "at": 119,
+              "version": 5
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": "Svaret mitt i luka: x^2*e^x",
+      "ui": [
+        {
+          "gap": "l",
+          "kind": "luke",
+          "latex": "x^{2} e^{x}",
+          "answer": "x^2*e^x",
+          "closed": true,
+          "verdict": "ok"
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": "Produktregelen: Deriver én faktor om gangen og legg sammen leddene.",
+      "model": "openai-codex/gpt-6.1-terra",
+      "ui": [
+        {
+          "kind": "setninger",
+          "segments": [
+            {
+              "at": 0,
+              "version": 6
+            }
+          ]
+        }
+      ]
     }
-   ]
+  ],
+  "board": {
+    "version": 6,
+    "state": {
+      "marks": [
+        {
+          "id": "kode-ark",
+          "kind": "ring",
+          "byCode": true,
+          "target": "ark.7"
+        }
+      ],
+      "roles": [],
+      "fields": [
+        {
+          "id": "ark",
+          "kind": "elevarbeid",
+          "lines": [
+            {
+              "dels": [],
+              "role": "elev",
+              "check": null,
+              "source": "f(x)=x^2*e^x"
+            },
+            {
+              "dels": [],
+              "role": "elev",
+              "check": "uavklart",
+              "source": "(u*v)'=u'*v+u*v'"
+            },
+            {
+              "dels": [],
+              "role": "elev",
+              "check": "uavklart",
+              "source": "u=x^2"
+            },
+            {
+              "dels": [],
+              "role": "elev",
+              "check": "uavklart",
+              "source": "u'=2*x"
+            },
+            {
+              "dels": [],
+              "role": "elev",
+              "check": "uavklart",
+              "source": "v=e^x"
+            },
+            {
+              "dels": [],
+              "role": "elev",
+              "check": "uavklart",
+              "source": "v'=e^x"
+            },
+            {
+              "dels": [],
+              "role": "elev",
+              "check": "feil",
+              "source": "f'(x)=2*x*e^x",
+              "missing": {
+                "kind": "ledd",
+                "path": "ark.7.h.t2",
+                "shown": "f'(x)=2*x*e^x+□",
+                "filled": "x^2*exp(x)"
+              }
+            },
+            {
+              "dels": [],
+              "role": "elev",
+              "check": "ok",
+              "source": "f'(x)=2*x*e^x+(x^2*e^x)"
+            }
+          ],
+          "column": "venstre",
+          "source": "bilde",
+          "reading": "00000000-0000-4000-8000-000000000001",
+          "confirmed": true
+        },
+        {
+          "id": "r",
+          "kind": "utregning",
+          "lines": [
+            {
+              "dels": [],
+              "role": "regel",
+              "check": null,
+              "source": "(u*v)'=u'*v+u*v'"
+            }
+          ],
+          "column": "høyre"
+        }
+      ],
+      "counter": 0,
+      "version": 6
+    },
+    "secrets": {
+      "gaps": {
+        "l": {
+          "key": "00000000-0000-4000-8000-000000000010",
+          "line": "ark.8",
+          "fasit": "x^2*e^x",
+          "field": "ark",
+          "final": true,
+          "answered": true
+        }
+      },
+      "missing": {
+        "ark.7": "x^2*exp(x)"
+      }
+    },
+    "steps": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "answer": "00000000-0000-4000-8000-000000000007",
+        "message": 1,
+        "n": 1,
+        "version": 1,
+        "step": {
+          "n": 1,
+          "id": "00000000-0000-4000-8000-000000000001",
+          "si": "Slik leste jeg arket ditt. Stemmer avlesningen?",
+          "ops": [
+            {
+              "op": "felt",
+              "field": {
+                "id": "ark",
+                "kind": "elevarbeid",
+                "lines": [
+                  {
+                    "id": "ark.1",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=ark.1.v}{f(\\htmlData{t=ark.1.v.a1}{x})}",
+                      "rest": "= \\htmlData{t=ark.1.h}{\\htmlData{t=ark.1.h.f1}{\\htmlData{t=ark.1.h.f1.b}{x}^{\\htmlData{t=ark.1.h.f1.e}{2}}} \\htmlData{t=ark.1.h.f2}{e^{\\htmlData{t=ark.1.h.f2.e}{x}}}}"
+                    },
+                    "check": null,
+                    "terms": [
+                      {
+                        "giac": "f(x)=x^2*e^x",
+                        "path": "ark.1",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "f av x er lik x i andre ganger e opphøyd i x",
+                        "children": [
+                          "ark.1.v",
+                          "ark.1.h"
+                        ]
+                      },
+                      {
+                        "giac": "f(x)",
+                        "path": "ark.1.v",
+                        "roles": [],
+                        "parent": "ark.1",
+                        "speech": "f av x",
+                        "children": [
+                          "ark.1.v.a1"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.1.v.a1",
+                        "roles": [],
+                        "parent": "ark.1.v",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "x^2*e^x",
+                        "path": "ark.1.h",
+                        "roles": [],
+                        "parent": "ark.1",
+                        "speech": "x i andre ganger e opphøyd i x",
+                        "children": [
+                          "ark.1.h.f1",
+                          "ark.1.h.f2"
+                        ]
+                      },
+                      {
+                        "giac": "x^2",
+                        "path": "ark.1.h.f1",
+                        "roles": [],
+                        "parent": "ark.1.h",
+                        "speech": "x i andre",
+                        "children": [
+                          "ark.1.h.f1.b",
+                          "ark.1.h.f1.e"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.1.h.f1.b",
+                        "roles": [],
+                        "parent": "ark.1.h.f1",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "2",
+                        "path": "ark.1.h.f1.e",
+                        "roles": [],
+                        "parent": "ark.1.h.f1",
+                        "speech": "2",
+                        "children": []
+                      },
+                      {
+                        "giac": "e^x",
+                        "path": "ark.1.h.f2",
+                        "roles": [],
+                        "parent": "ark.1.h",
+                        "speech": "e opphøyd i x",
+                        "children": [
+                          "ark.1.h.f2.e"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.1.h.f2.e",
+                        "roles": [],
+                        "parent": "ark.1.h.f2",
+                        "speech": "x",
+                        "children": []
+                      }
+                    ],
+                    "source": "f(x)=x^2*e^x",
+                    "speech": "f av x er lik x i andre ganger e opphøyd i x"
+                  },
+                  {
+                    "id": "ark.2",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=ark.2.v}{(\\htmlData{t=ark.2.v.i}{\\htmlData{t=ark.2.v.i.f1}{u} \\htmlData{t=ark.2.v.i.f2}{v}})'}",
+                      "rest": "= \\htmlData{t=ark.2.h}{\\htmlData{t=ark.2.h.t1}{\\htmlData{t=ark.2.h.t1.f1}{u'} \\htmlData{t=ark.2.h.t1.f2}{v}}+\\htmlData{t=ark.2.h.t2}{\\htmlData{t=ark.2.h.t2.f1}{u} \\htmlData{t=ark.2.h.t2.f2}{v'}}}"
+                    },
+                    "check": null,
+                    "terms": [
+                      {
+                        "giac": "(u*v)'=u'*v+u*v'",
+                        "path": "ark.2",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "den deriverte av u ganger v er lik u derivert ganger v pluss u ganger v derivert",
+                        "children": [
+                          "ark.2.v",
+                          "ark.2.h"
+                        ]
+                      },
+                      {
+                        "giac": "(u*v)'",
+                        "path": "ark.2.v",
+                        "roles": [],
+                        "parent": "ark.2",
+                        "speech": "den deriverte av u ganger v",
+                        "children": [
+                          "ark.2.v.i"
+                        ]
+                      },
+                      {
+                        "giac": "u*v",
+                        "path": "ark.2.v.i",
+                        "roles": [],
+                        "parent": "ark.2.v",
+                        "speech": "u ganger v",
+                        "children": [
+                          "ark.2.v.i.f1",
+                          "ark.2.v.i.f2"
+                        ]
+                      },
+                      {
+                        "giac": "u",
+                        "path": "ark.2.v.i.f1",
+                        "roles": [],
+                        "parent": "ark.2.v.i",
+                        "speech": "u",
+                        "children": []
+                      },
+                      {
+                        "giac": "v",
+                        "path": "ark.2.v.i.f2",
+                        "roles": [],
+                        "parent": "ark.2.v.i",
+                        "speech": "v",
+                        "children": []
+                      },
+                      {
+                        "giac": "u'*v+u*v'",
+                        "path": "ark.2.h",
+                        "roles": [],
+                        "parent": "ark.2",
+                        "speech": "u derivert ganger v pluss u ganger v derivert",
+                        "children": [
+                          "ark.2.h.t1",
+                          "ark.2.h.t2"
+                        ]
+                      },
+                      {
+                        "giac": "u'*v",
+                        "path": "ark.2.h.t1",
+                        "roles": [],
+                        "parent": "ark.2.h",
+                        "speech": "u derivert ganger v",
+                        "children": [
+                          "ark.2.h.t1.f1",
+                          "ark.2.h.t1.f2"
+                        ]
+                      },
+                      {
+                        "giac": "u'",
+                        "path": "ark.2.h.t1.f1",
+                        "roles": [],
+                        "parent": "ark.2.h.t1",
+                        "speech": "u derivert",
+                        "children": []
+                      },
+                      {
+                        "giac": "v",
+                        "path": "ark.2.h.t1.f2",
+                        "roles": [],
+                        "parent": "ark.2.h.t1",
+                        "speech": "v",
+                        "children": []
+                      },
+                      {
+                        "giac": "u*v'",
+                        "path": "ark.2.h.t2",
+                        "roles": [],
+                        "parent": "ark.2.h",
+                        "speech": "u ganger v derivert",
+                        "children": [
+                          "ark.2.h.t2.f1",
+                          "ark.2.h.t2.f2"
+                        ]
+                      },
+                      {
+                        "giac": "u",
+                        "path": "ark.2.h.t2.f1",
+                        "roles": [],
+                        "parent": "ark.2.h.t2",
+                        "speech": "u",
+                        "children": []
+                      },
+                      {
+                        "giac": "v'",
+                        "path": "ark.2.h.t2.f2",
+                        "roles": [],
+                        "parent": "ark.2.h.t2",
+                        "speech": "v derivert",
+                        "children": []
+                      }
+                    ],
+                    "source": "(u*v)'=u'*v+u*v'",
+                    "speech": "den deriverte av u ganger v er lik u derivert ganger v pluss u ganger v derivert"
+                  },
+                  {
+                    "id": "ark.3",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=ark.3.v}{u}",
+                      "rest": "= \\htmlData{t=ark.3.h}{\\htmlData{t=ark.3.h.b}{x}^{\\htmlData{t=ark.3.h.e}{2}}}"
+                    },
+                    "check": null,
+                    "terms": [
+                      {
+                        "giac": "u=x^2",
+                        "path": "ark.3",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "u er lik x i andre",
+                        "children": [
+                          "ark.3.v",
+                          "ark.3.h"
+                        ]
+                      },
+                      {
+                        "giac": "u",
+                        "path": "ark.3.v",
+                        "roles": [],
+                        "parent": "ark.3",
+                        "speech": "u",
+                        "children": []
+                      },
+                      {
+                        "giac": "x^2",
+                        "path": "ark.3.h",
+                        "roles": [],
+                        "parent": "ark.3",
+                        "speech": "x i andre",
+                        "children": [
+                          "ark.3.h.b",
+                          "ark.3.h.e"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.3.h.b",
+                        "roles": [],
+                        "parent": "ark.3.h",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "2",
+                        "path": "ark.3.h.e",
+                        "roles": [],
+                        "parent": "ark.3.h",
+                        "speech": "2",
+                        "children": []
+                      }
+                    ],
+                    "source": "u=x^2",
+                    "speech": "u er lik x i andre"
+                  },
+                  {
+                    "id": "ark.4",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=ark.4.v}{u'}",
+                      "rest": "= \\htmlData{t=ark.4.h}{\\htmlData{t=ark.4.h.f1}{2} \\htmlData{t=ark.4.h.f2}{x}}"
+                    },
+                    "check": null,
+                    "terms": [
+                      {
+                        "giac": "u'=2*x",
+                        "path": "ark.4",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "u derivert er lik 2 x",
+                        "children": [
+                          "ark.4.v",
+                          "ark.4.h"
+                        ]
+                      },
+                      {
+                        "giac": "u'",
+                        "path": "ark.4.v",
+                        "roles": [],
+                        "parent": "ark.4",
+                        "speech": "u derivert",
+                        "children": []
+                      },
+                      {
+                        "giac": "2*x",
+                        "path": "ark.4.h",
+                        "roles": [],
+                        "parent": "ark.4",
+                        "speech": "2 x",
+                        "children": [
+                          "ark.4.h.f1",
+                          "ark.4.h.f2"
+                        ]
+                      },
+                      {
+                        "giac": "2",
+                        "path": "ark.4.h.f1",
+                        "roles": [],
+                        "parent": "ark.4.h",
+                        "speech": "2",
+                        "children": []
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.4.h.f2",
+                        "roles": [],
+                        "parent": "ark.4.h",
+                        "speech": "x",
+                        "children": []
+                      }
+                    ],
+                    "source": "u'=2*x",
+                    "speech": "u derivert er lik 2 x"
+                  },
+                  {
+                    "id": "ark.5",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=ark.5.v}{v}",
+                      "rest": "= \\htmlData{t=ark.5.h}{e^{\\htmlData{t=ark.5.h.e}{x}}}"
+                    },
+                    "check": null,
+                    "terms": [
+                      {
+                        "giac": "v=e^x",
+                        "path": "ark.5",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "v er lik e opphøyd i x",
+                        "children": [
+                          "ark.5.v",
+                          "ark.5.h"
+                        ]
+                      },
+                      {
+                        "giac": "v",
+                        "path": "ark.5.v",
+                        "roles": [],
+                        "parent": "ark.5",
+                        "speech": "v",
+                        "children": []
+                      },
+                      {
+                        "giac": "e^x",
+                        "path": "ark.5.h",
+                        "roles": [],
+                        "parent": "ark.5",
+                        "speech": "e opphøyd i x",
+                        "children": [
+                          "ark.5.h.e"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.5.h.e",
+                        "roles": [],
+                        "parent": "ark.5.h",
+                        "speech": "x",
+                        "children": []
+                      }
+                    ],
+                    "source": "v=e^x",
+                    "speech": "v er lik e opphøyd i x"
+                  },
+                  {
+                    "id": "ark.6",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=ark.6.v}{v'}",
+                      "rest": "= \\htmlData{t=ark.6.h}{e^{\\htmlData{t=ark.6.h.e}{x}}}"
+                    },
+                    "check": null,
+                    "terms": [
+                      {
+                        "giac": "v'=e^x",
+                        "path": "ark.6",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "v derivert er lik e opphøyd i x",
+                        "children": [
+                          "ark.6.v",
+                          "ark.6.h"
+                        ]
+                      },
+                      {
+                        "giac": "v'",
+                        "path": "ark.6.v",
+                        "roles": [],
+                        "parent": "ark.6",
+                        "speech": "v derivert",
+                        "children": []
+                      },
+                      {
+                        "giac": "e^x",
+                        "path": "ark.6.h",
+                        "roles": [],
+                        "parent": "ark.6",
+                        "speech": "e opphøyd i x",
+                        "children": [
+                          "ark.6.h.e"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.6.h.e",
+                        "roles": [],
+                        "parent": "ark.6.h",
+                        "speech": "x",
+                        "children": []
+                      }
+                    ],
+                    "source": "v'=e^x",
+                    "speech": "v derivert er lik e opphøyd i x"
+                  },
+                  {
+                    "id": "ark.7",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=ark.7.v}{f'(\\htmlData{t=ark.7.v.a1}{x})}",
+                      "rest": "= \\htmlData{t=ark.7.h}{\\htmlData{t=ark.7.h.f1}{2} \\htmlData{t=ark.7.h.f2}{x} \\htmlData{t=ark.7.h.f3}{e^{\\htmlData{t=ark.7.h.f3.e}{x}}}}"
+                    },
+                    "check": null,
+                    "terms": [
+                      {
+                        "giac": "f'(x)=2*x*e^x",
+                        "path": "ark.7",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "f derivert av x er lik 2 x ganger e opphøyd i x",
+                        "children": [
+                          "ark.7.v",
+                          "ark.7.h"
+                        ]
+                      },
+                      {
+                        "giac": "f'(x)",
+                        "path": "ark.7.v",
+                        "roles": [],
+                        "parent": "ark.7",
+                        "speech": "f derivert av x",
+                        "children": [
+                          "ark.7.v.a1"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.7.v.a1",
+                        "roles": [],
+                        "parent": "ark.7.v",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "2*x*e^x",
+                        "path": "ark.7.h",
+                        "roles": [],
+                        "parent": "ark.7",
+                        "speech": "2 x ganger e opphøyd i x",
+                        "children": [
+                          "ark.7.h.f1",
+                          "ark.7.h.f2",
+                          "ark.7.h.f3"
+                        ]
+                      },
+                      {
+                        "giac": "2",
+                        "path": "ark.7.h.f1",
+                        "roles": [],
+                        "parent": "ark.7.h",
+                        "speech": "2",
+                        "children": []
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.7.h.f2",
+                        "roles": [],
+                        "parent": "ark.7.h",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "e^x",
+                        "path": "ark.7.h.f3",
+                        "roles": [],
+                        "parent": "ark.7.h",
+                        "speech": "e opphøyd i x",
+                        "children": [
+                          "ark.7.h.f3.e"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.7.h.f3.e",
+                        "roles": [],
+                        "parent": "ark.7.h.f3",
+                        "speech": "x",
+                        "children": []
+                      }
+                    ],
+                    "source": "f'(x)=2*x*e^x",
+                    "speech": "f derivert av x er lik 2 x ganger e opphøyd i x"
+                  }
+                ],
+                "column": "venstre",
+                "source": "bilde",
+                "reading": "00000000-0000-4000-8000-000000000001",
+                "confirmed": false
+              }
+            }
+          ],
+          "colours": [],
+          "version": 1
+        },
+        "state": {
+          "marks": [],
+          "roles": [],
+          "fields": [
+            {
+              "id": "ark",
+              "kind": "elevarbeid",
+              "lines": [
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": null,
+                  "source": "f(x)=x^2*e^x"
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": null,
+                  "source": "(u*v)'=u'*v+u*v'"
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": null,
+                  "source": "u=x^2"
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": null,
+                  "source": "u'=2*x"
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": null,
+                  "source": "v=e^x"
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": null,
+                  "source": "v'=e^x"
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": null,
+                  "source": "f'(x)=2*x*e^x"
+                }
+              ],
+              "column": "venstre",
+              "source": "bilde",
+              "reading": "00000000-0000-4000-8000-000000000001",
+              "confirmed": false
+            }
+          ],
+          "counter": 0,
+          "version": 1
+        },
+        "secrets": {
+          "gaps": {}
+        }
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000002",
+        "answer": "00000000-0000-4000-8000-000000000008",
+        "message": 2,
+        "n": 1,
+        "version": 2,
+        "step": {
+          "n": 1,
+          "id": "00000000-0000-4000-8000-000000000002",
+          "si": "",
+          "ops": [
+            {
+              "op": "felt",
+              "field": {
+                "id": "ark",
+                "kind": "elevarbeid",
+                "lines": [
+                  {
+                    "id": "ark.1",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=ark.1.v}{f(\\htmlData{t=ark.1.v.a1}{x})}",
+                      "rest": "= \\htmlData{t=ark.1.h}{\\htmlData{t=ark.1.h.f1}{\\htmlData{t=ark.1.h.f1.b}{x}^{\\htmlData{t=ark.1.h.f1.e}{2}}} \\htmlData{t=ark.1.h.f2}{e^{\\htmlData{t=ark.1.h.f2.e}{x}}}}"
+                    },
+                    "check": null,
+                    "terms": [
+                      {
+                        "giac": "f(x)=x^2*e^x",
+                        "path": "ark.1",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "f av x er lik x i andre ganger e opphøyd i x",
+                        "children": [
+                          "ark.1.v",
+                          "ark.1.h"
+                        ]
+                      },
+                      {
+                        "giac": "f(x)",
+                        "path": "ark.1.v",
+                        "roles": [],
+                        "parent": "ark.1",
+                        "speech": "f av x",
+                        "children": [
+                          "ark.1.v.a1"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.1.v.a1",
+                        "roles": [],
+                        "parent": "ark.1.v",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "x^2*e^x",
+                        "path": "ark.1.h",
+                        "roles": [],
+                        "parent": "ark.1",
+                        "speech": "x i andre ganger e opphøyd i x",
+                        "children": [
+                          "ark.1.h.f1",
+                          "ark.1.h.f2"
+                        ]
+                      },
+                      {
+                        "giac": "x^2",
+                        "path": "ark.1.h.f1",
+                        "roles": [],
+                        "parent": "ark.1.h",
+                        "speech": "x i andre",
+                        "children": [
+                          "ark.1.h.f1.b",
+                          "ark.1.h.f1.e"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.1.h.f1.b",
+                        "roles": [],
+                        "parent": "ark.1.h.f1",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "2",
+                        "path": "ark.1.h.f1.e",
+                        "roles": [],
+                        "parent": "ark.1.h.f1",
+                        "speech": "2",
+                        "children": []
+                      },
+                      {
+                        "giac": "e^x",
+                        "path": "ark.1.h.f2",
+                        "roles": [],
+                        "parent": "ark.1.h",
+                        "speech": "e opphøyd i x",
+                        "children": [
+                          "ark.1.h.f2.e"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.1.h.f2.e",
+                        "roles": [],
+                        "parent": "ark.1.h.f2",
+                        "speech": "x",
+                        "children": []
+                      }
+                    ],
+                    "source": "f(x)=x^2*e^x",
+                    "speech": "f av x er lik x i andre ganger e opphøyd i x"
+                  },
+                  {
+                    "id": "ark.2",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=ark.2.v}{(\\htmlData{t=ark.2.v.i}{\\htmlData{t=ark.2.v.i.f1}{u} \\htmlData{t=ark.2.v.i.f2}{v}})'}",
+                      "rest": "= \\htmlData{t=ark.2.h}{\\htmlData{t=ark.2.h.t1}{\\htmlData{t=ark.2.h.t1.f1}{u'} \\htmlData{t=ark.2.h.t1.f2}{v}}+\\htmlData{t=ark.2.h.t2}{\\htmlData{t=ark.2.h.t2.f1}{u} \\htmlData{t=ark.2.h.t2.f2}{v'}}}"
+                    },
+                    "check": "uavklart",
+                    "terms": [
+                      {
+                        "giac": "(u*v)'=u'*v+u*v'",
+                        "path": "ark.2",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "den deriverte av u ganger v er lik u derivert ganger v pluss u ganger v derivert",
+                        "children": [
+                          "ark.2.v",
+                          "ark.2.h"
+                        ]
+                      },
+                      {
+                        "giac": "(u*v)'",
+                        "path": "ark.2.v",
+                        "roles": [],
+                        "parent": "ark.2",
+                        "speech": "den deriverte av u ganger v",
+                        "children": [
+                          "ark.2.v.i"
+                        ]
+                      },
+                      {
+                        "giac": "u*v",
+                        "path": "ark.2.v.i",
+                        "roles": [],
+                        "parent": "ark.2.v",
+                        "speech": "u ganger v",
+                        "children": [
+                          "ark.2.v.i.f1",
+                          "ark.2.v.i.f2"
+                        ]
+                      },
+                      {
+                        "giac": "u",
+                        "path": "ark.2.v.i.f1",
+                        "roles": [],
+                        "parent": "ark.2.v.i",
+                        "speech": "u",
+                        "children": []
+                      },
+                      {
+                        "giac": "v",
+                        "path": "ark.2.v.i.f2",
+                        "roles": [],
+                        "parent": "ark.2.v.i",
+                        "speech": "v",
+                        "children": []
+                      },
+                      {
+                        "giac": "u'*v+u*v'",
+                        "path": "ark.2.h",
+                        "roles": [],
+                        "parent": "ark.2",
+                        "speech": "u derivert ganger v pluss u ganger v derivert",
+                        "children": [
+                          "ark.2.h.t1",
+                          "ark.2.h.t2"
+                        ]
+                      },
+                      {
+                        "giac": "u'*v",
+                        "path": "ark.2.h.t1",
+                        "roles": [],
+                        "parent": "ark.2.h",
+                        "speech": "u derivert ganger v",
+                        "children": [
+                          "ark.2.h.t1.f1",
+                          "ark.2.h.t1.f2"
+                        ]
+                      },
+                      {
+                        "giac": "u'",
+                        "path": "ark.2.h.t1.f1",
+                        "roles": [],
+                        "parent": "ark.2.h.t1",
+                        "speech": "u derivert",
+                        "children": []
+                      },
+                      {
+                        "giac": "v",
+                        "path": "ark.2.h.t1.f2",
+                        "roles": [],
+                        "parent": "ark.2.h.t1",
+                        "speech": "v",
+                        "children": []
+                      },
+                      {
+                        "giac": "u*v'",
+                        "path": "ark.2.h.t2",
+                        "roles": [],
+                        "parent": "ark.2.h",
+                        "speech": "u ganger v derivert",
+                        "children": [
+                          "ark.2.h.t2.f1",
+                          "ark.2.h.t2.f2"
+                        ]
+                      },
+                      {
+                        "giac": "u",
+                        "path": "ark.2.h.t2.f1",
+                        "roles": [],
+                        "parent": "ark.2.h.t2",
+                        "speech": "u",
+                        "children": []
+                      },
+                      {
+                        "giac": "v'",
+                        "path": "ark.2.h.t2.f2",
+                        "roles": [],
+                        "parent": "ark.2.h.t2",
+                        "speech": "v derivert",
+                        "children": []
+                      }
+                    ],
+                    "source": "(u*v)'=u'*v+u*v'",
+                    "speech": "den deriverte av u ganger v er lik u derivert ganger v pluss u ganger v derivert"
+                  },
+                  {
+                    "id": "ark.3",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=ark.3.v}{u}",
+                      "rest": "= \\htmlData{t=ark.3.h}{\\htmlData{t=ark.3.h.b}{x}^{\\htmlData{t=ark.3.h.e}{2}}}"
+                    },
+                    "check": "uavklart",
+                    "terms": [
+                      {
+                        "giac": "u=x^2",
+                        "path": "ark.3",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "u er lik x i andre",
+                        "children": [
+                          "ark.3.v",
+                          "ark.3.h"
+                        ]
+                      },
+                      {
+                        "giac": "u",
+                        "path": "ark.3.v",
+                        "roles": [],
+                        "parent": "ark.3",
+                        "speech": "u",
+                        "children": []
+                      },
+                      {
+                        "giac": "x^2",
+                        "path": "ark.3.h",
+                        "roles": [],
+                        "parent": "ark.3",
+                        "speech": "x i andre",
+                        "children": [
+                          "ark.3.h.b",
+                          "ark.3.h.e"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.3.h.b",
+                        "roles": [],
+                        "parent": "ark.3.h",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "2",
+                        "path": "ark.3.h.e",
+                        "roles": [],
+                        "parent": "ark.3.h",
+                        "speech": "2",
+                        "children": []
+                      }
+                    ],
+                    "source": "u=x^2",
+                    "speech": "u er lik x i andre"
+                  },
+                  {
+                    "id": "ark.4",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=ark.4.v}{u'}",
+                      "rest": "= \\htmlData{t=ark.4.h}{\\htmlData{t=ark.4.h.f1}{2} \\htmlData{t=ark.4.h.f2}{x}}"
+                    },
+                    "check": "uavklart",
+                    "terms": [
+                      {
+                        "giac": "u'=2*x",
+                        "path": "ark.4",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "u derivert er lik 2 x",
+                        "children": [
+                          "ark.4.v",
+                          "ark.4.h"
+                        ]
+                      },
+                      {
+                        "giac": "u'",
+                        "path": "ark.4.v",
+                        "roles": [],
+                        "parent": "ark.4",
+                        "speech": "u derivert",
+                        "children": []
+                      },
+                      {
+                        "giac": "2*x",
+                        "path": "ark.4.h",
+                        "roles": [],
+                        "parent": "ark.4",
+                        "speech": "2 x",
+                        "children": [
+                          "ark.4.h.f1",
+                          "ark.4.h.f2"
+                        ]
+                      },
+                      {
+                        "giac": "2",
+                        "path": "ark.4.h.f1",
+                        "roles": [],
+                        "parent": "ark.4.h",
+                        "speech": "2",
+                        "children": []
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.4.h.f2",
+                        "roles": [],
+                        "parent": "ark.4.h",
+                        "speech": "x",
+                        "children": []
+                      }
+                    ],
+                    "source": "u'=2*x",
+                    "speech": "u derivert er lik 2 x"
+                  },
+                  {
+                    "id": "ark.5",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=ark.5.v}{v}",
+                      "rest": "= \\htmlData{t=ark.5.h}{e^{\\htmlData{t=ark.5.h.e}{x}}}"
+                    },
+                    "check": "uavklart",
+                    "terms": [
+                      {
+                        "giac": "v=e^x",
+                        "path": "ark.5",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "v er lik e opphøyd i x",
+                        "children": [
+                          "ark.5.v",
+                          "ark.5.h"
+                        ]
+                      },
+                      {
+                        "giac": "v",
+                        "path": "ark.5.v",
+                        "roles": [],
+                        "parent": "ark.5",
+                        "speech": "v",
+                        "children": []
+                      },
+                      {
+                        "giac": "e^x",
+                        "path": "ark.5.h",
+                        "roles": [],
+                        "parent": "ark.5",
+                        "speech": "e opphøyd i x",
+                        "children": [
+                          "ark.5.h.e"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.5.h.e",
+                        "roles": [],
+                        "parent": "ark.5.h",
+                        "speech": "x",
+                        "children": []
+                      }
+                    ],
+                    "source": "v=e^x",
+                    "speech": "v er lik e opphøyd i x"
+                  },
+                  {
+                    "id": "ark.6",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=ark.6.v}{v'}",
+                      "rest": "= \\htmlData{t=ark.6.h}{e^{\\htmlData{t=ark.6.h.e}{x}}}"
+                    },
+                    "check": "uavklart",
+                    "terms": [
+                      {
+                        "giac": "v'=e^x",
+                        "path": "ark.6",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "v derivert er lik e opphøyd i x",
+                        "children": [
+                          "ark.6.v",
+                          "ark.6.h"
+                        ]
+                      },
+                      {
+                        "giac": "v'",
+                        "path": "ark.6.v",
+                        "roles": [],
+                        "parent": "ark.6",
+                        "speech": "v derivert",
+                        "children": []
+                      },
+                      {
+                        "giac": "e^x",
+                        "path": "ark.6.h",
+                        "roles": [],
+                        "parent": "ark.6",
+                        "speech": "e opphøyd i x",
+                        "children": [
+                          "ark.6.h.e"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.6.h.e",
+                        "roles": [],
+                        "parent": "ark.6.h",
+                        "speech": "x",
+                        "children": []
+                      }
+                    ],
+                    "source": "v'=e^x",
+                    "speech": "v derivert er lik e opphøyd i x"
+                  },
+                  {
+                    "id": "ark.7",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=ark.7.v}{f'(\\htmlData{t=ark.7.v.a1}{x})}",
+                      "rest": "= \\htmlData{t=ark.7.h}{\\htmlData{t=ark.7.h.f1}{2} \\htmlData{t=ark.7.h.f2}{x} \\htmlData{t=ark.7.h.f3}{e^{\\htmlData{t=ark.7.h.f3.e}{x}}}}"
+                    },
+                    "check": "feil",
+                    "terms": [
+                      {
+                        "giac": "f'(x)=2*x*e^x",
+                        "path": "ark.7",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "f derivert av x er lik 2 x ganger e opphøyd i x",
+                        "children": [
+                          "ark.7.v",
+                          "ark.7.h"
+                        ]
+                      },
+                      {
+                        "giac": "f'(x)",
+                        "path": "ark.7.v",
+                        "roles": [],
+                        "parent": "ark.7",
+                        "speech": "f derivert av x",
+                        "children": [
+                          "ark.7.v.a1"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.7.v.a1",
+                        "roles": [],
+                        "parent": "ark.7.v",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "2*x*e^x",
+                        "path": "ark.7.h",
+                        "roles": [],
+                        "parent": "ark.7",
+                        "speech": "2 x ganger e opphøyd i x",
+                        "children": [
+                          "ark.7.h.f1",
+                          "ark.7.h.f2",
+                          "ark.7.h.f3"
+                        ]
+                      },
+                      {
+                        "giac": "2",
+                        "path": "ark.7.h.f1",
+                        "roles": [],
+                        "parent": "ark.7.h",
+                        "speech": "2",
+                        "children": []
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.7.h.f2",
+                        "roles": [],
+                        "parent": "ark.7.h",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "e^x",
+                        "path": "ark.7.h.f3",
+                        "roles": [],
+                        "parent": "ark.7.h",
+                        "speech": "e opphøyd i x",
+                        "children": [
+                          "ark.7.h.f3.e"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.7.h.f3.e",
+                        "roles": [],
+                        "parent": "ark.7.h.f3",
+                        "speech": "x",
+                        "children": []
+                      }
+                    ],
+                    "source": "f'(x)=2*x*e^x",
+                    "speech": "f derivert av x er lik 2 x ganger e opphøyd i x"
+                  }
+                ],
+                "column": "venstre",
+                "source": "bilde",
+                "reading": "00000000-0000-4000-8000-000000000001",
+                "confirmed": true
+              }
+            },
+            {
+              "op": "merke",
+              "mark": {
+                "id": "kode-ark",
+                "kind": "ring",
+                "byCode": true,
+                "target": "ark.7"
+              }
+            },
+            {
+              "op": "uthev",
+              "target": "ark.7"
+            }
+          ],
+          "colours": [],
+          "version": 2
+        },
+        "state": {
+          "marks": [
+            {
+              "id": "kode-ark",
+              "kind": "ring",
+              "byCode": true,
+              "target": "ark.7"
+            }
+          ],
+          "roles": [],
+          "fields": [
+            {
+              "id": "ark",
+              "kind": "elevarbeid",
+              "lines": [
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": null,
+                  "source": "f(x)=x^2*e^x"
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": "uavklart",
+                  "source": "(u*v)'=u'*v+u*v'"
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": "uavklart",
+                  "source": "u=x^2"
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": "uavklart",
+                  "source": "u'=2*x"
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": "uavklart",
+                  "source": "v=e^x"
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": "uavklart",
+                  "source": "v'=e^x"
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": "feil",
+                  "source": "f'(x)=2*x*e^x"
+                }
+              ],
+              "column": "venstre",
+              "source": "bilde",
+              "reading": "00000000-0000-4000-8000-000000000001",
+              "confirmed": true
+            }
+          ],
+          "counter": 0,
+          "version": 2
+        },
+        "secrets": {
+          "gaps": {}
+        }
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000003",
+        "answer": "00000000-0000-4000-8000-000000000008",
+        "message": 3,
+        "n": 1,
+        "version": 3,
+        "step": {
+          "n": 1,
+          "id": "00000000-0000-4000-8000-000000000003",
+          "si": "Sammenlign den innringede linja med produktregelen ved siden av.",
+          "ops": [
+            {
+              "op": "felt",
+              "field": {
+                "id": "r",
+                "kind": "utregning",
+                "lines": [
+                  {
+                    "id": "r.1",
+                    "kind": "uttrykk",
+                    "role": "regel",
+                    "align": {
+                      "lhs": "\\htmlData{t=r.1.v}{(\\htmlData{t=r.1.v.i}{\\htmlData{t=r.1.v.i.f1}{u} \\htmlData{t=r.1.v.i.f2}{v}})'}",
+                      "rest": "= \\htmlData{t=r.1.h}{\\htmlData{t=r.1.h.t1}{\\htmlData{t=r.1.h.t1.f1}{u'} \\htmlData{t=r.1.h.t1.f2}{v}}+\\htmlData{t=r.1.h.t2}{\\htmlData{t=r.1.h.t2.f1}{u} \\htmlData{t=r.1.h.t2.f2}{v'}}}"
+                    },
+                    "check": null,
+                    "terms": [
+                      {
+                        "giac": "(u*v)'=u'*v+u*v'",
+                        "path": "r.1",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "den deriverte av u ganger v er lik u derivert ganger v pluss u ganger v derivert",
+                        "children": [
+                          "r.1.v",
+                          "r.1.h"
+                        ]
+                      },
+                      {
+                        "giac": "(u*v)'",
+                        "path": "r.1.v",
+                        "roles": [],
+                        "parent": "r.1",
+                        "speech": "den deriverte av u ganger v",
+                        "children": [
+                          "r.1.v.i"
+                        ]
+                      },
+                      {
+                        "giac": "u*v",
+                        "path": "r.1.v.i",
+                        "roles": [],
+                        "parent": "r.1.v",
+                        "speech": "u ganger v",
+                        "children": [
+                          "r.1.v.i.f1",
+                          "r.1.v.i.f2"
+                        ]
+                      },
+                      {
+                        "giac": "u",
+                        "path": "r.1.v.i.f1",
+                        "roles": [],
+                        "parent": "r.1.v.i",
+                        "speech": "u",
+                        "children": []
+                      },
+                      {
+                        "giac": "v",
+                        "path": "r.1.v.i.f2",
+                        "roles": [],
+                        "parent": "r.1.v.i",
+                        "speech": "v",
+                        "children": []
+                      },
+                      {
+                        "giac": "u'*v+u*v'",
+                        "path": "r.1.h",
+                        "roles": [],
+                        "parent": "r.1",
+                        "speech": "u derivert ganger v pluss u ganger v derivert",
+                        "children": [
+                          "r.1.h.t1",
+                          "r.1.h.t2"
+                        ]
+                      },
+                      {
+                        "giac": "u'*v",
+                        "path": "r.1.h.t1",
+                        "roles": [],
+                        "parent": "r.1.h",
+                        "speech": "u derivert ganger v",
+                        "children": [
+                          "r.1.h.t1.f1",
+                          "r.1.h.t1.f2"
+                        ]
+                      },
+                      {
+                        "giac": "u'",
+                        "path": "r.1.h.t1.f1",
+                        "roles": [],
+                        "parent": "r.1.h.t1",
+                        "speech": "u derivert",
+                        "children": []
+                      },
+                      {
+                        "giac": "v",
+                        "path": "r.1.h.t1.f2",
+                        "roles": [],
+                        "parent": "r.1.h.t1",
+                        "speech": "v",
+                        "children": []
+                      },
+                      {
+                        "giac": "u*v'",
+                        "path": "r.1.h.t2",
+                        "roles": [],
+                        "parent": "r.1.h",
+                        "speech": "u ganger v derivert",
+                        "children": [
+                          "r.1.h.t2.f1",
+                          "r.1.h.t2.f2"
+                        ]
+                      },
+                      {
+                        "giac": "u",
+                        "path": "r.1.h.t2.f1",
+                        "roles": [],
+                        "parent": "r.1.h.t2",
+                        "speech": "u",
+                        "children": []
+                      },
+                      {
+                        "giac": "v'",
+                        "path": "r.1.h.t2.f2",
+                        "roles": [],
+                        "parent": "r.1.h.t2",
+                        "speech": "v derivert",
+                        "children": []
+                      }
+                    ],
+                    "source": "(u*v)'=u'*v+u*v'",
+                    "speech": "den deriverte av u ganger v er lik u derivert ganger v pluss u ganger v derivert"
+                  }
+                ],
+                "column": "høyre"
+              }
+            }
+          ],
+          "part": 1,
+          "colours": [],
+          "version": 3,
+          "overskrift": "Se på produktregelen"
+        },
+        "state": {
+          "marks": [
+            {
+              "id": "kode-ark",
+              "kind": "ring",
+              "byCode": true,
+              "target": "ark.7"
+            }
+          ],
+          "roles": [],
+          "fields": [
+            {
+              "id": "ark",
+              "kind": "elevarbeid",
+              "lines": [
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": null,
+                  "source": "f(x)=x^2*e^x"
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": "uavklart",
+                  "source": "(u*v)'=u'*v+u*v'"
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": "uavklart",
+                  "source": "u=x^2"
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": "uavklart",
+                  "source": "u'=2*x"
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": "uavklart",
+                  "source": "v=e^x"
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": "uavklart",
+                  "source": "v'=e^x"
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": "feil",
+                  "source": "f'(x)=2*x*e^x"
+                }
+              ],
+              "column": "venstre",
+              "source": "bilde",
+              "reading": "00000000-0000-4000-8000-000000000001",
+              "confirmed": true
+            },
+            {
+              "id": "r",
+              "kind": "utregning",
+              "lines": [
+                {
+                  "dels": [],
+                  "role": "regel",
+                  "check": null,
+                  "source": "(u*v)'=u'*v+u*v'"
+                }
+              ],
+              "column": "høyre"
+            }
+          ],
+          "counter": 0,
+          "version": 3
+        },
+        "secrets": {
+          "gaps": {}
+        }
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000004",
+        "answer": "00000000-0000-4000-8000-000000000008",
+        "message": 3,
+        "n": 1,
+        "version": 4,
+        "step": {
+          "n": 1,
+          "id": "00000000-0000-4000-8000-000000000004",
+          "si": "",
+          "ops": [
+            {
+              "op": "felt",
+              "field": {
+                "id": "ark",
+                "kind": "elevarbeid",
+                "lines": [
+                  {
+                    "id": "ark.1",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=ark.1.v}{f(\\htmlData{t=ark.1.v.a1}{x})}",
+                      "rest": "= \\htmlData{t=ark.1.h}{\\htmlData{t=ark.1.h.f1}{\\htmlData{t=ark.1.h.f1.b}{x}^{\\htmlData{t=ark.1.h.f1.e}{2}}} \\htmlData{t=ark.1.h.f2}{e^{\\htmlData{t=ark.1.h.f2.e}{x}}}}"
+                    },
+                    "check": null,
+                    "terms": [
+                      {
+                        "giac": "f(x)=x^2*e^x",
+                        "path": "ark.1",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "f av x er lik x i andre ganger e opphøyd i x",
+                        "children": [
+                          "ark.1.v",
+                          "ark.1.h"
+                        ]
+                      },
+                      {
+                        "giac": "f(x)",
+                        "path": "ark.1.v",
+                        "roles": [],
+                        "parent": "ark.1",
+                        "speech": "f av x",
+                        "children": [
+                          "ark.1.v.a1"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.1.v.a1",
+                        "roles": [],
+                        "parent": "ark.1.v",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "x^2*e^x",
+                        "path": "ark.1.h",
+                        "roles": [],
+                        "parent": "ark.1",
+                        "speech": "x i andre ganger e opphøyd i x",
+                        "children": [
+                          "ark.1.h.f1",
+                          "ark.1.h.f2"
+                        ]
+                      },
+                      {
+                        "giac": "x^2",
+                        "path": "ark.1.h.f1",
+                        "roles": [],
+                        "parent": "ark.1.h",
+                        "speech": "x i andre",
+                        "children": [
+                          "ark.1.h.f1.b",
+                          "ark.1.h.f1.e"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.1.h.f1.b",
+                        "roles": [],
+                        "parent": "ark.1.h.f1",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "2",
+                        "path": "ark.1.h.f1.e",
+                        "roles": [],
+                        "parent": "ark.1.h.f1",
+                        "speech": "2",
+                        "children": []
+                      },
+                      {
+                        "giac": "e^x",
+                        "path": "ark.1.h.f2",
+                        "roles": [],
+                        "parent": "ark.1.h",
+                        "speech": "e opphøyd i x",
+                        "children": [
+                          "ark.1.h.f2.e"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.1.h.f2.e",
+                        "roles": [],
+                        "parent": "ark.1.h.f2",
+                        "speech": "x",
+                        "children": []
+                      }
+                    ],
+                    "source": "f(x)=x^2*e^x",
+                    "speech": "f av x er lik x i andre ganger e opphøyd i x"
+                  },
+                  {
+                    "id": "ark.2",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=ark.2.v}{(\\htmlData{t=ark.2.v.i}{\\htmlData{t=ark.2.v.i.f1}{u} \\htmlData{t=ark.2.v.i.f2}{v}})'}",
+                      "rest": "= \\htmlData{t=ark.2.h}{\\htmlData{t=ark.2.h.t1}{\\htmlData{t=ark.2.h.t1.f1}{u'} \\htmlData{t=ark.2.h.t1.f2}{v}}+\\htmlData{t=ark.2.h.t2}{\\htmlData{t=ark.2.h.t2.f1}{u} \\htmlData{t=ark.2.h.t2.f2}{v'}}}"
+                    },
+                    "check": "uavklart",
+                    "terms": [
+                      {
+                        "giac": "(u*v)'=u'*v+u*v'",
+                        "path": "ark.2",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "den deriverte av u ganger v er lik u derivert ganger v pluss u ganger v derivert",
+                        "children": [
+                          "ark.2.v",
+                          "ark.2.h"
+                        ]
+                      },
+                      {
+                        "giac": "(u*v)'",
+                        "path": "ark.2.v",
+                        "roles": [],
+                        "parent": "ark.2",
+                        "speech": "den deriverte av u ganger v",
+                        "children": [
+                          "ark.2.v.i"
+                        ]
+                      },
+                      {
+                        "giac": "u*v",
+                        "path": "ark.2.v.i",
+                        "roles": [],
+                        "parent": "ark.2.v",
+                        "speech": "u ganger v",
+                        "children": [
+                          "ark.2.v.i.f1",
+                          "ark.2.v.i.f2"
+                        ]
+                      },
+                      {
+                        "giac": "u",
+                        "path": "ark.2.v.i.f1",
+                        "roles": [],
+                        "parent": "ark.2.v.i",
+                        "speech": "u",
+                        "children": []
+                      },
+                      {
+                        "giac": "v",
+                        "path": "ark.2.v.i.f2",
+                        "roles": [],
+                        "parent": "ark.2.v.i",
+                        "speech": "v",
+                        "children": []
+                      },
+                      {
+                        "giac": "u'*v+u*v'",
+                        "path": "ark.2.h",
+                        "roles": [],
+                        "parent": "ark.2",
+                        "speech": "u derivert ganger v pluss u ganger v derivert",
+                        "children": [
+                          "ark.2.h.t1",
+                          "ark.2.h.t2"
+                        ]
+                      },
+                      {
+                        "giac": "u'*v",
+                        "path": "ark.2.h.t1",
+                        "roles": [],
+                        "parent": "ark.2.h",
+                        "speech": "u derivert ganger v",
+                        "children": [
+                          "ark.2.h.t1.f1",
+                          "ark.2.h.t1.f2"
+                        ]
+                      },
+                      {
+                        "giac": "u'",
+                        "path": "ark.2.h.t1.f1",
+                        "roles": [],
+                        "parent": "ark.2.h.t1",
+                        "speech": "u derivert",
+                        "children": []
+                      },
+                      {
+                        "giac": "v",
+                        "path": "ark.2.h.t1.f2",
+                        "roles": [],
+                        "parent": "ark.2.h.t1",
+                        "speech": "v",
+                        "children": []
+                      },
+                      {
+                        "giac": "u*v'",
+                        "path": "ark.2.h.t2",
+                        "roles": [],
+                        "parent": "ark.2.h",
+                        "speech": "u ganger v derivert",
+                        "children": [
+                          "ark.2.h.t2.f1",
+                          "ark.2.h.t2.f2"
+                        ]
+                      },
+                      {
+                        "giac": "u",
+                        "path": "ark.2.h.t2.f1",
+                        "roles": [],
+                        "parent": "ark.2.h.t2",
+                        "speech": "u",
+                        "children": []
+                      },
+                      {
+                        "giac": "v'",
+                        "path": "ark.2.h.t2.f2",
+                        "roles": [],
+                        "parent": "ark.2.h.t2",
+                        "speech": "v derivert",
+                        "children": []
+                      }
+                    ],
+                    "source": "(u*v)'=u'*v+u*v'",
+                    "speech": "den deriverte av u ganger v er lik u derivert ganger v pluss u ganger v derivert"
+                  },
+                  {
+                    "id": "ark.3",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=ark.3.v}{u}",
+                      "rest": "= \\htmlData{t=ark.3.h}{\\htmlData{t=ark.3.h.b}{x}^{\\htmlData{t=ark.3.h.e}{2}}}"
+                    },
+                    "check": "uavklart",
+                    "terms": [
+                      {
+                        "giac": "u=x^2",
+                        "path": "ark.3",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "u er lik x i andre",
+                        "children": [
+                          "ark.3.v",
+                          "ark.3.h"
+                        ]
+                      },
+                      {
+                        "giac": "u",
+                        "path": "ark.3.v",
+                        "roles": [],
+                        "parent": "ark.3",
+                        "speech": "u",
+                        "children": []
+                      },
+                      {
+                        "giac": "x^2",
+                        "path": "ark.3.h",
+                        "roles": [],
+                        "parent": "ark.3",
+                        "speech": "x i andre",
+                        "children": [
+                          "ark.3.h.b",
+                          "ark.3.h.e"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.3.h.b",
+                        "roles": [],
+                        "parent": "ark.3.h",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "2",
+                        "path": "ark.3.h.e",
+                        "roles": [],
+                        "parent": "ark.3.h",
+                        "speech": "2",
+                        "children": []
+                      }
+                    ],
+                    "source": "u=x^2",
+                    "speech": "u er lik x i andre"
+                  },
+                  {
+                    "id": "ark.4",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=ark.4.v}{u'}",
+                      "rest": "= \\htmlData{t=ark.4.h}{\\htmlData{t=ark.4.h.f1}{2} \\htmlData{t=ark.4.h.f2}{x}}"
+                    },
+                    "check": "uavklart",
+                    "terms": [
+                      {
+                        "giac": "u'=2*x",
+                        "path": "ark.4",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "u derivert er lik 2 x",
+                        "children": [
+                          "ark.4.v",
+                          "ark.4.h"
+                        ]
+                      },
+                      {
+                        "giac": "u'",
+                        "path": "ark.4.v",
+                        "roles": [],
+                        "parent": "ark.4",
+                        "speech": "u derivert",
+                        "children": []
+                      },
+                      {
+                        "giac": "2*x",
+                        "path": "ark.4.h",
+                        "roles": [],
+                        "parent": "ark.4",
+                        "speech": "2 x",
+                        "children": [
+                          "ark.4.h.f1",
+                          "ark.4.h.f2"
+                        ]
+                      },
+                      {
+                        "giac": "2",
+                        "path": "ark.4.h.f1",
+                        "roles": [],
+                        "parent": "ark.4.h",
+                        "speech": "2",
+                        "children": []
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.4.h.f2",
+                        "roles": [],
+                        "parent": "ark.4.h",
+                        "speech": "x",
+                        "children": []
+                      }
+                    ],
+                    "source": "u'=2*x",
+                    "speech": "u derivert er lik 2 x"
+                  },
+                  {
+                    "id": "ark.5",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=ark.5.v}{v}",
+                      "rest": "= \\htmlData{t=ark.5.h}{e^{\\htmlData{t=ark.5.h.e}{x}}}"
+                    },
+                    "check": "uavklart",
+                    "terms": [
+                      {
+                        "giac": "v=e^x",
+                        "path": "ark.5",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "v er lik e opphøyd i x",
+                        "children": [
+                          "ark.5.v",
+                          "ark.5.h"
+                        ]
+                      },
+                      {
+                        "giac": "v",
+                        "path": "ark.5.v",
+                        "roles": [],
+                        "parent": "ark.5",
+                        "speech": "v",
+                        "children": []
+                      },
+                      {
+                        "giac": "e^x",
+                        "path": "ark.5.h",
+                        "roles": [],
+                        "parent": "ark.5",
+                        "speech": "e opphøyd i x",
+                        "children": [
+                          "ark.5.h.e"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.5.h.e",
+                        "roles": [],
+                        "parent": "ark.5.h",
+                        "speech": "x",
+                        "children": []
+                      }
+                    ],
+                    "source": "v=e^x",
+                    "speech": "v er lik e opphøyd i x"
+                  },
+                  {
+                    "id": "ark.6",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=ark.6.v}{v'}",
+                      "rest": "= \\htmlData{t=ark.6.h}{e^{\\htmlData{t=ark.6.h.e}{x}}}"
+                    },
+                    "check": "uavklart",
+                    "terms": [
+                      {
+                        "giac": "v'=e^x",
+                        "path": "ark.6",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "v derivert er lik e opphøyd i x",
+                        "children": [
+                          "ark.6.v",
+                          "ark.6.h"
+                        ]
+                      },
+                      {
+                        "giac": "v'",
+                        "path": "ark.6.v",
+                        "roles": [],
+                        "parent": "ark.6",
+                        "speech": "v derivert",
+                        "children": []
+                      },
+                      {
+                        "giac": "e^x",
+                        "path": "ark.6.h",
+                        "roles": [],
+                        "parent": "ark.6",
+                        "speech": "e opphøyd i x",
+                        "children": [
+                          "ark.6.h.e"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.6.h.e",
+                        "roles": [],
+                        "parent": "ark.6.h",
+                        "speech": "x",
+                        "children": []
+                      }
+                    ],
+                    "source": "v'=e^x",
+                    "speech": "v derivert er lik e opphøyd i x"
+                  },
+                  {
+                    "id": "ark.7",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=ark.7.v}{f'(\\htmlData{t=ark.7.v.a1}{x})}",
+                      "rest": "= \\htmlData{t=ark.7.h}{\\htmlData{t=ark.7.h.t1}{\\htmlData{t=ark.7.h.t1.f1}{2} \\htmlData{t=ark.7.h.t1.f2}{x} \\htmlData{t=ark.7.h.t1.f3}{e^{\\htmlData{t=ark.7.h.t1.f3.e}{x}}}}+\\htmlData{t=ark.7.h.t2,r=luke}{\\boxed{\\hphantom{xxxx}}}}"
+                    },
+                    "check": "feil",
+                    "terms": [
+                      {
+                        "giac": "f'(x)=2*x*e^x+□",
+                        "path": "ark.7",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "f derivert av x er lik 2 x ganger e opphøyd i x pluss luke",
+                        "children": [
+                          "ark.7.v",
+                          "ark.7.h"
+                        ]
+                      },
+                      {
+                        "giac": "f'(x)",
+                        "path": "ark.7.v",
+                        "roles": [],
+                        "parent": "ark.7",
+                        "speech": "f derivert av x",
+                        "children": [
+                          "ark.7.v.a1"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.7.v.a1",
+                        "roles": [],
+                        "parent": "ark.7.v",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "2*x*e^x+□",
+                        "path": "ark.7.h",
+                        "roles": [],
+                        "parent": "ark.7",
+                        "speech": "2 x ganger e opphøyd i x pluss luke",
+                        "children": [
+                          "ark.7.h.t1",
+                          "ark.7.h.t2"
+                        ]
+                      },
+                      {
+                        "giac": "2*x*e^x",
+                        "path": "ark.7.h.t1",
+                        "roles": [],
+                        "parent": "ark.7.h",
+                        "speech": "2 x ganger e opphøyd i x",
+                        "children": [
+                          "ark.7.h.t1.f1",
+                          "ark.7.h.t1.f2",
+                          "ark.7.h.t1.f3"
+                        ]
+                      },
+                      {
+                        "giac": "2",
+                        "path": "ark.7.h.t1.f1",
+                        "roles": [],
+                        "parent": "ark.7.h.t1",
+                        "speech": "2",
+                        "children": []
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.7.h.t1.f2",
+                        "roles": [],
+                        "parent": "ark.7.h.t1",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "e^x",
+                        "path": "ark.7.h.t1.f3",
+                        "roles": [],
+                        "parent": "ark.7.h.t1",
+                        "speech": "e opphøyd i x",
+                        "children": [
+                          "ark.7.h.t1.f3.e"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.7.h.t1.f3.e",
+                        "roles": [],
+                        "parent": "ark.7.h.t1.f3",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "gap": true,
+                        "giac": "□",
+                        "path": "ark.7.h.t2",
+                        "slot": "luke",
+                        "roles": [],
+                        "parent": "ark.7.h",
+                        "speech": "luke",
+                        "children": []
+                      }
+                    ],
+                    "source": "f'(x)=2*x*e^x",
+                    "speech": "f derivert av x er lik 2 x ganger e opphøyd i x pluss luke",
+                    "missing": {
+                      "kind": "ledd",
+                      "path": "ark.7.h.t2",
+                      "label": "mangler et ledd"
+                    }
+                  }
+                ],
+                "column": "venstre",
+                "source": "bilde",
+                "reading": "00000000-0000-4000-8000-000000000001",
+                "confirmed": true
+              }
+            }
+          ],
+          "part": 2,
+          "colours": [],
+          "version": 4
+        },
+        "state": {
+          "marks": [
+            {
+              "id": "kode-ark",
+              "kind": "ring",
+              "byCode": true,
+              "target": "ark.7"
+            }
+          ],
+          "roles": [],
+          "fields": [
+            {
+              "id": "ark",
+              "kind": "elevarbeid",
+              "lines": [
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": null,
+                  "source": "f(x)=x^2*e^x"
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": "uavklart",
+                  "source": "(u*v)'=u'*v+u*v'"
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": "uavklart",
+                  "source": "u=x^2"
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": "uavklart",
+                  "source": "u'=2*x"
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": "uavklart",
+                  "source": "v=e^x"
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": "uavklart",
+                  "source": "v'=e^x"
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": "feil",
+                  "source": "f'(x)=2*x*e^x",
+                  "missing": {
+                    "kind": "ledd",
+                    "path": "ark.7.h.t2",
+                    "shown": "f'(x)=2*x*e^x+□"
+                  }
+                }
+              ],
+              "column": "venstre",
+              "source": "bilde",
+              "reading": "00000000-0000-4000-8000-000000000001",
+              "confirmed": true
+            },
+            {
+              "id": "r",
+              "kind": "utregning",
+              "lines": [
+                {
+                  "dels": [],
+                  "role": "regel",
+                  "check": null,
+                  "source": "(u*v)'=u'*v+u*v'"
+                }
+              ],
+              "column": "høyre"
+            }
+          ],
+          "counter": 0,
+          "version": 4
+        },
+        "secrets": {
+          "gaps": {},
+          "missing": {
+            "ark.7": "x^2*exp(x)"
+          }
+        }
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000005",
+        "answer": "00000000-0000-4000-8000-000000000008",
+        "message": 3,
+        "n": 2,
+        "version": 5,
+        "step": {
+          "n": 2,
+          "id": "00000000-0000-4000-8000-000000000005",
+          "si": "Hva mangler i den siste linja? Skriv leddet.",
+          "ops": [
+            {
+              "op": "felt",
+              "enter": {
+                "ark.8": "avdekk"
+              },
+              "field": {
+                "id": "ark",
+                "kind": "elevarbeid",
+                "lines": [
+                  {
+                    "id": "ark.1",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=ark.1.v}{f(\\htmlData{t=ark.1.v.a1}{x})}",
+                      "rest": "= \\htmlData{t=ark.1.h}{\\htmlData{t=ark.1.h.f1}{\\htmlData{t=ark.1.h.f1.b}{x}^{\\htmlData{t=ark.1.h.f1.e}{2}}} \\htmlData{t=ark.1.h.f2}{e^{\\htmlData{t=ark.1.h.f2.e}{x}}}}"
+                    },
+                    "check": null,
+                    "terms": [
+                      {
+                        "giac": "f(x)=x^2*e^x",
+                        "path": "ark.1",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "f av x er lik x i andre ganger e opphøyd i x",
+                        "children": [
+                          "ark.1.v",
+                          "ark.1.h"
+                        ]
+                      },
+                      {
+                        "giac": "f(x)",
+                        "path": "ark.1.v",
+                        "roles": [],
+                        "parent": "ark.1",
+                        "speech": "f av x",
+                        "children": [
+                          "ark.1.v.a1"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.1.v.a1",
+                        "roles": [],
+                        "parent": "ark.1.v",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "x^2*e^x",
+                        "path": "ark.1.h",
+                        "roles": [],
+                        "parent": "ark.1",
+                        "speech": "x i andre ganger e opphøyd i x",
+                        "children": [
+                          "ark.1.h.f1",
+                          "ark.1.h.f2"
+                        ]
+                      },
+                      {
+                        "giac": "x^2",
+                        "path": "ark.1.h.f1",
+                        "roles": [],
+                        "parent": "ark.1.h",
+                        "speech": "x i andre",
+                        "children": [
+                          "ark.1.h.f1.b",
+                          "ark.1.h.f1.e"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.1.h.f1.b",
+                        "roles": [],
+                        "parent": "ark.1.h.f1",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "2",
+                        "path": "ark.1.h.f1.e",
+                        "roles": [],
+                        "parent": "ark.1.h.f1",
+                        "speech": "2",
+                        "children": []
+                      },
+                      {
+                        "giac": "e^x",
+                        "path": "ark.1.h.f2",
+                        "roles": [],
+                        "parent": "ark.1.h",
+                        "speech": "e opphøyd i x",
+                        "children": [
+                          "ark.1.h.f2.e"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.1.h.f2.e",
+                        "roles": [],
+                        "parent": "ark.1.h.f2",
+                        "speech": "x",
+                        "children": []
+                      }
+                    ],
+                    "source": "f(x)=x^2*e^x",
+                    "speech": "f av x er lik x i andre ganger e opphøyd i x"
+                  },
+                  {
+                    "id": "ark.2",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=ark.2.v}{(\\htmlData{t=ark.2.v.i}{\\htmlData{t=ark.2.v.i.f1}{u} \\htmlData{t=ark.2.v.i.f2}{v}})'}",
+                      "rest": "= \\htmlData{t=ark.2.h}{\\htmlData{t=ark.2.h.t1}{\\htmlData{t=ark.2.h.t1.f1}{u'} \\htmlData{t=ark.2.h.t1.f2}{v}}+\\htmlData{t=ark.2.h.t2}{\\htmlData{t=ark.2.h.t2.f1}{u} \\htmlData{t=ark.2.h.t2.f2}{v'}}}"
+                    },
+                    "check": "uavklart",
+                    "terms": [
+                      {
+                        "giac": "(u*v)'=u'*v+u*v'",
+                        "path": "ark.2",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "den deriverte av u ganger v er lik u derivert ganger v pluss u ganger v derivert",
+                        "children": [
+                          "ark.2.v",
+                          "ark.2.h"
+                        ]
+                      },
+                      {
+                        "giac": "(u*v)'",
+                        "path": "ark.2.v",
+                        "roles": [],
+                        "parent": "ark.2",
+                        "speech": "den deriverte av u ganger v",
+                        "children": [
+                          "ark.2.v.i"
+                        ]
+                      },
+                      {
+                        "giac": "u*v",
+                        "path": "ark.2.v.i",
+                        "roles": [],
+                        "parent": "ark.2.v",
+                        "speech": "u ganger v",
+                        "children": [
+                          "ark.2.v.i.f1",
+                          "ark.2.v.i.f2"
+                        ]
+                      },
+                      {
+                        "giac": "u",
+                        "path": "ark.2.v.i.f1",
+                        "roles": [],
+                        "parent": "ark.2.v.i",
+                        "speech": "u",
+                        "children": []
+                      },
+                      {
+                        "giac": "v",
+                        "path": "ark.2.v.i.f2",
+                        "roles": [],
+                        "parent": "ark.2.v.i",
+                        "speech": "v",
+                        "children": []
+                      },
+                      {
+                        "giac": "u'*v+u*v'",
+                        "path": "ark.2.h",
+                        "roles": [],
+                        "parent": "ark.2",
+                        "speech": "u derivert ganger v pluss u ganger v derivert",
+                        "children": [
+                          "ark.2.h.t1",
+                          "ark.2.h.t2"
+                        ]
+                      },
+                      {
+                        "giac": "u'*v",
+                        "path": "ark.2.h.t1",
+                        "roles": [],
+                        "parent": "ark.2.h",
+                        "speech": "u derivert ganger v",
+                        "children": [
+                          "ark.2.h.t1.f1",
+                          "ark.2.h.t1.f2"
+                        ]
+                      },
+                      {
+                        "giac": "u'",
+                        "path": "ark.2.h.t1.f1",
+                        "roles": [],
+                        "parent": "ark.2.h.t1",
+                        "speech": "u derivert",
+                        "children": []
+                      },
+                      {
+                        "giac": "v",
+                        "path": "ark.2.h.t1.f2",
+                        "roles": [],
+                        "parent": "ark.2.h.t1",
+                        "speech": "v",
+                        "children": []
+                      },
+                      {
+                        "giac": "u*v'",
+                        "path": "ark.2.h.t2",
+                        "roles": [],
+                        "parent": "ark.2.h",
+                        "speech": "u ganger v derivert",
+                        "children": [
+                          "ark.2.h.t2.f1",
+                          "ark.2.h.t2.f2"
+                        ]
+                      },
+                      {
+                        "giac": "u",
+                        "path": "ark.2.h.t2.f1",
+                        "roles": [],
+                        "parent": "ark.2.h.t2",
+                        "speech": "u",
+                        "children": []
+                      },
+                      {
+                        "giac": "v'",
+                        "path": "ark.2.h.t2.f2",
+                        "roles": [],
+                        "parent": "ark.2.h.t2",
+                        "speech": "v derivert",
+                        "children": []
+                      }
+                    ],
+                    "source": "(u*v)'=u'*v+u*v'",
+                    "speech": "den deriverte av u ganger v er lik u derivert ganger v pluss u ganger v derivert"
+                  },
+                  {
+                    "id": "ark.3",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=ark.3.v}{u}",
+                      "rest": "= \\htmlData{t=ark.3.h}{\\htmlData{t=ark.3.h.b}{x}^{\\htmlData{t=ark.3.h.e}{2}}}"
+                    },
+                    "check": "uavklart",
+                    "terms": [
+                      {
+                        "giac": "u=x^2",
+                        "path": "ark.3",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "u er lik x i andre",
+                        "children": [
+                          "ark.3.v",
+                          "ark.3.h"
+                        ]
+                      },
+                      {
+                        "giac": "u",
+                        "path": "ark.3.v",
+                        "roles": [],
+                        "parent": "ark.3",
+                        "speech": "u",
+                        "children": []
+                      },
+                      {
+                        "giac": "x^2",
+                        "path": "ark.3.h",
+                        "roles": [],
+                        "parent": "ark.3",
+                        "speech": "x i andre",
+                        "children": [
+                          "ark.3.h.b",
+                          "ark.3.h.e"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.3.h.b",
+                        "roles": [],
+                        "parent": "ark.3.h",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "2",
+                        "path": "ark.3.h.e",
+                        "roles": [],
+                        "parent": "ark.3.h",
+                        "speech": "2",
+                        "children": []
+                      }
+                    ],
+                    "source": "u=x^2",
+                    "speech": "u er lik x i andre"
+                  },
+                  {
+                    "id": "ark.4",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=ark.4.v}{u'}",
+                      "rest": "= \\htmlData{t=ark.4.h}{\\htmlData{t=ark.4.h.f1}{2} \\htmlData{t=ark.4.h.f2}{x}}"
+                    },
+                    "check": "uavklart",
+                    "terms": [
+                      {
+                        "giac": "u'=2*x",
+                        "path": "ark.4",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "u derivert er lik 2 x",
+                        "children": [
+                          "ark.4.v",
+                          "ark.4.h"
+                        ]
+                      },
+                      {
+                        "giac": "u'",
+                        "path": "ark.4.v",
+                        "roles": [],
+                        "parent": "ark.4",
+                        "speech": "u derivert",
+                        "children": []
+                      },
+                      {
+                        "giac": "2*x",
+                        "path": "ark.4.h",
+                        "roles": [],
+                        "parent": "ark.4",
+                        "speech": "2 x",
+                        "children": [
+                          "ark.4.h.f1",
+                          "ark.4.h.f2"
+                        ]
+                      },
+                      {
+                        "giac": "2",
+                        "path": "ark.4.h.f1",
+                        "roles": [],
+                        "parent": "ark.4.h",
+                        "speech": "2",
+                        "children": []
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.4.h.f2",
+                        "roles": [],
+                        "parent": "ark.4.h",
+                        "speech": "x",
+                        "children": []
+                      }
+                    ],
+                    "source": "u'=2*x",
+                    "speech": "u derivert er lik 2 x"
+                  },
+                  {
+                    "id": "ark.5",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=ark.5.v}{v}",
+                      "rest": "= \\htmlData{t=ark.5.h}{e^{\\htmlData{t=ark.5.h.e}{x}}}"
+                    },
+                    "check": "uavklart",
+                    "terms": [
+                      {
+                        "giac": "v=e^x",
+                        "path": "ark.5",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "v er lik e opphøyd i x",
+                        "children": [
+                          "ark.5.v",
+                          "ark.5.h"
+                        ]
+                      },
+                      {
+                        "giac": "v",
+                        "path": "ark.5.v",
+                        "roles": [],
+                        "parent": "ark.5",
+                        "speech": "v",
+                        "children": []
+                      },
+                      {
+                        "giac": "e^x",
+                        "path": "ark.5.h",
+                        "roles": [],
+                        "parent": "ark.5",
+                        "speech": "e opphøyd i x",
+                        "children": [
+                          "ark.5.h.e"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.5.h.e",
+                        "roles": [],
+                        "parent": "ark.5.h",
+                        "speech": "x",
+                        "children": []
+                      }
+                    ],
+                    "source": "v=e^x",
+                    "speech": "v er lik e opphøyd i x"
+                  },
+                  {
+                    "id": "ark.6",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=ark.6.v}{v'}",
+                      "rest": "= \\htmlData{t=ark.6.h}{e^{\\htmlData{t=ark.6.h.e}{x}}}"
+                    },
+                    "check": "uavklart",
+                    "terms": [
+                      {
+                        "giac": "v'=e^x",
+                        "path": "ark.6",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "v derivert er lik e opphøyd i x",
+                        "children": [
+                          "ark.6.v",
+                          "ark.6.h"
+                        ]
+                      },
+                      {
+                        "giac": "v'",
+                        "path": "ark.6.v",
+                        "roles": [],
+                        "parent": "ark.6",
+                        "speech": "v derivert",
+                        "children": []
+                      },
+                      {
+                        "giac": "e^x",
+                        "path": "ark.6.h",
+                        "roles": [],
+                        "parent": "ark.6",
+                        "speech": "e opphøyd i x",
+                        "children": [
+                          "ark.6.h.e"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.6.h.e",
+                        "roles": [],
+                        "parent": "ark.6.h",
+                        "speech": "x",
+                        "children": []
+                      }
+                    ],
+                    "source": "v'=e^x",
+                    "speech": "v derivert er lik e opphøyd i x"
+                  },
+                  {
+                    "id": "ark.7",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=ark.7.v}{f'(\\htmlData{t=ark.7.v.a1}{x})}",
+                      "rest": "= \\htmlData{t=ark.7.h}{\\htmlData{t=ark.7.h.t1}{\\htmlData{t=ark.7.h.t1.f1}{2} \\htmlData{t=ark.7.h.t1.f2}{x} \\htmlData{t=ark.7.h.t1.f3}{e^{\\htmlData{t=ark.7.h.t1.f3.e}{x}}}}+\\htmlData{t=ark.7.h.t2,r=luke}{\\boxed{\\hphantom{xxxx}}}}"
+                    },
+                    "check": "feil",
+                    "terms": [
+                      {
+                        "giac": "f'(x)=2*x*e^x+□",
+                        "path": "ark.7",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "f derivert av x er lik 2 x ganger e opphøyd i x pluss luke",
+                        "children": [
+                          "ark.7.v",
+                          "ark.7.h"
+                        ]
+                      },
+                      {
+                        "giac": "f'(x)",
+                        "path": "ark.7.v",
+                        "roles": [],
+                        "parent": "ark.7",
+                        "speech": "f derivert av x",
+                        "children": [
+                          "ark.7.v.a1"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.7.v.a1",
+                        "roles": [],
+                        "parent": "ark.7.v",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "2*x*e^x+□",
+                        "path": "ark.7.h",
+                        "roles": [],
+                        "parent": "ark.7",
+                        "speech": "2 x ganger e opphøyd i x pluss luke",
+                        "children": [
+                          "ark.7.h.t1",
+                          "ark.7.h.t2"
+                        ]
+                      },
+                      {
+                        "giac": "2*x*e^x",
+                        "path": "ark.7.h.t1",
+                        "roles": [],
+                        "parent": "ark.7.h",
+                        "speech": "2 x ganger e opphøyd i x",
+                        "children": [
+                          "ark.7.h.t1.f1",
+                          "ark.7.h.t1.f2",
+                          "ark.7.h.t1.f3"
+                        ]
+                      },
+                      {
+                        "giac": "2",
+                        "path": "ark.7.h.t1.f1",
+                        "roles": [],
+                        "parent": "ark.7.h.t1",
+                        "speech": "2",
+                        "children": []
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.7.h.t1.f2",
+                        "roles": [],
+                        "parent": "ark.7.h.t1",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "e^x",
+                        "path": "ark.7.h.t1.f3",
+                        "roles": [],
+                        "parent": "ark.7.h.t1",
+                        "speech": "e opphøyd i x",
+                        "children": [
+                          "ark.7.h.t1.f3.e"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.7.h.t1.f3.e",
+                        "roles": [],
+                        "parent": "ark.7.h.t1.f3",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "gap": true,
+                        "giac": "□",
+                        "path": "ark.7.h.t2",
+                        "slot": "luke",
+                        "roles": [],
+                        "parent": "ark.7.h",
+                        "speech": "luke",
+                        "children": []
+                      }
+                    ],
+                    "source": "f'(x)=2*x*e^x",
+                    "speech": "f derivert av x er lik 2 x ganger e opphøyd i x pluss luke",
+                    "missing": {
+                      "kind": "ledd",
+                      "path": "ark.7.h.t2",
+                      "label": "mangler et ledd"
+                    }
+                  },
+                  {
+                    "id": "ark.8",
+                    "gap": "l",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=ark.8.v}{f'(\\htmlData{t=ark.8.v.a1}{x})}",
+                      "rest": "= \\htmlData{t=ark.8.h}{\\htmlData{t=ark.8.h.t1}{\\htmlData{t=ark.8.h.t1.f1}{2} \\htmlData{t=ark.8.h.t1.f2}{x} \\htmlData{t=ark.8.h.t1.f3}{e^{\\htmlData{t=ark.8.h.t1.f3.e}{x}}}}+\\htmlData{t=ark.8.h.t2,r=luke}{\\boxed{\\hphantom{xxxx}}}}"
+                    },
+                    "check": null,
+                    "terms": [
+                      {
+                        "giac": "f'(x)=2*x*e^x+□",
+                        "path": "ark.8",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "f derivert av x er lik 2 x ganger e opphøyd i x pluss luke",
+                        "children": [
+                          "ark.8.v",
+                          "ark.8.h"
+                        ]
+                      },
+                      {
+                        "giac": "f'(x)",
+                        "path": "ark.8.v",
+                        "roles": [],
+                        "parent": "ark.8",
+                        "speech": "f derivert av x",
+                        "children": [
+                          "ark.8.v.a1"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.8.v.a1",
+                        "roles": [],
+                        "parent": "ark.8.v",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "2*x*e^x+□",
+                        "path": "ark.8.h",
+                        "roles": [],
+                        "parent": "ark.8",
+                        "speech": "2 x ganger e opphøyd i x pluss luke",
+                        "children": [
+                          "ark.8.h.t1",
+                          "ark.8.h.t2"
+                        ]
+                      },
+                      {
+                        "giac": "2*x*e^x",
+                        "path": "ark.8.h.t1",
+                        "roles": [],
+                        "parent": "ark.8.h",
+                        "speech": "2 x ganger e opphøyd i x",
+                        "children": [
+                          "ark.8.h.t1.f1",
+                          "ark.8.h.t1.f2",
+                          "ark.8.h.t1.f3"
+                        ]
+                      },
+                      {
+                        "giac": "2",
+                        "path": "ark.8.h.t1.f1",
+                        "roles": [],
+                        "parent": "ark.8.h.t1",
+                        "speech": "2",
+                        "children": []
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.8.h.t1.f2",
+                        "roles": [],
+                        "parent": "ark.8.h.t1",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "e^x",
+                        "path": "ark.8.h.t1.f3",
+                        "roles": [],
+                        "parent": "ark.8.h.t1",
+                        "speech": "e opphøyd i x",
+                        "children": [
+                          "ark.8.h.t1.f3.e"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.8.h.t1.f3.e",
+                        "roles": [],
+                        "parent": "ark.8.h.t1.f3",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "gap": true,
+                        "giac": "□",
+                        "path": "ark.8.h.t2",
+                        "slot": "luke",
+                        "roles": [],
+                        "parent": "ark.8.h",
+                        "speech": "luke",
+                        "children": []
+                      }
+                    ],
+                    "gapKey": "00000000-0000-4000-8000-000000000010",
+                    "source": "f'(x)=2*x*e^x+□",
+                    "speech": "f derivert av x er lik 2 x ganger e opphøyd i x pluss luke"
+                  }
+                ],
+                "column": "venstre",
+                "source": "bilde",
+                "reading": "00000000-0000-4000-8000-000000000001",
+                "confirmed": true
+              }
+            },
+            {
+              "op": "fokus",
+              "gap": "l"
+            }
+          ],
+          "colours": [],
+          "version": 5
+        },
+        "state": {
+          "marks": [
+            {
+              "id": "kode-ark",
+              "kind": "ring",
+              "byCode": true,
+              "target": "ark.7"
+            }
+          ],
+          "roles": [],
+          "fields": [
+            {
+              "id": "ark",
+              "kind": "elevarbeid",
+              "lines": [
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": null,
+                  "source": "f(x)=x^2*e^x"
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": "uavklart",
+                  "source": "(u*v)'=u'*v+u*v'"
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": "uavklart",
+                  "source": "u=x^2"
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": "uavklart",
+                  "source": "u'=2*x"
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": "uavklart",
+                  "source": "v=e^x"
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": "uavklart",
+                  "source": "v'=e^x"
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": "feil",
+                  "source": "f'(x)=2*x*e^x",
+                  "missing": {
+                    "kind": "ledd",
+                    "path": "ark.7.h.t2",
+                    "shown": "f'(x)=2*x*e^x+□"
+                  }
+                },
+                {
+                  "gap": "l",
+                  "dels": [],
+                  "role": "elev",
+                  "check": null,
+                  "gapKey": "00000000-0000-4000-8000-000000000010",
+                  "source": "f'(x)=2*x*e^x+□"
+                }
+              ],
+              "column": "venstre",
+              "source": "bilde",
+              "reading": "00000000-0000-4000-8000-000000000001",
+              "confirmed": true
+            },
+            {
+              "id": "r",
+              "kind": "utregning",
+              "lines": [
+                {
+                  "dels": [],
+                  "role": "regel",
+                  "check": null,
+                  "source": "(u*v)'=u'*v+u*v'"
+                }
+              ],
+              "column": "høyre"
+            }
+          ],
+          "counter": 0,
+          "version": 5
+        },
+        "secrets": {
+          "gaps": {
+            "l": {
+              "key": "00000000-0000-4000-8000-000000000010",
+              "line": "ark.8",
+              "fasit": "x^2*e^x",
+              "field": "ark",
+              "final": true
+            }
+          },
+          "missing": {
+            "ark.7": "x^2*exp(x)"
+          }
+        }
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000006",
+        "answer": "00000000-0000-4000-8000-000000000009",
+        "message": 4,
+        "n": 1,
+        "version": 6,
+        "step": {
+          "n": 1,
+          "id": "00000000-0000-4000-8000-000000000006",
+          "si": "",
+          "ops": [
+            {
+              "op": "felt",
+              "field": {
+                "id": "ark",
+                "kind": "elevarbeid",
+                "lines": [
+                  {
+                    "id": "ark.1",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=ark.1.v}{f(\\htmlData{t=ark.1.v.a1}{x})}",
+                      "rest": "= \\htmlData{t=ark.1.h}{\\htmlData{t=ark.1.h.f1}{\\htmlData{t=ark.1.h.f1.b}{x}^{\\htmlData{t=ark.1.h.f1.e}{2}}} \\htmlData{t=ark.1.h.f2}{e^{\\htmlData{t=ark.1.h.f2.e}{x}}}}"
+                    },
+                    "check": null,
+                    "terms": [
+                      {
+                        "giac": "f(x)=x^2*e^x",
+                        "path": "ark.1",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "f av x er lik x i andre ganger e opphøyd i x",
+                        "children": [
+                          "ark.1.v",
+                          "ark.1.h"
+                        ]
+                      },
+                      {
+                        "giac": "f(x)",
+                        "path": "ark.1.v",
+                        "roles": [],
+                        "parent": "ark.1",
+                        "speech": "f av x",
+                        "children": [
+                          "ark.1.v.a1"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.1.v.a1",
+                        "roles": [],
+                        "parent": "ark.1.v",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "x^2*e^x",
+                        "path": "ark.1.h",
+                        "roles": [],
+                        "parent": "ark.1",
+                        "speech": "x i andre ganger e opphøyd i x",
+                        "children": [
+                          "ark.1.h.f1",
+                          "ark.1.h.f2"
+                        ]
+                      },
+                      {
+                        "giac": "x^2",
+                        "path": "ark.1.h.f1",
+                        "roles": [],
+                        "parent": "ark.1.h",
+                        "speech": "x i andre",
+                        "children": [
+                          "ark.1.h.f1.b",
+                          "ark.1.h.f1.e"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.1.h.f1.b",
+                        "roles": [],
+                        "parent": "ark.1.h.f1",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "2",
+                        "path": "ark.1.h.f1.e",
+                        "roles": [],
+                        "parent": "ark.1.h.f1",
+                        "speech": "2",
+                        "children": []
+                      },
+                      {
+                        "giac": "e^x",
+                        "path": "ark.1.h.f2",
+                        "roles": [],
+                        "parent": "ark.1.h",
+                        "speech": "e opphøyd i x",
+                        "children": [
+                          "ark.1.h.f2.e"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.1.h.f2.e",
+                        "roles": [],
+                        "parent": "ark.1.h.f2",
+                        "speech": "x",
+                        "children": []
+                      }
+                    ],
+                    "source": "f(x)=x^2*e^x",
+                    "speech": "f av x er lik x i andre ganger e opphøyd i x"
+                  },
+                  {
+                    "id": "ark.2",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=ark.2.v}{(\\htmlData{t=ark.2.v.i}{\\htmlData{t=ark.2.v.i.f1}{u} \\htmlData{t=ark.2.v.i.f2}{v}})'}",
+                      "rest": "= \\htmlData{t=ark.2.h}{\\htmlData{t=ark.2.h.t1}{\\htmlData{t=ark.2.h.t1.f1}{u'} \\htmlData{t=ark.2.h.t1.f2}{v}}+\\htmlData{t=ark.2.h.t2}{\\htmlData{t=ark.2.h.t2.f1}{u} \\htmlData{t=ark.2.h.t2.f2}{v'}}}"
+                    },
+                    "check": "uavklart",
+                    "terms": [
+                      {
+                        "giac": "(u*v)'=u'*v+u*v'",
+                        "path": "ark.2",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "den deriverte av u ganger v er lik u derivert ganger v pluss u ganger v derivert",
+                        "children": [
+                          "ark.2.v",
+                          "ark.2.h"
+                        ]
+                      },
+                      {
+                        "giac": "(u*v)'",
+                        "path": "ark.2.v",
+                        "roles": [],
+                        "parent": "ark.2",
+                        "speech": "den deriverte av u ganger v",
+                        "children": [
+                          "ark.2.v.i"
+                        ]
+                      },
+                      {
+                        "giac": "u*v",
+                        "path": "ark.2.v.i",
+                        "roles": [],
+                        "parent": "ark.2.v",
+                        "speech": "u ganger v",
+                        "children": [
+                          "ark.2.v.i.f1",
+                          "ark.2.v.i.f2"
+                        ]
+                      },
+                      {
+                        "giac": "u",
+                        "path": "ark.2.v.i.f1",
+                        "roles": [],
+                        "parent": "ark.2.v.i",
+                        "speech": "u",
+                        "children": []
+                      },
+                      {
+                        "giac": "v",
+                        "path": "ark.2.v.i.f2",
+                        "roles": [],
+                        "parent": "ark.2.v.i",
+                        "speech": "v",
+                        "children": []
+                      },
+                      {
+                        "giac": "u'*v+u*v'",
+                        "path": "ark.2.h",
+                        "roles": [],
+                        "parent": "ark.2",
+                        "speech": "u derivert ganger v pluss u ganger v derivert",
+                        "children": [
+                          "ark.2.h.t1",
+                          "ark.2.h.t2"
+                        ]
+                      },
+                      {
+                        "giac": "u'*v",
+                        "path": "ark.2.h.t1",
+                        "roles": [],
+                        "parent": "ark.2.h",
+                        "speech": "u derivert ganger v",
+                        "children": [
+                          "ark.2.h.t1.f1",
+                          "ark.2.h.t1.f2"
+                        ]
+                      },
+                      {
+                        "giac": "u'",
+                        "path": "ark.2.h.t1.f1",
+                        "roles": [],
+                        "parent": "ark.2.h.t1",
+                        "speech": "u derivert",
+                        "children": []
+                      },
+                      {
+                        "giac": "v",
+                        "path": "ark.2.h.t1.f2",
+                        "roles": [],
+                        "parent": "ark.2.h.t1",
+                        "speech": "v",
+                        "children": []
+                      },
+                      {
+                        "giac": "u*v'",
+                        "path": "ark.2.h.t2",
+                        "roles": [],
+                        "parent": "ark.2.h",
+                        "speech": "u ganger v derivert",
+                        "children": [
+                          "ark.2.h.t2.f1",
+                          "ark.2.h.t2.f2"
+                        ]
+                      },
+                      {
+                        "giac": "u",
+                        "path": "ark.2.h.t2.f1",
+                        "roles": [],
+                        "parent": "ark.2.h.t2",
+                        "speech": "u",
+                        "children": []
+                      },
+                      {
+                        "giac": "v'",
+                        "path": "ark.2.h.t2.f2",
+                        "roles": [],
+                        "parent": "ark.2.h.t2",
+                        "speech": "v derivert",
+                        "children": []
+                      }
+                    ],
+                    "source": "(u*v)'=u'*v+u*v'",
+                    "speech": "den deriverte av u ganger v er lik u derivert ganger v pluss u ganger v derivert"
+                  },
+                  {
+                    "id": "ark.3",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=ark.3.v}{u}",
+                      "rest": "= \\htmlData{t=ark.3.h}{\\htmlData{t=ark.3.h.b}{x}^{\\htmlData{t=ark.3.h.e}{2}}}"
+                    },
+                    "check": "uavklart",
+                    "terms": [
+                      {
+                        "giac": "u=x^2",
+                        "path": "ark.3",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "u er lik x i andre",
+                        "children": [
+                          "ark.3.v",
+                          "ark.3.h"
+                        ]
+                      },
+                      {
+                        "giac": "u",
+                        "path": "ark.3.v",
+                        "roles": [],
+                        "parent": "ark.3",
+                        "speech": "u",
+                        "children": []
+                      },
+                      {
+                        "giac": "x^2",
+                        "path": "ark.3.h",
+                        "roles": [],
+                        "parent": "ark.3",
+                        "speech": "x i andre",
+                        "children": [
+                          "ark.3.h.b",
+                          "ark.3.h.e"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.3.h.b",
+                        "roles": [],
+                        "parent": "ark.3.h",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "2",
+                        "path": "ark.3.h.e",
+                        "roles": [],
+                        "parent": "ark.3.h",
+                        "speech": "2",
+                        "children": []
+                      }
+                    ],
+                    "source": "u=x^2",
+                    "speech": "u er lik x i andre"
+                  },
+                  {
+                    "id": "ark.4",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=ark.4.v}{u'}",
+                      "rest": "= \\htmlData{t=ark.4.h}{\\htmlData{t=ark.4.h.f1}{2} \\htmlData{t=ark.4.h.f2}{x}}"
+                    },
+                    "check": "uavklart",
+                    "terms": [
+                      {
+                        "giac": "u'=2*x",
+                        "path": "ark.4",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "u derivert er lik 2 x",
+                        "children": [
+                          "ark.4.v",
+                          "ark.4.h"
+                        ]
+                      },
+                      {
+                        "giac": "u'",
+                        "path": "ark.4.v",
+                        "roles": [],
+                        "parent": "ark.4",
+                        "speech": "u derivert",
+                        "children": []
+                      },
+                      {
+                        "giac": "2*x",
+                        "path": "ark.4.h",
+                        "roles": [],
+                        "parent": "ark.4",
+                        "speech": "2 x",
+                        "children": [
+                          "ark.4.h.f1",
+                          "ark.4.h.f2"
+                        ]
+                      },
+                      {
+                        "giac": "2",
+                        "path": "ark.4.h.f1",
+                        "roles": [],
+                        "parent": "ark.4.h",
+                        "speech": "2",
+                        "children": []
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.4.h.f2",
+                        "roles": [],
+                        "parent": "ark.4.h",
+                        "speech": "x",
+                        "children": []
+                      }
+                    ],
+                    "source": "u'=2*x",
+                    "speech": "u derivert er lik 2 x"
+                  },
+                  {
+                    "id": "ark.5",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=ark.5.v}{v}",
+                      "rest": "= \\htmlData{t=ark.5.h}{e^{\\htmlData{t=ark.5.h.e}{x}}}"
+                    },
+                    "check": "uavklart",
+                    "terms": [
+                      {
+                        "giac": "v=e^x",
+                        "path": "ark.5",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "v er lik e opphøyd i x",
+                        "children": [
+                          "ark.5.v",
+                          "ark.5.h"
+                        ]
+                      },
+                      {
+                        "giac": "v",
+                        "path": "ark.5.v",
+                        "roles": [],
+                        "parent": "ark.5",
+                        "speech": "v",
+                        "children": []
+                      },
+                      {
+                        "giac": "e^x",
+                        "path": "ark.5.h",
+                        "roles": [],
+                        "parent": "ark.5",
+                        "speech": "e opphøyd i x",
+                        "children": [
+                          "ark.5.h.e"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.5.h.e",
+                        "roles": [],
+                        "parent": "ark.5.h",
+                        "speech": "x",
+                        "children": []
+                      }
+                    ],
+                    "source": "v=e^x",
+                    "speech": "v er lik e opphøyd i x"
+                  },
+                  {
+                    "id": "ark.6",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=ark.6.v}{v'}",
+                      "rest": "= \\htmlData{t=ark.6.h}{e^{\\htmlData{t=ark.6.h.e}{x}}}"
+                    },
+                    "check": "uavklart",
+                    "terms": [
+                      {
+                        "giac": "v'=e^x",
+                        "path": "ark.6",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "v derivert er lik e opphøyd i x",
+                        "children": [
+                          "ark.6.v",
+                          "ark.6.h"
+                        ]
+                      },
+                      {
+                        "giac": "v'",
+                        "path": "ark.6.v",
+                        "roles": [],
+                        "parent": "ark.6",
+                        "speech": "v derivert",
+                        "children": []
+                      },
+                      {
+                        "giac": "e^x",
+                        "path": "ark.6.h",
+                        "roles": [],
+                        "parent": "ark.6",
+                        "speech": "e opphøyd i x",
+                        "children": [
+                          "ark.6.h.e"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.6.h.e",
+                        "roles": [],
+                        "parent": "ark.6.h",
+                        "speech": "x",
+                        "children": []
+                      }
+                    ],
+                    "source": "v'=e^x",
+                    "speech": "v derivert er lik e opphøyd i x"
+                  },
+                  {
+                    "id": "ark.7",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=ark.7.v}{f'(\\htmlData{t=ark.7.v.a1}{x})}",
+                      "rest": "= \\htmlData{t=ark.7.h}{\\htmlData{t=ark.7.h.t1}{\\htmlData{t=ark.7.h.t1.f1}{2} \\htmlData{t=ark.7.h.t1.f2}{x} \\htmlData{t=ark.7.h.t1.f3}{e^{\\htmlData{t=ark.7.h.t1.f3.e}{x}}}}+\\htmlData{t=ark.7.h.t2,r=luke}{{x^{2} e^{x}}}}"
+                    },
+                    "check": "feil",
+                    "terms": [
+                      {
+                        "giac": "f'(x)=2*x*e^x+□",
+                        "path": "ark.7",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "f derivert av x er lik 2 x ganger e opphøyd i x pluss luke",
+                        "children": [
+                          "ark.7.v",
+                          "ark.7.h"
+                        ]
+                      },
+                      {
+                        "giac": "f'(x)",
+                        "path": "ark.7.v",
+                        "roles": [],
+                        "parent": "ark.7",
+                        "speech": "f derivert av x",
+                        "children": [
+                          "ark.7.v.a1"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.7.v.a1",
+                        "roles": [],
+                        "parent": "ark.7.v",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "2*x*e^x+□",
+                        "path": "ark.7.h",
+                        "roles": [],
+                        "parent": "ark.7",
+                        "speech": "2 x ganger e opphøyd i x pluss luke",
+                        "children": [
+                          "ark.7.h.t1",
+                          "ark.7.h.t2"
+                        ]
+                      },
+                      {
+                        "giac": "2*x*e^x",
+                        "path": "ark.7.h.t1",
+                        "roles": [],
+                        "parent": "ark.7.h",
+                        "speech": "2 x ganger e opphøyd i x",
+                        "children": [
+                          "ark.7.h.t1.f1",
+                          "ark.7.h.t1.f2",
+                          "ark.7.h.t1.f3"
+                        ]
+                      },
+                      {
+                        "giac": "2",
+                        "path": "ark.7.h.t1.f1",
+                        "roles": [],
+                        "parent": "ark.7.h.t1",
+                        "speech": "2",
+                        "children": []
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.7.h.t1.f2",
+                        "roles": [],
+                        "parent": "ark.7.h.t1",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "e^x",
+                        "path": "ark.7.h.t1.f3",
+                        "roles": [],
+                        "parent": "ark.7.h.t1",
+                        "speech": "e opphøyd i x",
+                        "children": [
+                          "ark.7.h.t1.f3.e"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.7.h.t1.f3.e",
+                        "roles": [],
+                        "parent": "ark.7.h.t1.f3",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "gap": true,
+                        "giac": "□",
+                        "path": "ark.7.h.t2",
+                        "slot": "luke",
+                        "roles": [],
+                        "parent": "ark.7.h",
+                        "speech": "luke",
+                        "children": []
+                      }
+                    ],
+                    "source": "f'(x)=2*x*e^x",
+                    "speech": "f derivert av x er lik 2 x ganger e opphøyd i x pluss luke",
+                    "missing": {
+                      "kind": "ledd",
+                      "path": "ark.7.h.t2",
+                      "label": "leddet som manglet",
+                      "filled": true
+                    }
+                  },
+                  {
+                    "id": "ark.8",
+                    "kind": "uttrykk",
+                    "role": "elev",
+                    "align": {
+                      "lhs": "\\htmlData{t=ark.8.v}{f'(\\htmlData{t=ark.8.v.a1}{x})}",
+                      "rest": "= \\htmlData{t=ark.8.h}{\\htmlData{t=ark.8.h.t1}{\\htmlData{t=ark.8.h.t1.f1}{2} \\htmlData{t=ark.8.h.t1.f2}{x} \\htmlData{t=ark.8.h.t1.f3}{e^{\\htmlData{t=ark.8.h.t1.f3.e}{x}}}}+\\htmlData{t=ark.8.h.t2}{\\htmlData{t=ark.8.h.t2.f1}{\\htmlData{t=ark.8.h.t2.f1.b}{x}^{\\htmlData{t=ark.8.h.t2.f1.e}{2}}} \\htmlData{t=ark.8.h.t2.f2}{e^{\\htmlData{t=ark.8.h.t2.f2.e}{x}}}}}"
+                    },
+                    "check": "ok",
+                    "terms": [
+                      {
+                        "giac": "f'(x)=2*x*e^x+x^2*e^x",
+                        "path": "ark.8",
+                        "roles": [],
+                        "parent": null,
+                        "speech": "f derivert av x er lik 2 x ganger e opphøyd i x pluss x i andre ganger e opphøyd i x",
+                        "children": [
+                          "ark.8.v",
+                          "ark.8.h"
+                        ]
+                      },
+                      {
+                        "giac": "f'(x)",
+                        "path": "ark.8.v",
+                        "roles": [],
+                        "parent": "ark.8",
+                        "speech": "f derivert av x",
+                        "children": [
+                          "ark.8.v.a1"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.8.v.a1",
+                        "roles": [],
+                        "parent": "ark.8.v",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "2*x*e^x+x^2*e^x",
+                        "path": "ark.8.h",
+                        "roles": [],
+                        "parent": "ark.8",
+                        "speech": "2 x ganger e opphøyd i x pluss x i andre ganger e opphøyd i x",
+                        "children": [
+                          "ark.8.h.t1",
+                          "ark.8.h.t2"
+                        ]
+                      },
+                      {
+                        "giac": "2*x*e^x",
+                        "path": "ark.8.h.t1",
+                        "roles": [],
+                        "parent": "ark.8.h",
+                        "speech": "2 x ganger e opphøyd i x",
+                        "children": [
+                          "ark.8.h.t1.f1",
+                          "ark.8.h.t1.f2",
+                          "ark.8.h.t1.f3"
+                        ]
+                      },
+                      {
+                        "giac": "2",
+                        "path": "ark.8.h.t1.f1",
+                        "roles": [],
+                        "parent": "ark.8.h.t1",
+                        "speech": "2",
+                        "children": []
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.8.h.t1.f2",
+                        "roles": [],
+                        "parent": "ark.8.h.t1",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "e^x",
+                        "path": "ark.8.h.t1.f3",
+                        "roles": [],
+                        "parent": "ark.8.h.t1",
+                        "speech": "e opphøyd i x",
+                        "children": [
+                          "ark.8.h.t1.f3.e"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.8.h.t1.f3.e",
+                        "roles": [],
+                        "parent": "ark.8.h.t1.f3",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "x^2*e^x",
+                        "path": "ark.8.h.t2",
+                        "roles": [],
+                        "parent": "ark.8.h",
+                        "speech": "x i andre ganger e opphøyd i x",
+                        "children": [
+                          "ark.8.h.t2.f1",
+                          "ark.8.h.t2.f2"
+                        ]
+                      },
+                      {
+                        "giac": "x^2",
+                        "path": "ark.8.h.t2.f1",
+                        "roles": [],
+                        "parent": "ark.8.h.t2",
+                        "speech": "x i andre",
+                        "children": [
+                          "ark.8.h.t2.f1.b",
+                          "ark.8.h.t2.f1.e"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.8.h.t2.f1.b",
+                        "roles": [],
+                        "parent": "ark.8.h.t2.f1",
+                        "speech": "x",
+                        "children": []
+                      },
+                      {
+                        "giac": "2",
+                        "path": "ark.8.h.t2.f1.e",
+                        "roles": [],
+                        "parent": "ark.8.h.t2.f1",
+                        "speech": "2",
+                        "children": []
+                      },
+                      {
+                        "giac": "e^x",
+                        "path": "ark.8.h.t2.f2",
+                        "roles": [],
+                        "parent": "ark.8.h.t2",
+                        "speech": "e opphøyd i x",
+                        "children": [
+                          "ark.8.h.t2.f2.e"
+                        ]
+                      },
+                      {
+                        "giac": "x",
+                        "path": "ark.8.h.t2.f2.e",
+                        "roles": [],
+                        "parent": "ark.8.h.t2.f2",
+                        "speech": "x",
+                        "children": []
+                      }
+                    ],
+                    "source": "f'(x)=2*x*e^x+(x^2*e^x)",
+                    "speech": "f derivert av x er lik 2 x ganger e opphøyd i x pluss x i andre ganger e opphøyd i x"
+                  }
+                ],
+                "column": "venstre",
+                "source": "bilde",
+                "reading": "00000000-0000-4000-8000-000000000001",
+                "confirmed": true
+              }
+            },
+            {
+              "op": "uthev",
+              "target": "ark.8"
+            }
+          ],
+          "colours": [],
+          "version": 6
+        },
+        "state": {
+          "marks": [
+            {
+              "id": "kode-ark",
+              "kind": "ring",
+              "byCode": true,
+              "target": "ark.7"
+            }
+          ],
+          "roles": [],
+          "fields": [
+            {
+              "id": "ark",
+              "kind": "elevarbeid",
+              "lines": [
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": null,
+                  "source": "f(x)=x^2*e^x"
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": "uavklart",
+                  "source": "(u*v)'=u'*v+u*v'"
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": "uavklart",
+                  "source": "u=x^2"
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": "uavklart",
+                  "source": "u'=2*x"
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": "uavklart",
+                  "source": "v=e^x"
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": "uavklart",
+                  "source": "v'=e^x"
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": "feil",
+                  "source": "f'(x)=2*x*e^x",
+                  "missing": {
+                    "kind": "ledd",
+                    "path": "ark.7.h.t2",
+                    "shown": "f'(x)=2*x*e^x+□",
+                    "filled": "x^2*exp(x)"
+                  }
+                },
+                {
+                  "dels": [],
+                  "role": "elev",
+                  "check": "ok",
+                  "source": "f'(x)=2*x*e^x+(x^2*e^x)"
+                }
+              ],
+              "column": "venstre",
+              "source": "bilde",
+              "reading": "00000000-0000-4000-8000-000000000001",
+              "confirmed": true
+            },
+            {
+              "id": "r",
+              "kind": "utregning",
+              "lines": [
+                {
+                  "dels": [],
+                  "role": "regel",
+                  "check": null,
+                  "source": "(u*v)'=u'*v+u*v'"
+                }
+              ],
+              "column": "høyre"
+            }
+          ],
+          "counter": 0,
+          "version": 6
+        },
+        "secrets": {
+          "gaps": {
+            "l": {
+              "key": "00000000-0000-4000-8000-000000000010",
+              "line": "ark.8",
+              "fasit": "x^2*e^x",
+              "field": "ark",
+              "final": true,
+              "answered": true
+            }
+          },
+          "missing": {
+            "ark.7": "x^2*exp(x)"
+          }
+        }
+      }
+    ]
   }
- ]
 }
