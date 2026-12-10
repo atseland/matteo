@@ -223,7 +223,7 @@ describe("the template of a finished task", () => {
     expect(await detectTemplate(e3.board, cas)).toEqual(expected);
     const answered = await answerGap(e3.board, e3.secrets, "l", "4", gapKey(e3.board), cas);
     if (!answered.ok) throw new Error(answered.message);
-    const made = await practiceOffer({ board: answered.state, secrets: answered.secrets }, { tasks: [], verdicts: ["ok", "ok"] }, cas, { gap: "l" });
+    const made = await practiceOffer({ board: answered.state, secrets: answered.secrets }, { tasks: [], verdicts: ["ok", "ok"] }, cas, { gap: "l", rng: () => 0 });
     expect(made?.offer).toMatchObject({ template: "grense-hull", options: ["lignende", "vanskeligere"] });
   }, 60_000);
 
@@ -343,7 +343,7 @@ describe("the template of a finished task", () => {
     );
     const answered = await answerGap(cancelled.board, cancelled.secrets, "l", "4", gapKey(cancelled.board), cas);
     if (!answered.ok) throw new Error(answered.message);
-    const made = await practiceOffer({ board: answered.state, secrets: answered.secrets }, none, cas, { gap: "l" });
+    const made = await practiceOffer({ board: answered.state, secrets: answered.secrets }, none, cas, { gap: "l", rng: () => 0 });
     expect(made?.offer.template).toBe("grense-hull");
   }, 60_000);
 
