@@ -279,9 +279,13 @@ const TEMPLATES: Record<TemplateId, Template> = {
       const s = pick(rng, [-3, -2, -1, 0, 1, 2, 3].filter((x) => x !== r));
       // (x − r) cancels: (x − r)(x + r), (x − r)(x − s), x³ − r³.
       const top = level === 1 ? poly(1, 0, -r * r) : level === 2 ? poly(1, -(r + s), r * s) : poly(1, 0, 0, -(r * r * r));
-      const fx = norm(`(${top})/(${poly(1, -r)})`);
-      const limit = await integer(cas, giac`limit(${casText(fx)},x,${r})`);
-      if (limit === null) return null;
+      const bottom = poly(1, -r);
+      const fx = norm(`(${top})/(${bottom})`);
+      // One CAS call: substituting x = r gives 0/0 (a hole, as the task promises), and the limit is an integer.
+      const out = await run(cas, giac`[subst(${casText(top)},x=${r}),subst(${casText(bottom)},x=${r}),limit(${casText(fx)},x,${r})]`);
+      const [num, den, lim] = out?.replace(/^list/, "").replace(/^\[|\]$/g, "").split(",") ?? [];
+      if (num !== "0" || den !== "0" || !/^-?\d+$/.test(lim ?? "")) return null;
+      const limit = Number(lim);
       const task = `Finn grenseverdien til $f(x)=${tex(fx)}$ når $x$ går mot $${r}$.`;
       return {
         key: fx,

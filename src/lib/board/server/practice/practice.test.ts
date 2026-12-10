@@ -9,7 +9,8 @@ import type { PracticeHistory } from "./history";
 import { giac } from "../../cas";
 import { casBudget, OVER_BUDGET } from "../budget";
 import { buildPractice, offerCas, offerFor, practiceOffer, taskClosed, TEMPLATE_IDS } from "./index";
-import type { Level, Rng } from "./templates";
+import { templateOf, type Level, type Rng } from "./templates";
+import type { Cas } from "../../cas";
 
 const cas = giacCas();
 const none: PracticeHistory = { tasks: [], verdicts: [] };
@@ -107,6 +108,14 @@ describe("the practice templates", () => {
     expect(made.ui.task).not.toMatch(/(?<![\d.])1\s?x/);
   });
 
+  it("makes a limit task only when the CAS finds 0/0 on substitution and an integer limit", async () => {
+    const answers = (output: string): Cas => async () => ({ ok: true, output });
+    const limit = templateOf("grense-hull");
+    expect(await limit.draw(1, () => 0, answers("[0,0,-6]"))).toMatchObject({ fasit: "-6" });
+    expect(await limit.draw(1, () => 0, answers("[1,0,-6]"))).toBeNull();
+    expect(await limit.draw(1, () => 0, answers("[0,0,1/2]"))).toBeNull();
+  });
+
   it("makes «Litt vanskeligere» one level up, never past the last", async () => {
     const empty = { board: emptyBoard(), secrets: emptySecrets() };
     const harder = await buildPractice(empty, { template: "kjerne-exp", level: 1 }, "vanskeligere", none, cas);
@@ -167,6 +176,29 @@ describe("the template of a finished task", () => {
     const made = await practiceOffer({ board: answered.state, secrets: answered.secrets }, none, cas, { gap: "m" });
     expect(made?.offer.template).toBe("eksp-likning");
   });
+
+  it("reads a limit task without f(x) = … or a graph from its limit gap (E3: substitute, cancel, lim in a gap)", async () => {
+    // As the tutor solved E3 in smoke 4: substitution (0/0), the cancelling in its own working area, the limit in a gap.
+    const e3 = await board(
+      { overskrift: "Sett inn", si: "Teller og nevner blir 0.", gjør: [{ type: "innsetting", id: "s", uttrykk: "(x^2-4)/(x-2)", mot: 2 }] },
+      { si: "Vi forkorter.", gjør: [{ type: "utregning", id: "r", linjer: ["(x^2-4)/(x-2)", "=((x-2)*(x+2))/(x-2)", "=x+2"] }] },
+      { si: "Hva blir grenseverdien?", gjør: [{ type: "luke", id: "l", i: "r", uttrykk: "limit((x^2-4)/(x-2),x,2)=□", svar: true }] }
+    );
+    const expected = { template: "grense-hull", key: "(x^2-4)/(x-2)" };
+    expect(detectTemplate(e3.board, e3.secrets.gaps.l.field)).toEqual(expected);
+    expect(detectTemplate(e3.board)).toEqual(expected);
+    const answered = await answerGap(e3.board, e3.secrets, "l", "4", gapKey(e3.board), cas);
+    if (!answered.ok) throw new Error(answered.message);
+    const made = await practiceOffer({ board: answered.state, secrets: answered.secrets }, { tasks: [], verdicts: ["ok", "ok"] }, cas, { gap: "l" });
+    expect(made?.offer).toMatchObject({ template: "grense-hull", options: ["lignende", "vanskeligere"] });
+    // Never the task just finished.
+    expect(made?.variants.lignende?.ui.key).not.toBe(expected.key);
+  }, 60_000);
+
+  it("reads the limit from the substitution alone, while its field holds it", async () => {
+    const sub = await board({ si: "Sett inn.", gjør: [{ type: "innsetting", id: "s", uttrykk: "(x^2-9)/(x-3)", mot: 3 }] });
+    expect(detectTemplate(sub.board)).toEqual({ template: "grense-hull", key: "(x^2-9)/(x-3)" });
+  }, 30_000);
 
   it("keys a tangent by the point's value, as the templates do (3+0 is 3)", async () => {
     const tangent = await board({

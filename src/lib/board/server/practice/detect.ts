@@ -3,9 +3,9 @@
  * the roles, the kinds of fields (a sign chart, a graph with a hole or a tangent), and the function or equation the
  * task is about. Null when nothing fits: then no «Prøv en lignende» is offered.
  */
-import { definitions } from "../../check";
+import { definitions, isLimit } from "../../check";
 import { parseExpr, parseLine, toGiac, VARIABLE, walk, type CasNode } from "../../expr";
-import { isLineField, type BoardState } from "../state";
+import { activeSubstitution, isLineField, type BoardState } from "../state";
 import type { TemplateId } from "./templates";
 
 export type Detected = { template: TemplateId; /** The task's own expression (Giac), so it isn't given again. */ key: string | null };
@@ -100,7 +100,13 @@ function detectIn(state: BoardState, fields: readonly BoardState["fields"][numbe
     return { template: "fortegnslinje", key: fnKey && asks ? `${fnKey}:${asks}` : fnKey };
   }
   const objects = graphs.flatMap((g) => g.objects.map((o) => o.def));
-  if (objects.some((o) => o.type === "hull") || sources.some((s) => s.includes("limit("))) return fnKey ? { template: "grense-hull", key: fnKey } : null;
+  // A limit task: a hole in a graph, a limit in a line (a gap's too), or the substitution made last (`innsetting`). Keyed
+  // by the function, else by the expression the limit is taken of (E3 has no f(x) = … and no graph).
+  const limit = limitOf(lines.map((l) => l.source), names) ?? (wide ? (activeSubstitution(state)?.expr ?? null) : null);
+  if (objects.some((o) => o.type === "hull") || limit !== null) {
+    const key = fnKey ?? limitKey(limit);
+    return key ? { template: "grense-hull", key } : null;
+  }
   if (objects.some((o) => o.type === "tangent") || rules.some((r) => r.includes("f'(a)"))) {
     // The point, as code computed it (3+0 is 3): where the tangent touches, else the point on the curve.
     const views = allGraphs.flatMap((g) => g.objects.map((o) => o.view));
@@ -135,6 +141,27 @@ function detectIn(state: BoardState, fields: readonly BoardState["fields"][numbe
     if (kind) return { template: kind, key: fnKey };
   }
   return equationOf(sources, "eksp-likning", true) ?? equationOf(sources, "log-likning", true);
+}
+
+/** The expression of the first limit(E, x, a) in the lines (Giac), or "" when it is only a function's name: limit(f(x),x,2). */
+function limitOf(sources: readonly string[], names: ReadonlySet<string>): string | null {
+  for (const source of sources) {
+    if (!source.includes("limit(")) continue;
+    const parsed = parseLine(source, { gap: true, names });
+    if (!parsed.ok) continue;
+    const call = [...walk(parsed.line.node)].find(isLimit);
+    if (call?.t !== "call") continue;
+    const of = call.args[0];
+    return of.t === "call" && /^[a-zA-Z]$/.test(of.name) ? "" : toGiac(of);
+  }
+  return null;
+}
+
+/** A limit's expression as the template keys it (Giac, normalised), or null. */
+function limitKey(expr: string | null): string | null {
+  if (!expr) return null;
+  const parsed = parseExpr(expr);
+  return parsed.ok ? toGiac(parsed.node) : null;
 }
 
 /** The first equation with e^ (or ln) in it: an exponential (or logarithmic) equation. */
