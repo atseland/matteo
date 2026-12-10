@@ -1034,6 +1034,17 @@ describe.skipIf(!existsSync(giacPath()))("a step shown action by action as the m
       expect(sub.extension.stats().refused).toEqual([]);
       expect(sub.text()).toBe("Se på eksponenten. Hva er den deriverte av $x^2$?");
     }
+    // Known limit: the sentence goes with the step's first part, so a gap in a later part isn't known when it is said.
+    // With the older gap open its question goes; the new gap stands on the board and asks there.
+    const later = `{"si":"Se på eksponenten. Hva er den deriverte av $x^2$?","gjør":[{"type":"uthev","mål":"e"},{"type":"luke","id":"v","i":"e","uttrykk":"(x^2)'=□","fasit":"2*x"}]}`;
+    for (const chunk of [1_000_000, 1]) {
+      const board = structuredClone(afterWrong);
+      const sub = setup([fauxAssistantMessage(later)], board, { save: memoryBoardStore(board).saveStep, chunk });
+      await sub.run();
+      expect(sub.extension.stats().refused).toEqual([]);
+      expect(sub.state.secrets.gaps.v).toBeDefined();
+      expect(sub.text()).toBe("Se på eksponenten.");
+    }
 
     // B1: u′ right; the turn shows a step, then the f′ gap behind a «Neste» stop. No gap is open before the stop, so
     // the question stays with its step; a student who answers it there is graded against the gap behind the stop.

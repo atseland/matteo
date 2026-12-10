@@ -555,6 +555,14 @@ describe.skipIf(!hasDatabase)("POST /api/chat with an answer to a gap on a board
     expect(message.ui).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "luke", verdict: "ok" })]));
     // Code's check backs the tutor's «Riktig!» about this gap (and only this gap).
     expect(boardSessions.rightGap).toEqual(["l"]);
+    // Not the task's answer: a step on the way, as graded, so the roles held stay held in the reply.
+    expect(boardSessions.last?.deps.onTheWay).toBe(true);
+  }, 30_000);
+
+  it("tells the turn a right answer was the task's own, not one on the way", async () => {
+    const { res } = await answer((v) => v, undefined, { final: true });
+    expect(res.status).toBe(200);
+    expect(boardSessions.last?.deps.onTheWay).toBe(false);
   }, 30_000);
 
   // The page waits at «Neste» (v), while the steps behind the stop are stored (v + 1): the gap is the same.
