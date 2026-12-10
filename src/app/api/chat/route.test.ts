@@ -60,25 +60,38 @@ vi.mock("next/server", async (importOriginal) => ({
 }));
 
 // What the board's session is opened with: whether code vouches for a gap answered right with this message.
-const boardSessions = vi.hoisted(() => ({ rightGap: [] as (string | undefined)[] }));
+const boardSessions = vi.hoisted(() => ({
+  rightGap: [] as (string | undefined)[],
+  last: null as Parameters<typeof import("@/lib/board/server/extension").openBoardSession>[0] | null,
+}));
 vi.mock("@/lib/board/server/extension", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/board/server/extension")>();
   return {
     ...actual,
     openBoardSession: (input: Parameters<typeof actual.openBoardSession>[0]) => {
       boardSessions.rightGap.push(input.deps.rightGap);
+      boardSessions.last = input;
       return actual.openBoardSession(input);
     },
   };
 });
 
 // The tutor's own turn is not what these tests are about: it ends at once, without a model (or, with `empty`, ends
-// without a word, as when every sentence was refused).
-const tutorTurn = vi.hoisted(() => ({ empty: false }));
+// without a word, as when every sentence was refused; with `draws`, the board stores and shows a step first, with no
+// word said, as when its only sentence is a question left out).
+const tutorTurn = vi.hoisted(() => ({ empty: false, draws: false }));
 vi.mock("@/lib/ai/tutor-turn", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/ai/tutor-turn")>()),
   runTutorTurn: async () => {
     if (tutorTurn.empty) return { casCalls: 0, usage: { input: 0, output: 0, cacheRead: 0, reasoning: 0, cost: 0, turns: 1 } };
+    const board = boardSessions.last;
+    if (tutorTurn.draws && board) {
+      const { board: state, secrets } = board.board;
+      const next = { ...structuredClone(state), version: state.version + 1 };
+      const step = { id: crypto.randomUUID(), version: next.version, n: 1, si: "", colours: [], ops: [] };
+      if (!(await board.deps.store.saveStep({ fromVersion: state.version, state: next, secrets, answerId: board.deps.answerId, step }))) throw new Error("not saved");
+      board.emit({ type: "step", step, complete: true });
+    }
     throw new Error("no model in this test");
   },
 }));
@@ -424,11 +437,19 @@ describe.skipIf(!hasDatabase)("POST /api/chat with an answer to a gap on a board
    * at `version`, made by the step `step` (the stored step's id, or another). `later`: a step the tutor saved after it
    * (behind a «Neste» stop the page waits at). `line`: the gap's line as the page read it, if not as stored. `final`:
    * the gap is the task's answer (svar). `stop`: the later step is the same answer's next sub-goal, a «Neste» stop.
+   * `gapLater`: the gap is made by the later step (behind the stop), not the first: the page answers it at the stop.
    */
   async function answer(
     version: (stored: number) => number,
     madeBy: (stored: string) => string = (id) => id,
-    { later, line, given = "2*x", final, stop }: { later?: unknown; line?: string; given?: string; final?: boolean; stop?: boolean } = {}
+    {
+      later,
+      line,
+      given = "2*x",
+      final,
+      stop,
+      gapLater,
+    }: { later?: unknown; line?: string; given?: string; final?: boolean; stop?: boolean; gapLater?: boolean } = {}
   ) {
     vi.stubEnv("TAVLE_V2", "1");
     vi.stubEnv("TUTOR_MAX_ACTIVE_ANSWERS", "1000");
@@ -437,9 +458,10 @@ describe.skipIf(!hasDatabase)("POST /api/chat with an answer to a gap on a board
     vi.stubEnv("DEV_CODEX_LOGIN", "");
     user = await createTestUser();
     const conversation = await createConversation(user.id);
+    const gap = { type: "luke", id: "l", i: "r", uttrykk: "f'(x)=□", fasit: "2*x", ...(final ? { svar: true } : {}) };
     const step = parseStep({
       si: "Hva blir den deriverte?",
-      gjør: [{ type: "utregning", id: "r", linjer: ["f(x)=x^2"] }, { type: "luke", id: "l", i: "r", uttrykk: "f'(x)=□", fasit: "2*x", ...(final ? { svar: true } : {}) }],
+      gjør: [{ type: "utregning", id: "r", linjer: ["f(x)=x^2"] }, ...(gapLater ? [] : [gap])],
     });
     if (!step.ok) throw new Error(step.message);
     const cas = async (expr: string) => {
@@ -462,13 +484,18 @@ describe.skipIf(!hasDatabase)("POST /api/chat with an answer to a gap on a board
        VALUES ($1, $2, gen_random_uuid(), 1, $3, $4, $5, $6) RETURNING id, answer_id`,
       [conversation.id, said, shown.state.version, JSON.stringify(step.step), JSON.stringify(shown.state), JSON.stringify(shown.secrets)]
     );
-    const [gapShown] = openGaps(boardView(shown.state));
+    let [gapShown] = openGaps(boardView(shown.state));
+    let gapKey = shown.secrets.gaps.l?.key;
     if (later) {
       // The tutor's next sub-goal, saved behind the stop: the board stored is a version ahead of the page.
-      const next = parseStep(later);
+      const next = parseStep(gapLater ? { ...(later as object), gjør: [...(later as { gjør: unknown[] }).gjør, gap] } : later);
       if (!next.ok) throw new Error(next.message);
       const after = await executeStep(shown.state, shown.secrets, next.step, cas, { earlier: [step.step], n: 2 });
       if (!after.ok) throw new Error(after.message);
+      if (gapLater) {
+        [gapShown] = openGaps(boardView(after.state));
+        gapKey = after.secrets.gaps.l.key;
+      }
       // A stop is the same answer's next part (n > 1) with a heading; otherwise a later answer of its own.
       const said2 = stop ? said : await insertMessage(user.id, { conversationId: conversation.id, role: "assistant", content: "Neste delmål." });
       await query(
@@ -498,7 +525,7 @@ describe.skipIf(!hasDatabase)("POST /api/chat with an answer to a gap on a board
     const data = {
       gap: "l",
       answer: given,
-      key: shown.secrets.gaps.l.key,
+      key: gapKey,
       version: version(shown.state.version),
       step: madeBy(made.id),
       source: line ?? gapShown.source,
@@ -528,6 +555,14 @@ describe.skipIf(!hasDatabase)("POST /api/chat with an answer to a gap on a board
     expect(message.ui).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "luke", verdict: "ok" })]));
     // Code's check backs the tutor's «Riktig!» about this gap (and only this gap).
     expect(boardSessions.rightGap).toEqual(["l"]);
+    // Not the task's answer: a step on the way, as graded, so the roles held stay held in the reply.
+    expect(boardSessions.last?.deps.onTheWay).toBe(true);
+  }, 30_000);
+
+  it("tells the turn a right answer was the task's own, not one on the way", async () => {
+    const { res } = await answer((v) => v, undefined, { final: true });
+    expect(res.status).toBe(200);
+    expect(boardSessions.last?.deps.onTheWay).toBe(false);
   }, 30_000);
 
   // The page waits at «Neste» (v), while the steps behind the stop are stored (v + 1): the gap is the same.
@@ -566,6 +601,23 @@ describe.skipIf(!hasDatabase)("POST /api/chat with an answer to a gap on a board
     expect(message.ui.find((u: { kind: string }) => u.kind === "luke")).not.toHaveProperty("dropped");
   }, 30_000);
 
+  it("grades the task's answer typed at a «Neste» stop against the gap waiting behind it (E2, smoke 4 run 3)", async () => {
+    const { res, stored, board, message, kept, body } = await answer((v) => v, undefined, {
+      later: behindStop,
+      final: true,
+      stop: true,
+      gapLater: true,
+      given: "f'(x)=2*x",
+    });
+    expect(res.status).toBe(200);
+    expect(body).toMatch(/"type":"data-vurdert","data":\{[^}]*"verdict":"ok"/);
+    // The gap is in the steps behind the stop, so they stay (the page plays them), and the answer fills it after them.
+    expect(board).toBe(stored + 2);
+    expect(kept.secrets.gaps.l.answered).toBe(true);
+    expect(message.ui).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "luke", verdict: "ok", closed: true })]));
+    expect(message.ui.find((u: { kind: string }) => u.kind === "luke")).not.toHaveProperty("dropped");
+  }, 30_000);
+
   it("sends it to the tutor ungraded when a later step changed the gap's line", async () => {
     const { res, stored, board, message } = await answer((v) => v, undefined, { later: behindStop, line: "g'(x)=□" });
     expect(res.status).toBe(200);
@@ -589,6 +641,20 @@ describe.skipIf(!hasDatabase)("POST /api/chat with an answer to a gap on a board
       tutorTurn.empty = false;
     }
   }, 60_000);
+
+  it("keeps the tutor's step when its answer breaks off before it said a word: the step is saved with the answer (review 7, F1)", async () => {
+    tutorTurn.draws = true;
+    try {
+      const { stored, reply, kept } = await answer((v) => v);
+      expect(reply?.content).toBe("*[Svaret ble avbrutt.]*");
+      // Code's step with the answer, then the tutor's: tied to the message, so the next load keeps it.
+      const steps = await query<{ version: number }>(`SELECT version FROM board_steps WHERE message_id = $1`, [reply.id]);
+      expect(steps.map((s) => s.version)).toEqual([stored + 2]);
+      expect(kept.board.version).toBe(stored + 2);
+    } finally {
+      tutorTurn.draws = false;
+    }
+  }, 30_000);
 
   it("sends it to the tutor ungraded when the board has the same version but another step made it (a rollback)", async () => {
     const { res, stored, board, message } = await answer((v) => v, () => crypto.randomUUID());

@@ -46,6 +46,32 @@ describe("an answer in a gap", () => {
     expect(describeGapAnswer("l", result.answer, result.verdict)).toBe("[Luka l: eleven skrev x*2; CAS: lik fasit]");
   });
 
+  it("takes the hint by the line away once the line is solved, and keeps it while it isn't (smoke 4)", async () => {
+    const board = await withGap();
+    const hint = parseStep({
+      si: "Et hint.",
+      gjør: [
+        { type: "lapp", mål: "r.2", tekst: "bruk potensregelen" },
+        { type: "notat", id: "m", tekst: "potensregelen", ved: "r.2" },
+        { type: "lapp", mål: "r.1", tekst: "dette er gitt" },
+      ],
+    });
+    if (!hint.ok) throw new Error(hint.message);
+    const hinted = await executeStep(board.state, board.secrets, hint.step, cas, { earlier: [], n: 2 });
+    if (!hinted.ok) throw new Error(hinted.message);
+    expect(hinted.state.marks.filter((m) => m.kind === "lapp")).toHaveLength(2);
+    const wrong = await answerGap(hinted.state, hinted.secrets, "l", "x", keyOf(hinted), cas);
+    if (!wrong.ok) throw new Error(wrong.message);
+    expect(wrong.state.marks.filter((m) => m.kind === "lapp")).toHaveLength(2);
+    expect(wrong.state.fields.some((f) => f.id === "m")).toBe(true);
+    const right = await answerGap(hinted.state, hinted.secrets, "l", "2*x", keyOf(hinted), cas);
+    if (!right.ok) throw new Error(right.message);
+    // Only the hint on the solved line goes; one on another line stays.
+    expect(right.state.marks.filter((m) => m.kind === "lapp").map((m) => m.kind === "lapp" && m.target)).toEqual(["r.1"]);
+    expect(right.state.fields.some((f) => f.id === "m")).toBe(false);
+    expect(applyOps(boardView(hinted.state), right.step.ops)).toEqual(boardView(right.state));
+  });
+
   it("keeps a wrong answer's gap open to answer again, shows the attempt beside it, and keeps guarding the fasit", async () => {
     const board = await withGap();
     const key = keyOf(board);
