@@ -227,6 +227,13 @@ describe("the template of a finished task", () => {
     });
     expect(detectTemplate(direct.board, "r")).toBeNull();
     expect(detectTemplate(direct.board)).toBeNull();
+    // Nor any other template: a limit line with eˣ in it is no exponential equation.
+    const exp = await board({ si: "Grenseverdien.", gjør: [{ type: "utregning", id: "r", linjer: ["limit(e^(-x),x,inf)=0"] }] });
+    expect(detectTemplate(exp.board, "r")).toBeNull();
+    expect(detectTemplate(exp.board)).toBeNull();
+    // A 0/0 that factoring doesn't cancel ((eˣ − 1)/x) is no hole task either.
+    const transcendental = await board({ si: "Grenseverdien.", gjør: [{ type: "utregning", id: "r", linjer: ["(e^x-1)/x"] }, { type: "luke", id: "l", i: "r", uttrykk: "limit((e^x-1)/x,x,0)=□", svar: true }] });
+    expect(detectTemplate(transcendental.board, "r")).toBeNull();
     const side = await board({ si: "Fra høyre.", gjør: [{ type: "utregning", id: "r", linjer: ["(x^2-4)/(x-2)", "=x+2"] }, { type: "luke", id: "l", i: "r", uttrykk: "limit((x^2-4)/(x-2),x,2,1)=□", svar: true }] });
     expect(detectTemplate(side.board, "r")).toBeNull();
   }, 60_000);

@@ -100,18 +100,21 @@ function detectIn(state: BoardState, fields: readonly BoardState["fields"][numbe
     return { template: "fortegnslinje", key: fnKey && asks ? `${fnKey}:${asks}` : fnKey };
   }
   const objects = graphs.flatMap((g) => g.objects.map((o) => o.def));
-  // A limit task with a hole (0/0): a hole in a graph, a limit of 0/0 in a line (a gap's too), or code's substitution that
-  // found 0/0 (`innsetting`; on the whole board only the one made last). Keyed by the function, else by the expression
-  // the limit is taken of (E3 has no f(x) = … and no graph). A limit at infinity, or one substituting gives, is not one.
-  const holes = lines.filter((l) => l.subst?.case === "0/0").map((l) => l.subst!.expr);
+  // A limit task is `grense-hull` when factoring and cancelling removes its hole: a hole in a graph, a limit of 0/0 of a
+  // fraction without eˣ or ln in a line (a gap's too), or code's substitution that found one (`innsetting`; on the whole
+  // board only the one made last). Keyed by the function, else by the expression the limit is taken of (E3 has no
+  // f(x) = … and no graph). Any other limit (at infinity, one-sided, one substituting gives) has no template: nothing is
+  // offered, and its lines are never read as another task (limit(e^(-x),x,inf)=0 is no exponential equation).
+  const substs = lines.flatMap((l) => (l.subst ? [l.subst] : []));
   const active = wide ? activeSubstitution(state) : null;
-  const substituted = wide ? (active && active.direction === 0 && holes.includes(active.expr) ? active.expr : null) : (holes.at(-1) ?? null);
-  const fromSubst = substituted === null ? null : parseExpr(substituted);
-  const limit = holeLimitOf(lines.filter((l) => !l.subst).map((l) => l.source), names, fn) ?? (fromSubst?.ok ? fromSubst.node : null);
-  if (objects.some((o) => o.type === "hull") || limit !== null) {
-    const key = fnKey ?? (limit ? toGiac(limit) : null);
+  const subst = wide ? substs.find((s) => active && s.expr === active.expr && s.at === active.at) : substs.at(-1);
+  const fromSubst = subst?.case === "0/0" ? parseExpr(subst.expr) : null;
+  const hole = holeLimitOf(lines.filter((l) => !l.subst).map((l) => l.source), names, fn) ?? (fromSubst?.ok && !transcendental(fromSubst.node) ? fromSubst.node : null);
+  if (objects.some((o) => o.type === "hull") || hole) {
+    const key = fnKey ?? (hole ? toGiac(hole) : null);
     return key ? { template: "grense-hull", key } : null;
   }
+  if (subst || lines.some((l) => l.source.includes("limit("))) return null;
   if (objects.some((o) => o.type === "tangent") || rules.some((r) => r.includes("f'(a)"))) {
     // The point, as code computed it (3+0 is 3): where the tangent touches, else the point on the curve.
     const views = allGraphs.flatMap((g) => g.objects.map((o) => o.view));
@@ -162,7 +165,7 @@ function holeLimitOf(sources: readonly string[], names: ReadonlySet<string>, fn:
       if (call.t !== "call" || !isLimit(call) || call.args.length !== 3) continue;
       const of = call.args[0].t === "call" && /^[a-zA-Z]$/.test(call.args[0].name) ? fn : call.args[0];
       const at = evaluate(call.args[2], {});
-      if (of?.t !== "div" || !Number.isFinite(at)) continue;
+      if (of?.t !== "div" || transcendental(of) || !Number.isFinite(at)) continue;
       const zero = (n: CasNode) => Math.abs(evaluate(n, { [VARIABLE]: at })) < 1e-9;
       if (zero(of.n) && zero(of.d)) return of;
     }
