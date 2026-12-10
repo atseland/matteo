@@ -68,6 +68,11 @@ export type BoardStats = {
   /** The refusals' messages, for tests and the correction round only: they can quote the student's maths. */
   reasons: string[];
   corrections: number;
+  /**
+   * What became of the answer's prompts (its questions, «Skriv svaret.»): `bundet`, said with the step that made the
+   * gap they ask for; `fjernet`, left out because the gap the student was already answering is the question.
+   */
+  prompts?: "bundet" | "fjernet";
 };
 
 export type BoardExtensionDeps = {
@@ -97,6 +102,8 @@ export type BoardExtensionDeps = {
   notes?: readonly string[];
   /** The gap the student answered right with the message this answer replies to: claims in this turn are backed by that check, not held against older ringed lines. */
   rightGap?: string;
+  /** What earlier answers said that this one must not say again (how earlier tasks were closed): such a sentence goes. */
+  saidBefore?: readonly string[];
 };
 
 /** Lines and characters of the model's text one answer may have: past them, the board stops reading. */
@@ -195,11 +202,23 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
   const takenAway = new Set<string>();
 
   /**
+   * The answer's prompts (isPrompt), held until it ends: the question the chat ends on goes with the gap the student
+   * will answer, never ahead of it. The gaps open when the answer began, the step that last made a new one, and
+   * whether the answer showed buttons decide where they go (settlePrompts).
+   */
+  let prompts: string[] = [];
+  let startGaps: Set<string> | null = null;
+  let gapVersion: number | null = null;
+  let choices = false;
+
+  /**
    * What this answer has said, as words: each text, and each sentence of it. A text that comes again nearly the same
    * (a first try and its correction round) is not said again, nor a sentence of it that was.
    */
-  const saidWords: string[][] = [];
-  const say = (all: string, version: number | null) => {
+  const saidWords: string[][] = (deps.saidBefore ?? []).flatMap((text) => [wordsOf(text), ...text.split(/(?<=[.!?])\s+/).map(wordsOf)]).filter((w) => w.length > 0);
+  const say = (written: string, version: number | null, bound = false) => {
+    // The prompts wait for the answer's end (settlePrompts); the rest of the text is said now.
+    const all = bound ? written : withoutPrompts(written);
     const whole = wordsOf(all);
     if (!whole.length || saidWords.some((before) => nearlySame(before, whole))) return;
     const sentences = all.split(/(?<=[.!?])\s+/);
@@ -215,6 +234,39 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     io!.say(said ? `\n\n${text}` : text);
     said = true;
     stats.firstTextMs ??= elapsed();
+  };
+
+  /** The text without its prompts, which are held (and guard later gaps as if shown: they will be, or never). */
+  const withoutPrompts = (text: string) => {
+    const sentences = text.split(/(?<=[.!?])\s+/);
+    const asks = sentences.filter(isPrompt);
+    if (!asks.length) return text;
+    // The prompts of one text stay together, as they were written.
+    prompts.push(asks.join(" "));
+    shownTexts.push(...asks);
+    return sentences.filter((s) => !isPrompt(s)).join(" ");
+  };
+
+  /**
+   * The answer's prompts, once it has ended: with a gap this answer made, they go with the step that made it (the
+   * chat shows them as the board shows the gap, after a «Neste» stop too); with only the gap the student was already
+   * answering open (no buttons), they go: that gap is the question, and a prompt of the model's may ask for another
+   * («Hva blir hele den deriverte?» while the box asks for u′). With no gap open, they are said at the end.
+   */
+  const settlePrompts = () => {
+    const held = prompts;
+    prompts = [];
+    if (!held.length) return;
+    const open = openGapKeys(io!.state.secrets);
+    const made = [...open].some((k) => !startGaps?.has(k));
+    if (open.size && !made && !choices) {
+      stats.prompts = "fjernet";
+      return;
+    }
+    const bound = open.size > 0 && made && gapVersion !== null;
+    if (bound) stats.prompts = "bundet";
+    // Each said as its text was (one written again, in a correction round, is said once: say).
+    for (const text of held) say(text, bound ? gapVersion : lastVersion, true);
   };
 
   const refuse = (code: RefusalCode, what: string, reason: string) => {
@@ -448,6 +500,8 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     }
     if (outcome.stop) pendingStop = outcome.stop;
     const version = sent.version;
+    if (newGapIn(secrets, outcome.secrets)) gapVersion = version;
+    if (valg?.length) choices = true;
     // The heading is shown too: no later gap may give it away.
     if (first && step.overskrift) shownTexts.push(step.overskrift);
     shownTexts.push(...exposedTexts(sent.ops, outcome.state));
@@ -620,6 +674,7 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     turnContext: (state) => [describeBoard(state.board, state.secrets), ...(deps.notes ?? [])].join("\n"),
     onTextDelta(delta, host) {
       io = host;
+      startGaps ??= openGapKeys(host.state.secrets);
       if (refusal || stopped) return;
       chars += delta.length;
       if (chars > MAX_ANSWER_CHARS) {
@@ -659,6 +714,8 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
       const corrects = Boolean(r) && !stopped && !host.signal.aborted && stats.corrections < maxCorrections && info.roundsLeft > 0;
       // The message ended without more steps: what waited for the board is said (a claim only if nothing refused it).
       if (!corrects) sayWaiting(!r && !stopped);
+      // The answer is done: its prompts go with the gap the student will answer (or go, when that gap asks already).
+      if (!corrects && info.stopReason !== "toolUse" && !host.signal.aborted) settlePrompts();
       // The answer is done (no correction round, no tool call to come): what code held back while it streamed shows.
       if (!corrects && info.stopReason !== "toolUse" && !host.signal.aborted) await release(host);
       if (!r || !corrects) return;
@@ -676,6 +733,20 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     stats: () => ({ ...stats, refused: [...stats.refused], reasons: [...stats.reasons] }),
     shown: () => structuredClone(accepted),
   };
+}
+
+/**
+ * Whether a sentence asks the student for something: a question, or a prompt to write or try («Skriv svaret.», «Prøv
+ * igjen i luka.»). Such a sentence names what the student should answer, so it goes with the gap (settlePrompts).
+ */
+export function isPrompt(sentence: string): boolean {
+  const s = sentence.trim();
+  return s.endsWith("?") || /^(?:skriv|prøv|fyll|svar|regn|finn)(?![\p{L}\p{N}])/iu.test(s);
+}
+
+/** The keys of the gaps open on the board (by instance). */
+function openGapKeys(secrets: BoardSecrets): Set<string> {
+  return new Set(Object.entries(secrets.gaps).flatMap(([id, g]) => (g.answered ? [] : [g.key ?? `id:${id}`])));
 }
 
 /** A sentence's words, lower case, without maths delimiters and punctuation. */

@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { casEval, getGiac, giacPath } from "@/lib/cas/giac";
 import { runTutorTurn } from "@/lib/ai/tutor-turn";
 import { boardViewSchema } from "../content";
+import { answersGapBehindStop, gapBehindStop } from "../gap-reading";
 import { applyOps, boardStepSchema, EMPTY_VIEW, type BoardStep } from "../stream";
 import { budgetedCas, casBudget } from "./budget";
 import { openBoardSession, type BoardTurnState } from "./extension";
@@ -35,6 +36,7 @@ function setup(
     chunk?: number;
     maxCorrections?: number;
     rightGap?: string;
+    saidBefore?: string[];
   } = {}
 ) {
   // One delta per message unless a test streams it in pieces (`chunk`, in faux tokens of 4 characters): only the
@@ -52,7 +54,7 @@ function setup(
     conversationId: "c",
     board: board ?? { board: emptyBoard(), secrets: emptySecrets() },
     emit: (e) => steps.push(e.step),
-    deps: { cas: budgetedCas(giacCas(), budget), budget, store: options.save ? { saveStep: options.save } : store, answerId: "a", mark: options.mark, startedAt: performance.now(), maxCorrections: options.maxCorrections, rightGap: options.rightGap },
+    deps: { cas: budgetedCas(giacCas(), budget), budget, store: options.save ? { saveStep: options.save } : store, answerId: "a", mark: options.mark, startedAt: performance.now(), maxCorrections: options.maxCorrections, rightGap: options.rightGap, saidBefore: options.saidBefore },
   });
   let text = "";
   const run = async () => {
@@ -374,7 +376,8 @@ describe.skipIf(!existsSync(giacPath()))("the board extension (faux model, real 
       fauxAssistantMessage(`${step}\nNår $x$ nærmer seg 2, hva nærmer uttrykket seg? Skriv svaret.\nNår $x$ nærmer seg 2, hva nærmer uttrykket seg? Skriv svaret i luka.\nRiktig!\nRiktig!`),
     ]);
     await t.run();
-    expect(t.text()).toBe("Se på tavla.\n\nNår $x$ nærmer seg 2, hva nærmer uttrykket seg? Skriv svaret.\n\nRiktig!");
+    // The prompts go last, with the gap they ask for (none here): the chat ends on the question.
+    expect(t.text()).toBe("Se på tavla.\n\nRiktig!\n\nNår $x$ nærmer seg 2, hva nærmer uttrykket seg? Skriv svaret.");
   }, 60_000);
 
   it("drops a long sentence that says the same with a few words changed, but keeps sentences about other things (smoke 2)", async () => {
@@ -986,6 +989,81 @@ describe.skipIf(!existsSync(giacPath()))("a step shown action by action as the m
     expect(together.extension.stats().reasons).toEqual([]);
     for (const names of legends(together.steps)) expect(names).toEqual(["u"]);
   }, 90_000);
+
+  it("ties the chat's closing question to the gap the student will answer, never ahead of it (E2, smoke 4 run 3)", async () => {
+    const work = `{"type":"elevarbeid","id":"e","linjer":["f(x)=e^(3*x^2)","f'(x)=e^(3*x^2)"]}`;
+    const start = `{"si":"Kjernen er $3x^2$.","gjør":[${work},{"type":"roller","sett":{"u":"3*x^2"}},{"type":"luke","id":"l","i":"e","uttrykk":"u'=□","fasit":"6*x"}]}`;
+    const first = setup([fauxAssistantMessage(start)]);
+    await first.run();
+    const stored = first.store.current;
+    const key = stored.secrets.gaps.l.key!;
+
+    // B2: a wrong u′; the box still asks for u′, and the turn opens no gap: a question of the model's (here about the
+    // whole derivative) is left out, the hint stays.
+    const wrong = await answerGap(stored.board, stored.secrets, "l", "x", key, giacCas());
+    if (!wrong.ok) throw new Error(wrong.message);
+    expect(wrong.verdict).toBe("feil");
+    const afterWrong = { board: wrong.state, secrets: wrong.secrets };
+    const hint = setup([fauxAssistantMessage("Bruk potensregelen på kjernen, og husk konstanten foran. Hva blir hele den deriverte?")], afterWrong, {
+      save: memoryBoardStore(afterWrong).saveStep,
+    });
+    await hint.run();
+    expect(hint.text()).toBe("Bruk potensregelen på kjernen, og husk konstanten foran.");
+    expect(hint.extension.stats().prompts).toBe("fjernet");
+
+    // B1: u′ right; the turn shows a step, then the f′ gap behind a «Neste» stop. The question, written in the line
+    // before the stop, goes with the step that makes the gap: the chat doesn't ask for f′ before the box is there.
+    const right = await answerGap(stored.board, stored.secrets, "l", "6*x", key, giacCas());
+    if (!right.ok) throw new Error(right.message);
+    const afterRight = { board: right.state, secrets: right.secrets };
+    const shownAtAnswer = boardView(right.state);
+    const reply = [
+      "Riktig, den deriverte av kjernen er $6x$.",
+      `{"si":"Gang eksponentialfunksjonen med den deriverte av kjernen. Hva blir hele den deriverte?","gjør":[{"type":"uthev","mål":"e"}]}`,
+      `{"overskrift":"Bruk kjerneregelen","si":"Her er luka.","gjør":[{"type":"luke","id":"f","i":"e","uttrykk":"f'(x)=□","fasit":"6*x*e^(3*x^2)","svar":true}]}`,
+    ].join("\n");
+    const marks: { at: number; version: number | null }[] = [];
+    let t: ReturnType<typeof setup> | null = null;
+    t = setup([fauxAssistantMessage(reply)], afterRight, {
+      save: memoryBoardStore(afterRight).saveStep,
+      rightGap: "l",
+      mark: (version) => marks.push({ at: t!.text().length, version }),
+    });
+    await t.run();
+    expect(t.extension.stats().refused).toEqual([]);
+    const gapStep = t.steps.find((s) => s.overskrift === "Bruk kjerneregelen")!;
+    expect(gapStep).toBeDefined();
+    const text = t.text();
+    const question = text.indexOf("Hva blir hele den deriverte?");
+    const mark = [...marks].reverse().find((m) => m.at <= question)!;
+    expect(mark.version).toBe(gapStep.version);
+    // Everything said before the stop asks for nothing.
+    const before = marks.filter((m) => m.version !== null && m.version < gapStep.version);
+    for (const m of before) expect(text.slice(m.at, marks[marks.indexOf(m) + 1]?.at ?? text.length)).not.toMatch(/\?/);
+    expect(t.extension.stats().prompts).toBe("bundet");
+
+    // A student ahead of the board types f′ at the stop: the page reads it against the gap behind it, a whole equation
+    // with its own left side only (a bare expression there is a message).
+    let atStop = shownAtAnswer;
+    for (const s of t.steps.filter((x) => x.version < gapStep.version)) atStop = applyOps(atStop, s.ops);
+    const behind = gapBehindStop(atStop, t.steps.filter((x) => x.version >= gapStep.version));
+    expect(behind).toMatchObject({ gap: "f", key: t.state.secrets.gaps.f.key });
+    expect(answersGapBehindStop(behind!, "f'(x) = 6x*e^(3x^2)")).toBe(true);
+    expect(answersGapBehindStop(behind!, "6x*e^(3x^2)")).toBe(false);
+    expect(answersGapBehindStop(behind!, "g(x) = 6x")).toBe(false);
+    // With the gap shown, the page's own chip answers it: nothing is behind the stop.
+    expect(gapBehindStop(applyOps(atStop, gapStep.ops), [])).toBeNull();
+  }, 90_000);
+
+  it("doesn't close a task with the sentence an earlier task was closed with (E1, smoke 4)", async () => {
+    const rule = "Produktregelen: deriver én faktor om gangen og legg sammen.";
+    const same = setup([fauxAssistantMessage(rule)], undefined, { saidBefore: [rule] });
+    await same.run();
+    expect(same.text()).toBe("");
+    const other = setup([fauxAssistantMessage("Nå kjenner du igjen mønsteret med to faktorer.")], undefined, { saidBefore: [rule] });
+    await other.run();
+    expect(other.text()).toBe("Nå kjenner du igjen mønsteret med to faktorer.");
+  }, 60_000);
 
   it("says a sentence at once when code has already put something on the board, and at the end when no step comes", async () => {
     const marks: (number | null)[] = [];

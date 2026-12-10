@@ -161,6 +161,10 @@ export async function answerGap(
     // The student's answer stands in the line, as the student's, with the ✓; the gap is solved.
     nextField.lines[index] = { source: filled, role: "elev", check: "ok", dels: [], ...(line.rel ? { rel: line.rel } : {}) };
     nextSecrets.gaps[gapId] = { ...gap, answered: true };
+    // A hint by the line (a note, a sticky note: «bruk potensregelen») has done its work once the line is solved.
+    const on = (p: string | undefined) => p !== undefined && (p === lineId || p.startsWith(`${lineId}.`));
+    next.marks = next.marks.filter((m) => !(m.kind === "lapp" && on(m.target)));
+    next.fields = next.fields.filter((f) => !(f.kind === "ferdig" && f.view.kind === "notat" && on(f.view.at)));
     // A box code drew where something was missing shows what was, in whatever field, once a right answer completed
     // its line: the box's line with the missing part in it, by the CAS.
     for (const f of next.fields.filter(isLineField)) {
@@ -174,8 +178,10 @@ export async function answerGap(
     // Not right (or not decided): the gap stays open to answer again, the attempt beside it, and the fasit guarded.
     nextField.lines[index] = { ...line, attempt: { source: answer, check: verdict } };
   }
-  // The roles held back show once no gap is open.
-  releaseRoles(next, nextSecrets);
+  // The roles held back show once the task's answer is in and no gap is open. After a step on the way (u′ before f′),
+  // they wait for the end of the tutor's turn, which shows them only if it opens no new gap: shown now, they would
+  // hide again when the next gap opens (smoke 4).
+  if (verdict === "ok" && gap.final) releaseRoles(next, nextSecrets);
   next.version = state.version + 1;
 
   const before = boardView(state);

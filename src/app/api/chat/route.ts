@@ -16,6 +16,7 @@ import { budgetedCas, casBudget, codeStepCas, type CasBudget } from "@/lib/board
 import { giacCas } from "@/lib/board/server/giac";
 import { BoardMovedError, boardAtStop, loadBoard, postgresBoardStore, saveBoardStep, stepIdAt, type MessageBoardStep } from "@/lib/board/server/store";
 import { answerOverQueued } from "@/lib/board/server/over-queued";
+import { closingsNote, earlierClosings } from "@/lib/board/server/closings";
 import { answerGap, gapAsShown, gapProblem, MAX_GAP_ANSWER, type GapRefusal } from "@/lib/board/server/answer";
 import {
   offerFor,
@@ -895,6 +896,7 @@ export async function POST(request: Request) {
 
         if (storedBoard) {
           budget = answerBudget;
+          const closings = closedGap ? earlierClosings(recent) : [];
           board = openBoardSession({
             userId: user.id,
             conversationId,
@@ -912,7 +914,9 @@ export async function POST(request: Request) {
               startedAt: clock.t0,
               // A code step went first: the board has content, so the answer's first sentence needn't wait for a step.
               ...(codeStep ? { shownVersion: codeStep.version } : {}),
-              ...(workNote ? { notes: [workNote] } : {}),
+              ...(workNote || closings.length ? { notes: [workNote, closingsNote(closings)].filter((n): n is string => Boolean(n)) } : {}),
+              // A task finished: the sentences earlier tasks were closed with are not said again (smoke 4, E1).
+              ...(closings.length ? { saidBefore: closings } : {}),
               // «Riktig!» about the gap answered right with this message is backed by code's check of the answer.
               ...(gapUi?.verdict === "ok" ? { rightGap: gapUi.gap } : {}),
               mark: (version) => {
@@ -984,8 +988,8 @@ export async function POST(request: Request) {
             else practiceMade = null;
           }
           // Times, counts and fixed codes only: the reasons can quote the student's maths.
-          const { firstTextMs, firstStepMs, firstStepLineMs, steps, refused, corrections } = board.extension.stats();
-          console.info(`[tavla] ${JSON.stringify({ firstTextMs, firstStepLineMs, firstStepMs, steps, refused, corrections, casCalls: budget?.used() })}`);
+          const { firstTextMs, firstStepMs, firstStepLineMs, steps, refused, corrections, prompts } = board.extension.stats();
+          console.info(`[tavla] ${JSON.stringify({ firstTextMs, firstStepLineMs, firstStepMs, steps, refused, corrections, casCalls: budget?.used(), prompts })}`);
           clock.record("firstStepLine", firstStepLineMs);
         }
         // The board's checks of the lines it marks are CAS calls the student is told about too.

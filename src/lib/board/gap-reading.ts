@@ -11,6 +11,7 @@
 import type { BoardView } from "./content";
 import { CONSTANTS, GAP, GAP_NAME, keyOf, parseExpr, parseLine, toGiac, walk, type CasNode } from "./expr";
 import { gapExpression } from "./gap-input";
+import { applyOps } from "./stream";
 
 /** The longest answer a gap takes. */
 export const MAX_GAP_ANSWER = 200;
@@ -308,4 +309,24 @@ export function matchGap(pattern: CasNode, node: CasNode): CasNode | null {
     }
   }
   return found;
+}
+
+/**
+ * At a «Neste» stop, the gap the steps waiting behind it open, when the board shows none: the tutor has asked for it
+ * already, and a student who is ahead may type it before pressing «Neste». Only a whole equation with the gap's own
+ * left side answers it (answersGapBehindStop); anything else stays a message. `names`: the roles the board will have.
+ */
+export function gapBehindStop(view: BoardView, pending: readonly { ops: Parameters<typeof applyOps>[1] }[]): (OpenGap & { names: string[] }) | null {
+  if (!pending.length || openGaps(view).length) return null;
+  let after = view;
+  for (const step of pending) after = applyOps(after, step.ops);
+  const open = openGaps(after);
+  if (open.length !== 1) return null;
+  return { ...open[0], names: after.legend.map((l) => l.name.replace(/'$/, "")) };
+}
+
+/** Whether what was typed at the stop answers the gap behind it: an equation whose left side is the gap's own. */
+export function answersGapBehindStop(gap: OpenGap & { names: string[] }, typed: string): boolean {
+  if (!typed.includes("=")) return false;
+  return readGapAnswer(gap.source, typed, { names: new Set(gap.names), lhs: gap.lhs, variables: new Set(gap.variables) }) !== null;
 }
