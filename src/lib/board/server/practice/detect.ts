@@ -85,6 +85,10 @@ export async function detectTemplate(state: BoardState, cas: Cas, gap?: GapPlace
     if (limit !== undefined) return holeTask(state, limit, cas, own);
     const found = detectIn(state, [own], false);
     if (found) return found;
+    // The gap's field has no limit: an earlier limit on the board (its substitution, its lines) comes after the graph,
+    // the sign chart and the roles, so a tangent answered beside an old hole task stays a tangent.
+    const wide = detectIn(state, state.fields, true);
+    if (wide) return wide;
   }
   const limit = state.fields.some((f) => f.kind === "ferdig" && f.view.kind === "fortegnslinje") ? undefined : limitOnBoard(state);
   if (limit !== undefined) return holeTask(state, limit, cas);

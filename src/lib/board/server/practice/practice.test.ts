@@ -281,6 +281,23 @@ describe("the template of a finished task", () => {
     expect(await detectTemplate(both.board, cas, both.secrets.gaps.l)).toBeNull();
   }, 30_000);
 
+  it("keeps a tangent answered beside an older hole task a tangent (the old substitution doesn't decide)", async () => {
+    const both = await board(
+      { si: "Sett inn.", gjør: [{ type: "innsetting", id: "s", uttrykk: "(x^2-4)/(x-2)", mot: "2" }] },
+      {
+        si: "Tangenten.",
+        gjør: [
+          { type: "graf", id: "g", x: [0, 6] },
+          { type: "funksjon", id: "f", uttrykk: "x^2-2*x+1" },
+          { type: "tangent", id: "T", kurve: "f", x: "4" },
+          { type: "utregning", id: "r", linjer: ["f(x)=x^2-2*x+1"] },
+          { type: "luke", id: "l", i: "r", uttrykk: "f(5)=□", fasit: "16", svar: true },
+        ],
+      }
+    );
+    expect(await detectTemplate(both.board, cas, both.secrets.gaps.l)).toEqual({ template: "tangent", key: "x^2-2*x+1@4" });
+  }, 30_000);
+
   it("is no hole task when substituting gives 0/0 at infinity (the substitution's case alone isn't enough)", async () => {
     const infinity = await board({ si: "Sett inn.", gjør: [{ type: "innsetting", id: "s", uttrykk: "(1/x)/(2/x)", mot: "inf" }] });
     expect(await detectTemplate(infinity.board, cas)).toBeNull();
