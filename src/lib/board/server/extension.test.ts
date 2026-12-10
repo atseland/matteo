@@ -1095,6 +1095,17 @@ describe.skipIf(!existsSync(giacPath()))("a step shown action by action as the m
     expect(t.extension.stats().refused).toEqual(["format"]);
     expect(Object.keys(t.state.secrets.gaps)).toEqual(["l"]);
     expect(t.text()).toBe("Se på kjernen.\n\nHer er luka.");
+    // The step's gap was shown before a later action was refused: its question waits for the step to be whole.
+    const gap = `{"type":"luke","id":"l","i":"r","uttrykk":"f'(x)=□","fasit":"2*x"}`;
+    const shownGap = `{"si":"Se på kjernen. Hva blir den deriverte?","gjør":[${base},${gap},{"type":"trylle"}]}`;
+    const other = `{"si":"Her er luka.","gjør":[${base},{"type":"luke","id":"m","i":"r","uttrykk":"f(1)=□","fasit":"1"}]}`;
+    for (const chunk of [1_000_000, 1]) {
+      const s = setup([fauxAssistantMessage(shownGap), fauxAssistantMessage(other)], undefined, { chunk });
+      await s.run();
+      expect(s.extension.stats().refused).toEqual(["format"]);
+      expect(Object.keys(s.state.secrets.gaps)).toEqual(["m"]);
+      expect(s.text()).toBe("Se på kjernen.\n\nHer er luka.");
+    }
   }, 60_000);
 
   it("keeps the roles held in the reply to a right answer on the way, and shows them in a later turn with no gap open (review 7, F4)", async () => {

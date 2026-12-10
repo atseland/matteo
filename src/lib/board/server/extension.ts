@@ -216,8 +216,13 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
   let prompts: { text: string; n: number | null }[] = [];
   let startGaps: Set<string> | null = null;
   let choices = false;
+  /**
+   * A step shown in parts has made a gap but isn't whole yet: a later part can still be refused and the step taken
+   * away with its gap, so its prompts wait for its last part.
+   */
+  let gapPending = false;
   /** Whether the answer asks already: a gap it made (or code's step with the message made) is open, or it showed buttons. */
-  const asking = () => choices || [...openGapKeys(io!.state.secrets)].some((k) => !startGaps?.has(k));
+  const asking = () => choices || (!gapPending && [...openGapKeys(io!.state.secrets)].some((k) => !startGaps?.has(k)));
 
   /**
    * What this answer has said, as words: each text, and each sentence of it. A text that comes again nearly the same
@@ -424,6 +429,11 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     if (cut) {
       prior!.complete = true;
       prior = null;
+      // The step before the stop is whole: the prompts for a gap it made go with it, not behind the stop.
+      if (gapPending && lastVersion !== null) {
+        gapPending = false;
+        sayPrompts(lastVersion);
+      }
     }
     const first = !prior;
     const from = prior ? prior.from : cut ? a : 0;
@@ -526,8 +536,12 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     if (first && step.si && !takenAway.delete(step.si)) say(step.si, version, { from: n });
     // The sentence was said with the step taken away, but not its prompts (they went with it): they go with this one.
     else if (first && step.si) withoutPrompts(step.si, n);
-    // The prompts held go with the step that makes the gap (or shows the buttons) they ask about.
-    if (makesGap || valg?.length) sayPrompts(version);
+    // The prompts held go with the step that makes the gap (or shows the buttons) they ask about, once it is whole.
+    if (makesGap || valg?.length) gapPending = true;
+    if (final && gapPending) {
+      gapPending = false;
+      sayPrompts(version);
+    }
     if (valg?.length) choices = true;
     lastVersion = version;
     lastPart = { n, part: part ?? 1 };
@@ -727,6 +741,8 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
       const r = refusal as Refusal | null;
       // What a step that broke off showed is taken away before anything else is said or written.
       const reverted = r?.revert && !host.signal.aborted ? await revert(r.revert, host) : false;
+      // A step broken off is taken away (its prompts with it) or ends where it was cut: either way it is done.
+      gapPending = false;
       const kept = lines.join("\n");
       reader = null;
       lines = [];
