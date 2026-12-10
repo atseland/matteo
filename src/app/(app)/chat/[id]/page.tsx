@@ -804,7 +804,7 @@ function Conversation({ conversationId, initial }: { conversationId: string; ini
   const column = [
     <Fragment key="conversation">
       {messages.length === 0 && !held ? (
-        <EmptyState onPromptClick={(text) => handleSend(text, null)} needsConnection={needsConnection} onSendFromPhone={openPhone} />
+        <EmptyState onPromptClick={(text) => handleSend(text, null)} needsConnection={needsConnection} onSendFromPhone={openPhone} guest={guestDays !== null} />
       ) : (
         <MessageList
           messages={messages}

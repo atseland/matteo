@@ -10,10 +10,12 @@
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
+import { boardSecretsSchema, boardStateSchema, gapMismatches } from "@/lib/board/server/state-schema";
 import { boardStepSchema } from "@/lib/board/stream";
 import { detectImageType } from "@/lib/images";
 import type { ExampleConversation } from "@/lib/repo/guests";
 import type { MessageUi } from "@/lib/ui-types";
+import { ROLE_SLOTS } from "@/lib/board/roles";
 import { PLACEHOLDER } from "./example-ids";
 
 // The shapes of src/lib/ui-types.ts, strictly: a fixture with a field the page doesn't know, or without one it needs,
@@ -97,7 +99,8 @@ const pointerSchema = z.union([
 ]);
 
 // The board v2's own: the student's answer in a gap, where each sentence of an answer starts and which step it goes
-// with, and an approved reading of a photo. («Prøv en lignende» isn't kept: its offer isn't copied.)
+// with, an approved reading of a photo, and what the student pointed at on the board. («Prøv en lignende» isn't kept:
+// its offer isn't copied.)
 const boardV2UiSchema = z.union([
   z.strictObject({
     kind: z.literal("luke"),
@@ -114,6 +117,14 @@ const boardV2UiSchema = z.union([
     segments: z.array(z.strictObject({ at: z.number().int().min(0), version: z.number().int().positive().nullable() })),
   }),
   z.strictObject({ kind: z.literal("avlesning"), field: z.string(), corrected: z.boolean(), block: z.string() }),
+  z.strictObject({
+    kind: z.literal("peking"),
+    phrase: z.array(
+      z.union([z.strictObject({ text: z.string() }), z.strictObject({ latex: z.string(), say: z.string(), slot: z.enum(ROLE_SLOTS).optional() })])
+    ),
+    paths: z.array(z.string()),
+    block: z.string(),
+  }),
 ]);
 
 const uiSchema = z.union([
@@ -138,8 +149,6 @@ const messageSchema = z.strictObject({
 });
 
 const placeholder = z.string().regex(PLACEHOLDER);
-// The board's state is checked where it is drawn (boardView) and in the example's test; here it must be JSON.
-const jsonObject = z.record(z.string(), z.json());
 
 /**
  * The board v2 of an example: the board as it ends (board_states) and every step (board_steps), each with the message
@@ -148,8 +157,8 @@ const jsonObject = z.record(z.string(), z.json());
  */
 const boardV2Schema = z.strictObject({
   version: z.number().int().positive(),
-  state: jsonObject,
-  secrets: jsonObject,
+  state: boardStateSchema,
+  secrets: boardSecretsSchema,
   steps: z
     .array(
       z.strictObject({
@@ -159,8 +168,8 @@ const boardV2Schema = z.strictObject({
         n: z.number().int().positive(),
         version: z.number().int().positive(),
         step: boardStepSchema,
-        state: jsonObject,
-        secrets: jsonObject,
+        state: boardStateSchema,
+        secrets: boardSecretsSchema,
       })
     )
     .min(1),
@@ -182,7 +191,18 @@ const exampleSchema = z
     if (board.steps.at(-1)!.version !== board.version || board.state.version !== board.version) {
       ctx.addIssue({ code: "custom", path: ["board", "version"], message: "the board is its last step's" });
     }
+    // The gaps the board draws are the ones its secrets hold, at the end and after every step.
+    for (const message of gapMismatches(board.state, board.secrets)) ctx.addIssue({ code: "custom", path: ["board"], message });
+    board.steps.forEach((s, i) => {
+      for (const message of gapMismatches(s.state, s.secrets)) ctx.addIssue({ code: "custom", path: ["board", "steps", i], message });
+    });
   });
+
+/**
+ * An example as a fixture holds it (the JSON), checked strictly: what the app reads at a guest's first visit, and what
+ * the export checks before it writes one.
+ */
+export const parseExample = (json: unknown) => exampleSchema.parse(json);
 
 const directory = () => path.join(process.cwd(), "data", "showcase");
 
@@ -194,7 +214,7 @@ async function readImage(file: string) {
 }
 
 async function readExample(file: string): Promise<ExampleConversation> {
-  const parsed = exampleSchema.parse(JSON.parse(await readFile(path.join(directory(), file), "utf8")));
+  const parsed = parseExample(JSON.parse(await readFile(path.join(directory(), file), "utf8")));
   return {
     title: parsed.title,
     // The board as code wrote it; the fixture is the export of a stored board.
