@@ -136,6 +136,26 @@ describe.skipIf(!existsSync(giacPath()))("the «mangler» box (real Giac)", () =
     }
   }, 90_000);
 
+  it("takes the hint by the box's line away when an answer in another field fills the box (review 7, F7)", async () => {
+    const work = { type: "elevarbeid", id: "e", linjer: ["f(x)=e^(3*x^2)", "f'(x)=e^(3*x^2)"] };
+    const calc = { type: "utregning", id: "r", linjer: ["f(x)=e^(3*x^2)"] };
+    const hints = [
+      { type: "lapp", mål: "e.2", tekst: "bruk kjerneregelen" },
+      { type: "notat", id: "m", tekst: "kjerneregelen", ved: "e.2" },
+      { type: "lapp", mål: "e.1", tekst: "dette er gitt" },
+    ];
+    const gap = { type: "luke", id: "l", i: "r", uttrykk: "f'(x)=□", fasit: "6*x*e^(3*x^2)" };
+    const out = await step(emptyBoard(), emptySecrets(), [work, { type: "mangler", mål: "e.2" }, calc, ...hints, gap]);
+    if (!out.ok) throw new Error(out.message);
+    const right = await answerGap(out.state, out.secrets, "l", "6*x*e^(3*x^2)", out.secrets.gaps.l.key!, cas);
+    if (!right.ok) throw new Error(right.message);
+    expect(lineOf(right.state, "e.2")!.missing).toMatchObject({ filled: true });
+    // The box's line is solved: its hints go; the one by the given line stays.
+    expect(right.state.marks.flatMap((m) => (m.kind === "lapp" ? [m.target] : []))).toEqual(["e.1"]);
+    expect(right.state.fields.some((f) => f.id === "m")).toBe(false);
+    expect(applyOps(boardView(out.state), right.step.ops)).toEqual(boardView(right.state));
+  }, 60_000);
+
   it("works out what is missing from the defined function, not from a wrong line before it (review 5)", async () => {
     // f′(x) = 3x is wrong already: the box in f′(x) = x is the factor 2 (from f), never 3 (from the line before).
     const lines = ["f(x)=x^2", "f'(x)=3*x"];

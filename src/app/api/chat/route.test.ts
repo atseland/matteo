@@ -60,25 +60,38 @@ vi.mock("next/server", async (importOriginal) => ({
 }));
 
 // What the board's session is opened with: whether code vouches for a gap answered right with this message.
-const boardSessions = vi.hoisted(() => ({ rightGap: [] as (string | undefined)[] }));
+const boardSessions = vi.hoisted(() => ({
+  rightGap: [] as (string | undefined)[],
+  last: null as Parameters<typeof import("@/lib/board/server/extension").openBoardSession>[0] | null,
+}));
 vi.mock("@/lib/board/server/extension", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/board/server/extension")>();
   return {
     ...actual,
     openBoardSession: (input: Parameters<typeof actual.openBoardSession>[0]) => {
       boardSessions.rightGap.push(input.deps.rightGap);
+      boardSessions.last = input;
       return actual.openBoardSession(input);
     },
   };
 });
 
 // The tutor's own turn is not what these tests are about: it ends at once, without a model (or, with `empty`, ends
-// without a word, as when every sentence was refused).
-const tutorTurn = vi.hoisted(() => ({ empty: false }));
+// without a word, as when every sentence was refused; with `draws`, the board stores and shows a step first, with no
+// word said yet, as when its only sentence is a question waiting for its gap).
+const tutorTurn = vi.hoisted(() => ({ empty: false, draws: false }));
 vi.mock("@/lib/ai/tutor-turn", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/ai/tutor-turn")>()),
   runTutorTurn: async () => {
     if (tutorTurn.empty) return { casCalls: 0, usage: { input: 0, output: 0, cacheRead: 0, reasoning: 0, cost: 0, turns: 1 } };
+    const board = boardSessions.last;
+    if (tutorTurn.draws && board) {
+      const { board: state, secrets } = board.board;
+      const next = { ...structuredClone(state), version: state.version + 1 };
+      const step = { id: crypto.randomUUID(), version: next.version, n: 1, si: "", colours: [], ops: [] };
+      if (!(await board.deps.store.saveStep({ fromVersion: state.version, state: next, secrets, answerId: board.deps.answerId, step }))) throw new Error("not saved");
+      board.emit({ type: "step", step, complete: true });
+    }
     throw new Error("no model in this test");
   },
 }));
@@ -620,6 +633,20 @@ describe.skipIf(!hasDatabase)("POST /api/chat with an answer to a gap on a board
       tutorTurn.empty = false;
     }
   }, 60_000);
+
+  it("keeps the tutor's step when its answer breaks off before it said a word: the step is saved with the answer (review 7, F1)", async () => {
+    tutorTurn.draws = true;
+    try {
+      const { stored, reply, kept } = await answer((v) => v);
+      expect(reply?.content).toBe("*[Svaret ble avbrutt.]*");
+      // Code's step with the answer, then the tutor's: tied to the message, so the next load keeps it.
+      const steps = await query<{ version: number }>(`SELECT version FROM board_steps WHERE message_id = $1`, [reply.id]);
+      expect(steps.map((s) => s.version)).toEqual([stored + 2]);
+      expect(kept.board.version).toBe(stored + 2);
+    } finally {
+      tutorTurn.draws = false;
+    }
+  }, 30_000);
 
   it("sends it to the tutor ungraded when the board has the same version but another step made it (a rollback)", async () => {
     const { res, stored, board, message } = await answer((v) => v, () => crypto.randomUUID());

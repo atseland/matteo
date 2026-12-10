@@ -8,7 +8,7 @@ import { boardViewSchema } from "../content";
 import { answersGapBehindStop, gapBehindStop } from "../gap-reading";
 import { applyOps, boardStepSchema, EMPTY_VIEW, type BoardStep } from "../stream";
 import { budgetedCas, casBudget } from "./budget";
-import { openBoardSession, type BoardTurnState } from "./extension";
+import { isPrompt, openBoardSession, type BoardTurnState } from "./extension";
 import { answerGap } from "./answer";
 import { giacCas } from "./giac";
 import { messageWorkStep } from "./message-work";
@@ -1062,6 +1062,82 @@ describe.skipIf(!existsSync(giacPath()))("a step shown action by action as the m
     // With the gap shown, the page's own chip answers it: nothing is behind the stop.
     expect(gapBehindStop(applyOps(atStop, gapStep.ops), [])).toBeNull();
   }, 90_000);
+
+  it("says a question held for its gap with the step that makes it, before what later steps say (review 7, F2)", async () => {
+    const reply = [
+      `{"si":"Se på funksjonen. Hva blir den deriverte?","gjør":[{"type":"utregning","id":"r","linjer":["f(x)=x^2"]}]}`,
+      `{"overskrift":"Deriver","si":"Her er luka.","gjør":[{"type":"luke","id":"l","i":"r","uttrykk":"f'(x)=□","fasit":"2*x"}]}`,
+      `{"si":"Tenk på potensregelen.","gjør":[{"type":"uthev","mål":"r"}]}`,
+    ].join("\n");
+    const marks: { at: number; version: number | null }[] = [];
+    let t: ReturnType<typeof setup> | null = null;
+    t = setup([fauxAssistantMessage(reply)], undefined, { mark: (version) => marks.push({ at: t!.text().length, version }) });
+    await t.run();
+    expect(t.extension.stats().refused).toEqual([]);
+    const gapStep = t.steps.find((s) => s.overskrift === "Deriver")!;
+    const text = t.text();
+    const question = text.indexOf("Hva blir den deriverte?");
+    expect(question).toBeGreaterThan(text.indexOf("Her er luka."));
+    expect(question).toBeLessThan(text.indexOf("Tenk på potensregelen."));
+    expect([...marks].reverse().find((m) => m.at <= question)!.version).toBe(gapStep.version);
+    // The chat shows its text up to the first piece whose step isn't played: the marks never go back.
+    const versions = marks.map((m) => m.version ?? -1);
+    expect(versions).toEqual([...versions].sort((a, b) => a - b));
+  }, 60_000);
+
+  it("leaves out the question of a step taken away: the correction's step asks for what it shows (review 7, F3)", async () => {
+    const roles = `{"type":"roller","sett":{"u":"x^2"}}`;
+    const base = `{"type":"utregning","id":"r","linjer":["f(x)=x^2"]}`;
+    const broken = `{"si":"Se på kjernen. Hva blir u′?","gjør":[${base},${roles},{"type":"trylle"}]}`;
+    const corrected = `{"si":"Her er luka.","gjør":[${base},{"type":"luke","id":"l","i":"r","uttrykk":"f'(x)=□","fasit":"2*x"}]}`;
+    const t = setup([fauxAssistantMessage(broken), fauxAssistantMessage(corrected)]);
+    await t.run();
+    expect(t.extension.stats().refused).toEqual(["format"]);
+    expect(Object.keys(t.state.secrets.gaps)).toEqual(["l"]);
+    expect(t.text()).toBe("Se på kjernen.\n\nHer er luka.");
+  }, 60_000);
+
+  it("keeps the roles held in the reply to a right answer on the way, and shows them in a later turn with no gap open (review 7, F4)", async () => {
+    const work = `{"type":"elevarbeid","id":"e","linjer":["f(x)=e^(3*x^2)","f'(x)=e^(3*x^2)"]}`;
+    const first = setup([fauxAssistantMessage(`{"si":"Kjernen er $3x^2$.","gjør":[${work},{"type":"roller","sett":{"u":"3*x^2"}},{"type":"luke","id":"l","i":"e","uttrykk":"u'=□","fasit":"6*x"}]}`)]);
+    await first.run();
+    const stored = first.store.current;
+    const right = await answerGap(stored.board, stored.secrets, "l", "6*x", stored.secrets.gaps.l.key!, giacCas());
+    if (!right.ok) throw new Error(right.message);
+    const held = (state: BoardTurnState) => state.board.roles.filter((r) => r.added).map((r) => Boolean(r.held));
+    expect(held({ board: right.state, secrets: right.secrets })).toEqual([true]);
+    const afterRight = { board: right.state, secrets: right.secrets };
+    const reply = setup([fauxAssistantMessage("Riktig. Nå skal vi sette sammen hele den deriverte.")], afterRight, {
+      save: memoryBoardStore(afterRight).saveStep,
+      rightGap: "l",
+    });
+    await reply.run();
+    expect(held(reply.state)).toEqual([true]);
+    // A turn that isn't the reply to that answer, ending with no gap open, shows them.
+    const later = setup([fauxAssistantMessage("Vi tar en pause her.")], reply.state, { save: memoryBoardStore(reply.state).saveStep });
+    await later.run();
+    expect(held(later.state)).toEqual([false]);
+  }, 60_000);
+
+  it("holds a question in Markdown emphasis like any other (review 7, F6)", async () => {
+    expect(isPrompt("**Hva blir hele den deriverte?**")).toBe(true);
+    expect(isPrompt("«Skriv svaret i luka.»")).toBe(true);
+    const work = `{"type":"elevarbeid","id":"e","linjer":["f(x)=e^(3*x^2)","f'(x)=e^(3*x^2)"]}`;
+    const first = setup([fauxAssistantMessage(`{"si":"Kjernen er $3x^2$.","gjør":[${work},{"type":"roller","sett":{"u":"3*x^2"}},{"type":"luke","id":"l","i":"e","uttrykk":"u'=□","fasit":"6*x"}]}`)]);
+    await first.run();
+    const stored = first.store.current;
+    // A turn with only the gap the student is answering open: the model's question about another goes.
+    const hint = setup([fauxAssistantMessage("**Hva blir hele den deriverte?** Bruk potensregelen på kjernen.")], stored, { save: memoryBoardStore(stored).saveStep });
+    await hint.run();
+    expect(hint.text()).toBe("Bruk potensregelen på kjernen.");
+  }, 60_000);
+
+  it("says a sentence an earlier task was closed with in other words, and only the very same is left out (review 7, F8)", async () => {
+    const before = "Fortegnet skifter fra negativ til positiv i bunnpunktet.";
+    const opposite = setup([fauxAssistantMessage("Fortegnet skifter fra positiv til negativ i bunnpunktet.")], undefined, { saidBefore: [before] });
+    await opposite.run();
+    expect(opposite.text()).toBe("Fortegnet skifter fra positiv til negativ i bunnpunktet.");
+  }, 60_000);
 
   it("doesn't close a task with the sentence an earlier task was closed with (E1, smoke 4)", async () => {
     const rule = "Produktregelen: deriver én faktor om gangen og legg sammen.";

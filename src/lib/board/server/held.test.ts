@@ -47,7 +47,7 @@ describe.skipIf(!existsSync(giacPath()))("a derived role that is a gap's answer 
     expect(right.step.ops.some((op) => op.op === "forklaring")).toBe(true);
   }, 30_000);
 
-  it("stays held after a right answer on the way to the task's answer: the tutor's turn shows it if it opens no gap (smoke 4)", async () => {
+  it("stays held after a right answer on the way to the task's answer: a later turn shows it if it ends with no gap open (smoke 4, review 7)", async () => {
     const step1 = { ...gap, uttrykk: "indre'=□", svar: undefined };
     const shown = await step(emptyBoard(), emptySecrets(), [work, roles, step1]);
     if (!shown.ok) throw new Error(shown.message);

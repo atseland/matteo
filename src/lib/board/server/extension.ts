@@ -208,32 +208,38 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
   const takenAway = new Set<string>();
 
   /**
-   * The answer's prompts (isPrompt), held until it ends: the question the chat ends on goes with the gap the student
-   * will answer, never ahead of it. The gaps open when the answer began, the step that last made a new one, and
-   * whether the answer showed buttons decide where they go (settlePrompts).
+   * The answer's prompts (isPrompt) written before it made the gap or showed the buttons they ask about: held, and
+   * said with the step that makes that gap (in `commit`, right after its sentence), so the chat never asks ahead of
+   * the board and every sentence still goes with the newest step. `n`: the step whose sentence it was (null: a line of
+   * text); a step taken away takes its prompts with it. A prompt once the answer has made a gap is said at once.
    */
-  let prompts: string[] = [];
+  let prompts: { text: string; n: number | null }[] = [];
   let startGaps: Set<string> | null = null;
-  let gapVersion: number | null = null;
   let choices = false;
+  /** Whether the answer asks already: a gap it made (or code's step with the message made) is open, or it showed buttons. */
+  const asking = () => choices || [...openGapKeys(io!.state.secrets)].some((k) => !startGaps?.has(k));
 
   /**
    * What this answer has said, as words: each text, and each sentence of it. A text that comes again nearly the same
    * (a first try and its correction round) is not said again, nor a sentence of it that was.
    */
-  // An earlier closing, whole, and its sentences of four words or more: a short one («Riktig!») may well come again.
-  const saidWords: string[][] = (deps.saidBefore ?? [])
-    .flatMap((text) => [wordsOf(text), ...text.split(/(?<=[.!?])\s+/).map(wordsOf).filter((w) => w.length >= 4)])
-    .filter((w) => w.length > 0);
-  const say = (written: string, version: number | null, bound = false) => {
-    // The prompts wait for the answer's end (settlePrompts); the rest of the text is said now.
-    const all = bound ? written : withoutPrompts(written);
+  const saidWords: string[][] = [];
+  /**
+   * The sentences of four words or more earlier tasks were closed with, word for word in order: only the very same
+   * sentence is not said again (the same words in another order can say the opposite), and a short one («Riktig!») may.
+   */
+  const saidBefore = new Set(
+    (deps.saidBefore ?? []).flatMap((text) => sentencesOf(text).map(wordsOf).filter((w) => w.length >= 4).map((w) => w.join(" ")))
+  );
+  /** `from`: the step whose sentence this is, for the prompts held from it. `asks`: say its prompts too (they are due). */
+  const say = (written: string, version: number | null, { from = null, asks = false }: { from?: number | null; asks?: boolean } = {}) => {
+    const all = asks || asking() ? written : withoutPrompts(written, from);
     const whole = wordsOf(all);
     if (!whole.length || saidWords.some((before) => nearlySame(before, whole))) return;
-    const sentences = all.split(/(?<=[.!?])\s+/);
+    const sentences = sentencesOf(all);
     const fresh = sentences.filter((sentence) => {
       const words = wordsOf(sentence);
-      return words.length > 0 && !saidWords.some((before) => nearlySame(before, words));
+      return words.length > 0 && !saidWords.some((before) => nearlySame(before, words)) && !saidBefore.has(words.join(" "));
     });
     if (!fresh.length) return;
     saidWords.push(whole, ...(sentences.length > 1 ? fresh.map(wordsOf) : []));
@@ -246,36 +252,39 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
   };
 
   /** The text without its prompts, which are held (and guard later gaps as if shown: they will be, or never). */
-  const withoutPrompts = (text: string) => {
-    const sentences = text.split(/(?<=[.!?])\s+/);
+  const withoutPrompts = (text: string, from: number | null) => {
+    const sentences = sentencesOf(text);
     const asks = sentences.filter(isPrompt);
     if (!asks.length) return text;
     // The prompts of one text stay together, as they were written.
-    prompts.push(asks.join(" "));
+    prompts.push({ text: asks.join(" "), n: from });
     shownTexts.push(...asks);
     return sentences.filter((s) => !isPrompt(s)).join(" ");
   };
 
-  /**
-   * The answer's prompts, once it has ended: with a gap this answer made, they go with the step that made it (the
-   * chat shows them as the board shows the gap, after a «Neste» stop too); with only the gap the student was already
-   * answering open (no buttons), they go: that gap is the question, and a prompt of the model's may ask for another
-   * («Hva blir hele den deriverte?» while the box asks for u′). With no gap open, they are said at the end.
-   */
-  const settlePrompts = () => {
+  /** The prompts held, said with the step that made the gap (or showed the buttons) they ask about. */
+  const sayPrompts = (version: number) => {
     const held = prompts;
     prompts = [];
-    if (!held.length) return;
-    const open = openGapKeys(io!.state.secrets);
-    const made = [...open].some((k) => !startGaps?.has(k));
-    if (open.size && !made && !choices) {
+    if (held.length) stats.prompts = "bundet";
+    for (const p of held) say(p.text, version, { asks: true });
+  };
+
+  /**
+   * The prompts still held when the answer ends, which made no gap and showed no buttons: with only the gap the
+   * student was already answering open, they go (that gap is the question, and a prompt of the model's may ask for
+   * another: «Hva blir hele den deriverte?» while the box asks for u′); with no gap open, they are said last.
+   */
+  const settlePrompts = () => {
+    if (!prompts.length) return;
+    if (openGapKeys(io!.state.secrets).size && !asking()) {
+      prompts = [];
       stats.prompts = "fjernet";
       return;
     }
-    const bound = open.size > 0 && made && gapVersion !== null;
-    if (bound) stats.prompts = "bundet";
-    // Each said as its text was (one written again, in a correction round, is said once: say).
-    for (const text of held) say(text, bound ? gapVersion : lastVersion, true);
+    const held = prompts;
+    prompts = [];
+    for (const p of held) say(p.text, lastVersion, { asks: true });
   };
 
   const refuse = (code: RefusalCode, what: string, reason: string) => {
@@ -322,8 +331,7 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
       // With no correction round left, only the sentences that claim go: the rest of the answer stands.
       seen.add(key);
       stats.reasons.push(`dropped: ${claim}`);
-      const rest = text
-        .split(/(?<=[.!?])\s+/)
+      const rest = sentencesOf(text)
         .filter((sentence) => !((backed ? null : claimProblem([sentence], board)) ?? casMention([sentence])))
         .join(" ");
       return rest && rest !== text ? handleText(rest) : undefined;
@@ -509,14 +517,18 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     }
     if (outcome.stop) pendingStop = outcome.stop;
     const version = sent.version;
-    if (newGapIn(secrets, outcome.secrets)) gapVersion = version;
-    if (valg?.length) choices = true;
+    const makesGap = newGapIn(secrets, outcome.secrets);
     // The heading is shown too: no later gap may give it away.
     if (first && step.overskrift) shownTexts.push(step.overskrift);
     shownTexts.push(...exposedTexts(sent.ops, outcome.state));
     for (const w of waiting) if (!w.claim || (final && !heldProblem)) say(w.text, version);
     waiting = final ? [] : waiting.filter((w) => w.claim);
-    if (first && step.si && !takenAway.delete(step.si)) say(step.si, version);
+    if (first && step.si && !takenAway.delete(step.si)) say(step.si, version, { from: n });
+    // The sentence was said with the step taken away, but not its prompts (they went with it): they go with this one.
+    else if (first && step.si) withoutPrompts(step.si, n);
+    // The prompts held go with the step that makes the gap (or shows the buttons) they ask about.
+    if (makesGap || valg?.length) sayPrompts(version);
+    if (valg?.length) choices = true;
     lastVersion = version;
     lastPart = { n, part: part ?? 1 };
     io!.emit({ type: "step", step: sent, complete: final });
@@ -621,6 +633,8 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     host.state.secrets = back.secrets;
     accepted.splice(shown.index, 1);
     takenAway.add(shown.step.si);
+    // Its prompts never said go with it: the correction's step asks for what it shows.
+    prompts = prompts.filter((p) => p.n !== shown.n);
     // A stop the step's substitution asked for goes with it.
     pendingStop = shown.stopBefore;
     lastVersion = step.version;
@@ -726,7 +740,10 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
       // The answer is done: its prompts go with the gap the student will answer (or go, when that gap asks already).
       if (!corrects && info.stopReason !== "toolUse" && !host.signal.aborted) settlePrompts();
       // The answer is done (no correction round, no tool call to come): what code held back while it streamed shows.
-      if (!corrects && info.stopReason !== "toolUse" && !host.signal.aborted) await release(host);
+      // Not in the reply to a right answer on the way to the task's (u′ before f′): the task goes on, and roles shown
+      // now would hide again when its next gap opens (review 7, F4). A later turn that ends with no gap open shows them.
+      const onTheWay = deps.rightGap !== undefined && Object.hasOwn(host.state.secrets.gaps, deps.rightGap) && !host.state.secrets.gaps[deps.rightGap].final;
+      if (!corrects && info.stopReason !== "toolUse" && !host.signal.aborted && !onTheWay) await release(host);
       if (!r || !corrects) return;
       stats.corrections++;
       return { followUp: correction(r, host.state, reverted), keep: kept };
@@ -749,8 +766,18 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
  * igjen i luka.»). Such a sentence names what the student should answer, so it goes with the gap (settlePrompts).
  */
 export function isPrompt(sentence: string): boolean {
-  const s = sentence.trim();
+  // As the student reads it: without Markdown's emphasis («**Hva blir f′?**») and the quotes or brackets around it.
+  const s = sentence
+    .replace(/[*_~`]+/g, "")
+    .trim()
+    .replace(/^[«"“'(\[]+|[»"”')\]]+$/gu, "")
+    .trim();
   return s.endsWith("?") || /^(?:skriv|prøv|fyll|svar|regn|finn)(?![\p{L}\p{N}])/iu.test(s);
+}
+
+/** A text's sentences: cut after «.», «!» or «?», and the emphasis or quote that closes the sentence with it («?**»). */
+export function sentencesOf(text: string): string[] {
+  return text.split(/(?<=[.!?][*_~»"”')\]]*)\s+/u);
 }
 
 /** The keys of the gaps open on the board (by instance). */

@@ -754,6 +754,8 @@ export async function POST(request: Request) {
       let usage: { input: number; cacheRead: number } | undefined;
       // The reading of a photo stands on the board, waiting for the student: the step is tied to this message.
       let readingShown = false;
+      /** The tutor's extension stored and sent a step in this answer: the answer is saved with it, said or not. */
+      let boardDrawn = false;
       const sources: MessageSource[] = [];
       // What the tools put into this answer, kept with it.
       const ui: MessageUi[] = [];
@@ -909,6 +911,7 @@ export async function POST(request: Request) {
             conversationId,
             board: storedBoard,
             emit: (event) => {
+              boardDrawn = true;
               clock.mark("firstStep");
               if (event.complete) clock.mark("firstFullStep");
               send({ type: "data-tavle", id: `tavle-${event.step.version}`, data: event.step });
@@ -1024,13 +1027,17 @@ export async function POST(request: Request) {
       } catch (error) {
         failure = error instanceof Error ? error.message : String(error);
       } finally {
-        // Keep a partial answer, but mark it so it isn't mistaken for a complete one.
-        if (answer && turnControl.timedOut()) emit("\n\n*[Svaret tok for lang tid og ble avbrutt.]*");
-        else if (answer && turnControl.signal.aborted) emit("\n\n*[Du stoppet svaret her.]*");
-        else if (answer && failure) emit("\n\n*[Svaret ble avbrutt.]*");
         try {
           // Lines still being checked finish (and their steps are stored) before the answer is saved.
           await board?.extension.settled().catch(() => undefined);
+          // Keep a partial answer, but mark it so it isn't mistaken for a complete one. Steps the tutor drew are kept
+          // with it even when it said nothing yet (its question waited for a gap): without a message they would be
+          // dropped from the board on the next load (review 7, F1).
+          const partial = answer || boardDrawn;
+          const gap = answer ? "\n\n" : "";
+          if (partial && turnControl.timedOut()) emit(`${gap}*[Svaret tok for lang tid og ble avbrutt.]*`);
+          else if (partial && turnControl.signal.aborted) emit(`${gap}*[Du stoppet svaret her.]*`);
+          else if (partial && failure) emit(`${gap}*[Svaret ble avbrutt.]*`);
           if (started) {
             send({ type: "text-end", id: textId });
             if (sentences.length) ui.push({ kind: "setninger", segments: sentences });

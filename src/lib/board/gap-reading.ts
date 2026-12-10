@@ -327,6 +327,7 @@ export function gapBehindStop(view: BoardView, pending: readonly { ops: Paramete
 
 /** Whether what was typed at the stop answers the gap behind it: an equation whose left side is the gap's own. */
 export function answersGapBehindStop(gap: OpenGap & { names: string[] }, typed: string): boolean {
-  if (!typed.includes("=")) return false;
+  // A left side of its own, which readGapAnswer holds to the gap's: «= 2x» alone names no gap the student can't see.
+  if (!typed.split("=")[0].trim() || !typed.includes("=")) return false;
   return readGapAnswer(gap.source, typed, { names: new Set(gap.names), lhs: gap.lhs, variables: new Set(gap.variables) }) !== null;
 }
