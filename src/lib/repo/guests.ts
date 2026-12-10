@@ -26,8 +26,8 @@ export type ExampleConversation = {
 export const PHOTO_LEFT_OUT = "(Bildet er utelatt fra dette eksempelet, fordi det ikke er plass til å lagre det.)";
 
 /**
- * Copy the ready-made example conversations into a guest's account, in one transaction. The first one is the newest,
- * so it is the one the guest lands in. Does nothing for anyone who isn't a guest, or who has conversations already.
+ * Copy the ready-made example conversations into a guest's account, in one transaction, dated just before now and the
+ * first one newest (welcomeGuest then adds the empty conversation the guest starts in, above them). Does nothing for anyone who isn't a guest, or who has conversations already.
  * A photo is stored only where an upload would be (the disk reserve and the image quotas); without it, the message says
  * that it is left out, and the rest of the conversation is copied as it is.
  */
