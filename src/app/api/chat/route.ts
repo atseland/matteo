@@ -10,7 +10,8 @@ import { runTutorTool, TUTOR_TOOLS, type TurnContext } from "@/lib/ai/tools";
 import { startTurn } from "@/lib/ai/turns";
 import { AnswerClock } from "@/lib/ai/answer-clock";
 import { runTutorTurn, tutorSessionKey } from "@/lib/ai/tutor-turn";
-import { openBoardSession } from "@/lib/board/server/extension";
+import { openBoardSession, openGapKeys } from "@/lib/board/server/extension";
+import type { BoardSecrets } from "@/lib/board/server/state";
 import { boardV2Enabled, onlyActiveTools, tutorTools } from "@/lib/board/server/flag";
 import { budgetedCas, casBudget, codeStepCas, type CasBudget } from "@/lib/board/server/budget";
 import { giacCas } from "@/lib/board/server/giac";
@@ -325,6 +326,8 @@ export async function POST(request: Request) {
   let gapAsked = false;
   let codeStep: BoardStep | undefined;
   let stepWrite: MessageBoardStep | undefined;
+  // The gaps open before code's step with the message: one that step opened (a practice task's) is new to the answer.
+  let gapsBefore: BoardSecrets | undefined;
   // What the tutor is told about the student's lines code put on the board from the message.
   let workNote: string | undefined;
   let gapUi: GapAnswerUi | undefined;
@@ -596,6 +599,7 @@ export async function POST(request: Request) {
         }
       }
       stepWrite = { fromVersion: gapBoard.board.version, state: written.state, secrets: written.secrets, step: written.step };
+      gapsBefore = gapBoard.secrets;
       codeStep = written.step;
       // The task's answer gap answered right, none left open: the task is done, and code offers one like it after the
       // tutor's sentence.
@@ -633,6 +637,7 @@ export async function POST(request: Request) {
         return jsonError(result.status, result.message);
       }
       stepWrite = { fromVersion: readingBoard.board.version, state: result.state, secrets: result.secrets, step: result.step };
+      gapsBefore = readingBoard.secrets;
       codeStep = result.step;
       readingUi = { kind: "avlesning", field: readingSent.field, corrected: result.corrected, block: result.block };
       userText = result.corrected ? "Jeg har rettet avlesningen. Nå stemmer den." : "Avlesningen stemmer.";
@@ -644,6 +649,7 @@ export async function POST(request: Request) {
       const { stored, task } = practiceTaken;
       console.info(`[tavla] ${JSON.stringify({ practice: task.ui.template, level: task.ui.level })}`);
       stepWrite = { fromVersion: stored.board.version, state: task.state, secrets: task.secrets, step: task.step };
+      gapsBefore = stored.secrets;
       codeStep = task.step;
       practiceUi = task.ui;
     }
@@ -656,6 +662,7 @@ export async function POST(request: Request) {
       const work = await messageWorkStep(workBoard.board, workBoard.secrets, userText, codeStepCas(answerBudget, reservedAt + answerTimeoutMs()));
       if (work) {
         stepWrite = { fromVersion: workBoard.board.version, state: work.state, secrets: work.secrets, step: work.step };
+        gapsBefore = workBoard.secrets;
         codeStep = work.step;
         workNote = work.note;
       }
@@ -917,6 +924,7 @@ export async function POST(request: Request) {
               ...(workNote || closings.length ? { notes: [workNote, closingsNote(closings)].filter((n): n is string => Boolean(n)) } : {}),
               // A task finished: the sentences earlier tasks were closed with are not said again (smoke 4, E1).
               ...(closings.length ? { saidBefore: closings } : {}),
+              ...(gapsBefore ? { gapsBefore: [...openGapKeys(gapsBefore)] } : {}),
               // «Riktig!» about the gap answered right with this message is backed by code's check of the answer.
               ...(gapUi?.verdict === "ok" ? { rightGap: gapUi.gap } : {}),
               mark: (version) => {

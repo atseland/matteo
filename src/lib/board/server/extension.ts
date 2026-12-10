@@ -104,6 +104,12 @@ export type BoardExtensionDeps = {
   rightGap?: string;
   /** What earlier answers said that this one must not say again (how earlier tasks were closed): such a sentence goes. */
   saidBefore?: readonly string[];
+  /**
+   * The gaps (by key) open before code's step with the student's message, when there was one: a gap that step opened
+   * (a practice task's) is new to this answer, so the answer's prompts about it stay. Without it, the gaps open when
+   * the answer begins.
+   */
+  gapsBefore?: readonly string[];
 };
 
 /** Lines and characters of the model's text one answer may have: past them, the board stops reading. */
@@ -215,7 +221,10 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
    * What this answer has said, as words: each text, and each sentence of it. A text that comes again nearly the same
    * (a first try and its correction round) is not said again, nor a sentence of it that was.
    */
-  const saidWords: string[][] = (deps.saidBefore ?? []).flatMap((text) => [wordsOf(text), ...text.split(/(?<=[.!?])\s+/).map(wordsOf)]).filter((w) => w.length > 0);
+  // An earlier closing, whole, and its sentences of four words or more: a short one («Riktig!») may well come again.
+  const saidWords: string[][] = (deps.saidBefore ?? [])
+    .flatMap((text) => [wordsOf(text), ...text.split(/(?<=[.!?])\s+/).map(wordsOf).filter((w) => w.length >= 4)])
+    .filter((w) => w.length > 0);
   const say = (written: string, version: number | null, bound = false) => {
     // The prompts wait for the answer's end (settlePrompts); the rest of the text is said now.
     const all = bound ? written : withoutPrompts(written);
@@ -674,7 +683,7 @@ export function createBoardExtension(deps: BoardExtensionDeps): BoardExtension {
     turnContext: (state) => [describeBoard(state.board, state.secrets), ...(deps.notes ?? [])].join("\n"),
     onTextDelta(delta, host) {
       io = host;
-      startGaps ??= openGapKeys(host.state.secrets);
+      startGaps ??= deps.gapsBefore ? new Set(deps.gapsBefore) : openGapKeys(host.state.secrets);
       if (refusal || stopped) return;
       chars += delta.length;
       if (chars > MAX_ANSWER_CHARS) {
@@ -745,7 +754,7 @@ export function isPrompt(sentence: string): boolean {
 }
 
 /** The keys of the gaps open on the board (by instance). */
-function openGapKeys(secrets: BoardSecrets): Set<string> {
+export function openGapKeys(secrets: BoardSecrets): Set<string> {
   return new Set(Object.entries(secrets.gaps).flatMap(([id, g]) => (g.answered ? [] : [g.key ?? `id:${id}`])));
 }
 

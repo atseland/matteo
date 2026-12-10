@@ -37,6 +37,7 @@ function setup(
     maxCorrections?: number;
     rightGap?: string;
     saidBefore?: string[];
+    gapsBefore?: string[];
   } = {}
 ) {
   // One delta per message unless a test streams it in pieces (`chunk`, in faux tokens of 4 characters): only the
@@ -54,7 +55,7 @@ function setup(
     conversationId: "c",
     board: board ?? { board: emptyBoard(), secrets: emptySecrets() },
     emit: (e) => steps.push(e.step),
-    deps: { cas: budgetedCas(giacCas(), budget), budget, store: options.save ? { saveStep: options.save } : store, answerId: "a", mark: options.mark, startedAt: performance.now(), maxCorrections: options.maxCorrections, rightGap: options.rightGap, saidBefore: options.saidBefore },
+    deps: { cas: budgetedCas(giacCas(), budget), budget, store: options.save ? { saveStep: options.save } : store, answerId: "a", mark: options.mark, startedAt: performance.now(), maxCorrections: options.maxCorrections, rightGap: options.rightGap, saidBefore: options.saidBefore, gapsBefore: options.gapsBefore },
   });
   let text = "";
   const run = async () => {
@@ -1010,6 +1011,13 @@ describe.skipIf(!existsSync(giacPath()))("a step shown action by action as the m
     await hint.run();
     expect(hint.text()).toBe("Bruk potensregelen på kjernen, og husk konstanten foran.");
     expect(hint.extension.stats().prompts).toBe("fjernet");
+    // A gap code opened with the student's message (a practice task's) is new to the answer: where to begin stays.
+    const practice = setup([fauxAssistantMessage("Hva er kjernen her? Finn den først.")], afterWrong, {
+      save: memoryBoardStore(afterWrong).saveStep,
+      gapsBefore: [],
+    });
+    await practice.run();
+    expect(practice.text()).toBe("Hva er kjernen her? Finn den først.");
 
     // B1: u′ right; the turn shows a step, then the f′ gap behind a «Neste» stop. The question, written in the line
     // before the stop, goes with the step that makes the gap: the chat doesn't ask for f′ before the box is there.
@@ -1063,6 +1071,10 @@ describe.skipIf(!existsSync(giacPath()))("a step shown action by action as the m
     const other = setup([fauxAssistantMessage("Nå kjenner du igjen mønsteret med to faktorer.")], undefined, { saidBefore: [rule] });
     await other.run();
     expect(other.text()).toBe("Nå kjenner du igjen mønsteret med to faktorer.");
+    // A short sentence an earlier closing began with («Riktig!») may come again.
+    const praise = setup([fauxAssistantMessage("Riktig! Nå ser du mønsteret.")], undefined, { saidBefore: [`Riktig! ${rule}`] });
+    await praise.run();
+    expect(praise.text()).toBe("Riktig! Nå ser du mønsteret.");
   }, 60_000);
 
   it("says a sentence at once when code has already put something on the board, and at the end when no step comes", async () => {
