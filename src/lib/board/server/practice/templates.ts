@@ -9,8 +9,8 @@
  * parameters promise (one real solution, an integer limit, a top point where the sign chart says).
  */
 import { casToLatex } from "@/lib/math/cas-latex";
-import { giac, type Cas, type CasText } from "../../cas";
-import { parseExpr, toCas, toGiac } from "../../expr";
+import { casList, giac, parseList, type Cas, type CasText } from "../../cas";
+import { parseExpr, toCas, toGiac, VARIABLE, walk, type CasNode } from "../../expr";
 import type { Action } from "../../lang";
 
 export const TEMPLATE_IDS = [
@@ -112,6 +112,72 @@ async function equal(cas: Cas, a: string, b: string): Promise<boolean> {
 async function integer(cas: Cas, expr: CasText): Promise<number | null> {
   const out = await run(cas, expr);
   return out !== null && /^-?\d+$/.test(out) ? Number(out) : null;
+}
+
+/** Code's own expression as a tree (code-made, so it always reads). */
+function node(expr: string): CasNode {
+  const parsed = parseExpr(expr);
+  if (!parsed.ok) throw new Error(`practice: ${parsed.message}`);
+  return parsed.node;
+}
+
+/** Arithmetic on numbers only (1/10^10, −3). */
+const constant = (n: CasNode) => [...walk(n)].every((m) => m.t === "num" || m.t === "neg" || m.t === "add" || m.t === "mul" || m.t === "div" || m.t === "pow");
+
+/** A polynomial in x: sums and products of x and numbers, whole powers, divided by numbers only. */
+function polynomial(n: CasNode): boolean {
+  if (constant(n)) return true;
+  switch (n.t) {
+    case "sym":
+      return n.name === VARIABLE && n.primes === 0;
+    case "neg":
+      return polynomial(n.x);
+    case "add":
+      return n.terms.every((t) => polynomial(t.x));
+    case "mul":
+      return n.factors.every(polynomial);
+    case "div":
+      return polynomial(n.n) && constant(n.d);
+    case "pow":
+      return polynomial(n.b) && n.e.t === "num" && /^\d+$/.test(n.e.text);
+    default:
+      return false;
+  }
+}
+
+/** An exact rational number as Giac writes it (6, −1/2): a finite limit, not infinity or undef. */
+const RATIONAL = /^-?\d+(\/\d+)?$/;
+
+/**
+ * A limit factoring and cancelling solves (the `grense-hull` task): num/den with both polynomials, at a finite point
+ * where substituting gives exactly 0/0, and the limit an exact number (for a rational function that is the limit from
+ * both sides). Its key: the numerator and the denominator each as the CAS normalises it, never the fraction (normalising
+ * that would cancel the hole), so (−9 + x²)/(x − 3) is the same task as (x² − 9)/(x − 3). The denominator x − r of a
+ * variant fixes its point, so the key needs no point. Null when it is no such task, or the CAS can't tell. One CAS call.
+ */
+export async function holeLimit(num: CasNode, den: CasNode, at: CasNode, cas: Cas): Promise<{ key: string; limit: string } | null> {
+  // A finite number as the point: no inf, no x, no name.
+  if (!polynomial(num) || !polynomial(den) || [...walk(at)].some((m) => m.t === "sym" || m.t === "call")) return null;
+  const [n, d, a] = [toCas(num), toCas(den), toCas(at)];
+  if (!n.ok || !d.ok || !a.ok) return null;
+  const x = VARIABLE as CasText;
+  const out = await run(
+    cas,
+    casList([
+      giac`subst(${n.text},${x}=${a.text})`,
+      giac`subst(${d.text},${x}=${a.text})`,
+      giac`limit((${n.text})/(${d.text}),${x},${a.text})`,
+      giac`normal(${n.text})`,
+      giac`normal(${d.text})`,
+    ])
+  );
+  const list = out === null ? null : parseList(out);
+  if (!list || list.length !== 5) return null;
+  const [atNum, atDen, limit, normNum, normDen] = list;
+  if (atNum !== "0" || atDen !== "0" || !RATIONAL.test(limit)) return null;
+  const [top, bottom] = [readBack(normNum), readBack(normDen)];
+  const key = top && bottom ? parseExpr(`(${top})/(${bottom})`) : null;
+  return key?.ok ? { key: toGiac(key.node), limit } : null;
 }
 
 // --- writing ------------------------------------------------------------------------------------------------------
@@ -279,12 +345,15 @@ const TEMPLATES: Record<TemplateId, Template> = {
       const s = pick(rng, [-3, -2, -1, 0, 1, 2, 3].filter((x) => x !== r));
       // (x − r) cancels: (x − r)(x + r), (x − r)(x − s), x³ − r³.
       const top = level === 1 ? poly(1, 0, -r * r) : level === 2 ? poly(1, -(r + s), r * s) : poly(1, 0, 0, -(r * r * r));
-      const fx = norm(`(${top})/(${poly(1, -r)})`);
-      const limit = await integer(cas, giac`limit(${casText(fx)},x,${r})`);
-      if (limit === null) return null;
+      const bottom = poly(1, -r);
+      const fx = norm(`(${top})/(${bottom})`);
+      // Substituting x = r gives 0/0 (a hole, as the task promises), and the limit is an integer.
+      const hole = await holeLimit(node(top), node(bottom), node(String(r)), cas);
+      if (!hole || !/^-?\d+$/.test(hole.limit)) return null;
+      const limit = Number(hole.limit);
       const task = `Finn grenseverdien til $f(x)=${tex(fx)}$ når $x$ går mot $${r}$.`;
       return {
-        key: fx,
+        key: hole.key,
         task,
         fasit: String(limit),
         actions: [
