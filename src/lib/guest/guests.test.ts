@@ -22,11 +22,14 @@ import { GUEST_TOTAL_DAILY_LIMIT } from "@/lib/ai/demo";
 import { auth } from "@/lib/auth";
 import { query, queryOne } from "@/lib/db";
 import { getUser } from "@/lib/http";
-import { createConversation, insertMessage, listConversations, listMessages } from "@/lib/repo/conversations";
+import { boardHistory, stepsOfMessages } from "@/lib/board/server/history";
+import { stepIdAt } from "@/lib/board/server/store";
+import { createConversation, DEFAULT_TITLE, insertMessage, listConversations, listMessages } from "@/lib/repo/conversations";
 import { deleteExpiredGuests, insertExampleConversations, PHOTO_LEFT_OUT } from "@/lib/repo/guests";
 import { getImage, insertImage } from "@/lib/repo/images";
 import { getTutorName, setTutorName } from "@/lib/repo/settings";
 import { createTestUser, hasDatabase } from "@/test/db";
+import { PLACEHOLDER } from "./example-ids";
 import { loadExampleConversations } from "./examples";
 import { clientAddress, guestAddressKey } from "./lifecycle";
 import { GUEST_ERRORS } from "./messages";
@@ -100,14 +103,16 @@ describe.skipIf(!hasDatabase)("guests (Postgres)", () => {
   });
 
   describe("becoming one", () => {
-    it("signs in as a guest who has the three examples, the limit first, without calling a model", async () => {
+    it("signs in as a guest who starts in a new conversation above the three examples, without calling a model", async () => {
       const fetch = vi.spyOn(globalThis, "fetch");
       const guest = await newGuest();
       expect(fetch).not.toHaveBeenCalled();
       fetch.mockRestore();
 
       expect(await getUser(guest.headers)).toMatchObject({ id: guest.id, isAnonymous: true });
-      const { conversations } = await listConversations(guest.id);
+      const [fresh, ...conversations] = (await listConversations(guest.id)).conversations;
+      expect(fresh.title).toBe(DEFAULT_TITLE);
+      expect((await listMessages(guest.id, fresh.id)).messages).toHaveLength(0);
       const examples = await loadExampleConversations();
       expect(conversations.map((c) => c.title)).toEqual(examples.map((e) => e.title));
       expect(conversations[0].title).toBe("Eksempel: Grenseverdier");
@@ -135,6 +140,46 @@ describe.skipIf(!hasDatabase)("guests (Postgres)", () => {
       }
     });
 
+    it("gets the examples' boards v2 with ids of its own, which no one else can read", async () => {
+      const examples = await loadExampleConversations();
+      const withBoard = examples.findIndex((e) => e.board);
+      expect(withBoard).toBeGreaterThanOrEqual(0);
+      const example = examples[withBoard];
+      const boardOf = async (userId: string) => {
+        const [, ...conversations] = (await listConversations(userId)).conversations;
+        return conversations[withBoard].id;
+      };
+      const first = await newGuest();
+      const second = await newGuest();
+      const [mine, theirs] = [await boardOf(first.id), await boardOf(second.id)];
+
+      const history = await boardHistory(first.id, mine);
+      expect(history.version).toBe(example.board!.version);
+      expect(history.view.fields.length).toBeGreaterThan(0);
+      // Ends on a finished board: no open steps, no «Neste» stop.
+      expect(history.steps).toEqual([]);
+      expect(history.resume ?? null).toBeNull();
+      // Every step is tied to the guest's own copy of its message.
+      const { messages } = await listMessages(first.id, mine);
+      const summaries = await stepsOfMessages(first.id, mine, messages.map((m) => m.id));
+      expect(summaries.map((s) => s.messageId)).toEqual(example.board!.steps.map((s) => messages[s.message].id));
+
+      // New ids per guest, and none of the fixture's placeholders.
+      const ids = async (conversationId: string) =>
+        (await query<{ id: string; answer_id: string }>("SELECT id, answer_id FROM board_steps WHERE conversation_id = $1", [conversationId]))
+          .flatMap((r) => [r.id, r.answer_id]);
+      const [firstIds, secondIds] = [await ids(mine), await ids(theirs)];
+      expect(firstIds.some((id) => PLACEHOLDER.test(id))).toBe(false);
+      expect(firstIds.filter((id) => secondIds.includes(id))).toEqual([]);
+      expect(history.stepId).toBe((await stepIdAt(first.id, mine, history.version)));
+
+      // Another user's board stays theirs.
+      const empty = await boardHistory(first.id, theirs);
+      expect(empty).toMatchObject({ version: 0, view: { fields: [], marks: [] }, steps: [], stepId: null });
+      expect(await stepsOfMessages(first.id, theirs, (await listMessages(second.id, theirs)).messages.map((m) => m.id))).toEqual([]);
+      expect((await boardHistory(second.id, theirs)).view.fields.length).toBeGreaterThan(0);
+    });
+
     it.each([
       ["the disk is down to its reserve", "IMAGE_MIN_FREE_DISK_MB", "1000000000"],
       ["the images' shared room is full", "IMAGE_TOTAL_QUOTA_MB", "1"],
@@ -146,7 +191,8 @@ describe.skipIf(!hasDatabase)("guests (Postgres)", () => {
       const guest = await newGuest();
 
       expect(await query("SELECT 1 FROM images WHERE user_id = $1", [guest.id])).toHaveLength(0);
-      const { conversations } = await listConversations(guest.id);
+      const [fresh, ...conversations] = (await listConversations(guest.id)).conversations;
+      expect(fresh.title).toBe(DEFAULT_TITLE);
       const examples = await loadExampleConversations();
       expect(conversations.map((c) => c.title)).toEqual(examples.map((e) => e.title));
       const withPhoto = examples.findIndex((e) => e.messages[0].image);
@@ -236,7 +282,7 @@ describe.skipIf(!hasDatabase)("guests (Postgres)", () => {
 
       const listed = await (await listRoute(request(guest.headers))).json();
       const ids = listed.conversations.map((c: { id: string }) => c.id);
-      expect(ids).toHaveLength(3);
+      expect(ids).toHaveLength(4);
       expect(ids).not.toContain(conversation.id);
       expect(ids).not.toContain(theirs.id);
       expect((await listMessages(student.id, conversation.id)).messages).toHaveLength(1);
@@ -389,7 +435,7 @@ describe.skipIf(!hasDatabase)("guests (Postgres)", () => {
       expect(await query("SELECT 1 FROM rate_limits WHERE key = ANY($1)", [keys])).toHaveLength(0);
       expect(await getUser(old.headers)).toBeNull();
 
-      expect((await listConversations(recent.id)).conversations).toHaveLength(3);
+      expect((await listConversations(recent.id)).conversations).toHaveLength(4);
       expect(await query("SELECT 1 FROM rate_limits WHERE key = $1", [`demo:${recent.id}`])).toHaveLength(1);
       expect((await listConversations(student.id)).conversations).toHaveLength(1);
     });
@@ -448,7 +494,7 @@ describe.skipIf(!hasDatabase)("guests (Postgres)", () => {
       expect((await listConversations(mine.id)).conversations).toHaveLength(0);
       expect(await getTutorName(mine.id)).not.toBe("Mattea");
       expect(await exists(guest.id)).toBe(true);
-      expect((await listConversations(guest.id)).conversations).toHaveLength(4);
+      expect((await listConversations(guest.id)).conversations).toHaveLength(5);
     });
 
     it("gives no examples to anyone but a new guest", async () => {
@@ -461,7 +507,7 @@ describe.skipIf(!hasDatabase)("guests (Postgres)", () => {
       const guest = await newGuest();
       await insertExampleConversations(guest.id, examples);
       expect((await listConversations(student.id)).conversations).toHaveLength(1);
-      expect((await listConversations(guest.id)).conversations).toHaveLength(3);
+      expect((await listConversations(guest.id)).conversations).toHaveLength(4);
     });
   });
 });

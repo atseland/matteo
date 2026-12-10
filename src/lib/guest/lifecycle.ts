@@ -3,6 +3,7 @@ import { createHmac } from "node:crypto";
 import { APIError, getIP } from "better-auth/api";
 import { describeError } from "@/lib/chat-log";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { createConversation } from "@/lib/repo/conversations";
 import { deleteExpiredGuests, insertExampleConversations } from "@/lib/repo/guests";
 import { guestDailyLimit, guestMaxAgeDays, guestPerIpDailyLimit, guestsEnabled } from "./config";
 import { loadExampleConversations } from "./examples";
@@ -41,14 +42,20 @@ export async function admitGuest(headers: Headers | undefined) {
 }
 
 /**
- * Give the new guest the example conversations, and clear out some expired guests. Neither may stop the guest from
- * getting in, so failures are only logged.
+ * Give the new guest the example conversations and, above them, a new empty one to start in, and clear out some
+ * expired guests. None of it may stop the guest from getting in, so failures are only logged.
  */
 export async function welcomeGuest(userId: string) {
   try {
     await insertExampleConversations(userId, await loadExampleConversations());
   } catch (error) {
     console.error(`[guest] examples failed: ${describeError(error)}`);
+  }
+  // The examples are dated just before now, so this one is the newest: the one /chat opens.
+  try {
+    await createConversation(userId);
+  } catch (error) {
+    console.error(`[guest] new conversation failed: ${describeError(error)}`);
   }
   try {
     await deleteExpiredGuests({ maxAgeDays: guestMaxAgeDays(), limit: CLEANUP_PER_NEW_GUEST });

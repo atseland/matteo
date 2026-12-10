@@ -7,7 +7,8 @@ import { isWelcomed } from "@/lib/repo/settings";
 export default async function ChatPage() {
   const user = await getUser();
   if (!user) redirect("/login");
-  // A guest starts in the example conversations, not on «Kom i gang».
+  // A guest starts in the new empty conversation made for them (welcomeGuest), with the examples below it in the
+  // list, not on «Kom i gang».
   if (!user.isAnonymous && !(await isWelcomed(user.id))) redirect("/welcome");
 
   const [latest] = (await listConversations(user.id)).conversations;

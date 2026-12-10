@@ -61,9 +61,14 @@ type Props = {
   needsConnection?: boolean;
   /** Show how to send a photo from the phone into this conversation. */
   onSendFromPhone: () => void;
+  /**
+   * A guest: their phone can't open this conversation, so the photo is added here; and the example conversations,
+   * on a phone behind the menu, are pointed to.
+   */
+  guest?: boolean;
 };
 
-export function EmptyState({ onPromptClick, needsConnection, onSendFromPhone }: Props) {
+export function EmptyState({ onPromptClick, needsConnection, onSendFromPhone, guest = false }: Props) {
   const tutor = useTutorName();
   const region = useConversationRegion();
   if (needsConnection) {
@@ -97,6 +102,14 @@ export function EmptyState({ onPromptClick, needsConnection, onSendFromPhone }: 
           <h2 className="text-[2rem] font-semibold leading-[1.15] tracking-tight sm:text-[2.5rem]">
             Hva kan jeg hjelpe deg med?
           </h2>
+          {/* Under the heading, so a guest on a phone sees it without scrolling. */}
+          {guest && (
+            <p className="text-[0.9375rem] text-[var(--text-secondary)]">
+              Vil du se hvordan det fungerer først? Tre ferdige eksempelsamtaler ligger{" "}
+              <span className="md:hidden">i menyen øverst til venstre.</span>
+              <span className="hidden md:inline">i listen til venstre.</span>
+            </p>
+          )}
         </div>
 
         <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2" aria-label="Forslag til spørsmål">
@@ -128,19 +141,24 @@ export function EmptyState({ onPromptClick, needsConnection, onSendFromPhone }: 
             <PhoneIcon className="shrink-0 text-[var(--accent)]" />
             <p>
               <strong className="font-semibold">Regnet på papir?</strong>{" "}
-              {/* On a phone there is nothing to send it from: the photo is added right here. */}
+              {/* On a phone there is nothing to send it from, and a guest's phone can't open the conversation: the
+                  photo is added right here. */}
               <span className="md:hidden">Ta bilde av utregningen med + ved skrivefeltet.</span>
-              <span className="hidden md:inline">
-                Ta bilde med mobilen, så kommer det inn i samtalen her.{" "}
-                <button
-                  type="button"
-                  onClick={onSendFromPhone}
-                  aria-haspopup="dialog"
-                  className="-my-2.5 inline-flex min-h-11 items-center font-medium text-[var(--accent)] underline underline-offset-2"
-                >
-                  Send bilde fra mobilen
-                </button>
-              </span>
+              {/* A guest on a laptop: + opens the files, not a camera. */}
+              {guest && <span className="hidden md:inline">Legg ved et bilde av utregningen med + ved skrivefeltet.</span>}
+              {!guest && (
+                <span className="hidden md:inline">
+                  Ta bilde med mobilen, så kommer det inn i samtalen her.{" "}
+                  <button
+                    type="button"
+                    onClick={onSendFromPhone}
+                    aria-haspopup="dialog"
+                    className="-my-2.5 inline-flex min-h-11 items-center font-medium text-[var(--accent)] underline underline-offset-2"
+                  >
+                    Send bilde fra mobilen
+                  </button>
+                </span>
+              )}
             </p>
           </div>
         </div>
