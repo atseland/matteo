@@ -300,7 +300,35 @@ describe("the template of a finished task", () => {
   it("reads a limit written with a space before its bracket", async () => {
     const spaced = await board({ si: ".", gjør: [{ type: "utregning", id: "r", linjer: ["(x^2-4)/(x-2)"] }, { type: "luke", id: "l", i: "r", uttrykk: "limit ((x^2-4)/(x-2),x,2)=□", svar: true }] });
     expect(await detectTemplate(spaced.board, cas, spaced.secrets.gaps.l)).toEqual({ template: "grense-hull", key: "(x^2-4)/(x-2)" });
+    // And its line is never read as another task: no exponential equation.
+    const exp = await board({ si: ".", gjør: [{ type: "utregning", id: "r", linjer: ["limit (e^(-x),x,inf)=0"] }] });
+    expect(await detectTemplate(exp.board, cas)).toBeNull();
   }, 30_000);
+
+  it("reads f from the graph when only the curve defines it", async () => {
+    const drawn = await board({
+      si: "Grafen har et hull.",
+      gjør: [
+        { type: "graf", id: "g", x: [0, 4] },
+        { type: "funksjon", id: "f", uttrykk: "(x^2-4)/(x-2)" },
+        { type: "hull", id: "H", kurve: "f", x: 2 },
+        { type: "utregning", id: "r", linjer: ["(x^2-4)/(x-2)", "=x+2"] },
+        { type: "luke", id: "l", i: "r", uttrykk: "limit(f(x),x,2)=□", fasit: "4", svar: true },
+      ],
+    });
+    expect(await detectTemplate(drawn.board, cas, drawn.secrets.gaps.l)).toEqual({ template: "grense-hull", key: "(x^2-4)/(x-2)" });
+  }, 30_000);
+
+  it("reads a limit of what cancelling gave as the substitution it belongs to", async () => {
+    const cancelled = await board(
+      { si: "Sett inn.", gjør: [{ type: "innsetting", id: "s", uttrykk: "(x^2-4)/(x-2)", mot: 2 }] },
+      { si: "Forkort.", gjør: [{ type: "utregning", id: "r", linjer: ["(x^2-4)/(x-2)", "=x+2"] }, { type: "luke", id: "l", i: "r", uttrykk: "limit(x+2,x,2)=□", svar: true }] }
+    );
+    const answered = await answerGap(cancelled.board, cancelled.secrets, "l", "4", gapKey(cancelled.board), cas);
+    if (!answered.ok) throw new Error(answered.message);
+    const made = await practiceOffer({ board: answered.state, secrets: answered.secrets }, none, cas, { gap: "l" });
+    expect(made?.offer.template).toBe("grense-hull");
+  }, 60_000);
 
   it("never offers the task just finished written in another order ((−9 + x²)/(x − 3) is (x² − 9)/(x − 3))", async () => {
     const reordered = await board({ si: ".", gjør: [{ type: "utregning", id: "r", linjer: ["(-9+x^2)/(x-3)", "=x+3"] }, { type: "luke", id: "l", i: "r", uttrykk: "limit((-9+x^2)/(x-3),x,3)=□", svar: true }] });

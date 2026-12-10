@@ -158,14 +158,20 @@ function limitOnBoard(state: BoardState): Limit | undefined {
 
 /**
  * Whether a limit is a hole task, by the CAS (holeLimit: exactly 0/0 at a finite point, a finite limit). The board's
- * functions are written out first, the gap's own field's definitions before the rest (limit(g(x),x,2) is g's, f(x+1)
- * is f shifted). A limit of what cancelling gave (x + 2) is the substitution's it belongs to, at the same point.
+ * functions are written out first, the gap's own field's definitions before the rest, then the graphs' curves by
+ * their id (limit(g(x),x,2) is g's, f(x+1) is f shifted, f may be drawn only). A limit of what cancelling gave (x + 2)
+ * is the substitution's it belongs to, at the same point.
  */
 async function holeTask(state: BoardState, limit: Limit, cas: Cas, first?: Field): Promise<Detected | null> {
   if (!limit) return null;
   const fields = first ? [first, ...state.fields.filter((f) => f !== first)] : state.fields;
   const sources = fields.filter(isLineField).flatMap((f) => f.lines.flatMap((l) => (l.source !== null && l.role !== "regel" && !l.gap && !l.subst ? [l.source] : [])));
-  const expanded = expandNames(limit.of, { defs: definitions(sources, namesOf(state)) });
+  const defs = definitions(sources, namesOf(state));
+  for (const o of state.fields.flatMap((f) => (f.kind === "graf" ? f.objects.map((g) => g.def) : []))) {
+    const curve = o.type === "funksjon" && /^[a-zA-Z]$/.test(o.id) && !defs.has(o.id) ? parseExpr(o.uttrykk) : null;
+    if (curve?.ok) defs.set(o.id, curve.node);
+  }
+  const expanded = expandNames(limit.of, { defs });
   let task: Limit = expanded.ok ? { of: expanded.node, at: limit.at } : null;
   if (task?.of.t !== "div") {
     const s = substitutionLimit(state);
