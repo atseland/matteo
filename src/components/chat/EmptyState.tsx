@@ -143,7 +143,9 @@ export function EmptyState({ onPromptClick, needsConnection, onSendFromPhone, gu
               <strong className="font-semibold">Regnet på papir?</strong>{" "}
               {/* On a phone there is nothing to send it from, and a guest's phone can't open the conversation: the
                   photo is added right here. */}
-              <span className={guest ? undefined : "md:hidden"}>Ta bilde av utregningen med + ved skrivefeltet.</span>
+              <span className="md:hidden">Ta bilde av utregningen med + ved skrivefeltet.</span>
+              {/* A guest on a laptop: + opens the files, not a camera. */}
+              {guest && <span className="hidden md:inline">Legg ved et bilde av utregningen med + ved skrivefeltet.</span>}
               {!guest && (
                 <span className="hidden md:inline">
                   Ta bilde med mobilen, så kommer det inn i samtalen her.{" "}

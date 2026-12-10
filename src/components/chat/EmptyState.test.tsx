@@ -18,7 +18,9 @@ describe("the empty conversation", () => {
     empty(true);
     expect(screen.queryByRole("button", { name: "Send bilde fra mobilen" })).toBeNull();
     expect(screen.queryByText(/Ta bilde med mobilen/)).toBeNull();
-    expect(screen.getByText("Ta bilde av utregningen med + ved skrivefeltet.")).not.toHaveClass("md:hidden");
+    // A camera on a phone, the files on a laptop: both say to use + here.
+    expect(screen.getByText("Ta bilde av utregningen med + ved skrivefeltet.")).toHaveClass("md:hidden");
+    expect(screen.getByText("Legg ved et bilde av utregningen med + ved skrivefeltet.")).toHaveClass("hidden", "md:inline");
     expect(screen.getByText(/Tre ferdige eksempelsamtaler/)).toBeInTheDocument();
   });
 });
