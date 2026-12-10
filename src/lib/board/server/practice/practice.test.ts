@@ -191,14 +191,45 @@ describe("the template of a finished task", () => {
     if (!answered.ok) throw new Error(answered.message);
     const made = await practiceOffer({ board: answered.state, secrets: answered.secrets }, { tasks: [], verdicts: ["ok", "ok"] }, cas, { gap: "l" });
     expect(made?.offer).toMatchObject({ template: "grense-hull", options: ["lignende", "vanskeligere"] });
-    // Never the task just finished.
-    expect(made?.variants.lignende?.ui.key).not.toBe(expected.key);
   }, 60_000);
 
-  it("reads the limit from the substitution alone, while its field holds it", async () => {
+  it("keys an E3 limit task as the template keys its variants, so the task just finished is never offered again", async () => {
+    const e3 = await board(
+      { si: "Sett inn.", gjør: [{ type: "innsetting", id: "s", uttrykk: "(x^2-9)/(x-3)", mot: 3 }] },
+      { si: "Forkort.", gjør: [{ type: "utregning", id: "r", linjer: ["(x^2-9)/(x-3)", "=x+3"] }, { type: "luke", id: "l", i: "r", uttrykk: "limit((x^2-9)/(x-3),x,3)=□", svar: true }] }
+    );
+    const answered = await answerGap(e3.board, e3.secrets, "l", "6", gapKey(e3.board), cas);
+    if (!answered.ok) throw new Error(answered.message);
+    const stored = { board: answered.state, secrets: answered.secrets };
+    // A draw that always takes x → 3 at level 1: (x² − 9)/(x − 3), the task just finished. Nothing new, so no offer.
+    const three: Rng = (n) => (n === 8 ? 5 : 0);
+    expect(await practiceOffer(stored, none, cas, { gap: "l", rng: three })).toBeNull();
+    const other = await practiceOffer(stored, none, cas, { gap: "l", rng: () => 0 });
+    expect(other?.variants.lignende?.ui.key).toBe("(x^2-9)/(x+3)");
+  }, 60_000);
+
+  it("reads the limit from the substitution alone when it found 0/0, while its field holds it", async () => {
     const sub = await board({ si: "Sett inn.", gjør: [{ type: "innsetting", id: "s", uttrykk: "(x^2-9)/(x-3)", mot: 3 }] });
     expect(detectTemplate(sub.board)).toEqual({ template: "grense-hull", key: "(x^2-9)/(x-3)" });
   }, 30_000);
+
+  it("is no hole task for a limit at infinity, one substituting gives, or a one-sided limit", async () => {
+    const infinity = await board(
+      { si: "Sett inn.", gjør: [{ type: "innsetting", id: "s", uttrykk: "(x^2+1)/(2*x^2-3)", mot: "inf" }] },
+      { si: "Forkort.", gjør: [{ type: "utregning", id: "r", linjer: ["(x^2+1)/(2*x^2-3)", "=(1+1/x^2)/(2-3/x^2)"] }, { type: "luke", id: "l", i: "r", uttrykk: "limit((x^2+1)/(2*x^2-3),x,inf)=□", svar: true }] }
+    );
+    expect(detectTemplate(infinity.board, "r")).toBeNull();
+    expect(detectTemplate(infinity.board)).toBeNull();
+    // (Code's substitution would show the answer here, so the tutor asks without one.)
+    const direct = await board({
+      si: "Grenseverdien.",
+      gjør: [{ type: "utregning", id: "r", linjer: ["(x+5)/(x+1)"] }, { type: "luke", id: "l", i: "r", uttrykk: "limit((x+5)/(x+1),x,3)=□", svar: true }],
+    });
+    expect(detectTemplate(direct.board, "r")).toBeNull();
+    expect(detectTemplate(direct.board)).toBeNull();
+    const side = await board({ si: "Fra høyre.", gjør: [{ type: "utregning", id: "r", linjer: ["(x^2-4)/(x-2)", "=x+2"] }, { type: "luke", id: "l", i: "r", uttrykk: "limit((x^2-4)/(x-2),x,2,1)=□", svar: true }] });
+    expect(detectTemplate(side.board, "r")).toBeNull();
+  }, 60_000);
 
   it("keys a tangent by the point's value, as the templates do (3+0 is 3)", async () => {
     const tangent = await board({

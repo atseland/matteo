@@ -4,7 +4,7 @@
  * task is about. Null when nothing fits: then no «Prøv en lignende» is offered.
  */
 import { definitions, isLimit } from "../../check";
-import { parseExpr, parseLine, toGiac, VARIABLE, walk, type CasNode } from "../../expr";
+import { evaluate, parseExpr, parseLine, toGiac, VARIABLE, walk, type CasNode } from "../../expr";
 import { activeSubstitution, isLineField, type BoardState } from "../state";
 import type { TemplateId } from "./templates";
 
@@ -100,11 +100,16 @@ function detectIn(state: BoardState, fields: readonly BoardState["fields"][numbe
     return { template: "fortegnslinje", key: fnKey && asks ? `${fnKey}:${asks}` : fnKey };
   }
   const objects = graphs.flatMap((g) => g.objects.map((o) => o.def));
-  // A limit task: a hole in a graph, a limit in a line (a gap's too), or the substitution made last (`innsetting`). Keyed
-  // by the function, else by the expression the limit is taken of (E3 has no f(x) = … and no graph).
-  const limit = limitOf(lines.map((l) => l.source), names) ?? (wide ? (activeSubstitution(state)?.expr ?? null) : null);
+  // A limit task with a hole (0/0): a hole in a graph, a limit of 0/0 in a line (a gap's too), or code's substitution that
+  // found 0/0 (`innsetting`; on the whole board only the one made last). Keyed by the function, else by the expression
+  // the limit is taken of (E3 has no f(x) = … and no graph). A limit at infinity, or one substituting gives, is not one.
+  const holes = lines.filter((l) => l.subst?.case === "0/0").map((l) => l.subst!.expr);
+  const active = wide ? activeSubstitution(state) : null;
+  const substituted = wide ? (active && active.direction === 0 && holes.includes(active.expr) ? active.expr : null) : (holes.at(-1) ?? null);
+  const fromSubst = substituted === null ? null : parseExpr(substituted);
+  const limit = holeLimitOf(lines.filter((l) => !l.subst).map((l) => l.source), names, fn) ?? (fromSubst?.ok ? fromSubst.node : null);
   if (objects.some((o) => o.type === "hull") || limit !== null) {
-    const key = fnKey ?? limitKey(limit);
+    const key = fnKey ?? (limit ? toGiac(limit) : null);
     return key ? { template: "grense-hull", key } : null;
   }
   if (objects.some((o) => o.type === "tangent") || rules.some((r) => r.includes("f'(a)"))) {
@@ -143,25 +148,26 @@ function detectIn(state: BoardState, fields: readonly BoardState["fields"][numbe
   return equationOf(sources, "eksp-likning", true) ?? equationOf(sources, "log-likning", true);
 }
 
-/** The expression of the first limit(E, x, a) in the lines (Giac), or "" when it is only a function's name: limit(f(x),x,2). */
-function limitOf(sources: readonly string[], names: ReadonlySet<string>): string | null {
+/**
+ * The expression of the first two-sided limit(E, x, a) in the lines whose numerator and denominator are both 0 at the
+ * finite point a (limit(f(x),x,a) reads f from the board). Only which kind of task it is: the variants' numbers are the
+ * CAS's (templates.ts).
+ */
+function holeLimitOf(sources: readonly string[], names: ReadonlySet<string>, fn: CasNode | null): CasNode | null {
   for (const source of sources) {
     if (!source.includes("limit(")) continue;
     const parsed = parseLine(source, { gap: true, names });
     if (!parsed.ok) continue;
-    const call = [...walk(parsed.line.node)].find(isLimit);
-    if (call?.t !== "call") continue;
-    const of = call.args[0];
-    return of.t === "call" && /^[a-zA-Z]$/.test(of.name) ? "" : toGiac(of);
+    for (const call of walk(parsed.line.node)) {
+      if (call.t !== "call" || !isLimit(call) || call.args.length !== 3) continue;
+      const of = call.args[0].t === "call" && /^[a-zA-Z]$/.test(call.args[0].name) ? fn : call.args[0];
+      const at = evaluate(call.args[2], {});
+      if (of?.t !== "div" || !Number.isFinite(at)) continue;
+      const zero = (n: CasNode) => Math.abs(evaluate(n, { [VARIABLE]: at })) < 1e-9;
+      if (zero(of.n) && zero(of.d)) return of;
+    }
   }
   return null;
-}
-
-/** A limit's expression as the template keys it (Giac, normalised), or null. */
-function limitKey(expr: string | null): string | null {
-  if (!expr) return null;
-  const parsed = parseExpr(expr);
-  return parsed.ok ? toGiac(parsed.node) : null;
 }
 
 /** The first equation with e^ (or ln) in it: an exponential (or logarithmic) equation. */
