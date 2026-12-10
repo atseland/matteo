@@ -1,12 +1,14 @@
 /**
  * Which practice template a finished task on the board is, read from the board itself: the rule line (role `regel`),
  * the roles, the kinds of fields (a sign chart, a graph with a hole or a tangent), and the function or equation the
- * task is about. Null when nothing fits: then no «Prøv en lignende» is offered.
+ * task is about. Null when nothing fits: then no «Prøv en lignende» is offered. Only a limit task asks the CAS (is it a
+ * hole?); every other template is read from the board alone.
  */
+import type { Cas } from "../../cas";
 import { definitions, isLimit } from "../../check";
-import { evaluate, parseExpr, parseLine, toGiac, VARIABLE, walk, type CasNode } from "../../expr";
-import { activeSubstitution, isLineField, type BoardState } from "../state";
-import type { TemplateId } from "./templates";
+import { expandNames, parseExpr, parseLine, toGiac, VARIABLE, walk, type CasNode } from "../../expr";
+import { activeSubstitution, isLineField, type BoardSecrets, type BoardState } from "../state";
+import { holeLimit, type TemplateId } from "./templates";
 
 export type Detected = { template: TemplateId; /** The task's own expression (Giac), so it isn't given again. */ key: string | null };
 
@@ -67,19 +69,118 @@ function taskOf(state: BoardState): string {
   return field?.kind === "ferdig" && field.view.kind === "oppgave" ? field.view.text : "";
 }
 
+/** Where a gap is (its secrets): its field and its line's id (`r.3`, the third line), answered or not. */
+export type GapPlace = Pick<BoardSecrets["gaps"][string], "field" | "line">;
+
 /**
- * The template of the task on the board. `field`: the field of the gap whose answer finished the task. The task is read
- * from that field first (its rule, its function, its equation), so an earlier task still on the board can't decide it;
- * only when that field says nothing is the whole board read (the graph, the sign chart, the roles).
+ * The template of the task on the board. `gap`: where the gap whose answer finished the task is. The task is read from
+ * that gap first: a limit in its line (or near it in its field) decides on its own, hole task or nothing, and else its
+ * field's rule, function or equation; so an earlier task still on the board can't decide it. Only when that field says
+ * nothing is the whole board read (the graph, the sign chart, the roles).
  */
-export function detectTemplate(state: BoardState, field?: string): Detected | null {
-  const own = field ? state.fields.find((f) => f.id === field && isLineField(f)) : undefined;
-  return (own && detectIn(state, [own], false)) || detectIn(state, state.fields, true);
+export async function detectTemplate(state: BoardState, cas: Cas, gap?: GapPlace): Promise<Detected | null> {
+  const own = gap ? state.fields.find((f) => f.id === gap.field) : undefined;
+  if (own && isLineField(own)) {
+    const limit = limitIn(state, own, Number(gap!.line.split(".").at(-1)) - 1);
+    if (limit !== undefined) return holeTask(state, limit, cas, own);
+    const found = detectIn(state, [own], false);
+    if (found) return found;
+  }
+  const limit = state.fields.some((f) => f.kind === "ferdig" && f.view.kind === "fortegnslinje") ? undefined : limitOnBoard(state);
+  if (limit !== undefined) return holeTask(state, limit, cas);
+  return detectIn(state, state.fields, true);
 }
 
+// --- a limit task --------------------------------------------------------------------------------------------------
+
+/** A limit on the board: what it is of and where x goes; null for one no template makes (one-sided). */
+type Limit = { of: CasNode; at: CasNode } | null;
+
+type Field = BoardState["fields"][number];
+type LineField = Extract<Field, { lines: unknown }>;
+
+const namesOf = (state: BoardState) => new Set(state.roles.map((r) => r.name.replace(/'$/, "")));
+
+/** The first limit(E, x, a) in a line, read from its tree (`limit (` with a space too); undefined when it has none. */
+function limitOfLine(source: string, names: ReadonlySet<string>): Limit | undefined {
+  const parsed = parseLine(source, { gap: true, names });
+  if (!parsed.ok) return undefined;
+  for (const call of walk(parsed.line.node)) {
+    if (call.t !== "call" || !isLimit(call)) continue;
+    return call.args.length === 3 ? { of: call.args[0], at: call.args[2] } : null;
+  }
+  return undefined;
+}
+
+/** The limit of code's substitution made last (activeSubstitution); null when it is one-sided or doesn't read. */
+function substitutionLimit(state: BoardState): Limit | undefined {
+  const s = activeSubstitution(state);
+  if (!s) return undefined;
+  const [of, at] = [parseExpr(s.expr), parseExpr(s.at)];
+  return s.direction === 0 && of.ok && at.ok ? { of: of.node, at: at.node } : null;
+}
+
+/**
+ * The limit of the task the gap in line `at` (its index) belongs to, in its field: the gap's own line, else the nearest
+ * limit line before it (lim … = lim … = □), else after it, else the substitution the field holds. Undefined when the
+ * field has no limit.
+ */
+function limitIn(state: BoardState, field: LineField, at: number): Limit | undefined {
+  const names = namesOf(state);
+  const order = [...field.lines.slice(0, at + 1).reverse(), ...field.lines.slice(at + 1)];
+  for (const line of order) {
+    if (line.source === null || line.subst) continue;
+    const limit = limitOfLine(line.source, names);
+    if (limit !== undefined) return limit;
+  }
+  if (!field.lines.some((l) => l.subst)) return undefined;
+  return activeSubstitution(state)?.field === field.id ? substitutionLimit(state) : null;
+}
+
+/** The limit task on the whole board: the substitution made last, else the last limit line, else a graph's hole. */
+function limitOnBoard(state: BoardState): Limit | undefined {
+  const fromSubstitution = substitutionLimit(state);
+  if (fromSubstitution !== undefined) return fromSubstitution;
+  const names = namesOf(state);
+  const sources = state.fields.filter(isLineField).flatMap((f) => f.lines.flatMap((l) => (l.source !== null && !l.subst ? [l.source] : [])));
+  for (const source of sources.reverse()) {
+    const limit = limitOfLine(source, names);
+    if (limit !== undefined) return limit;
+  }
+  const objects = state.fields.flatMap((f) => (f.kind === "graf" ? f.objects.map((o) => o.def) : []));
+  const hole = objects.find((o) => o.type === "hull");
+  if (hole?.type !== "hull") return undefined;
+  const curve = objects.find((o) => o.type === "funksjon" && o.id === hole.kurve);
+  const of = curve?.type === "funksjon" ? parseExpr(curve.uttrykk) : null;
+  const at = parseExpr(String(hole.x));
+  return of?.ok && at.ok ? { of: of.node, at: at.node } : null;
+}
+
+/**
+ * Whether a limit is a hole task, by the CAS (holeLimit: exactly 0/0 at a finite point, a finite limit). The board's
+ * functions are written out first, the gap's own field's definitions before the rest (limit(g(x),x,2) is g's, f(x+1)
+ * is f shifted). A limit of what cancelling gave (x + 2) is the substitution's it belongs to, at the same point.
+ */
+async function holeTask(state: BoardState, limit: Limit, cas: Cas, first?: Field): Promise<Detected | null> {
+  if (!limit) return null;
+  const fields = first ? [first, ...state.fields.filter((f) => f !== first)] : state.fields;
+  const sources = fields.filter(isLineField).flatMap((f) => f.lines.flatMap((l) => (l.source !== null && l.role !== "regel" && !l.gap && !l.subst ? [l.source] : [])));
+  const expanded = expandNames(limit.of, { defs: definitions(sources, namesOf(state)) });
+  let task: Limit = expanded.ok ? { of: expanded.node, at: limit.at } : null;
+  if (task?.of.t !== "div") {
+    const s = substitutionLimit(state);
+    task = s && toGiac(s.at) === toGiac(limit.at) ? s : null;
+  }
+  if (task?.of.t !== "div") return null;
+  const hole = await holeLimit(task.of.n, task.of.d, task.at, cas);
+  return hole ? { template: "grense-hull", key: hole.key } : null;
+}
+
+// --- the other templates -------------------------------------------------------------------------------------------
+
 /** The template read from `fields`; `wide`: also from the board's graphs, sign charts and roles. */
-function detectIn(state: BoardState, fields: readonly BoardState["fields"][number][], wide: boolean): Detected | null {
-  const names = new Set(state.roles.map((r) => r.name.replace(/'$/, "")));
+function detectIn(state: BoardState, fields: readonly Field[], wide: boolean): Detected | null {
+  const names = namesOf(state);
   const lines = fields.filter(isLineField).flatMap((f) => f.lines.filter((l) => l.source !== null).map((l) => ({ ...l, source: l.source! })));
   const rules = lines.filter((l) => l.role === "regel").map((l) => compact(l.source));
   const sources = lines.filter((l) => l.role !== "regel" && !l.gap).map((l) => l.source);
@@ -99,22 +200,9 @@ function detectIn(state: BoardState, fields: readonly BoardState["fields"][numbe
     const asks = /bunnpunkt/.test(taskOf(state)) ? "bunnpunktet" : /toppunkt/.test(taskOf(state)) ? "toppunktet" : null;
     return { template: "fortegnslinje", key: fnKey && asks ? `${fnKey}:${asks}` : fnKey };
   }
+  // A limit task never gets here (detectTemplate reads it first), so its lines are never read as another task:
+  // limit(e^(-x),x,inf)=0 is no exponential equation.
   const objects = graphs.flatMap((g) => g.objects.map((o) => o.def));
-  // A limit task is `grense-hull` when factoring and cancelling removes its hole: a hole in a graph, a limit of 0/0 of a
-  // fraction without eˣ or ln in a line (a gap's too), or code's substitution that found one (`innsetting`; on the whole
-  // board only the one made last). Keyed by the function, else by the expression the limit is taken of (E3 has no
-  // f(x) = … and no graph). Any other limit (at infinity, one-sided, one substituting gives) has no template: nothing is
-  // offered, and its lines are never read as another task (limit(e^(-x),x,inf)=0 is no exponential equation).
-  const substs = lines.flatMap((l) => (l.subst ? [l.subst] : []));
-  const active = wide ? activeSubstitution(state) : null;
-  const subst = wide ? substs.find((s) => active && s.expr === active.expr && s.at === active.at) : substs.at(-1);
-  const fromSubst = subst?.case === "0/0" ? parseExpr(subst.expr) : null;
-  const hole = holeLimitOf(lines.filter((l) => !l.subst).map((l) => l.source), names, fn) ?? (fromSubst?.ok && !transcendental(fromSubst.node) ? fromSubst.node : null);
-  if (objects.some((o) => o.type === "hull") || hole) {
-    const key = fnKey ?? (hole ? toGiac(hole) : null);
-    return key ? { template: "grense-hull", key } : null;
-  }
-  if (subst || lines.some((l) => l.source.includes("limit("))) return null;
   if (objects.some((o) => o.type === "tangent") || rules.some((r) => r.includes("f'(a)"))) {
     // The point, as code computed it (3+0 is 3): where the tangent touches, else the point on the curve.
     const views = allGraphs.flatMap((g) => g.objects.map((o) => o.view));
@@ -149,28 +237,6 @@ function detectIn(state: BoardState, fields: readonly BoardState["fields"][numbe
     if (kind) return { template: kind, key: fnKey };
   }
   return equationOf(sources, "eksp-likning", true) ?? equationOf(sources, "log-likning", true);
-}
-
-/**
- * The expression of the first two-sided limit(E, x, a) in the lines whose numerator and denominator are both 0 at the
- * finite point a (limit(f(x),x,a) reads f from the board). Only which kind of task it is: the variants' numbers are the
- * CAS's (templates.ts).
- */
-function holeLimitOf(sources: readonly string[], names: ReadonlySet<string>, fn: CasNode | null): CasNode | null {
-  for (const source of sources) {
-    if (!source.includes("limit(")) continue;
-    const parsed = parseLine(source, { gap: true, names });
-    if (!parsed.ok) continue;
-    for (const call of walk(parsed.line.node)) {
-      if (call.t !== "call" || !isLimit(call) || call.args.length !== 3) continue;
-      const of = call.args[0].t === "call" && /^[a-zA-Z]$/.test(call.args[0].name) ? fn : call.args[0];
-      const at = evaluate(call.args[2], {});
-      if (of?.t !== "div" || transcendental(of) || !Number.isFinite(at)) continue;
-      const zero = (n: CasNode) => Math.abs(evaluate(n, { [VARIABLE]: at })) < 1e-9;
-      if (zero(of.n) && zero(of.d)) return of;
-    }
-  }
-  return null;
 }
 
 /** The first equation with e^ (or ln) in it: an exponential (or logarithmic) equation. */

@@ -9,7 +9,8 @@ import type { PracticeHistory } from "./history";
 import { giac } from "../../cas";
 import { casBudget, OVER_BUDGET } from "../budget";
 import { buildPractice, offerCas, offerFor, practiceOffer, taskClosed, TEMPLATE_IDS } from "./index";
-import { templateOf, type Level, type Rng } from "./templates";
+import { holeLimit, templateOf, type Level, type Rng } from "./templates";
+import { parseExpr } from "../../expr";
 import type { Cas } from "../../cas";
 
 const cas = giacCas();
@@ -76,7 +77,7 @@ describe("the practice templates", () => {
       expect(JSON.stringify(view)).not.toContain("fasit");
       // Its gap is the task's answer, and the board reads back as the same template and variant (never offered again).
       expect(Object.values(made.secrets.gaps)[0].final).toBe(true);
-      expect(detectTemplate(made.state)).toEqual({ template, key: made.ui.key });
+      expect(await detectTemplate(made.state, cas)).toEqual({ template, key: made.ui.key });
     }
   });
 
@@ -111,10 +112,43 @@ describe("the practice templates", () => {
   it("makes a limit task only when the CAS finds 0/0 on substitution and an integer limit", async () => {
     const answers = (output: string): Cas => async () => ({ ok: true, output });
     const limit = templateOf("grense-hull");
-    expect(await limit.draw(1, () => 0, answers("[0,0,-6]"))).toMatchObject({ fasit: "-6" });
-    expect(await limit.draw(1, () => 0, answers("[1,0,-6]"))).toBeNull();
-    expect(await limit.draw(1, () => 0, answers("[0,0,1/2]"))).toBeNull();
+    // [num at r, den at r, the limit, num and den as the CAS normalises them]; the first draw is (x² − 9)/(x + 3) at −3.
+    expect(await limit.draw(1, () => 0, answers("[0,0,-6,x^2-9,x+3]"))).toMatchObject({ fasit: "-6", key: "(x^2-9)/(x+3)" });
+    expect(await limit.draw(1, () => 0, answers("[1,0,-6,x^2-9,x+3]"))).toBeNull();
+    expect(await limit.draw(1, () => 0, answers("[0,0,1/2,x^2-9,x+3]"))).toBeNull();
   });
+
+  it("finds a hole only where substituting gives exactly 0/0 at a finite point and the limit is finite", async () => {
+    const hole = async (num: string, den: string, at: string) => {
+      const [n, d, a] = [num, den, at].map((s) => {
+        const parsed = parseExpr(s);
+        if (!parsed.ok) throw new Error(parsed.message);
+        return parsed.node;
+      });
+      return holeLimit(n, d, a, cas);
+    };
+    expect(await hole("x^2-4", "x-2", "2")).toEqual({ key: "(x^2-4)/(x-2)", limit: "4" });
+    // Numerator and denominator each normalised, never cancelled: the same task however its terms are ordered.
+    expect(await hole("-9+x^2", "x-3", "3")).toEqual({ key: "(x^2-9)/(x-3)", limit: "6" });
+    // 0/0 with a pole left, a small number that isn't 0, and infinity are no hole.
+    expect(await hole("x-2", "(x-2)^2", "2")).toBeNull();
+    expect(await hole("x+1/10^10", "2*x+1/10^10", "0")).toBeNull();
+    expect(await hole("1/x", "2/x", "inf")).toBeNull();
+  }, 30_000);
+
+  it("keys every limit variant as its own f(x), so keys stored before still name the same tasks", async () => {
+    // Every draw at every level: r and s run through all their values.
+    for (const level of [1, 2, 3] as Level[]) {
+      for (let r = 0; r < 8; r++) {
+        for (let s = 0; s < 7; s++) {
+          let call = 0;
+          const made = await templateOf("grense-hull").draw(level, (n) => Math.min([r, s][call++], n - 1), cas);
+          if (!made) throw new Error(`level ${level}, r ${r}, s ${s}: no variant`);
+          expect(made.actions).toContainEqual(expect.objectContaining({ type: "funksjon", uttrykk: made.key }));
+        }
+      }
+    }
+  }, 60_000);
 
   it("makes «Litt vanskeligere» one level up, never past the last", async () => {
     const empty = { board: emptyBoard(), secrets: emptySecrets() };
@@ -127,7 +161,7 @@ describe("the practice templates", () => {
 
 describe("the template of a finished task", () => {
   it("is read from the rule line, the roles and the function (E1: the product rule with eˣ)", async () => {
-    expect(detectTemplate((await e1()).board)).toEqual({ template: "produkt-exp", key: "x^2*e^x" });
+    expect(await detectTemplate((await e1()).board, cas)).toEqual({ template: "produkt-exp", key: "x^2*e^x" });
   });
 
   it("is read from the fields: a graph with a hole is a limit, a sign chart is a sign chart", async () => {
@@ -139,16 +173,16 @@ describe("the template of a finished task", () => {
         { type: "hull", id: "H", kurve: "f", x: 2 },
       ],
     });
-    expect(detectTemplate(limit.board)).toEqual({ template: "grense-hull", key: "(x^2-4)/(x-2)" });
+    expect(await detectTemplate(limit.board, cas)).toEqual({ template: "grense-hull", key: "(x^2-4)/(x-2)" });
     const signs = await board({ si: "Fortegnslinja.", gjør: [{ type: "fortegnslinje", id: "fl", uttrykk: "3*x^2-3", navn: "f'(x)" }] });
-    expect(detectTemplate(signs.board)?.template).toBe("fortegnslinje");
+    expect((await detectTemplate(signs.board, cas))?.template).toBe("fortegnslinje");
   });
 
   it("is read from the shape of the function or the equation when there is no rule line", async () => {
     const chain = await board({ si: "Arbeidet ditt.", gjør: [{ type: "elevarbeid", id: "e", linjer: ["f(x)=e^(3*x^2)", "f'(x)=e^(3*x^2)"] }] });
-    expect(detectTemplate(chain.board)).toEqual({ template: "kjerne-exp", key: "e^(3*x^2)" });
+    expect(await detectTemplate(chain.board, cas)).toEqual({ template: "kjerne-exp", key: "e^(3*x^2)" });
     const equation = await board({ si: "Likningen.", gjør: [{ type: "utregning", id: "r", linjer: ["e^(2*x)=5", { uttrykk: "2*x=ln(5)", fordi: "ln på begge sider" }] }] });
-    expect(detectTemplate(equation.board)).toEqual({ template: "eksp-likning", key: "e^(2*x)=5" });
+    expect(await detectTemplate(equation.board, cas)).toEqual({ template: "eksp-likning", key: "e^(2*x)=5" });
   });
 
   it("is read from the task of the gap just answered, not from an earlier task still on the board", async () => {
@@ -169,7 +203,7 @@ describe("the template of a finished task", () => {
         ],
       }
     );
-    expect(detectTemplate(both.board, both.secrets.gaps.m.field)).toEqual({ template: "eksp-likning", key: "e^(2*x)=5" });
+    expect(await detectTemplate(both.board, cas, both.secrets.gaps.m)).toEqual({ template: "eksp-likning", key: "e^(2*x)=5" });
     // And so the offer after it: «Prøv en lignende» is another equation, not a derivative.
     const answered = await answerGap(both.board, both.secrets, "m", "ln(5)/2", gapKey(both.board, "m"), cas);
     if (!answered.ok) throw new Error(answered.message);
@@ -185,8 +219,8 @@ describe("the template of a finished task", () => {
       { si: "Hva blir grenseverdien?", gjør: [{ type: "luke", id: "l", i: "r", uttrykk: "limit((x^2-4)/(x-2),x,2)=□", svar: true }] }
     );
     const expected = { template: "grense-hull", key: "(x^2-4)/(x-2)" };
-    expect(detectTemplate(e3.board, e3.secrets.gaps.l.field)).toEqual(expected);
-    expect(detectTemplate(e3.board)).toEqual(expected);
+    expect(await detectTemplate(e3.board, cas, e3.secrets.gaps.l)).toEqual(expected);
+    expect(await detectTemplate(e3.board, cas)).toEqual(expected);
     const answered = await answerGap(e3.board, e3.secrets, "l", "4", gapKey(e3.board), cas);
     if (!answered.ok) throw new Error(answered.message);
     const made = await practiceOffer({ board: answered.state, secrets: answered.secrets }, { tasks: [], verdicts: ["ok", "ok"] }, cas, { gap: "l" });
@@ -210,7 +244,7 @@ describe("the template of a finished task", () => {
 
   it("reads the limit from the substitution alone when it found 0/0, while its field holds it", async () => {
     const sub = await board({ si: "Sett inn.", gjør: [{ type: "innsetting", id: "s", uttrykk: "(x^2-9)/(x-3)", mot: 3 }] });
-    expect(detectTemplate(sub.board)).toEqual({ template: "grense-hull", key: "(x^2-9)/(x-3)" });
+    expect(await detectTemplate(sub.board, cas)).toEqual({ template: "grense-hull", key: "(x^2-9)/(x-3)" });
   }, 30_000);
 
   it("is no hole task for a limit at infinity, one substituting gives, or a one-sided limit", async () => {
@@ -218,24 +252,63 @@ describe("the template of a finished task", () => {
       { si: "Sett inn.", gjør: [{ type: "innsetting", id: "s", uttrykk: "(x^2+1)/(2*x^2-3)", mot: "inf" }] },
       { si: "Forkort.", gjør: [{ type: "utregning", id: "r", linjer: ["(x^2+1)/(2*x^2-3)", "=(1+1/x^2)/(2-3/x^2)"] }, { type: "luke", id: "l", i: "r", uttrykk: "limit((x^2+1)/(2*x^2-3),x,inf)=□", svar: true }] }
     );
-    expect(detectTemplate(infinity.board, "r")).toBeNull();
-    expect(detectTemplate(infinity.board)).toBeNull();
+    expect(await detectTemplate(infinity.board, cas, infinity.secrets.gaps.l)).toBeNull();
+    expect(await detectTemplate(infinity.board, cas)).toBeNull();
     // (Code's substitution would show the answer here, so the tutor asks without one.)
     const direct = await board({
       si: "Grenseverdien.",
       gjør: [{ type: "utregning", id: "r", linjer: ["(x+5)/(x+1)"] }, { type: "luke", id: "l", i: "r", uttrykk: "limit((x+5)/(x+1),x,3)=□", svar: true }],
     });
-    expect(detectTemplate(direct.board, "r")).toBeNull();
-    expect(detectTemplate(direct.board)).toBeNull();
+    expect(await detectTemplate(direct.board, cas, direct.secrets.gaps.l)).toBeNull();
+    expect(await detectTemplate(direct.board, cas)).toBeNull();
     // Nor any other template: a limit line with eˣ in it is no exponential equation.
     const exp = await board({ si: "Grenseverdien.", gjør: [{ type: "utregning", id: "r", linjer: ["limit(e^(-x),x,inf)=0"] }] });
-    expect(detectTemplate(exp.board, "r")).toBeNull();
-    expect(detectTemplate(exp.board)).toBeNull();
+    expect(await detectTemplate(exp.board, cas, exp.secrets.gaps.l)).toBeNull();
+    expect(await detectTemplate(exp.board, cas)).toBeNull();
     // A 0/0 that factoring doesn't cancel ((eˣ − 1)/x) is no hole task either.
     const transcendental = await board({ si: "Grenseverdien.", gjør: [{ type: "utregning", id: "r", linjer: ["(e^x-1)/x"] }, { type: "luke", id: "l", i: "r", uttrykk: "limit((e^x-1)/x,x,0)=□", svar: true }] });
-    expect(detectTemplate(transcendental.board, "r")).toBeNull();
+    expect(await detectTemplate(transcendental.board, cas, transcendental.secrets.gaps.l)).toBeNull();
     const side = await board({ si: "Fra høyre.", gjør: [{ type: "utregning", id: "r", linjer: ["(x^2-4)/(x-2)", "=x+2"] }, { type: "luke", id: "l", i: "r", uttrykk: "limit((x^2-4)/(x-2),x,2,1)=□", svar: true }] });
-    expect(detectTemplate(side.board, "r")).toBeNull();
+    expect(await detectTemplate(side.board, cas, side.secrets.gaps.l)).toBeNull();
+  }, 60_000);
+
+  it("reads the limit of the gap just answered, never an older hole on the board", async () => {
+    // A hole task done earlier stands on the board; then a limit substituting gives is answered.
+    const both = await board(
+      { si: "Hullet.", gjør: [{ type: "utregning", id: "a", linjer: ["limit((x^2-4)/(x-2),x,2)=4"] }] },
+      { si: "Sett inn.", gjør: [{ type: "utregning", id: "r", linjer: ["(x+5)/(x+1)"] }, { type: "luke", id: "l", i: "r", uttrykk: "limit((x+5)/(x+1),x,3)=□", svar: true }] }
+    );
+    expect(await detectTemplate(both.board, cas, both.secrets.gaps.l)).toBeNull();
+  }, 30_000);
+
+  it("is no hole task when substituting gives 0/0 at infinity (the substitution's case alone isn't enough)", async () => {
+    const infinity = await board({ si: "Sett inn.", gjør: [{ type: "innsetting", id: "s", uttrykk: "(1/x)/(2/x)", mot: "inf" }] });
+    expect(await detectTemplate(infinity.board, cas)).toBeNull();
+  }, 30_000);
+
+  it("writes out the function the limit names, with its argument (limit(g(x),x,2), f(x+1))", async () => {
+    const defs = ["f(x)=(x^2-4)/(x-2)", "g(x)=(x+5)/(x+1)"];
+    const g = await board({ si: ".", gjør: [{ type: "utregning", id: "r", linjer: defs }, { type: "luke", id: "l", i: "r", uttrykk: "limit(g(x),x,2)=□", fasit: "7/3", svar: true }] });
+    expect(await detectTemplate(g.board, cas, g.secrets.gaps.l)).toBeNull();
+    const shifted = await board({ si: ".", gjør: [{ type: "utregning", id: "r", linjer: defs }, { type: "luke", id: "l", i: "r", uttrykk: "limit(f(x+1),x,2)=□", fasit: "5", svar: true }] });
+    expect(await detectTemplate(shifted.board, cas, shifted.secrets.gaps.l)).toBeNull();
+    // At x = 1, f(x + 1) has its hole: the task is (x + 1)'s fraction, as the CAS normalises it.
+    const hole = await board({ si: ".", gjør: [{ type: "utregning", id: "r", linjer: defs }, { type: "luke", id: "l", i: "r", uttrykk: "limit(f(x+1),x,1)=□", fasit: "4", svar: true }] });
+    expect(await detectTemplate(hole.board, cas, hole.secrets.gaps.l)).toEqual({ template: "grense-hull", key: "(x^2+2*x-3)/(x-1)" });
+  }, 30_000);
+
+  it("reads a limit written with a space before its bracket", async () => {
+    const spaced = await board({ si: ".", gjør: [{ type: "utregning", id: "r", linjer: ["(x^2-4)/(x-2)"] }, { type: "luke", id: "l", i: "r", uttrykk: "limit ((x^2-4)/(x-2),x,2)=□", svar: true }] });
+    expect(await detectTemplate(spaced.board, cas, spaced.secrets.gaps.l)).toEqual({ template: "grense-hull", key: "(x^2-4)/(x-2)" });
+  }, 30_000);
+
+  it("never offers the task just finished written in another order ((−9 + x²)/(x − 3) is (x² − 9)/(x − 3))", async () => {
+    const reordered = await board({ si: ".", gjør: [{ type: "utregning", id: "r", linjer: ["(-9+x^2)/(x-3)", "=x+3"] }, { type: "luke", id: "l", i: "r", uttrykk: "limit((-9+x^2)/(x-3),x,3)=□", svar: true }] });
+    const answered = await answerGap(reordered.board, reordered.secrets, "l", "6", gapKey(reordered.board), cas);
+    if (!answered.ok) throw new Error(answered.message);
+    // A draw that always takes x → 3 at level 1: (x² − 9)/(x − 3), the task just finished. Nothing new, so no offer.
+    const three: Rng = (n) => (n === 8 ? 5 : 0);
+    expect(await practiceOffer({ board: answered.state, secrets: answered.secrets }, none, cas, { gap: "l", rng: three })).toBeNull();
   }, 60_000);
 
   it("keys a tangent by the point's value, as the templates do (3+0 is 3)", async () => {
@@ -247,12 +320,12 @@ describe("the template of a finished task", () => {
         { type: "tangent", id: "T", kurve: "f", x: "3+0" },
       ],
     });
-    expect(detectTemplate(tangent.board)).toEqual({ template: "tangent", key: "x^2-2*x+1@3" });
+    expect(await detectTemplate(tangent.board, cas)).toEqual({ template: "tangent", key: "x^2-2*x+1@3" });
   });
 
   it("is none when nothing fits (vectors): then nothing is offered", async () => {
     const vectors = await board({ si: "Summen.", gjør: [{ type: "graf", id: "g", x: [-1, 5] }, { type: "vektor", id: "u", fra: [0, 0], til: [2, 1] }] });
-    expect(detectTemplate(vectors.board)).toBeNull();
+    expect(await detectTemplate(vectors.board, cas)).toBeNull();
     expect(await practiceOffer(vectors, { tasks: [], verdicts: ["ok", "ok"] }, cas)).toBeNull();
   });
 });
