@@ -115,6 +115,7 @@ services:
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - /srv/last-ned:/srv/last-ned:ro
+      - /srv/setika:/srv/setika:ro
       - caddy-data:/data
       - caddy-config:/config
     depends_on:

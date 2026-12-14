@@ -12,6 +12,11 @@ Matteo runs live at **<https://matteo.lektorseland.no>**, on a Hostinger VPS (Ub
 Docker publishes ports past ufw, so `db` and `app` must never get a `ports:` entry; `deploy.sh` refuses to deploy if
 they do. Root logs in only over Tailscale (ufw allows SSH on `tailscale0` only).
 
+The same Caddy also serves **<https://cas.lektorseland.no>** (Setika, the owner's CAS, in public beta): static files
+from `/srv/setika` on the server, placed there by hand, outside this checkout. It shares Caddy only because one
+container holds ports 80 and 443; it never reaches the app, and moves to a shared Caddy when the portal and the account
+service arrive.
+
 ## Settings
 
 Two root-only files (`chmod 600`), never committed. Secrets are generated on the server with `openssl rand` and never

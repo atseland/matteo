@@ -72,3 +72,27 @@
 		reverse_proxy app:3000
 	}
 }
+
+# Setika (cas.lektorseland.no), the owner's CAS, in public beta: static files placed in /srv/setika on the server.
+# Hosted here for now so one Caddy holds ports 80 and 443; it moves to a shared Caddy when the portal and the account
+# service arrive. Nothing here reaches the app.
+cas.lektorseland.no {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		-Server
+	}
+
+	log {
+		output stdout
+		format filter {
+			wrap json
+			import redact
+		}
+	}
+
+	root * /srv/setika
+	file_server
+}
