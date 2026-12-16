@@ -12,10 +12,19 @@ Matteo runs live at **<https://matteo.lektorseland.no>**, on a Hostinger VPS (Ub
 Docker publishes ports past ufw, so `db` and `app` must never get a `ports:` entry; `deploy.sh` refuses to deploy if
 they do. Root logs in only over Tailscale (ufw allows SSH on `tailscale0` only).
 
-The same Caddy also serves **<https://cas.lektorseland.no>** (Setika, the owner's CAS, in public beta): static files
-from `/srv/setika` on the server, placed there by hand, outside this checkout. It shares Caddy only because one
-container holds ports 80 and 443; it never reaches the app, and moves to a shared Caddy when the portal and the account
-service arrive.
+The same Caddy also serves two static sites, outside this checkout. It shares Caddy only because one container holds
+ports 80 and 443; neither reaches the app, and both move to a shared Caddy when the portal and the account service
+arrive.
+
+- **<https://cas.lektorseland.no>** (Setika, the owner's CAS, in public beta) from `/srv/setika`. The whole site is
+  cross-origin isolated (the web app needs it, also in a frame on the start page), and `/app/` has the app's CSP. The
+  start page there is placed by hand. The web app is published from the Mac with `sh deploy/publish-setika.sh`
+  (default: `~/ATSeland/SkoleCAS/ui/dist-web`, built with `pnpm -C ui build:web`): each build becomes
+  `/srv/setika/releases/<time>-<commit>`, `/srv/setika/app` is switched to it in one rename, and the script checks
+  from the outside (isolation headers, the engine's checksum) and switches back if the check fails. Three releases are
+  kept; `sh deploy/publish-setika.sh --rollback` goes back one.
+- **<https://lektorseland.no>** (a placeholder until the portal is built) from `/srv/lektorseland`, placed by hand
+  from the portal repository's `plassholder/`. `www.lektorseland.no` redirects there.
 
 ## Settings
 

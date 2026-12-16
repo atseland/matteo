@@ -116,6 +116,7 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - /srv/last-ned:/srv/last-ned:ro
       - /srv/setika:/srv/setika:ro
+      - /srv/lektorseland:/srv/lektorseland:ro
       - caddy-data:/data
       - caddy-config:/config
     depends_on:
