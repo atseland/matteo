@@ -18,7 +18,8 @@ arrive.
 
 - **<https://cas.lektorseland.no>** (Setika, the owner's CAS, in public beta) from `/srv/setika`. The whole site is
   cross-origin isolated (the web app needs it, also in a frame on the start page), and `/app/` has the app's CSP. The
-  start page there is placed by hand. The web app is published from the Mac with `sh deploy/publish-setika.sh`
+  start page (the portal repository's `setika/`, built with `pnpm build:setika`) is published with
+  `sh deploy/publish-setika.sh --start`, which checks the same CSP and leaves `app` and `releases` alone. The web app is published from the Mac with `sh deploy/publish-setika.sh`
   (default: `~/ATSeland/SkoleCAS/ui/dist-web`, built with `pnpm -C ui build:web`): each build becomes
   `/srv/setika/releases/<time>-<commit>`, `/srv/setika/app` is switched to it in one rename, and the script checks
   from the outside (isolation headers, the engine's checksum) and switches back if the check fails. Three releases are
