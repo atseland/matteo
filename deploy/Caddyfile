@@ -107,11 +107,26 @@ cas.lektorseland.no {
 	}
 	header /app/* Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' ipc: http://ipc.localhost"
 
-	# Vite's assets have a hash in the name and never change. Everything else keeps its name between releases (the page,
-	# the engine, Pyodide), so the browser asks every time and gets 304 by ETag: never a new page with an old engine.
-	@immutable path /app/assets/*
+	# Vite's assets have a hash in the name and never change. Pyodide lies under /app/pyodide/<content key>/, where the
+	# key changes with the files (SkoleCAS ui/scripts/fetch-pyodide.mjs), so it is kept too, but only for files that
+	# exist: a cached 404 would break Python for that pupil for a year. Everything else keeps its name between releases
+	# (the page, the engine), so the browser asks every time and gets 304 by ETag: never a new page with an old engine.
+	@immutable {
+		path /app/assets/*
+	}
+	@pyodide {
+		path /app/pyodide/*
+		file
+	}
+	@mutable {
+		not path /app/assets/*
+		not {
+			path /app/pyodide/*
+			file
+		}
+	}
 	header @immutable Cache-Control "public, max-age=31536000, immutable"
-	@mutable not path /app/assets/*
+	header @pyodide Cache-Control "public, max-age=31536000, immutable"
 	header @mutable Cache-Control "no-cache"
 
 	root * /srv/setika
