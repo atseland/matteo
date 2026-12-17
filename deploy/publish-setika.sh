@@ -56,7 +56,7 @@ if [ "${1:-}" = "--start" ]; then
   site="${url%app/}"
   # --delete-after: the old page's assets stay until the new ones are in place.
   rsync -a --delete-after --exclude /app --exclude /releases "$start/" "$host:$root/"
-  ssh "$host" "cd $root && find . -mindepth 1 \\( -path ./app -o -path ./releases \\) -prune -o -exec chown 0:0 {} + -exec chmod u=rwX,go=rX {} +"
+  ssh "$host" "cd $root && find . \\( -path ./app -o -path ./releases \\) -prune -o -exec chown 0:0 {} + -exec chmod u=rwX,go=rX {} +"
   headers="$(curl -sS -D - -o /dev/null "$site")" || die "no answer from $site"
   echo "$headers" | head -n 1 | grep -q " 200" || die "$site did not answer 200"
   echo "$headers" | grep -qi '^cross-origin-embedder-policy: require-corp' || die "$site has no Cross-Origin-Embedder-Policy"
